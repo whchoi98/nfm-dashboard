@@ -187,6 +187,13 @@ export class AppStack extends cdk.Stack {
         GLUE_TABLE: 'flows_archive' },
       secrets: { ORIGIN_VERIFY_SECRET: ecs.Secret.fromSecretsManager(originVerify) } });
 
+    // GuardDuty Runtime Monitoring adds an agent container and pulls its image with the execution role.
+    // The repository belongs to an AWS account that differs per region (this one is for ap-northeast-2).
+    taskDef.addToExecutionRolePolicy(new iam.PolicyStatement({
+      actions: ['ecr:BatchCheckLayerAvailability', 'ecr:GetDownloadUrlForLayer', 'ecr:BatchGetImage'],
+      resources: ['arn:aws:ecr:ap-northeast-2:914738172881:repository/aws-guardduty-agent-fargate'],
+    }));
+
     // Task role — least privilege per runtime needs of the app.
     const task = taskDef.taskRole;
     task.addToPrincipalPolicy(new iam.PolicyStatement({ // Converse(Stream) on global inference profile
