@@ -13,7 +13,7 @@ The AI chatbot streams Bedrock Converse responses over SSE and lets the model ca
 | Component | Path | Purpose |
 |---|---|---|
 | Chat endpoint | `app/src/app/api/ai/route.ts` | SSE streaming Converse loop with MCP tool calls + follow-up suggestions |
-| Bedrock client | `app/src/lib/bedrock.ts` | `MODEL_ID = global.anthropic.claude-sonnet-5`, fallback `global.anthropic.claude-sonnet-4-5-20250929-v1:0`; Converse/ConverseStream helpers |
+| Bedrock client | `app/src/lib/bedrock.ts` | `MODEL_ID = global.anthropic.claude-sonnet-5-6`, fallback `global.anthropic.claude-sonnet-5-5`; Converse/ConverseStream helpers |
 | MCP client | `app/src/lib/mcp-client.ts` | SigV4-signed JSON-RPC 2.0 (streamable HTTP) client for the AgentCore gateway; tool-list cache (5 min TTL) |
 | Gateway infra | `infra/lib/agentcore-stack.ts` | `NfmDash-AgentCore`: tool Lambdas (Python 3.13, arm64) + `nfm-dashboard-gateway-role` |
 | MCP tool Lambdas | `tools/nfm_mcp.py`, `tools/ddb_mcp.py`, `tools/network_mcp.py` | Gateway targets querying NFM, DynamoDB, and network resources |
@@ -46,7 +46,7 @@ AI 챗봇은 Bedrock Converse 응답을 SSE로 스트리밍하며, 모델이 Bed
 | 구성요소 | 경로 | 목적 |
 |---|---|---|
 | 채팅 엔드포인트 | `app/src/app/api/ai/route.ts` | MCP 툴 호출 + 후속 질문 제안을 포함한 SSE 스트리밍 Converse 루프 |
-| Bedrock 클라이언트 | `app/src/lib/bedrock.ts` | `MODEL_ID = global.anthropic.claude-sonnet-5`, 폴백 `global.anthropic.claude-sonnet-4-5-20250929-v1:0`; Converse/ConverseStream 헬퍼 |
+| Bedrock 클라이언트 | `app/src/lib/bedrock.ts` | `MODEL_ID = global.anthropic.claude-sonnet-5-6`, 폴백 `global.anthropic.claude-sonnet-5-5`; Converse/ConverseStream 헬퍼 |
 | MCP 클라이언트 | `app/src/lib/mcp-client.ts` | AgentCore 게이트웨이용 SigV4 서명 JSON-RPC 2.0(streamable HTTP) 클라이언트; 툴 목록 캐시(TTL 5분) |
 | 게이트웨이 인프라 | `infra/lib/agentcore-stack.ts` | `NfmDash-AgentCore`: 툴 Lambda(Python 3.13, arm64) + `nfm-dashboard-gateway-role` |
 | MCP 툴 Lambda | `tools/nfm_mcp.py`, `tools/ddb_mcp.py`, `tools/network_mcp.py` | NFM·DynamoDB·네트워크 리소스를 조회하는 게이트웨이 타깃 |

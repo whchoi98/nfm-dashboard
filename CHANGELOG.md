@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Move the AI chat, diagnosis and follow-up questions to Claude Sonnet 5.6 with an explicit effort (`medium`, follow-ups `low`), and the fallback model to Claude Sonnet 5.5. The chat tool loop now sends reasoning blocks back with the tool results.
+
+### Fixed
+- Follow-up questions no longer send `temperature`, which Sonnet 5.x rejects. An answer without text (for example a refusal) is now reported as an error instead of an empty message.
+
 ## [0.11.0] - 2026-07-15
 
 ### Added
@@ -201,6 +207,12 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다 — 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+### Changed
+- AI 채팅, 진단, 후속 질문의 모델을 Claude Sonnet 5.6으로 변경하고 effort를 명시(`medium`, 후속 질문은 `low`), 폴백 모델은 Claude Sonnet 5.5로 변경. 채팅 툴 루프가 추론 블록을 툴 결과와 함께 되돌려 보냄.
+
+### Fixed
+- 후속 질문 요청에서 Sonnet 5.x가 거부하는 `temperature` 제거. 본문 없는 응답(예: 거절)은 빈 메시지 대신 오류로 표시.
 
 ## [0.11.0] - 2026-07-15
 

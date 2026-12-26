@@ -63,6 +63,20 @@ describe('generateFollowups', () => {
     ]);
   });
 
+  it('skips reasoning blocks and sends no sampling params', async () => {
+    vi.mocked(converseOnce).mockResolvedValue({
+      response: { output: { message: { content: [
+        { reasoningContent: { reasoningText: { text: 'internal reasoning line', signature: 's' } } },
+        { text: 'first follow-up question?' },
+      ] } } },
+      modelId: 'test-model',
+    } as never);
+    await expect(generateFollowups('the answer text', 'q', 'en')).resolves.toEqual(['first follow-up question?']);
+    const params = vi.mocked(converseOnce).mock.calls[0][0];
+    expect(params.inferenceConfig).toEqual({ maxTokens: 1024 });
+    expect(params.additionalModelRequestFields).toEqual({ output_config: { effort: 'low' } });
+  });
+
   it('returns [] when the model call throws', async () => {
     vi.mocked(converseOnce).mockRejectedValue(new Error('throttled'));
     await expect(generateFollowups('the answer text', 'q', 'ko')).resolves.toEqual([]);
