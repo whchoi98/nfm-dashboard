@@ -19,7 +19,7 @@ NFM Dashboard is an AWS-native network observability dashboard built on CloudWat
 
 - Account & Region: `<ACCOUNT_ID>` / `ap-northeast-2`
 - Live URL: https://dv4r4bnlhlpcx.cloudfront.net (Cognito login required — initial admin `admin@whchoi.net`)
-- LLM: `global.anthropic.claude-sonnet-5` (Bedrock cross-region global inference profile, fallback: `global.anthropic.claude-sonnet-4-5-20250929-v1:0`)
+- LLM: `global.anthropic.claude-sonnet-5-6` (Bedrock cross-region global inference profile, fallback: `global.anthropic.claude-sonnet-5-5`)
 
 ### Architecture
 
@@ -85,7 +85,7 @@ NFM onboarding (NfmDash-Onboarding):
 - Python 3.13 (Lambda runtime — local pytest works on 3.9+), `boto3`, `pytest`
 - Docker — **arm64 image builds** (arm64 build host or buildx emulation)
 - AWS CLI v2 (Secrets Manager / SNS / CloudFormation lookups)
-- Existing infrastructure assumptions: `cc-on-bedrock-vpc` (`vpc-0dfa5610180dfa628`, reuses NAT GW/VPC endpoints), 4 EKS clusters, Bedrock `global.anthropic.claude-sonnet-5` access, AgentCore available in ap-northeast-2
+- Existing infrastructure assumptions: `cc-on-bedrock-vpc` (`vpc-0dfa5610180dfa628`, reuses NAT GW/VPC endpoints), 4 EKS clusters, Bedrock `global.anthropic.claude-sonnet-5-6` access, AgentCore available in ap-northeast-2
 
 ## Installation
 
@@ -189,7 +189,7 @@ Other runtime settings (not env vars):
 | Item | Where | Value |
 |------|-------|-------|
 | Gateway MCP URL | SSM SecureString `/nfm-dashboard/gateway-url` (written by `setup-gateway.sh`, read with caching by the app) | `nfm-gateway` MCP endpoint |
-| LLM model ID | Constant in `app/src/lib/bedrock.ts` | `global.anthropic.claude-sonnet-5` (+ fallback) |
+| LLM model ID | Constant in `app/src/lib/bedrock.ts` | `global.anthropic.claude-sonnet-5-6` (+ fallback) |
 | Collector Lambda env | Injected by the NfmDash-Data stack | `TABLE_FLOWS` `TABLE_META` `MONITORS` `CONCURRENCY=5` |
 | Local dev auth skip | `AUTH_DISABLED=1` (in production only via the `authDisabled` CDK context — ADR-005) | `AUTH_DISABLED=1 npm -w app run dev` |
 | E2E | `APP_URL` `E2E_EMAIL` `E2E_PASSWORD` | injected automatically by `scripts/smoke.sh` |
@@ -324,7 +324,7 @@ NFM Dashboard는 CloudWatch Network Flow Monitor 기반의 AWS 네이티브 네�
 
 - 계정 & 리전: `<ACCOUNT_ID>` / `ap-northeast-2`
 - 라이브 URL: https://dv4r4bnlhlpcx.cloudfront.net (Cognito 로그인 필요 — 초기 관리자 `admin@whchoi.net`)
-- LLM: `global.anthropic.claude-sonnet-5` (Bedrock 교차 리전 글로벌 추론 프로파일, 폴백: `global.anthropic.claude-sonnet-4-5-20250929-v1:0`)
+- LLM: `global.anthropic.claude-sonnet-5-6` (Bedrock 교차 리전 글로벌 추론 프로파일, 폴백: `global.anthropic.claude-sonnet-5-5`)
 
 ### 아키텍처
 
@@ -390,7 +390,7 @@ NFM onboarding (NfmDash-Onboarding):
 - Python 3.13(Lambda 런타임 — 로컬 pytest는 3.9+에서 동작), `boto3`, `pytest`
 - Docker — **arm64 이미지 빌드**(arm64 빌드 호스트 또는 buildx 에뮬레이션)
 - AWS CLI v2(Secrets Manager / SNS / CloudFormation 조회)
-- 기존 인프라 전제: `cc-on-bedrock-vpc`(`vpc-0dfa5610180dfa628`, NAT GW/VPC 엔드포인트 재사용), EKS 클러스터 4개, Bedrock `global.anthropic.claude-sonnet-5` 접근 권한, ap-northeast-2의 AgentCore 사용 가능
+- 기존 인프라 전제: `cc-on-bedrock-vpc`(`vpc-0dfa5610180dfa628`, NAT GW/VPC 엔드포인트 재사용), EKS 클러스터 4개, Bedrock `global.anthropic.claude-sonnet-5-6` 접근 권한, ap-northeast-2의 AgentCore 사용 가능
 
 ## 설치
 
@@ -494,7 +494,7 @@ bash scripts/smoke.sh
 | 항목 | 위치 | 값 |
 |------|-------|-------|
 | Gateway MCP URL | SSM SecureString `/nfm-dashboard/gateway-url`(`setup-gateway.sh`가 기록, 앱이 캐싱하여 읽음) | `nfm-gateway` MCP 엔드포인트 |
-| LLM 모델 ID | `app/src/lib/bedrock.ts`의 상수 | `global.anthropic.claude-sonnet-5`(+ 폴백) |
+| LLM 모델 ID | `app/src/lib/bedrock.ts`의 상수 | `global.anthropic.claude-sonnet-5-6`(+ 폴백) |
 | Collector Lambda 환경 | NfmDash-Data 스택이 주입 | `TABLE_FLOWS` `TABLE_META` `MONITORS` `CONCURRENCY=5` |
 | 로컬 개발 인증 스킵 | `AUTH_DISABLED=1`(프로덕션에서는 `authDisabled` CDK 컨텍스트로만 — ADR-005) | `AUTH_DISABLED=1 npm -w app run dev` |
 | E2E | `APP_URL` `E2E_EMAIL` `E2E_PASSWORD` | `scripts/smoke.sh`가 자동 주입 |

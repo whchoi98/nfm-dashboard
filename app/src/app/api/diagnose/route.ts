@@ -62,16 +62,19 @@ export async function POST(req: NextRequest) {
         const { response: res, modelId } = await sendConverseStream({
           system,
           messages: [{ role: 'user', content: [{ text: userText }] }],
+          additionalModelRequestFields: { output_config: { effort: 'medium' } },
         });
         modelUsed = modelId;
 
         let full = '';
+        let stopReason = '';
         for await (const ev of res.stream!) {
           if (ev.contentBlockDelta?.delta?.text) {
             full += ev.contentBlockDelta.delta.text;
             send('chunk', { delta: ev.contentBlockDelta.delta.text });
-          }
+          } else if (ev.messageStop) stopReason = ev.messageStop.stopReason ?? '';
         }
+        if (!full.trim()) throw new Error(`model returned no answer text (stopReason: ${stopReason})`);
         // Follow-up suggestions: only for a non-empty diagnosis, emitted BEFORE
         // done. generateFollowups never throws (any failure → []); the
         // keepalive stays running through this call.

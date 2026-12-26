@@ -58,11 +58,13 @@ export async function POST(req: NextRequest) {
           content: [{ text: m.content }],
         }));
         let full = '';
+        let stopReason = '';
         for (let turn = 0; turn < 8; turn++) {
           const { response: res, modelId } = await sendConverseStream({
             modelId: modelUsed,
             system,
             messages: convo,
+            additionalModelRequestFields: { output_config: { effort: 'medium' } },
             // BedrockTool matches the Tool.ToolSpecMember wire shape (plain JSON, no $unknown).
             ...(tools.length ? { toolConfig: { tools: tools as unknown as Tool[] } } : {}),
           });
@@ -72,7 +74,11 @@ export async function POST(req: NextRequest) {
           // contentBlockStart must not crash the stream).
           const toolUseByIndex = new Map<number, { toolUseId: string; name: string; input: string }>();
           let lastToolUseIdx = -1;
-          let stopReason = '';
+          // Assistant blocks to echo back with the tool results, by block index.
+          // Reasoning blocks go back unmodified (signature included, even when
+          // their text is empty) — dropping them loses the model's reasoning.
+          const echoByIndex = new Map<number, ContentBlock>();
+          stopReason = '';
           let text = '';
           for await (const ev of res.stream!) {
             if (ev.contentBlockStart?.start?.toolUse) {
@@ -84,8 +90,18 @@ export async function POST(req: NextRequest) {
               blk.name = t.name ?? blk.name;
               toolUseByIndex.set(idx, blk);
             } else if (ev.contentBlockDelta?.delta?.text) {
+              const idx = ev.contentBlockDelta.contentBlockIndex ?? 0;
+              echoByIndex.set(idx, { text: (echoByIndex.get(idx)?.text ?? '') + ev.contentBlockDelta.delta.text });
               text += ev.contentBlockDelta.delta.text;
               send('chunk', { delta: ev.contentBlockDelta.delta.text });
+            } else if (ev.contentBlockDelta?.delta?.reasoningContent) {
+              const idx = ev.contentBlockDelta.contentBlockIndex ?? 0;
+              const rd = ev.contentBlockDelta.delta.reasoningContent;
+              const prev = echoByIndex.get(idx)?.reasoningContent?.reasoningText;
+              echoByIndex.set(idx, { reasoningContent: rd.redactedContent
+                ? { redactedContent: rd.redactedContent }
+                : { reasoningText: { text: (prev?.text ?? '') + (rd.text ?? ''),
+                  signature: rd.signature ?? prev?.signature } } });
             } else if (ev.contentBlockDelta?.delta?.toolUse?.input !== undefined) {
               const idx = ev.contentBlockDelta.contentBlockIndex ?? lastToolUseIdx;
               let blk = toolUseByIndex.get(idx);
@@ -100,14 +116,11 @@ export async function POST(req: NextRequest) {
           // an id/name cannot be echoed back to Bedrock, so drop it.
           const toolUses = [...toolUseByIndex.entries()]
             .sort(([a], [b]) => a - b)
-            .map(([, blk]) => blk)
-            .filter((blk) => blk.toolUseId && blk.name);
+            .filter(([, blk]) => blk.toolUseId && blk.name);
           full += text;
           if (stopReason !== 'tool_use') break;
-          const assistantContent: ContentBlock[] = [];
-          if (text) assistantContent.push({ text });
           const results: ContentBlock[] = [];
-          for (const tu of toolUses) {
+          for (const [idx, tu] of toolUses) {
             usedTools.push(tu.name);
             send('status', { stage: `tool:${tu.name}` });
             // Per-tool isolation: parse the input once, reuse it for both the
@@ -118,7 +131,7 @@ export async function POST(req: NextRequest) {
             try { input = JSON.parse(tu.input || '{}'); }
             catch (e) { out = `tool error: invalid tool input JSON: ${(e as Error).message}`; }
             // Every toolResult needs a matching toolUse block, even on failure.
-            assistantContent.push({ toolUse: { toolUseId: tu.toolUseId, name: tu.name,
+            echoByIndex.set(idx, { toolUse: { toolUseId: tu.toolUseId, name: tu.name,
               input: input as ToolUseBlock['input'] } });
             if (out === undefined) {
               // callTool restores the original MCP name if Bedrock's was truncated.
@@ -128,9 +141,14 @@ export async function POST(req: NextRequest) {
             results.push({ toolResult: { toolUseId: tu.toolUseId,
               content: [{ text: out.slice(0, 40000) }] } });
           }
-          convo.push({ role: 'assistant', content: assistantContent });
+          convo.push({ role: 'assistant', content: [...echoByIndex.entries()]
+            .sort(([a], [b]) => a - b)
+            .map(([, blk]) => blk) });
           convo.push({ role: 'user', content: results });
         }
+        // Refusal or a turn without text: report it as an error — an empty
+        // assistant message in the chat history would make the next request fail.
+        if (!full.trim()) throw new Error(`model returned no answer text (stopReason: ${stopReason})`);
         // Follow-up suggestions: only for a non-empty answer, emitted BEFORE
         // done. generateFollowups never throws (any failure → []); the
         // keepalive stays running through this call.

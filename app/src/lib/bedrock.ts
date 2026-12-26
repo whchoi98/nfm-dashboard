@@ -10,8 +10,8 @@ import {
 
 const REGION = process.env.AWS_REGION ?? 'ap-northeast-2';
 
-export const MODEL_ID = 'global.anthropic.claude-sonnet-5';
-export const FALLBACK_MODEL_ID = 'global.anthropic.claude-sonnet-4-5-20250929-v1:0';
+export const MODEL_ID = 'global.anthropic.claude-sonnet-5-6';
+export const FALLBACK_MODEL_ID = 'global.anthropic.claude-sonnet-5-5';
 
 /** BedrockRuntimeClient singleton (ap-northeast-2). */
 export const bedrock = new BedrockRuntimeClient({ region: REGION });

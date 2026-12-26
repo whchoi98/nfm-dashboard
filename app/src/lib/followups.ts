@@ -39,7 +39,9 @@ export async function generateFollowups(
       system,
       messages: [{ role: 'user', content: [{ text:
         `Previous answer:\n${answer.slice(0, 1200)}\n\nLast user question:\n${lastUser.slice(0, 300)}` }] }],
-      inferenceConfig: { maxTokens: 300, temperature: 0.7 },
+      // No sampling params: Sonnet 5.x rejects them. maxTokens also covers reasoning tokens.
+      inferenceConfig: { maxTokens: 1024 },
+      additionalModelRequestFields: { output_config: { effort: 'low' } },
     });
     const text = (response.output?.message?.content ?? [])
       .map((b) => ('text' in b && b.text) ? b.text : '')
