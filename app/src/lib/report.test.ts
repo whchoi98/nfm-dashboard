@@ -93,6 +93,16 @@ describe('buildReportMarkdown', () => {
     expect(md).toContain('$0.00');
   });
 
+  it('says the hours were not compared instead of "none"', () => {
+    const section = (data: ReportData) =>
+      buildReportMarkdown(data, GENERATED_AT, t).split('## report.anomalies')[1].split('## report.cost')[0];
+    expect(section({ ...empty, insufficientPrior: true })).toContain('common.insufficientPrior');
+    expect(section({ ...empty, insufficientPrior: true })).not.toContain('report.none');
+    expect(section({ ...full, insufficientPrior: true })).toContain('common.insufficientPrior');
+    expect(section({ ...full, insufficientPrior: true })).toContain('- [critical]');
+    expect(section(full)).not.toContain('common.insufficientPrior');
+  });
+
   it('is deterministic: same input → identical output (no internal Date.now)', () => {
     const a = buildReportMarkdown(full, GENERATED_AT, t);
     const b = buildReportMarkdown(full, GENERATED_AT, t);

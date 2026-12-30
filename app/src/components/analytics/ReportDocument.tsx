@@ -130,8 +130,13 @@ export default function ReportDocument({
         <h3 className="text-sm font-semibold">
           {t('report.anomalies')} · {t('report.breaches')}: {formatCount(data.breachCount)} · {t('report.anomaliesCount', { count: anomalies.length })}
         </h3>
+        {data.insufficientPrior && anomalies.length > 0 ? (
+          <p className="text-xs text-ink/50 dark:text-white/50">{t('common.insufficientPrior')}</p>
+        ) : null}
         {anomalies.length === 0 ? (
-          <p data-testid="report-anomalies-empty" className="text-xs text-ink/50 dark:text-white/50">{t('report.none')}</p>
+          <p data-testid="report-anomalies-empty" className="text-xs text-ink/50 dark:text-white/50">
+            {t(data.insufficientPrior ? 'common.insufficientPrior' : 'report.none')}
+          </p>
         ) : (
           <ul className="flex flex-col gap-1">
             {anomalies.map((a) => (

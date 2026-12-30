@@ -23,6 +23,8 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
   const overall = scorecard.data && scorecard.data.monitors.length > 0 ? scorecard.data.overall : null;
   const availability = overall?.availabilityPct;
   const pending = error ? '—' : '…';
+  // A null share means the window held no traffic at all: no breach count to judge.
+  const breaches = data && data.retransPaths.excludedShare !== null ? data.breachCount : null;
 
   return (
     <>
@@ -56,8 +58,8 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           href="/insights?tab=reliability"
           label={t('home.breaches')}
           basis={t('home.basis.breach', { retrans: DEFAULT_RETRANS_RATE, timeout: DEFAULT_TIMEOUT_RATE })}
-          value={data ? formatCount(data.breachCount) : pending}
-          status={statusFor(data?.breachCount, BREACH_WARN, BREACH_DANGER)}
+          value={breaches !== null ? formatCount(breaches) : data ? '—' : pending}
+          status={statusFor(breaches, BREACH_WARN, BREACH_DANGER)}
           error={!data && error !== null}
         />
       </div>

@@ -57,6 +57,8 @@ export interface ReportData {
   /** Reliability lens threshold breaches in the window. */
   breachCount: number;
   anomalies: ReportAnomaly[];
+  /** The two hours could not be compared, so no spike was looked for. */
+  insufficientPrior?: true;
   cost: ReportCost;
 }
 
@@ -96,8 +98,9 @@ export function buildReportMarkdown(data: ReportData, generatedAt: string, t: Re
     '',
     `${t('report.breaches')}: ${formatCount(data.breachCount)} · ${t('report.anomaliesCount', { count: anomalies.length })}`,
   );
+  if (data.insufficientPrior) lines.push('', t('common.insufficientPrior'));
   if (anomalies.length === 0) {
-    lines.push('', t('report.none'));
+    if (!data.insufficientPrior) lines.push('', t('report.none'));
   } else {
     lines.push('');
     for (const a of anomalies) lines.push(`- [${a.severity}] ${a.label} — ${a.detail}`);

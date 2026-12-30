@@ -164,7 +164,7 @@ bash scripts/smoke.sh
 3. **AI chat**: Click the floating button at the bottom right and type a question. The agent calls the gateway's 27 MCP tools (NFM queries, stored data, VPC/TGW/reachability) with token-level SSE streaming. The popup icon detaches the chat into a separate window/sheet.
 4. **LLM diagnosis**: `/diagnose` — streams a diagnosis using the latest topology plus anomalous flows (top retransmissions/timeouts) as context; the **Regenerate** button reruns it.
 5. **Language/theme**: Toggle Korean/English in the top bar (stored in the `nfm-lang` cookie, bilingual including SSE status messages) and light/dark theme. Responsive on iPhone web (Safari).
-6. **Refresh and manual collection**: the refresh button in the top bar reloads the pages that poll; History and Search read again only when you submit their own form. It does not start a collection; `POST /api/nfm/refresh` runs the Collector immediately.
+6. **Refresh and manual collection**: the refresh button in the top bar reloads the pages that poll; Search reads again as you type, and History only when you submit its form. It does not start a collection; `POST /api/nfm/refresh` runs the Collector immediately.
 
 ## Configuration
 

@@ -44,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The overview page with its six summary cards, and `GET /api/overview`. Scripts that called it should use `/api/kpis` and `/api/home`.
 
 ### Fixed
-- The refresh button in the top bar now reloads the pages that poll. History and Search read again only when you submit their own form.
+- The refresh button in the top bar now reloads the pages that poll. Search reads again as you type, and History only when you submit its form.
 - The counters on `/anomalies` show warning when no anomaly of that kind is critical.
 - A pod chosen from search results now filters the Flows page.
 - Follow-up questions no longer send `temperature`, which Sonnet 5.x rejects. An answer without text (for example a refusal) is now reported as an error instead of an empty message.

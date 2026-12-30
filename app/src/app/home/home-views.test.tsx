@@ -363,6 +363,16 @@ describe('view contents', () => {
     }
   });
 
+  it('does not call a window without traffic healthy', async () => {
+    replies['/api/home'] = {
+      ...network(), breachCount: 0, retransPaths: { rows: [], excludedShare: null },
+    };
+    await renderHome('/?view=network');
+    const breaches = text('summary-card-breaches');
+    expect(breaches).toContain('—');
+    expect(breaches).not.toContain('정상');
+  });
+
   it('states the thresholds behind the breach count', async () => {
     await renderHome('/?view=network');
     expect(text('summary-card-breaches')).toContain('GB당 재전송 10, 타임아웃 5 기준');

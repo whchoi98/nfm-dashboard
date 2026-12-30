@@ -13,6 +13,7 @@ import {
   reliabilityLens,
 } from '@/lib/analytics/reliability';
 import { DEFAULT_SIGMA, detectAnomalies } from '@/lib/analytics/anomalies';
+import { comparable } from '@/lib/analytics/filters';
 import type { ReportData } from '@/lib/report';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,8 @@ export async function GET() {
     ]);
     const { kpis, rttP50, rttP95, nhi } = buildOverviewKpis(series);
     const cost = costLens(current);
-    const anomalies = detectAnomalies(current, prior, {
+    const compared = comparable({ current, prior }, 12);
+    const anomalies = detectAnomalies(current, compared ? prior : [], {
       retransThreshold: DEFAULT_RETRANS_RATE,
       timeoutThreshold: DEFAULT_TIMEOUT_RATE,
       sigma: DEFAULT_SIGMA,
@@ -56,6 +58,7 @@ export async function GET() {
       anomalies: anomalies
         .slice(0, MAX_ANOMALIES)
         .map(({ label, kind, severity, detail }) => ({ label, kind, severity, detail })),
+      ...(compared ? {} : { insufficientPrior: true as const }),
       cost: {
         totalUsd: cost.totalUsd,
         monthlyRunRate: cost.totalUsd * (MONTH_SECONDS / windowSeconds),

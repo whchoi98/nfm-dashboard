@@ -101,9 +101,19 @@ function FlowsContent() {
   }, [effectiveBucket, monitor, applied, limit]);
 
   const { data, error, loading } = usePolling<{ flows: FlowEdge[] }>(url);
-  const flows = useMemo(() => data?.flows ?? [], [data]);
-  // A new filter or bucket is a new url: until it answers, "no flows" is not known yet.
-  const pending = loading && !data;
+  const answered = useMemo(() => (data ? data.flows ?? [] : null), [data]);
+  // Following the latest bucket changes the url every 5 minutes. The rows of the last answer
+  // stay until the next one, so that an open detail and the chosen sort survive; a changed
+  // filter is another request and never shows them.
+  const request = JSON.stringify([bucket, monitor, applied.ns, applied.pod, limit]);
+  const [held, setHeld] = useState<{ request: string; rows: FlowEdge[] | null }>({ request, rows: null });
+  if (held.request !== request || (answered && held.rows !== answered)) {
+    setHeld({ request, rows: answered });
+  }
+  const rows = answered ?? (held.request === request ? held.rows : null);
+  const flows = useMemo(() => rows ?? [], [rows]);
+  // Until a new request answers, "no flows" is not known yet.
+  const pending = loading && !rows;
 
   // Superset of every monitor seen across fetches, so applying a monitor
   // filter (which narrows the fetched rows) never removes the other options.
@@ -228,10 +238,9 @@ function FlowsContent() {
           </span>
         }
       >
-        {error ? (
-          <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p>
-        ) : (
-          <LensState loading={pending} error={error}>
+        {error ? <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p> : null}
+        {error && !rows ? null : (
+          <LensState loading={pending} error={null}>
             <FlowTable flows={flows} />
           </LensState>
         )}

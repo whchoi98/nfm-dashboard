@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import FlowsPage from './page';
@@ -11,10 +11,14 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace }),
 }));
 const urls: string[] = [];
+type Reply = { data: unknown; error: string | null; loading: boolean };
+const loading: Reply = { data: null, error: null, loading: true };
+// What a url has answered; the same object on every render, as the real hook keeps it.
+let answer: (url: string) => Reply = () => loading;
 vi.mock('@/lib/use-polling', () => ({
   usePolling: (url: string) => {
     urls.push(url);
-    return { data: null, error: null, loading: true };
+    return answer(url);
   },
 }));
 
@@ -22,8 +26,12 @@ beforeEach(() => {
   query = '';
   urls.length = 0;
   replace.mockReset();
+  answer = () => loading;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const view = () => (
   <LanguageProvider initialLang="ko">
@@ -72,5 +80,61 @@ it('shows loading, not "no data", while the flows of a url are on their way', ()
   render(view());
   const none = [ko['toplist.empty'], ko['chart.empty']];
   for (const text of none) expect(screen.queryByText(text)).toBeNull();
+  expect(screen.queryByRole('table')).toBeNull();
+});
+
+const flow = (pod: string, value: number) => ({
+  edgeHash: pod, monitor: 'm1', metric: 'DATA_TRANSFERRED', category: 'INTRA_AZ',
+  bucket: '2026-12-30T10:00:00Z', value, unit: '',
+  a: { podNamespace: 'shop', podName: pod }, b: { podNamespace: 'shop', podName: 'db' },
+  traversedConstructs: [],
+});
+const answered: Reply = {
+  data: { flows: [flow('cart', 1), flow('api', 2)] }, error: null, loading: false,
+};
+
+/** The page with the rows of the latest bucket, a detail open and the sort changed. */
+async function openedOnLatest() {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-30T10:07:00Z'));
+  answer = (url) => (url.includes('10%3A00%3A00Z') ? answered : loading);
+  const result = render(view());
+  const table = () => within(screen.getByRole('table'));
+  fireEvent.click(table().getByRole('button', { name: new RegExp(ko['flow.colA']) }));
+  fireEvent.click(table().getByText('shop/api'));
+  return result;
+}
+/** Past the next 5-minute grid line, noticed by the page's 30-second check. */
+const nextBucket = () => act(() => { vi.advanceTimersByTime(5 * 60_000); });
+const header = () => screen.getByRole('columnheader', { name: new RegExp(ko['flow.colA']) });
+
+it('keeps an open detail and the chosen sort when only the latest bucket moves on', async () => {
+  await openedOnLatest();
+  const sorted = header().getAttribute('aria-sort');
+  expect(sorted).not.toBe('none');
+  await nextBucket();
+  expect(flowsUrl()).toContain('10%3A05%3A00Z');
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(header().getAttribute('aria-sort')).toBe(sorted);
+});
+
+it('keeps the table with the held rows when the new bucket cannot be read', async () => {
+  await openedOnLatest();
+  answer = () => ({ data: null, error: 'boom', loading: false });
+  await nextBucket();
+  expect(screen.getAllByText(ko['common.error']).length).toBeGreaterThan(0);
+  expect(screen.getByRole('table').textContent).toContain('shop/cart');
+  expect(screen.getByRole('dialog')).toBeTruthy();
+});
+
+it.each([
+  ['flows.monitor', 'm1'],
+  ['flows.limit', '50'],
+] as const)('drops the held rows at once when %s is changed', async (label, value) => {
+  await openedOnLatest();
+  answer = () => loading;
+  await nextBucket();
+  expect(screen.getByRole('table').textContent).toContain('shop/cart');
+  fireEvent.change(screen.getByLabelText(ko[label]), { target: { value } });
   expect(screen.queryByRole('table')).toBeNull();
 });

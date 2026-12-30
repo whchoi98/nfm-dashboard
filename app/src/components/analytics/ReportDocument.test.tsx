@@ -2,6 +2,7 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import ReportDocument from './ReportDocument';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
+import ko from '@/lib/i18n/translations/ko.json';
 import type { ReportData } from '@/lib/report';
 
 // No vitest globals in this repo, so testing-library's auto-cleanup does not
@@ -54,5 +55,16 @@ describe('ReportDocument', () => {
   it('shows the empty-state when there are no anomalies', () => {
     renderDoc({ ...data, anomalies: [] });
     expect(screen.getByTestId('report-anomalies-empty')).toBeTruthy();
+  });
+
+  it('says the hours were not compared instead of "none"', () => {
+    renderDoc({ ...data, anomalies: [], insufficientPrior: true });
+    expect(screen.getByTestId('report-anomalies-empty').textContent).toBe(ko['common.insufficientPrior']);
+  });
+
+  it('keeps the threshold rows and adds that note when the hours were not compared', () => {
+    renderDoc({ ...data, insufficientPrior: true });
+    expect(screen.getByText('retrans 25.0/GB > 10/GB')).toBeTruthy();
+    expect(screen.getByText(ko['common.insufficientPrior'])).toBeTruthy();
   });
 });
