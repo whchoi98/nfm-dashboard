@@ -24,7 +24,7 @@ The collector Lambda queries CloudWatch Network Flow Monitor every 5 minutes and
 | Data stack | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB tables + collector Lambda + schedule + flow-archive pipeline (Streams + S3×2 + Glue db/table + Athena WG + Firehose + transform Lambda) |
 
 ### 3. Key Decisions
-<!-- TODO: list 3-5 decisions or link to docs/decisions/ADR-*.md -->
+- **A flow counts once, whichever monitors report it.** `nfm-vpc-all` also sees the traffic of the `nfm-eks-*` monitors, and both rows of a flow carry the same value. The rows stay apart in DynamoDB and in the archive (the key has the monitor). `getFlowsWindow` and `getFlowsWindowPair` return one row per bucket, metric, category and `edgeHash` (`app/src/lib/count-once.ts`, the largest value under the name of the cluster monitor); a table per monitor (cost by monitor, scorecard, network by monitor) and the search, which lists monitor names, read `{ everyMonitor: true }`. `buildTopology` takes the largest report per category, and the fleet KPIs leave a cluster monitor out where the VPC monitor has a value at least as large. That rule knows only names and values, so it also leaves out a cluster that is outside of the VPC monitor and counts less. `/api/flows` and `/api/history` list the stored rows as they are.
 
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
@@ -60,7 +60,7 @@ collector Lambda가 5분마다 CloudWatch Network Flow Monitor를 조회해 flow
 | Data 스택 | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB 테이블 + collector Lambda + 스케줄 + flow 아카이브 파이프라인(Streams + S3×2 + Glue db/table + Athena WG + Firehose + transform Lambda) |
 
 ### 3. 주요 결정
-<!-- TODO: 3-5개 결정 나열 또는 docs/decisions/ADR-*.md 링크 -->
+- **흐름은 몇 개의 모니터가 보고하든 한 번만 센다.** `nfm-vpc-all`은 `nfm-eks-*` 모니터의 통신도 함께 보고, 두 행의 값은 같다. DynamoDB와 아카이브에는 따로 저장한다(키에 모니터가 들어간다). `getFlowsWindow`와 `getFlowsWindowPair`는 버킷, 지표, 범주, `edgeHash`마다 한 행을 반환한다(`app/src/lib/count-once.ts`, 가장 큰 값, 이름은 클러스터 모니터). 모니터별 표(모니터별 비용, 스코어카드, 모니터 기준의 네트워크 분석)와 모니터 이름을 찾는 검색은 `{ everyMonitor: true }`로 읽는다. `buildTopology`는 범주마다 가장 큰 보고를 쓰고, 전체 KPI는 VPC 모니터의 값이 같거나 크면 클러스터 모니터를 뺀다. 이 규칙은 이름과 값만 보므로 VPC 모니터 밖에 있으면서 값이 더 작은 클러스터도 빠진다. `/api/flows`와 `/api/history`는 저장된 행을 그대로 보여 준다.
 
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->

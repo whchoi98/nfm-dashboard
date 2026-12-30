@@ -121,6 +121,8 @@ export function networkAnalyticsLens(
     buckets?: string[];
     topN?: number;
     retransThreshold?: number;
+    /** Every monitor's report, for pairs by monitor; the totals still count each flow once. */
+    reports?: FlowEdge[];
   },
 ): NetworkAnalyticsResult {
   const metric = opts.metric ?? 'volume';
@@ -130,9 +132,7 @@ export function networkAnalyticsLens(
   const buckets = opts.buckets ?? [];
 
   const acc = new Map<string, PairAcc>();
-  let totalBytes = 0;
-  let totalRetrans = 0;
-  for (const f of flows) {
+  for (const f of opts.reports ?? flows) {
     if (f.metric !== 'DATA_TRANSFERRED' && f.metric !== 'RETRANSMISSIONS' && f.metric !== 'ROUND_TRIP_TIME') continue;
     const source = scopeKey(f, 'a', opts.sourceScope);
     const dest = scopeKey(f, 'b', opts.destScope);
@@ -150,17 +150,22 @@ export function networkAnalyticsLens(
     if (f.metric === 'DATA_TRANSFERRED') {
       pair.bytes += f.value;
       slot.bytes += f.value;
-      totalBytes += f.value;
     } else if (f.metric === 'RETRANSMISSIONS') {
       pair.retransmissions += f.value;
       slot.retransmissions += f.value;
-      totalRetrans += f.value;
     } else {
       pair.rttSum += f.value;
       pair.rttCount += 1;
       slot.rttSum += f.value;
       slot.rttCount += 1;
     }
+  }
+
+  let totalBytes = 0;
+  let totalRetrans = 0;
+  for (const f of flows) {
+    if (f.metric === 'DATA_TRANSFERRED') totalBytes += f.value;
+    else if (f.metric === 'RETRANSMISSIONS') totalRetrans += f.value;
   }
 
   const pairs: NetPair[] = [...acc.values()].map((p) => {

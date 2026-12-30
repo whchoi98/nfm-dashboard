@@ -26,6 +26,7 @@ The API layer is a set of Next.js App Router route handlers under `app/src/app/a
 | Flow history (Phase 13) | `app/src/app/api/history/route.ts` | Athena query over the S3/Parquet flow archive (`nfm_dashboard.flows_archive`) via `app/src/lib/athena.ts`; `?from=&to=&monitor=&namespace=&metric=&limit=`, defaults to the last 7 days, injection-safe SQL builder (`buildHistorySql`) |
 
 ### 3. Key Decisions
+- Flow windows count a flow once although two overlapping monitors report it (`app/src/lib/count-once.ts`). Tables per monitor (`cost-explorer` `byMonitor`, `analytics/scorecard`, `network` with `src=monitor` or `dst=monitor`) list every report, so their rows can add up to more than the total. `/api/flows` returns the stored rows, one per monitor.
 - The 10 pure flow-lens routes (analytics cost/dependencies/efficiency/latency/movers, home, attention, anomalies, network, cost-explorer) wrap their compute in `cachedLens(lensCacheKey(route, req.url), …)` — responses are cached in-process until the collector writes a new cycle or the 5-min grid rolls, and shared across users (ADR-007). Routes mixing CloudWatch alarms/metrics or user-specific data (reliability, scorecard, alerts, kpis, reports, search) are never response-cached.
 - Interactive lens ranges cover 15m–7d: `parseLensParams` clamps `?buckets` to [1, 2016]; requests over 36 buckets (>3h) are hour-quantized — served from closed-hour HFLOW rollups plus a live 5-minute tail instead of a raw fan-out (ADR-009, superseding ADR-008's 24h cap). Beyond-7-day / arbitrary-date-range analysis is served by the Athena-backed `/api/history`.
 
@@ -64,6 +65,7 @@ API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음�
 | Flow 히스토리 (Phase 13) | `app/src/app/api/history/route.ts` | `app/src/lib/athena.ts`를 통해 S3/Parquet flow 아카이브(`nfm_dashboard.flows_archive`)를 Athena로 조회; `?from=&to=&monitor=&namespace=&metric=&limit=`, 기본값은 최근 7일, SQL 인젝션 방어 빌더(`buildHistorySql`) |
 
 ### 3. 주요 결정
+- 흐름 창은 겹치는 두 모니터가 보고한 흐름을 한 번만 셉니다(`app/src/lib/count-once.ts`). 모니터별 표(`cost-explorer`의 `byMonitor`, `analytics/scorecard`, `src=monitor`나 `dst=monitor`인 `network`)는 모든 보고를 나열하므로 행의 합이 전체보다 클 수 있습니다. `/api/flows`는 저장된 행을 모니터마다 반환합니다.
 - 순수 flow-lens 라우트 10개(analytics cost/dependencies/efficiency/latency/movers, home, attention, anomalies, network, cost-explorer)는 계산을 `cachedLens(lensCacheKey(route, req.url), …)`로 감쌉니다 — 응답은 수집기가 새 사이클을 기록하거나 5분 그리드가 넘어갈 때까지 인프로세스에 캐시되며 사용자 간 공유됩니다(ADR-007). CloudWatch 알람/메트릭 또는 사용자별 데이터가 섞인 라우트(reliability, scorecard, alerts, kpis, reports, search)는 응답 캐시 대상에서 제외합니다.
 - 인터랙티브 lens 범위는 15m–7d: `parseLensParams`가 `?buckets`를 [1, 2016]으로 클램프; 36버킷(3시간) 초과 요청은 시간 단위로 양자화되어 — 원시 fan-out 대신 마감된 시간 HFLOW rollup + 실시간 5분 tail로 서빙됩니다(ADR-009, ADR-008의 24h 상한을 대체). 7일 초과/임의 날짜 범위 분석은 Athena 기반 `/api/history`가 담당합니다.
 

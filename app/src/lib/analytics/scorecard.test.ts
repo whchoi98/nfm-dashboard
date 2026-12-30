@@ -170,3 +170,15 @@ describe('scorecardLens', () => {
     expect(Number.isFinite(m1.score)).toBe(true);
   });
 });
+
+describe('scorecardLens with overlapping monitors', () => {
+  it('scores each monitor by its own reports and ranks services by flows counted once', () => {
+    const a = { podNamespace: 'shop', podName: 'api-1' };
+    const once = [flow({ monitor: 'nfm-eks-demo', a, value: 1e9 }),
+      flow({ monitor: 'nfm-eks-demo', a, metric: 'RETRANSMISSIONS', value: 6 })];
+    const reports = [...once, ...once.map((f) => ({ ...f, monitor: 'nfm-vpc-all' }))];
+    const r = scorecardLens(once, {}, reports);
+    expect(r.monitors.map((m) => [m.monitor, m.bytes])).toEqual([['nfm-eks-demo', 1e9], ['nfm-vpc-all', 1e9]]);
+    expect(r.worst[0]).toMatchObject({ retransRate: 6 });
+  });
+});

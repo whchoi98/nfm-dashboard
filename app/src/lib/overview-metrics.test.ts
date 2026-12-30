@@ -32,6 +32,24 @@ describe('combineAcrossMonitors', () => {
     expect(combineAcrossMonitors(metrics, 'DataTransferred', 'sum')).toEqual([11, 20, 3]);
   });
 
+  it('leaves out a cluster monitor where the VPC monitor, which contains it, has a value', () => {
+    const metrics = {
+      'DataTransferred:nfm-eks-demo': series('DataTransferred', 'nfm-eks-demo', [T[0], T[1], T[2]], [5, 5, 5]),
+      'DataTransferred:nfm-vpc-all': series('DataTransferred', 'nfm-vpc-all', [T[0], T[2]], [8, 5]),
+      'DataTransferred:other': series('DataTransferred', 'other', [T[0]], [1]),
+    };
+    // T[1]: only the cluster monitor reported.
+    expect(combineAcrossMonitors(metrics, 'DataTransferred', 'sum')).toEqual([9, 5, 5]);
+  });
+
+  it('adds a cluster monitor that counts more than the VPC monitor, so cannot be a part of it', () => {
+    const metrics = {
+      'Timeouts:nfm-eks-demo': series('Timeouts', 'nfm-eks-demo', [T[0]], [50]),
+      'Timeouts:nfm-vpc-all': series('Timeouts', 'nfm-vpc-all', [T[0]], [7]),
+    };
+    expect(combineAcrossMonitors(metrics, 'Timeouts', 'sum')).toEqual([57]);
+  });
+
   it('takes the per-bucket minimum when asked (RTT)', () => {
     const metrics = {
       'RoundTripTime:a': series('RoundTripTime', 'a', [T[0], T[1]], [500, 300]),

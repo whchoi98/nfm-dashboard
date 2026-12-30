@@ -97,16 +97,19 @@ function breachTimeline(byMonitor: Record<string, Series>): { t: string; count: 
  * a degraded-monitor timeline and the worst services (reused reliability ratePer).
  * Monitors are the union of flow monitors and CW lanes — either source alone
  * still produces a row (missing side degrades to null availability / zero rates).
+ * `flows` has each flow once and ranks the services; `reports` has it once per
+ * monitor, so that each monitor is scored by all it reported.
  */
 export function scorecardLens(
   flows: FlowEdge[],
   cw: { byMonitor?: Record<string, Series> },
+  reports: FlowEdge[] = flows,
 ): ScorecardResult {
   const byMonitorCw = cw.byMonitor ?? {};
 
   // Per-monitor flow aggregates (FlowEdge.monitor is the grouping key).
   const acc = new Map<string, { bytes: number; retransmissions: number; timeouts: number }>();
-  for (const f of flows) {
+  for (const f of reports) {
     if (f.metric !== 'DATA_TRANSFERRED' && f.metric !== 'RETRANSMISSIONS' && f.metric !== 'TIMEOUTS') continue;
     let slot = acc.get(f.monitor);
     if (!slot) { slot = { bytes: 0, retransmissions: 0, timeouts: 0 }; acc.set(f.monitor, slot); }

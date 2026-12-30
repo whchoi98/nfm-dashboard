@@ -2,8 +2,10 @@ import { it, expect } from 'vitest';
 import { flowAggregates } from './flow-aggregates';
 import type { FlowEdge } from './types';
 
+let n = 0;
+/** Each call is another flow unless it names an edgeHash. */
 const flow = (over: Partial<FlowEdge>): FlowEdge => ({
-  edgeHash: 'h', monitor: 'm', metric: 'DATA_TRANSFERRED', category: 'INTRA_AZ',
+  edgeHash: `h${n++}`, monitor: 'm', metric: 'DATA_TRANSFERRED', category: 'INTRA_AZ',
   bucket: 'b1', value: 0, unit: 'Bytes', a: {}, b: {}, traversedConstructs: [],
   ...over,
 });
@@ -28,6 +30,15 @@ it('labels endpoints pod ns/name > serviceName > ip > instanceId > unknown', () 
     flow({ value: 2, a: {} }),
   ]);
   expect(r.topTalkers.map((t) => t.label)).toEqual(['unknown/p', 'svc-a', 'i-0abc', 'unknown']);
+});
+
+it('an empty name, as the collector stores it, does not hide the address', () => {
+  const none = { podName: '', podNamespace: '', serviceName: '' };
+  const r = flowAggregates([
+    flow({ value: 100, a: { ...none, ip: '10.0.0.1', instanceId: 'i-1' } }),
+    flow({ value: 50, a: { ...none, ip: '10.0.0.2', instanceId: 'i-2' } }),
+  ]);
+  expect(r.topTalkers).toEqual([{ label: '10.0.0.1', value: 100 }, { label: '10.0.0.2', value: 50 }]);
 });
 
 it('caps top talkers at n (default 8)', () => {
@@ -73,4 +84,11 @@ it('empty input -> no talkers, all-zero categories', () => {
   const r = flowAggregates([]);
   expect(r.topTalkers).toEqual([]);
   expect(Object.values(r.byCategory).every((v) => v === 0)).toBe(true);
+});
+
+it('counts a flow once that two monitors report', () => {
+  const both = { edgeHash: 'both', value: 100, a: { podNamespace: 'shop', podName: 'api-1' } };
+  const r = flowAggregates([flow({ ...both, monitor: 'nfm-eks-demo' }), flow({ ...both, monitor: 'nfm-vpc-all' })]);
+  expect(r.topTalkers).toEqual([{ label: 'shop/api-1', value: 100 }]);
+  expect(r.byCategory.INTRA_AZ).toBe(100);
 });

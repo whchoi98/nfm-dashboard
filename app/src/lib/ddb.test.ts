@@ -901,3 +901,47 @@ describe('isFlowsWindowCached', () => {
     expect(await isFlowsWindowCached(12)).toBe(false);
   });
 });
+
+describe('flows that two monitors report', () => {
+  const prevMonitors = process.env.MONITORS;
+  beforeEach(() => {
+    process.env.MONITORS = 'nfm-vpc-all=,nfm-eks-demo=eks-demo';
+    vi.useFakeTimers();
+    ddbMock.on(QueryCommand).callsFake((input) => {
+      const [, bucket, monitor] = ((input.ExpressionAttributeValues ?? {})[':pk'] as string).split('#');
+      const row = (edgeHash: string, value: number) =>
+        ({ edgeHash, bucket, monitor, metric: 'DATA_TRANSFERRED', category: 'INTER_AZ', value });
+      return { Items: monitor === 'nfm-vpc-all' ? [row('both', 10), row('vpc-only', 1)] : [row('both', 10)] };
+    });
+  });
+  afterEach(() => {
+    if (prevMonitors === undefined) delete process.env.MONITORS;
+    else process.env.MONITORS = prevMonitors;
+  });
+  const brief = (flows: { edgeHash: string; monitor: string }[]) => flows.map((f) => [f.edgeHash, f.monitor]);
+
+  it('a window has each flow once, as the cluster monitor reported it', async () => {
+    vi.setSystemTime(new Date('2026-09-19T01:02:00Z'));
+    expect(brief(await getFlowsWindow(1))).toEqual([['both', 'nfm-eks-demo'], ['vpc-only', 'nfm-vpc-all']]);
+  });
+
+  it('everyMonitor gives all reports, from the same read', async () => {
+    vi.setSystemTime(new Date('2026-09-19T02:02:00Z'));
+    const [once, all] = await Promise.all([getFlowsWindow(1), getFlowsWindow(1, { everyMonitor: true })]);
+    expect(once).toHaveLength(2);
+    expect(brief(all)).toEqual([['both', 'nfm-eks-demo'], ['both', 'nfm-vpc-all'], ['vpc-only', 'nfm-vpc-all']]);
+    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(2); // one per monitor
+  });
+
+  it('both halves of a pair have each flow once', async () => {
+    vi.setSystemTime(new Date('2026-09-19T03:02:00Z'));
+    const { current, prior } = await getFlowsWindowPair(1);
+    expect([current.length, prior.length]).toEqual([2, 2]);
+  });
+
+  it('hourly rows are counted once too', async () => {
+    vi.setSystemTime(new Date('2026-09-19T04:02:00Z'));
+    const flows = await getFlowsWindow(48);
+    expect(new Set(flows.map((f) => `${f.bucket}|${f.edgeHash}`)).size).toBe(flows.length);
+  });
+});

@@ -8,7 +8,7 @@ Scheduled Lambda (5-minute cycle) that queries CloudWatch Network Flow Monitor (
 - `src/nfm-query.ts` — NFM `runQueryMatrix` (top-contributors queries per metric)
 - `src/wi-query.ts` — workload insights collection
 - `src/dns-collect.ts` / `src/dns-parse.ts` / `src/dns.ts` — CoreDNS log collection and parsing; `dns.ts` `aggregateDns` also computes per-source DNS stats (`bySource`: CoreDNS vs Route53 Resolver — p50/p95 latency, fail rate, `latencySampleCount`) for the G3 resolver-comparison panel (resolver has no per-query latency, so its `latencySampleCount` is 0 and the UI renders "no data")
-- `src/storage.ts` — `writeCycle` / `buildTopology`: DynamoDB write path
+- `src/storage.ts` — `writeCycle` / `buildTopology` (a flow that two monitors report counts once: maximum, not sum): DynamoDB write path
 - `src/rollup.ts` — hour-close rollup pure helpers: `hourBucketOf`, `fiveMinBucketsOfHour`, `eligibleMissingHours`, `mergeHourEdges` (sum counters / mean RTT, top-200 cap)
 - `src/rollup-store.ts` — hour-close rollup I/O: `runRollupStep` reads `HROLL#done` markers + raw 5-min partitions, writes `HFLOW#<hour>#<monitor>` rows and the completion marker (idempotent, ≤6 hours/cycle newest-first, 7d auto-backfill)
 - `src/categories.ts` — destination-category classification per cycle

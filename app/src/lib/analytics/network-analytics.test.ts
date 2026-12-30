@@ -237,3 +237,14 @@ describe('networkAnalyticsLens — empty input', () => {
     expect(Number.isFinite(res.totalRetrans)).toBe(true);
   });
 });
+
+describe('networkAnalyticsLens — a table per monitor', () => {
+  it('takes the pairs from every report and the totals from the flows counted once', () => {
+    const shared = flow({ metric: 'DATA_TRANSFERRED', value: 100, monitor: 'nfm-eks-demo' });
+    const vpcOnly = flow({ metric: 'DATA_TRANSFERRED', value: 5, monitor: 'nfm-vpc-all', edgeHash: 'e2' });
+    const reports = [shared, { ...shared, monitor: 'nfm-vpc-all' }, vpcOnly];
+    const res = networkAnalyticsLens([shared, vpcOnly], { sourceScope: 'monitor', destScope: 'namespace', reports });
+    expect(res.pairs.map((p) => [p.source, p.bytes])).toEqual([['nfm-vpc-all', 105], ['nfm-eks-demo', 100]]);
+    expect(res.totalBytes).toBe(105);
+  });
+});

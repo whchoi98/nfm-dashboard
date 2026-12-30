@@ -561,6 +561,7 @@
   "cost.byCluster": "Cost by cluster",
   "cost.byNamespace": "Cost by namespace",
   "cost.byMonitor": "Cost by monitor",
+  "cost.byMonitorNote": "Where monitors overlap, these can add up to more than the total cost.",
   "cost.byCategory": "Cost by category",
   "cost.savings": "Savings opportunities",
   "cost.trend": "Billed cost trend",

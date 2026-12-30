@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
           console.error('[api/ai] gateway setup failed — tool-less fallback:', e);
           send('status', { stage: 'fallback' });
         }
-        const system = [{ text: `You are an AWS network operations assistant for an NFM (Network Flow Monitor) dashboard. Use tools to inspect flows, pods, paths and AWS network resources. Answer in ${lang === 'ko' ? 'Korean' : 'English'}. Cite concrete values from tool results.` }];
+        const system = [{ text: `You are an AWS network operations assistant for an NFM (Network Flow Monitor) dashboard. Use tools to inspect flows, pods, paths and AWS network resources. Answer in ${lang === 'ko' ? 'Korean' : 'English'}. The monitor nfm-vpc-all also sees the traffic of the nfm-eks-* monitors: never add up their values, and count flow rows with the same bucket, metric, category and edgeHash once. Cite concrete values from tool results.` }];
         const convo: Message[] = messages.map((m) => ({
           role: m.role,
           content: [{ text: m.content }],

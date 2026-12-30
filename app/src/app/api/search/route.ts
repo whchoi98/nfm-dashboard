@@ -14,7 +14,8 @@ export async function GET(req: Request) {
     const q = new URL(req.url).searchParams.get('q') ?? '';
     if (q.trim().length < MIN_QUERY_LENGTH) return Response.json({ results: [] });
 
-    const [topology, flows, dns] = await Promise.all([getTopology(), getFlowsWindow(), getDns()]);
+    const [topology, flows, dns] = await Promise.all([getTopology(),
+      getFlowsWindow(12, { everyMonitor: true }), getDns()]); // monitor names are searchable
     return Response.json({ results: searchEntities(q, { topology, flows, dns }) });
   } catch (e) {
     console.error('[api/search]', e);
