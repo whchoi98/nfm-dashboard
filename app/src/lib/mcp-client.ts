@@ -90,10 +90,10 @@ export async function mcpCall(
 
 const toolsCache = new Map<string, { tools: McpTool[]; at: number }>();
 
-/** List gateway tools (paginated via nextCursor), 5-minute module cache. */
-export async function listTools(url: string): Promise<McpTool[]> {
+/** List gateway tools (paginated via nextCursor), 5-minute module cache. `cached`: the gateway was not asked. */
+export async function listTools(url: string): Promise<{ tools: McpTool[]; cached: boolean }> {
   const hit = toolsCache.get(url);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.tools;
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { tools: hit.tools, cached: true };
   const tools: McpTool[] = [];
   let cursor: string | undefined;
   do {
@@ -102,7 +102,7 @@ export async function listTools(url: string): Promise<McpTool[]> {
     cursor = result.nextCursor as string | undefined;
   } while (cursor);
   toolsCache.set(url, { tools, at: Date.now() });
-  return tools;
+  return { tools, cached: false };
 }
 
 /**
@@ -118,7 +118,10 @@ function isErrorResponse(text: string): boolean {
   }
 }
 
-/** Call a gateway tool; returns the first text content block and whether the tool reported an error. */
+/**
+ * Call a gateway tool; returns the first text content block and whether the tool reported an error.
+ * Throws when the gateway did not deliver the call.
+ */
 export async function callTool(
   url: string,
   name: string,

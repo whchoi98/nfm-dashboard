@@ -21,8 +21,8 @@ Cognito Hosted UI (authorization code + PKCE, public client). The Next.js middle
 | GET | `/api/home` | Summary, rankings and error-rate series of one role view from the flows window. Query: `view` (`infra` \| `network` \| `kubernetes`, unknown falls back to `network`), `buckets`, `namespace`, `category` | `{ view, buckets, errorRates[], ... }` (`HomePayload`) |
 | GET | `/api/attention` | Items for "needs attention now": the last 12 buckets against the 12 before. Query: `retrans`, `timeout`, `sigma` | `{ items[] }` |
 | GET | `/api/status` | Last collection cycle and its age in seconds; all null before the first cycle | `{ cycleTs, stats, ageSeconds }` |
-| GET | `/api/system` | State of the system map: last collection and its age, the last 24 collections (oldest first), four CloudWatch metrics of the archive over 15 minutes (`null` when they could not be read) | `{ checkedAt, collect: { cycleTs, ageSeconds, stats }, history[], archive }` (`SystemPayload`) |
-| GET | `/api/system/trace` | Runs three reads of the operations home once and times them. Sent with `no-store`; a failed source is `ok: false`, not an error status | `{ serverMs, dynamodb: { ok, ms, cached }, cloudwatch: { ok, ms, cached } }` (`TracePayload`) |
+| GET | `/api/system` | State of the system map: last collection and its age (`null` when the record is dated more than 60 s ahead), the last 24 collections (oldest first), four CloudWatch metrics of the archive over 15 minutes (`null` when they could not be read) | `{ checkedAt, collect: { cycleTs, ageSeconds, stats }, history[], archive }` (`SystemPayload`) |
+| GET | `/api/system/trace` | Runs three reads of the operations home once, side by side, and times each: the collection record, the flows and the CloudWatch metrics. Sent with `no-store`; a failed read is `ok: false`, not an error status | `{ serverMs, record: { ok, ms }, flows: { ok, ms, cached }, cloudwatch: { ok, ms, cached } }` (`TracePayload`) |
 | GET | `/api/flows` | Flow edges for a 5-min bucket, or a pod's flows. Query: `bucket`, `monitor`, `ns`+`pod` (must be paired, else 400), `limit` (1–1000, default 200) | `{ flows: FlowEdge[] }` |
 | GET | `/api/paths` | Time series for one edge. Query: `edge` (required, else 400); returns up to 288 bucket#metric items (~6h of 5-min buckets, newest first) | `{ series[], latest }` |
 | GET | `/api/topology` | Latest topology snapshot | `{ generatedAt, nodes[], edges[] }` |
@@ -48,7 +48,7 @@ Lens routes accept `range` (`15m` \| `1h` \| `3h` \| `24h` → bucket count), `n
 
 ### AI (Bedrock, SSE streaming)
 
-Both routes return `text/event-stream` (`maxDuration = 300`) with events: `status` (stages incl. `keepalive` every 15s, `tool:<name>`, `fallback`), `chunk` (`{delta}`), `followups` (`{questions[]}`), `done` (`{content, elapsedMs, model, ...}`), `error` (`{message}`). `/api/ai` also sends `tools_ready` (`{count, ms}`) once the tool list is there and `tool_end` (`{name, ok, ms}`) after each tool; clients ignore events they do not know. `lang` resolves body field → `Accept-Language` → `ko`.
+Both routes return `text/event-stream` (`maxDuration = 300`) with events: `status` (stages incl. `keepalive` every 15s, `tool:<name>`, `fallback`), `chunk` (`{delta}`), `followups` (`{questions[]}`), `done` (`{content, elapsedMs, model, ...}`), `error` (`{message}`). `/api/ai` also sends `tools_ready` (`{count, ms, cached}`) once the tool list is there and `tool_end` (`{name, ok, delivered, ms}`) after each tool, where `delivered: false` means that the gateway did not deliver the call; clients ignore events they do not know. `lang` resolves body field → `Accept-Language` → `ko`.
 
 | Method | Path | Purpose | Request body |
 |--------|------|---------|--------------|

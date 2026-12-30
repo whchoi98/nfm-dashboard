@@ -19,7 +19,8 @@ const payload = (collect: Partial<SystemPayload['collect']> = {}): SystemPayload
 });
 
 const trace: TracePayload = {
-  serverMs: 240, dynamodb: { ok: true, ms: 31, cached: false }, cloudwatch: { ok: true, ms: 220, cached: false },
+  serverMs: 240, record: { ok: true, ms: 9 }, flows: { ok: true, ms: 31, cached: false },
+  cloudwatch: { ok: true, ms: 220, cached: false },
 };
 /** The answer to an AI question, which stays open until the test closes it. */
 let answer: ReadableStreamDefaultController<Uint8Array>;
@@ -119,6 +120,69 @@ describe('/system', () => {
     expect(node('collector').textContent).toContain('4분 전');
   });
 
+  /** The page shows no value of an earlier answer and says why. */
+  const expectNotAvailable = () => {
+    for (const id of ['collector', 'nfm', 'dynamodb', 's3']) {
+      expect(node(id).textContent, id).toContain('확인할 수 없음');
+    }
+    expect(document.body.textContent).not.toContain('3분 전');
+    expect(screen.getByRole('status').textContent).toContain('상태를 가져오지 못했습니다');
+  };
+
+  it('an answer older than 120 s is no longer shown when the polls do not settle', async () => {
+    vi.useFakeTimers();
+    await open();
+    reply = () => new Promise(() => {});
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(node('collector').textContent).toContain('3분 전');
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expectNotAvailable();
+    // Each hanging poll was given up when the next one was due.
+    expect(fetchMock.mock.calls.map(([, init]) => init!.signal!.aborted)).toEqual([false, true, false]);
+
+    reply = () => Response.json(payload({ ageSeconds: 260 }));
+    await act(() => vi.advanceTimersByTimeAsync(58_000));
+    expect(node('collector').textContent).toContain('4분 전');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('after a sleep the old answer is not shown as the current one', async () => {
+    vi.useFakeTimers();
+    await open();
+    reply = () => new Promise(() => {});
+    // Timers stand still during a sleep; the clock goes on.
+    vi.setSystemTime(Date.now() + 8 * 3_600_000);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expectNotAvailable();
+  });
+
+  it('asks at once when it becomes visible, and hides an old answer until the new one is there', async () => {
+    vi.useFakeTimers();
+    await open();
+    const see = (state: DocumentVisibilityState) => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      return act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    };
+    let settle!: (r: Response) => void;
+    reply = () => new Promise((resolve) => { settle = resolve; });
+    await see('hidden');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await see('visible');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expectNotAvailable();
+    await act(async () => settle(Response.json(payload({ ageSeconds: 60 }))));
+    expect(node('collector').textContent).toContain('1분 전');
+    vi.restoreAllMocks();
+  });
+
+  it('401 asks to sign in again and promises no retry', async () => {
+    reply = () => Response.json({ error: 'unauthorized' }, { status: 401 });
+    await open();
+    expect(screen.getByRole('status').textContent).toBe('세션이 만료되었습니다. 다시 로그인해 주세요.');
+    expect(node('collector').textContent).toContain('확인할 수 없음');
+  });
+
   it('a stopped collection is delayed, and its last values are marked as those of the last collection', async () => {
     reply = () => Response.json(payload({ ageSeconds: 1500 }));
     await open();
@@ -214,7 +278,7 @@ describe('/system', () => {
 
     fireEvent.click(tab('AI 질문'));
     expect(node('gateway').getAttribute('data-state')).toBe('active');
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: '질문 보내기' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: '질문 보내기' }).getAttribute('aria-disabled')).toBe('true');
     expect(fetchMock.mock.calls.filter(([url]) => url === '/api/ai')).toHaveLength(1);
     unmount();
     expect(signal!.aborted).toBe(true);

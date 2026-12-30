@@ -9,7 +9,8 @@ import { TracePanel } from './TracePanel';
 
 const server = (over: Partial<TracePayload> = {}): TracePayload => ({
   serverMs: 240,
-  dynamodb: { ok: true, ms: 31, cached: false },
+  record: { ok: true, ms: 9 },
+  flows: { ok: true, ms: 31, cached: false },
   cloudwatch: { ok: true, ms: 220, cached: false },
   ...over,
 });
@@ -48,6 +49,8 @@ afterEach(() => {
 
 const show = () => render(<LanguageProvider><Harness /></LanguageProvider>);
 const button = () => screen.getByRole<HTMLButtonElement>('button', { name: '요청 보내기' });
+/** Busy it can keep the focus, so it is not disabled. */
+const isBusy = () => button().getAttribute('aria-disabled') === 'true';
 const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 const press = async () => {
   fireEvent.click(button());
@@ -56,7 +59,7 @@ const press = async () => {
 const node = (id: string) => screen.getByRole('img').querySelector<SVGGElement>(`[data-node="${id}"]`)!;
 const status = () => screen.getByRole('status').textContent;
 
-it('요청 보내기 calls /api/system/trace once and is disabled until it ends', async () => {
+it('요청 보내기 calls /api/system/trace once and does nothing more until it ends', async () => {
   reply = async () => {
     await wait(400);
     return Response.json(server());
@@ -66,13 +69,13 @@ it('요청 보내기 calls /api/system/trace once and is disabled until it ends'
   expect(fetchMock).not.toHaveBeenCalled();
 
   await press();
-  expect(button().disabled).toBe(true);
+  expect(isBusy()).toBe(true);
   expect(node('app').getAttribute('data-state')).toBe('active');
   fireEvent.click(button());
   await pass(399);
-  expect(button().disabled).toBe(true);
+  expect(isBusy()).toBe(true);
   await pass(1);
-  expect(button().disabled).toBe(false);
+  expect(isBusy()).toBe(false);
   expect(node('app').getAttribute('data-state')).toBe('ok');
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/system/trace']);
 
@@ -95,7 +98,7 @@ it('total time runs from the click to the parsed body, and x-amz-cf-pop is read 
   show();
   await press();
   await pass(399);
-  expect(button().disabled).toBe(true);
+  expect(isBusy()).toBe(true);
   await pass(1);
   expect(node('browser').textContent).toContain('400 ms');
   expect(node('alb').textContent).toContain('네트워크 160 ms');
@@ -105,6 +108,39 @@ it('total time runs from the click to the parsed body, and x-amz-cf-pop is read 
   expect(status()).toContain('전체 400 ms');
 });
 
+it('the button keeps the focus while the request runs and after it', async () => {
+  reply = async () => {
+    await wait(400);
+    return Response.json(server());
+  };
+  show();
+  button().focus();
+  await press();
+  expect(isBusy()).toBe(true);
+  expect(button().disabled).toBe(false);
+  expect(document.activeElement).toBe(button());
+  fireEvent.click(button());
+  await pass(400);
+  expect(document.activeElement).toBe(button());
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('a slow DynamoDB is seen also when the flows were cached', async () => {
+  reply = async () => {
+    await wait(4060);
+    return Response.json(server({ serverMs: 4005, record: { ok: true, ms: 4000 },
+      flows: { ok: true, ms: 0, cached: true }, cloudwatch: { ok: true, ms: 0, cached: true } }));
+  };
+  show();
+  await press();
+  await pass(4060);
+  expect(node('dynamodb').textContent).toContain('4000 ms');
+  expect(node('app').textContent).toContain('서버 4005 ms');
+  expect(node('alb').textContent).toContain('네트워크 55 ms');
+  expect(node('browser').textContent).toContain('4060 ms');
+  expect(node('cloudwatch').textContent).toContain('캐시 사용');
+});
+
 it('a second request replaces the first result', async () => {
   show();
   await press();
@@ -112,14 +148,14 @@ it('a second request replaces the first result', async () => {
 
   reply = async () => {
     await wait(50);
-    return Response.json(server({ dynamodb: { ok: true, ms: 1, cached: true } }));
+    return Response.json(server({ record: { ok: true, ms: 7 }, flows: { ok: true, ms: 0, cached: true } }));
   };
   await press();
   // Nothing of the first one is left while the second is under way.
   expect(node('dynamodb').textContent).toContain('아직 측정하지 않음');
   expect(status()).not.toContain('ms');
   await pass(50);
-  expect(node('dynamodb').textContent).toContain('캐시 사용');
+  expect(node('dynamodb').textContent).toContain('7 ms');
   expect(node('browser').textContent).toContain('50 ms');
 });
 
@@ -130,7 +166,7 @@ it('401 is shown as a login problem, not as a server failure', async () => {
   expect(status()).toBe('세션이 만료되었습니다. 다시 로그인해 주세요.');
   expect(node('alb').getAttribute('data-state')).toBe('failed');
   expect(node('dynamodb').getAttribute('data-state')).toBe('unknown');
-  expect(button().disabled).toBe(false);
+  expect(isBusy()).toBe(false);
 });
 
 it.each([
@@ -150,7 +186,7 @@ it('a request without an answer in 30 s is aborted and shown as failed', async (
   show();
   await press();
   await pass(29_999);
-  expect(button().disabled).toBe(true);
+  expect(isBusy()).toBe(true);
   await pass(1);
   expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(true);
   expect(status()).toContain('30초 안에 응답이 오지 않아');

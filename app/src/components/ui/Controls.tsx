@@ -30,18 +30,22 @@ export function Card({
   );
 }
 
-/** The one action of a card or a page. Disabled it stays readable. */
-export function PrimaryButton({ onClick, disabled, children }: {
+/** The one action of a card or a page. While `busy` it does nothing, but it stays readable and keeps the focus. */
+export function PrimaryButton({ onClick, busy, children, ref }: {
   onClick: () => void;
-  disabled?: boolean;
+  busy?: boolean;
   children: React.ReactNode;
+  ref?: React.Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={ref}
       type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className="min-h-9 rounded-lg bg-ink px-4 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 dark:bg-white dark:text-ink"
+      onClick={busy ? undefined : onClick}
+      aria-disabled={busy || undefined}
+      className={`min-h-9 rounded-lg bg-ink px-4 text-sm font-medium text-white dark:bg-white dark:text-ink ${
+        busy ? 'cursor-default opacity-60' : 'hover:opacity-90'
+      }`}
     >
       {children}
     </button>

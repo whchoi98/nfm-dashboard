@@ -43,8 +43,8 @@ async function read(now: number): Promise<{ values: ArchiveMetrics; complete: bo
     let complete = true;
     METRICS.forEach((m, i) => {
       const result = res.MetricDataResults?.find((r) => r.Id === `m${i}`);
-      // A query can fail on its own inside a successful response.
-      if (!result || result.StatusCode === 'InternalError' || result.StatusCode === 'Forbidden') {
+      // A query can fail on its own inside a successful response, and a part of its points is not its value.
+      if (result?.StatusCode !== 'Complete') {
         console.error('[archive-metrics]', m.name, result?.StatusCode ?? 'missing');
         complete = false;
         return;

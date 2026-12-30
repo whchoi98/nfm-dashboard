@@ -183,8 +183,8 @@ describe('collectState', () => {
   it('every text is translated and gets all its placeholders', () => {
     const views = [view({ age: 901, stats: { throttled: 1 } }), view({ stats: { failed: 1, succeeded: 59 } }),
       view({ archive: { errors: 1 } }), view({ archive: { incomingRecords: 0 } }), view({ stats: { throttled: 1 } }),
-      done(), done({ dynamodb: { cached: true } }),
-      done({ dynamodb: { cached: true }, cloudwatch: { cached: true } })];
+      done(), done({ flows: { cached: true } }), done({ cloudwatch: { cached: true } }),
+      done({ flows: { cached: true }, cloudwatch: { cached: true } })];
     for (const dict of [ko, en] as Record<string, string>[]) {
       for (const t of views.flatMap(texts)) {
         const filled = dict[t.key]?.replace(/\{(\w+)\}/g, (m, name) => String(t.vars?.[name] ?? m));
@@ -201,8 +201,8 @@ const REQUEST_NODES = TRACE_NODES.slice(0, 4);
 const REQUEST_EDGES = TRACE_EDGES.slice(0, 3);
 
 function done(over: {
-  totalMs?: number; pop?: string | null; serverMs?: number;
-  dynamodb?: Partial<TracePayload['dynamodb']>; cloudwatch?: Partial<TracePayload['cloudwatch']>;
+  totalMs?: number; pop?: string | null; serverMs?: number; record?: Partial<TracePayload['record']>;
+  flows?: Partial<TracePayload['flows']>; cloudwatch?: Partial<TracePayload['cloudwatch']>;
 } = {}): MapView {
   return traceState({
     status: 'done',
@@ -210,7 +210,8 @@ function done(over: {
     pop: over.pop === undefined ? 'ICN57-P1' : over.pop,
     server: {
       serverMs: over.serverMs ?? 180,
-      dynamodb: { ok: true, ms: 170, cached: false, ...over.dynamodb },
+      record: { ok: true, ms: 12, ...over.record },
+      flows: { ok: true, ms: 170, cached: false, ...over.flows },
       cloudwatch: { ok: true, ms: 90, cached: false, ...over.cloudwatch },
     },
   });
@@ -229,7 +230,7 @@ describe('traceState', () => {
     expect(v.nodes.browser).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 250 }) });
     expect(v.nodes.cloudfront).toEqual({ state: 'ok', value: text('system.v.pop', { pop: 'ICN57-P1' }) });
     expect(v.nodes.alb).toEqual({ state: 'ok', value: text('system.v.network', { ms: 70 }) });
-    expect(v.nodes.app).toEqual({ state: 'ok', value: text('system.v.cacheMiss') });
+    expect(v.nodes.app).toEqual({ state: 'ok', value: text('system.v.server', { ms: 180 }) });
     expect(v.nodes.dynamodb).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 170 }) });
     expect(v.nodes.cloudwatch).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 90 }) });
     for (const id of TRACE_EDGES) expect(v.edges[id], id).toBe('ok');
@@ -240,41 +241,50 @@ describe('traceState', () => {
     expect(done({ totalMs: 100, serverMs: 120 }).steps.connect.value).toEqual(text('system.v.network', { ms: 0 }));
   });
 
-  it('a cached window shows system.v.cacheHit on the app and the DynamoDB read', () => {
-    const v = done({ dynamodb: { cached: true, ms: 4 } });
-    expect(v.nodes.app.value).toEqual(text('system.v.cacheHit'));
-    expect(v.steps.cache.value).toEqual(text('system.v.cacheHit'));
-    expect(v.nodes.dynamodb).toEqual({ state: 'ok', value: text('system.v.cacheUsed') });
-    expect(v.nodes.cloudwatch.value).toEqual(text('system.v.ms', { ms: 90 }));
+  it('a slow collection record is the DynamoDB time also when the flows are cached', () => {
+    const v = done({ totalMs: 4060, serverMs: 4005, record: { ms: 4000 }, flows: { cached: true, ms: 1 },
+      cloudwatch: { cached: true, ms: 0 } });
+    const slow = text('system.v.ms', { ms: 4000 });
+    expect(v.nodes.dynamodb).toEqual({ state: 'ok', value: slow });
+    expect(v.steps.read).toEqual({ state: 'ok', value: slow, note: text('system.note.bothCached') });
+    // Network and server add up to the total.
+    expect(v.nodes.alb.value).toEqual(text('system.v.network', { ms: 55 }));
+    expect(v.nodes.app.value).toEqual(text('system.v.server', { ms: 4005 }));
+    expect(v.nodes.browser.value).toEqual(text('system.v.ms', { ms: 4060 }));
   });
 
-  // [flows cached, CloudWatch cached, value of the read step, its note]
+  // [flows cached, CloudWatch cached, ms of the read step, its note]
   it.each([
-    [false, false, text('system.v.ms', { ms: 170 }), null],
-    [true, false, text('system.v.ms', { ms: 90 }), text('system.v.cacheUsed')],
-    [false, true, text('system.v.ms', { ms: 170 }), text('system.v.cacheUsed')],
-    [true, true, text('system.v.cacheUsed'), null],
-  ])('the read step times only what was read (flows cached %s, CloudWatch cached %s)', (db, cw, value, note) => {
-    const v = done({ dynamodb: { cached: db }, cloudwatch: { cached: cw } });
-    expect(v.steps.read).toEqual({ state: 'ok', value, note });
-    expect(v.nodes.dynamodb.value).toEqual(db ? text('system.v.cacheUsed') : text('system.v.ms', { ms: 170 }));
+    [false, false, 170, null],
+    [true, false, 90, text('system.note.flowsCached')],
+    [false, true, 170, text('system.note.metricsCached')],
+    [true, true, 12, text('system.note.bothCached')],
+  ])('the read step takes as long as its slowest read (flows cached %s, CloudWatch cached %s)', (db, cw, ms, note) => {
+    const v = done({ flows: { cached: db, ms: db ? 0 : 170 }, cloudwatch: { cached: cw } });
+    expect(v.steps.read).toEqual({ state: 'ok', value: text('system.v.ms', { ms }), note });
+    // The collection record is read every time, so DynamoDB always has a time.
+    expect(v.nodes.dynamodb.value).toEqual(text('system.v.ms', { ms: db ? 12 : 170 }));
     expect(v.nodes.cloudwatch).toEqual(
       { state: 'ok', value: cw ? text('system.v.cacheUsed') : text('system.v.ms', { ms: 90 }) });
     expect(v.edges['app-cloudwatch']).toBe('ok');
-    // The app node tells about the flows only.
-    expect(v.nodes.app.value).toEqual(text(db ? 'system.v.cacheHit' : 'system.v.cacheMiss'));
+    expect(v.steps.cache.value).toEqual(text(db ? 'system.v.cacheHit' : 'system.v.cacheMiss'));
   });
 
-  it('a reused CloudWatch answer that was quicker than the flows is not the step time', () => {
-    const v = done({ dynamodb: { ms: 40 }, cloudwatch: { ms: 90, cached: true } });
+  it('a slow check for a new collection counts for DynamoDB also when the flows are then reused', () => {
+    expect(done({ flows: { cached: true, ms: 900 } }).nodes.dynamodb.value).toEqual(text('system.v.ms', { ms: 900 }));
+  });
+
+  it('a reused CloudWatch answer is not the step time', () => {
+    const v = done({ flows: { ms: 40 }, cloudwatch: { ms: 90, cached: true } });
     expect(v.steps.read.value).toEqual(text('system.v.ms', { ms: 40 }));
   });
 
   it('a failed source is failed without a value, and so is the read step', () => {
-    for (const source of ['dynamodb', 'cloudwatch'] as const) {
-      const v = done({ [source]: { ok: false } });
+    for (const read of ['record', 'flows', 'cloudwatch'] as const) {
+      const v = done({ [read]: { ok: false } });
+      const source = read === 'cloudwatch' ? 'cloudwatch' : 'dynamodb';
       const other = source === 'dynamodb' ? 'cloudwatch' : 'dynamodb';
-      expect(v.nodes[source], source).toEqual({ state: 'failed', value: null });
+      expect(v.nodes[source], read).toEqual({ state: 'failed', value: null });
       expect(v.edges[`app-${source}`]).toBe('failed');
       expect(v.steps.read).toEqual({ state: 'failed', value: null, note: null });
       expect(v.nodes[other].state).toBe('ok');
@@ -336,8 +346,12 @@ const DDB_TOOL = 'ddb-mcp-target___get_top_talkers';
 
 const sent: AskEvent = { type: 'sent', at: 0 };
 const status = (at: number, stage: string): AskEvent => ({ type: 'status', stage, at });
-const ready = (at: number): AskEvent => ({ type: 'tools_ready', count: 27, ms: 400, at });
-const end = (at: number, name: string, ok: boolean, ms: number): AskEvent => ({ type: 'tool_end', name, ok, ms, at });
+const ready = (at: number): AskEvent => ({ type: 'tools_ready', count: 27, ms: 400, cached: false, at });
+const end = (at: number, name: string, ok: boolean, ms: number): AskEvent =>
+  ({ type: 'tool_end', name, ok, delivered: true, ms, at });
+/** A call that the Gateway did not deliver. */
+const lost = (at: number, name: string, ms = 120): AskEvent =>
+  ({ type: 'tool_end', name, ok: false, delivered: false, ms, at });
 const chunk = (at: number): AskEvent => ({ type: 'chunk', at });
 const finished = (at: number): AskEvent =>
   ({ type: 'done', at, model: 'm', usedTools: [NFM_TOOL] });
@@ -588,6 +602,56 @@ describe('askState', () => {
     }
   });
 
+  const reused: AskEvent = { type: 'tools_ready', count: 27, ms: 0, cached: true, at: 2 };
+
+  it('a list that was not read has no time in the log either', () => {
+    const { log } = askState([{ type: 'sent', at: 0 }, { type: 'status', stage: 'connecting', at: 1 }, reused]);
+    expect(log[1]).toEqual({ at: 1, text: text('system.v.toolList'), ok: true, ms: null });
+  });
+
+  it('a tool list from the cache shows that on the gateway, and no time', () => {
+    const v = askState([sent, status(1, 'connecting'), reused]);
+    expect(v.nodes.gateway).toEqual({ state: 'ok', value: text('system.v.cacheUsed') });
+    expect(v.steps.prepare.value).toEqual(text('system.v.toolCount', { n: 27 }));
+  });
+
+  it('a call that the gateway did not deliver fails the gateway; nothing is known about the tool', () => {
+    const events = [sent, status(1, 'connecting'), reused, status(3, `tool:${NFM_TOOL}`), lost(123, NFM_TOOL)];
+    const v = askState(events);
+    expect(inState(v, 'failed')).toEqual(['app-gateway', 'gateway', 'step:tool']);
+    expect(v.nodes.gateway).toEqual({ state: 'failed', value: null });
+    expect(v.nodes.toolNfm).toEqual({ state: 'unknown', value: null });
+    expect(v.edges['gateway-toolNfm']).toBe('unknown');
+    expect(v.steps.tool).toEqual(
+      { state: 'failed', value: text('system.v.ms', { ms: 120 }), note: text('system.note.notDelivered') });
+    expect(v.log.at(-1)).toEqual({ at: 3, text: text('system.v.tool', { name: 'list_monitors' }), ok: false, ms: 120 });
+    // The answer goes on and hides neither.
+    const over = askState([...events, status(124, 'analyzing'), chunk(900), finished(1000)]);
+    expect(inState(over, 'failed')).toEqual(['app-gateway', 'gateway', 'step:tool']);
+    expect(over.nodes.toolNfm).toEqual({ state: 'unknown', value: null });
+  });
+
+  it('a retry that the gateway delivers clears the failure of the gateway; another tool does not', () => {
+    const start = [...calls(), status(5, `tool:${NFM_TOOL}`), lost(9, NFM_TOOL)];
+    const retried = askState([...start, status(10, `tool:${NFM_TOOL}`), end(20, NFM_TOOL, true, 8)]);
+    expect(inState(retried, 'failed')).toEqual([]);
+    expect(retried.nodes.gateway).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 400 }) });
+    expect(retried.nodes.toolNfm).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 8 }) });
+    expect(retried.steps.tool.note).toBeNull();
+
+    const other = askState([...start, status(10, `tool:${DDB_TOOL}`), end(20, DDB_TOOL, true, 8)]);
+    expect(inState(other, 'failed')).toEqual(['app-gateway', 'gateway', 'step:tool']);
+    expect(other.nodes.toolNfm.state).toBe('unknown');
+    expect(other.nodes.toolDdb.state).toBe('ok');
+  });
+
+  it('a tool that reported an error stays failed when a later call of its target is not delivered', () => {
+    const v = askState([...calls([NFM_TOOL, false]), status(30, `tool:${OTHER_NFM_TOOL}`), lost(40, OTHER_NFM_TOOL)]);
+    // Its value was that of the call before.
+    expect(v.nodes.toolNfm).toEqual({ state: 'failed', value: null });
+    expect(v.nodes.gateway.state).toBe('failed');
+  });
+
   it.each([
     ['while it arrives', []],
     ['after a tool that followed it', [status(3000, `tool:${NFM_TOOL}`), end(3500, NFM_TOOL, true, 500),
@@ -600,7 +664,7 @@ describe('askState', () => {
 
   it('every text is translated and gets all its placeholders', () => {
     const views = [...recorded.map((_, i) => after(i + 1)), askState([sent, status(1, 'connecting'), status(2, 'fallback')]),
-      askState([sent, stopped(9)])];
+      askState([sent, stopped(9)]), askState([...calls(), status(5, `tool:${NFM_TOOL}`), lost(9, NFM_TOOL)])];
     for (const dict of [ko, en] as Record<string, string>[]) {
       for (const t of views.flatMap((v) => [...texts(v), ...v.log.map((r) => r.text)])) {
         const filled = dict[t.key]?.replace(/\{(\w+)\}/g, (m, name) => String(t.vars?.[name] ?? m));

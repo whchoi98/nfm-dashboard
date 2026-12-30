@@ -206,8 +206,8 @@ npm workspaces monorepo (`infra`, `app`, `collector`) plus Python directories (`
 
 ```text
 nfm-dashboard/
-  infra/       # AWS CDK (TypeScript) — 5 stacks: NfmDash-Data, NfmDash-Onboarding,
-               #   NfmDash-AgentCore, NfmDash-App, NfmDash-Ops
+  infra/       # AWS CDK (TypeScript) — 7 stacks: NfmDash-Data, NfmDash-Onboarding,
+               #   NfmDash-AgentCore, NfmDash-Dns, NfmDash-Eks, NfmDash-App, NfmDash-Ops
                #   (NfmDash-Data also hosts the flow-archive pipeline:
                #    DynamoDB Stream -> transform Lambda -> Firehose -> S3/Parquet -> Glue + Athena)
   app/         # Next.js 16 full stack (App Router, Tailwind v4, React Flow topology,
@@ -519,8 +519,8 @@ npm workspaces 모노레포(`infra`, `app`, `collector`) + Python 디렉터리(`
 
 ```text
 nfm-dashboard/
-  infra/       # AWS CDK (TypeScript) — 5개 스택: NfmDash-Data, NfmDash-Onboarding,
-               #   NfmDash-AgentCore, NfmDash-App, NfmDash-Ops
+  infra/       # AWS CDK (TypeScript) — 7개 스택: NfmDash-Data, NfmDash-Onboarding,
+               #   NfmDash-AgentCore, NfmDash-Dns, NfmDash-Eks, NfmDash-App, NfmDash-Ops
                #   (NfmDash-Data는 플로우 아카이브 파이프라인도 호스팅:
                #    DynamoDB Stream -> transform Lambda -> Firehose -> S3/Parquet -> Glue + Athena)
   app/         # Next.js 16 풀스택 (App Router, Tailwind v4, React Flow 토폴로지,

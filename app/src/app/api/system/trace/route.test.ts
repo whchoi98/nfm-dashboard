@@ -53,22 +53,46 @@ it('runs exactly getCollectionStatus, getFlowsWindow(12) and getNfmMetrics(60)',
   expect((await res).status).toBe(200);
 });
 
-it('answers with the times of both sources, the DynamoDB one up to its last read', async () => {
+it('answers with the time of each read; that of the flows contains the check whether they are current', async () => {
   expect(await (await answer()).json()).toEqual({
     serverMs: 305,
-    dynamodb: { ok: true, ms: 300, cached: false },
+    record: { ok: true, ms: 20 },
+    flows: { ok: true, ms: 305, cached: false },
     cloudwatch: { ok: true, ms: 100, cached: false },
   });
 });
 
-it('checks the cache before it reads', async () => {
+it('a slow collection record has its own time when the flows are cached', async () => {
+  isCached.mockImplementation(async () => true);
+  flows.mockImplementation(async () => []);
+  isKept.mockReturnValue(true);
+  metrics.mockImplementation(async () => ({}));
+  status.mockImplementation(() => after(4000, null));
+  expect(await (await answer()).json()).toEqual({
+    serverMs: 4000,
+    record: { ok: true, ms: 4000 },
+    flows: { ok: true, ms: 0, cached: true },
+    cloudwatch: { ok: true, ms: 0, cached: true },
+  });
+});
+
+it('the check for a new collection, a DynamoDB read as well, does not hold up the record', async () => {
+  // Both read the same table, so one after the other a slow DynamoDB would count twice.
+  isCached.mockImplementation(() => after(4000, true));
+  flows.mockImplementation(async () => []);
+  status.mockImplementation(() => after(4000, null));
+  expect(await (await answer()).json()).toMatchObject(
+    { serverMs: 4000, record: { ms: 4000 }, flows: { ms: 4000, cached: true } });
+});
+
+it('checks the cache before it reads the flows', async () => {
   isCached.mockImplementation(() => after(5, true));
   const res = GET();
   await vi.advanceTimersByTimeAsync(4);
   expect(isCached.mock.calls).toEqual([[12]]);
   expect(flows).not.toHaveBeenCalled();
   await vi.runAllTimersAsync();
-  expect((await (await res).json()).dynamodb.cached).toBe(true);
+  expect((await (await res).json()).flows.cached).toBe(true);
 });
 
 it('checks for a kept CloudWatch answer before it reads', async () => {
@@ -79,14 +103,13 @@ it('checks for a kept CloudWatch answer before it reads', async () => {
   expect(body.cloudwatch).toEqual({ ok: true, ms: 100, cached: true });
 });
 
-it('one failing source: 200, ok false for it, the other keeps its time', async () => {
+it('one failing read: 200, ok false for it, the others keep their times', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  // The status read fails first; the time still runs until the flows are in.
   status.mockImplementation(() => failAfter(20));
   let res = await answer();
   expect(res.status).toBe(200);
   let text = await res.text();
-  expect(JSON.parse(text).dynamodb).toEqual({ ok: false, ms: 300, cached: false });
+  expect(JSON.parse(text)).toMatchObject({ record: { ok: false, ms: 20 }, flows: { ok: true, ms: 305 } });
   expect(JSON.parse(text).cloudwatch).toEqual({ ok: true, ms: 100, cached: false });
   expect(text).not.toContain('arn:');
 
@@ -95,7 +118,7 @@ it('one failing source: 200, ok false for it, the other keeps its time', async (
   res = await answer();
   expect(res.status).toBe(200);
   text = await res.text();
-  expect(JSON.parse(text).dynamodb).toEqual({ ok: true, ms: 300, cached: false });
+  expect(JSON.parse(text)).toMatchObject({ record: { ok: true, ms: 20 }, flows: { ok: true, ms: 305 } });
   expect(JSON.parse(text).cloudwatch).toEqual({ ok: false, ms: 40, cached: false });
   expect(text).not.toContain('arn:');
   expect(log).toHaveBeenCalledTimes(2);

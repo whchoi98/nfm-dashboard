@@ -138,17 +138,26 @@ describe('system map', () => {
       ...NODES.map((n) => n.labelKey),
       ...Object.values(FLOWS).flatMap((f) => [f.labelKey, ...f.steps.flatMap((s) => [s.labelKey, s.bodyKey])]),
       'nav.system', 'system.ask.cost',
-      ...['stopped', 'lastCycle', 'onePod'].map((k) => `system.note.${k}`),
+      ...['stopped', 'lastCycle', 'onePod', 'flowsCached', 'metricsCached', 'bothCached', 'notDelivered']
+        .map((k) => `system.note.${k}`),
       ...['active', 'delayed', 'failed', 'unknown', 'unused', 'idle'].map((k) => `system.state.${k}`),
     ];
     for (const k of keys) expect(dicts[lang][k], k).toBeTruthy();
   });
 
-  it.each(['ko', 'en'] as const)('the text of the read step names both sources that a cache can answer for in %s', (lang) => {
-    const sentence = dicts[lang]['system.stepBody.trace.read'].split('. ')
-      .find((s) => s.toLowerCase().includes(dicts[lang]['system.v.cacheUsed'].toLowerCase()));
-    expect(sentence).toContain('DynamoDB');
-    expect(sentence).toContain('CloudWatch');
+  it.each([
+    ['ko', '흐름', '로그인', '기다린'], ['en', 'flows', 'login', 'waiting'],
+  ] as const)('the texts of a page load say what each number contains in %s', (lang, flows, login, waiting) => {
+    const body = (step: string) => dicts[lang][`system.stepBody.trace.${step}`];
+    const cacheUsed = body('read').split('. ')
+      .filter((s) => s.toLowerCase().includes(dicts[lang]['system.v.cacheUsed'].toLowerCase()));
+    // Said of the flows and of CloudWatch, never of DynamoDB as a whole: its collection record is always read.
+    expect(cacheUsed).toHaveLength(2);
+    expect(cacheUsed[0]).toContain(flows);
+    expect(cacheUsed[1]).toContain('CloudWatch');
+    // What happens before the reads start is part of "network".
+    expect(body('connect')).toContain(login);
+    expect(body('connect')).toContain(waiting);
   });
 
   it.each(['ko', 'en'] as const)('labels fit their node with 12 px padding in %s', (lang) => {

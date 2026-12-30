@@ -19,6 +19,7 @@ import {
 import { usePolling } from '@/lib/use-polling';
 
 const PANEL_ID = 'system-flow-panel';
+const POLL_MS = 60_000;
 const tabId = (flow: FlowId) => `system-tab-${flow}`;
 
 export default function SystemPage() {
@@ -29,8 +30,8 @@ export default function SystemPage() {
   const [trace, setTrace] = useState<TraceInput>({ status: 'idle' });
   const [events, setEvents] = useState<AskEvent[]>([]);
   const [sentAt, setSentAt] = useState<{ trace?: string; ask?: string }>({});
-  const polling = usePolling<SystemPayload>('/api/system', 60000);
-  // usePolling keeps the last answer after a failure, which says nothing about now.
+  const polling = usePolling<SystemPayload>('/api/system', POLL_MS, true, 2 * POLL_MS);
+  // usePolling keeps the last answer after a failure, also when it is too old: it says nothing about now.
   const failed = polling.error !== null;
   const system = failed ? null : polling.data;
   const collecting = flow === 'collect';
@@ -87,7 +88,7 @@ export default function SystemPage() {
           <div className="flex flex-col gap-4">
             {collecting && !system ? (
               <p role="status" className="text-sm text-ink/70 dark:text-white/70">
-                {t(failed ? 'system.notice.failed' : 'common.loading')}
+                {t(polling.error === 'unauthorized' ? 'chat.errAuth' : failed ? 'system.notice.failed' : 'common.loading')}
               </p>
             ) : null}
             <SystemMap flow={flow} view={view} step={picked} />

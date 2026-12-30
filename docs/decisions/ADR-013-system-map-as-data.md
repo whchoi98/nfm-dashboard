@@ -28,9 +28,10 @@ The page `/system` draws the AWS services behind the dashboard and follows three
 Approach 1.
 
 - `app/src/lib/system-map/map.ts` holds the nodes, the lines with their bends, the flows and the steps. `app/src/lib/system-map/state.ts` turns server answers and events into a state and a value for each part. Neither knows React. `app/src/components/system-map/` draws the result and says the same in words.
-- A state comes only from what was recorded or measured: the collection record, four CloudWatch metrics of the archive, the times that the browser and the server took for one page load, the events of `/api/ai`. A value that could not be read is shown as "Not available" and never as normal, and after a failed read the older values are not shown as current ones. Nothing records the state of the NFM agents and the DNS logs, so both always read "Not available".
-- What cannot be measured apart is not shown apart. The browser cannot tell the time in CloudFront from the time in the ALB, so both carry one value, "network": the total time minus the time in the server.
-- `/api/ai` sends two more events, `tools_ready` (`{ count, ms }`) and `tool_end` (`{ name, ok, ms }`). Until now it announced only the start of a tool, so a failed tool looked like one that worked. A client that does not know the events ignores them.
+- A state comes only from what was recorded or measured: the collection record, four CloudWatch metrics of the archive, the times that the browser and the server took for one page load, the events of `/api/ai`. A value that could not be read is shown as "Not available" and never as normal, and after a failed read, or when the last answer is more than 120 seconds old, the older values are not shown as current ones. Nothing records the state of the NFM agents and the DNS logs, so both always read "Not available".
+- What cannot be measured apart is not shown apart. The browser cannot tell the time in CloudFront from the time in the ALB, so both carry one value, "network": the total time minus the time in the server. The login check and the waiting in a busy pod come before the server starts its clock, so "network" contains them, and the page says so.
+- What can be measured apart is not mixed. A page load times the collection record, the flows and CloudWatch one by one. DynamoDB shows the slowest of its reads, and "cache used" is said only of what was in memory.
+- `/api/ai` sends two more events, `tools_ready` (`{ count, ms, cached }`) and `tool_end` (`{ name, ok, delivered, ms }`). Until now it announced only the start of a tool, so a failed tool looked like one that worked. `delivered` tells a gateway that did not pass the call on from a tool that failed. A client that does not know the events ignores them.
 - `/api/system/trace` runs only reads that the operations home uses as well, once per click, so the page adds no new kind of load.
 
 ## Consequences
@@ -67,9 +68,10 @@ Approach 1.
 방식 1을 선택했습니다.
 
 - `app/src/lib/system-map/map.ts`에 노드, 선과 꺾이는 점, 흐름, 단계를 정의합니다. `app/src/lib/system-map/state.ts`는 서버의 응답과 이벤트를 구간별 상태와 값으로 바꿉니다. 두 파일은 React를 쓰지 않습니다. `app/src/components/system-map/`이 그 결과를 그림으로 그리고 같은 내용을 글자로도 표시합니다.
-- 상태는 기록하거나 측정한 것으로만 정합니다. 수집 기록, 보관 단계의 CloudWatch 지표 네 개, 화면 조회 한 번을 브라우저와 서버가 각각 잰 시간, `/api/ai`의 이벤트가 근거입니다. 읽지 못한 값은 정상으로 표시하지 않고 "확인할 수 없음"으로 표시합니다. 조회가 실패하면 이전 값을 현재 값처럼 보여 주지 않습니다. NFM 에이전트와 DNS 로그는 상태를 기록하는 곳이 없어 항상 "확인할 수 없음"입니다.
-- 나눠 잴 수 없는 구간은 나눠 표시하지 않습니다. 브라우저는 CloudFront와 ALB에서 걸린 시간을 구분할 수 없으므로 두 노드에 같은 값 "네트워크"를 적습니다. 전체 시간에서 서버 시간을 뺀 값입니다.
-- `/api/ai`가 이벤트 두 개를 더 보냅니다. `tools_ready`(`{ count, ms }`)와 `tool_end`(`{ name, ok, ms }`)입니다. 지금까지는 도구의 시작만 알려서 실패한 도구가 성공한 도구와 똑같이 보였습니다. 이 이벤트를 모르는 클라이언트는 무시합니다.
+- 상태는 기록하거나 측정한 것으로만 정합니다. 수집 기록, 보관 단계의 CloudWatch 지표 네 개, 화면 조회 한 번을 브라우저와 서버가 각각 잰 시간, `/api/ai`의 이벤트가 근거입니다. 읽지 못한 값은 정상으로 표시하지 않고 "확인할 수 없음"으로 표시합니다. 조회가 실패하거나 마지막 응답이 120초보다 오래되면 이전 값을 현재 값처럼 보여 주지 않습니다. NFM 에이전트와 DNS 로그는 상태를 기록하는 곳이 없어 항상 "확인할 수 없음"입니다.
+- 나눠 잴 수 없는 구간은 나눠 표시하지 않습니다. 브라우저는 CloudFront와 ALB에서 걸린 시간을 구분할 수 없으므로 두 노드에 같은 값 "네트워크"를 적습니다. 전체 시간에서 서버 시간을 뺀 값입니다. 로그인 확인과 바쁜 Pod 안에서 기다린 시간은 서버가 시간을 재기 전에 지나가므로 "네트워크"에 포함되며 화면에도 그렇게 적습니다.
+- 나눠 잴 수 있는 것은 섞지 않습니다. 화면 조회는 수집 기록, 흐름, CloudWatch의 시간을 따로 잽니다. DynamoDB에는 가장 오래 걸린 조회의 시간을 적고 "캐시 사용"은 메모리에 있던 데이터에만 표시합니다.
+- `/api/ai`가 이벤트 두 개를 더 보냅니다. `tools_ready`(`{ count, ms, cached }`)와 `tool_end`(`{ name, ok, delivered, ms }`)입니다. 지금까지는 도구의 시작만 알려서 실패한 도구가 성공한 도구와 똑같이 보였습니다. `delivered`는 게이트웨이가 호출을 전달하지 못한 경우와 도구가 실패한 경우를 구분합니다. 이 이벤트를 모르는 클라이언트는 무시합니다.
 - `/api/system/trace`는 운영 홈도 쓰는 조회만 버튼을 누를 때마다 한 번 실행합니다. 새로운 종류의 부하는 생기지 않습니다.
 
 ## Consequences

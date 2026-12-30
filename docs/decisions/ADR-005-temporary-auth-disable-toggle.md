@@ -63,7 +63,7 @@ disabled the CloudFront→ALB perimeter.
 # 1. Remove "authDisabled": true from infra/cdk.json context (or pass -c authDisabled=false)
 # 2. Redeploy the app stack (any already-pushed image tag works — the flag is env-only):
 cd infra && npx cdk deploy NfmDash-App --require-approval never -c imageTag=<current-sha>
-# 3. Verify: / → 302 to /login, bash scripts/smoke.sh (login flow) → 3/3
+# 3. Verify: / → 302 to /login, bash scripts/smoke.sh (login flow) passes
 ```
 
 ---
@@ -123,5 +123,5 @@ CloudFront→ALB 경계까지 함께 무력화됐을 것이다.
 # 1. infra/cdk.json context에서 "authDisabled": true 제거 (또는 -c authDisabled=false)
 # 2. 앱 스택 재배포 (이미 푸시된 아무 이미지 태그나 가능 — 플래그는 env 전용):
 cd infra && npx cdk deploy NfmDash-App --require-approval never -c imageTag=<current-sha>
-# 3. 검증: / → 302 → /login, bash scripts/smoke.sh (로그인 플로우) → 3/3
+# 3. 검증: / → 302 → /login, bash scripts/smoke.sh (로그인 플로우) 통과
 ```

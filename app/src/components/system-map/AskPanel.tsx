@@ -11,6 +11,9 @@ import { StateLabel, breakable, textOf } from './segment';
 /** Two that need tools, of different targets, and one that the model answers by itself. */
 const QUESTION_KEYS = ['retransmissions', 'monitors', 'concept'].map((q) => `system.ask.question.${q}`);
 
+/** The server sends a keepalive every 15 s, so after this long without an event nobody is there any more. */
+const SILENCE_MS = 45_000;
+
 type Failure = Extract<AskEvent, { type: 'error' }>['reason'];
 // The messages that sendSse makes itself; any other one comes from the server or a request without a response.
 const REASONS: Record<string, Failure> = { unauthorized: 'auth', 'stream ended': 'cut' };
@@ -27,6 +30,8 @@ export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (
   const { t, lang } = useLanguage();
   const [question, setQuestion] = useState(QUESTION_KEYS[0]);
   const request = useRef<{ abort: () => void; stop: () => void } | null>(null);
+  const sendButton = useRef<HTMLButtonElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
   useEffect(() => () => request.current?.abort(), []);
 
   const last = events.at(-1);
@@ -36,28 +41,42 @@ export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (
     const start = performance.now();
     const at = () => Math.round(performance.now() - start);
     let heard: AskEvent[] = [];
-    const add = (event: AskEvent) => {
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    /** Every event starts the waiting for the next one again; `null` is one that is not recorded. */
+    const add = (event: AskEvent | null) => {
       if (isOver(heard.at(-1))) return;
+      clearTimeout(silence);
+      if (event && isOver(event)) {
+        // The stop button is about to go and would take the focus with it.
+        if (document.activeElement === stopButton.current) sendButton.current?.focus();
+      } else {
+        silence = setTimeout(() => end({ type: 'error', reason: 'cut', at: at() }), SILENCE_MS);
+      }
+      if (!event) return;
       heard = [...heard, event];
       onChange(heard);
     };
     add({ type: 'sent', at: 0 });
-    const { abort } = sendSse('/api/ai', { messages: [{ role: 'user', content: t(question) }], lang }, {
+    const sse = sendSse('/api/ai', { messages: [{ role: 'user', content: t(question) }], lang }, {
       onStatus: ({ stage }) => add({ type: 'status', stage, at: at() }),
-      onToolsReady: ({ count, ms }) => add({ type: 'tools_ready', count, ms, at: at() }),
-      onToolEnd: ({ name, ok, ms }) => add({ type: 'tool_end', name, ok, ms, at: at() }),
-      onChunk: () => {
-        if (heard.at(-1)?.type !== 'chunk') add({ type: 'chunk', at: at() });
-      },
+      onToolsReady: (e) => add({ type: 'tools_ready', count: e.count, ms: e.ms, cached: e.cached, at: at() }),
+      onToolEnd: (e) => add({ type: 'tool_end', name: e.name, ok: e.ok, delivered: e.delivered, ms: e.ms, at: at() }),
+      onChunk: () => add(heard.at(-1)?.type === 'chunk' ? null : { type: 'chunk', at: at() }),
+      onFollowups: () => add(null),
       onDone: ({ model, usedTools = [] }) => add({ type: 'done', model, usedTools, at: at() }),
       onError: ({ message }) => add({ type: 'error', reason: REASONS[message] ?? 'server', at: at() }),
     });
+    /** Ends the question from this side. */
+    const end = (event: AskEvent) => {
+      sse.abort();
+      add(event);
+    };
     request.current = {
-      abort,
-      stop: () => {
-        abort();
-        add({ type: 'stopped', at: at() });
+      abort: () => {
+        clearTimeout(silence);
+        sse.abort();
       },
+      stop: () => end({ type: 'stopped', at: at() }),
     };
   };
 
@@ -84,9 +103,10 @@ export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (
         </div>
       </fieldset>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <PrimaryButton onClick={send} disabled={running}>{t('system.ask.send')}</PrimaryButton>
+        <PrimaryButton ref={sendButton} onClick={send} busy={running}>{t('system.ask.send')}</PrimaryButton>
         {running ? (
           <button
+            ref={stopButton}
             type="button"
             onClick={() => request.current?.stop()}
             className="min-h-9 rounded-lg border border-black/10 px-4 text-sm font-medium text-ink/70 hover:bg-black/5 dark:border-white/15 dark:text-white/70 dark:hover:bg-white/10"

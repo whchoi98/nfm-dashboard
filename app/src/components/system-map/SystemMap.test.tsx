@@ -20,7 +20,8 @@ const payload = (over: Partial<SystemPayload> = {}): SystemPayload => ({
 });
 const traceDone = traceState({
   status: 'done', totalMs: 412, pop: 'ICN57-P1',
-  server: { serverMs: 240, dynamodb: { ok: true, ms: 31, cached: false }, cloudwatch: { ok: true, ms: 220, cached: false } },
+  server: { serverMs: 240, record: { ok: true, ms: 9 }, flows: { ok: true, ms: 31, cached: false },
+    cloudwatch: { ok: true, ms: 220, cached: false } },
 });
 
 afterEach(() => {
@@ -78,7 +79,7 @@ describe('SystemMap', () => {
     expect(node('browser').textContent).toContain('412 ms');
     expect(node('cloudfront').textContent).toContain('위치 ICN57-P1');
     expect(node('alb').textContent).toContain('네트워크 172 ms');
-    expect(node('app').textContent).toContain('캐시 없음');
+    expect(node('app').textContent).toContain('서버 240 ms');
     expect(node('dynamodb').textContent).toContain('31 ms');
     cleanup();
 

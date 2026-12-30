@@ -4,14 +4,15 @@ import { Card } from '@/components/ui/Controls';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { FLOWS, NODE_IDS, type FlowId } from '@/lib/system-map/map';
 import type { MapView } from '@/lib/system-map/state';
-import { StateLabel, breakable, nodeName, stateWord, textOf } from './segment';
+import { StateLabel, breakable, nodeName, textOf } from './segment';
 
 const headCls = 'py-1.5 text-left text-[11px] font-semibold text-ink/60 dark:text-white/60';
 
 export function SegmentTable({ flow, view }: { flow: FlowId; view: MapView }) {
   const { t } = useLanguage();
   const { steps, optional } = FLOWS[flow];
-  // In the order of the steps; what the flow never uses is only named, below the table.
+  // In the order of the steps. The others are only named, below the table: not as unused, since the
+  // tools of a question read some of them.
   const rows = [...new Set([...steps.flatMap((s) => s.nodes), ...optional])];
   const rest = NODE_IDS.filter((id) => !rows.includes(id));
 
@@ -41,7 +42,7 @@ export function SegmentTable({ flow, view }: { flow: FlowId; view: MapView }) {
         </tbody>
       </table>
       <p className="mt-3 text-xs text-ink/70 dark:text-white/70">
-        {`${stateWord(t, 'unused')}: ${rest.map((id) => nodeName(t, id)).join(', ')}`}
+        {`${t('system.table.rest')}: ${rest.map((id) => nodeName(t, id)).join(', ')}`}
       </p>
     </Card>
   );

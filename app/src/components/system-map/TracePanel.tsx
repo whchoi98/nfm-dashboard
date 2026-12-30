@@ -46,7 +46,7 @@ export function TracePanel({ input, onChange }: { input: TraceInput; onChange: (
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <PrimaryButton onClick={send} disabled={input.status === 'running'}>{t('system.trace.send')}</PrimaryButton>
+        <PrimaryButton onClick={send} busy={input.status === 'running'}>{t('system.trace.send')}</PrimaryButton>
         <p role="status" className="text-sm">{message}</p>
       </div>
     </Card>

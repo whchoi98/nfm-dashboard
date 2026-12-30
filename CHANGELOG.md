@@ -21,9 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - New page "System map" (`/system`), directly below the home in the menu. It draws the AWS services behind the dashboard and follows three flows on them: collection, page load and AI question. Every step shows its state, its values, where they come from and when they were read, and a list below the drawing says the same in words.
-- Collection is shown without a click: the time since the last collection, its queries and rows, the state of the archive, and the last 24 collections. A failed query or more than 15 minutes without a collection is marked as delayed. A value that could not be read is shown as "Not available", never as normal.
-- "Send request" measures one page load: the time in the network, in DynamoDB and in CloudWatch, and whether the pod still had the data in memory.
-- "Send question" sends one of three prepared questions to the assistant and shows what it is doing, the result and time of each tool, and the total time. This calls Amazon Bedrock and has a cost; the page says so next to the button. A running question can be stopped.
+- Collection is shown without a click: the time since the last collection, its queries and rows, the state of the archive, and the last 24 collections with their dates and gaps. A failed query or more than 15 minutes without a collection is marked as delayed. A value that could not be read is shown as "Not available", never as normal, and so is an answer older than 120 seconds. The page asks again at once when its tab becomes visible.
+- "Send request" measures one page load: the time in the network, in the server, in DynamoDB and in CloudWatch, and whether the pod still had the data in memory. The collection record and the flows are timed separately, so a slow DynamoDB shows also while the flows are cached.
+- "Send question" sends one of three prepared questions to the assistant and shows what it is doing, the result and time of each tool, and the total time. A tool that failed and a Gateway that did not deliver the call are told apart, and a question ends when nothing arrives for 45 seconds. This calls Amazon Bedrock and has a cost; the page says so next to the button. A running question can be stopped.
 - The steps can be played one after the other, and everything works with the keyboard. Nothing moves when the system asks for reduced motion.
 - `GET /api/system` and `GET /api/system/trace`. `/api/ai` sends two more events, `tools_ready` and `tool_end`; the chat ignores them and works as before.
 - Two e2e specs for the page.
@@ -285,9 +285,9 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 
 ### Added
 - 새 메뉴 "시스템 구조"(`/system`)를 홈 바로 아래에 추가했습니다. 대시보드를 이루는 AWS 서비스를 그림으로 그리고 그 위에 수집, 화면 조회, AI 질문의 세 흐름을 표시합니다. 단계마다 상태와 값, 값을 가져온 곳과 시각을 적고 그림 아래 목록에서 같은 내용을 글자로 보여 줍니다.
-- 수집 상태는 버튼을 누르지 않아도 표시합니다. 마지막 수집 뒤 지난 시간, 조회 수와 행 수, 보관 상태, 최근 수집 24건을 볼 수 있습니다. 실패한 조회가 있거나 15분 넘게 수집이 없으면 지연으로 표시합니다. 읽지 못한 값은 정상으로 표시하지 않고 "확인할 수 없음"으로 표시합니다.
-- "요청 보내기"는 화면 조회 한 번을 측정합니다. 네트워크, DynamoDB, CloudWatch에서 걸린 시간과 Pod의 메모리에 데이터가 남아 있었는지를 표시합니다.
-- "질문 보내기"는 준비된 질문 세 개 중 하나를 어시스턴트에게 보냅니다. 지금 하는 일, 도구별 결과와 시간, 전체 시간을 표시합니다. Amazon Bedrock을 호출해 비용이 발생하며 버튼 옆에 이 사실을 적었습니다. 진행 중인 질문은 중지할 수 있습니다.
+- 수집 상태는 버튼을 누르지 않아도 표시합니다. 마지막 수집 뒤 지난 시간, 조회 수와 행 수, 보관 상태, 최근 수집 24건의 날짜와 공백을 볼 수 있습니다. 실패한 조회가 있거나 15분 넘게 수집이 없으면 지연으로 표시합니다. 읽지 못한 값과 120초보다 오래된 응답은 정상으로 표시하지 않고 "확인할 수 없음"으로 표시합니다. 탭이 다시 보이면 바로 조회합니다.
+- "요청 보내기"는 화면 조회 한 번을 측정합니다. 네트워크, 서버, DynamoDB, CloudWatch에서 걸린 시간과 Pod의 메모리에 데이터가 남아 있었는지를 표시합니다. 수집 기록과 흐름의 시간을 따로 재므로 흐름이 캐시에 있어도 느린 DynamoDB가 드러납니다.
+- "질문 보내기"는 준비된 질문 세 개 중 하나를 어시스턴트에게 보냅니다. 지금 하는 일, 도구별 결과와 시간, 전체 시간을 표시합니다. 도구가 실패한 경우와 Gateway가 호출을 전달하지 못한 경우를 구분하며 45초 동안 아무것도 오지 않으면 질문을 끝냅니다. Amazon Bedrock을 호출해 비용이 발생하며 버튼 옆에 이 사실을 적었습니다. 진행 중인 질문은 중지할 수 있습니다.
 - 단계를 차례로 재생할 수 있고 모든 기능을 키보드로 쓸 수 있습니다. 운영체제에서 움직임 줄이기를 설정하면 아무것도 움직이지 않습니다.
 - `GET /api/system`과 `GET /api/system/trace`를 추가했습니다. `/api/ai`는 이벤트 `tools_ready`와 `tool_end`를 더 보냅니다. 채팅은 이 이벤트를 무시하고 이전과 같이 동작합니다.
 - 이 페이지의 e2e spec 두 개를 추가했습니다.

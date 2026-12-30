@@ -10,7 +10,7 @@ vi.mock('@/lib/bedrock', () => ({ MODEL_ID: 'test-model', sendConverseStream: vi
 vi.mock('@/lib/ssm', () => ({ getParam: vi.fn(async () => 'https://gateway.example') }));
 vi.mock('@/lib/followups', () => ({ generateFollowups: vi.fn(async () => []) }));
 vi.mock('@/lib/mcp-client', () => ({
-  listTools: vi.fn(async () => []),
+  listTools: vi.fn(async () => ({ tools: [], cached: false })),
   toBedrockTools: () => [{ toolSpec: { name: 'nfm', description: 'd', inputSchema: { json: {} } } }],
   callTool: vi.fn(async () => ({ text: 'tool output', isError: false })),
 }));
@@ -122,7 +122,7 @@ describe('POST /api/ai', () => {
 
   it('sends tools_ready once, after the tool list and before the first model call', async () => {
     const order: string[] = [];
-    vi.mocked(listTools).mockImplementationOnce(async () => { order.push('list'); return []; });
+    vi.mocked(listTools).mockImplementationOnce(async () => { order.push('list'); return { tools: [], cached: false }; });
     mockTurns(toolTurn('t1'), answer);
     const model = vi.mocked(sendConverseStream).getMockImplementation()!;
     vi.mocked(sendConverseStream).mockImplementation((params) => { order.push('model'); return model(params); });
@@ -130,7 +130,7 @@ describe('POST /api/ai', () => {
 
     expect(order).toEqual(['list', 'model', 'model']);
     const ready = sent.filter((e) => e.event === 'tools_ready');
-    expect(ready.map((e) => e.data)).toEqual([{ count: 1, ms: expect.any(Number) }]);
+    expect(ready.map((e) => e.data)).toEqual([{ count: 1, ms: expect.any(Number), cached: false }]);
     // Before anything the model caused.
     expect(sent.slice(0, 3).map((e) => e.data.stage ?? e.event)).toEqual(['connecting', 'tools_ready', 'tool:nfm']);
   });
@@ -155,8 +155,8 @@ describe('POST /api/ai', () => {
 
     expect(sent.filter((e) => e.event === 'tool_end' || String(e.data.stage).startsWith('tool:'))
       .map((e) => e.data.stage ?? e.data)).toEqual([
-      'tool:first', { name: 'first', ok: true, ms: 1200 },
-      'tool:second', { name: 'second', ok: true, ms: 300 },
+      'tool:first', { name: 'first', ok: true, delivered: true, ms: 1200 },
+      'tool:second', { name: 'second', ok: true, delivered: true, ms: 300 },
     ]);
   });
 
@@ -167,8 +167,9 @@ describe('POST /api/ai', () => {
     mockTurns(toolsTurn(['throws', '{}'], ['iserror', '{}'], ['badjson', '{"a":']), answer);
     const sent = events(await ask());
 
-    expect(sent.filter((e) => e.event === 'tool_end').map((e) => [e.data.name, e.data.ok]))
-      .toEqual([['throws', false], ['iserror', false], ['badjson', false]]);
+    // Only the call that threw did not get through the gateway. Input that is not JSON is never sent.
+    expect(sent.filter((e) => e.event === 'tool_end').map((e) => [e.data.name, e.data.ok, e.data.delivered]))
+      .toEqual([['throws', false, false], ['iserror', false, true], ['badjson', false, true]]);
     expect(callTool).toHaveBeenCalledTimes(2);
     expect(sent.at(-1)).toMatchObject({ event: 'done', data: { content: 'Answer.' } });
     // The event carries no error text.

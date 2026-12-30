@@ -78,11 +78,13 @@ it('does not keep a failed read', async () => {
   expect(send).toHaveBeenCalledTimes(2);
 });
 
-it('does not keep an answer in which a metric could not be read', async () => {
+// A part of the data points gives a sum that is too small, so PartialData is no value either.
+it.each([['InternalError', []], ['Forbidden', []], ['PartialData', [1]]])(
+  'does not keep an answer in which a metric could not be read completely (%s)', async (StatusCode, Values) => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   send.mockImplementationOnce(async (cmd: { input: Input }) => {
     const res = await answer(full)(cmd);
-    res.MetricDataResults[0] = { ...res.MetricDataResults[0], StatusCode: 'InternalError', Values: [] };
+    res.MetricDataResults[0] = { ...res.MetricDataResults[0], StatusCode, Values };
     return res;
   });
   expect(await getArchiveMetrics(now)).toEqual(

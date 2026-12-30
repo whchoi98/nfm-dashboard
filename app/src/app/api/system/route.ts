@@ -4,6 +4,12 @@ import type { SystemPayload } from '@/lib/system-map/state';
 
 export const dynamic = 'force-dynamic';
 
+/** Seconds since the collection; null when its time is so far ahead that a clock must be wrong. */
+function ageOf(cycleTs: string, now: number): number | null {
+  const age = Math.floor((now - Date.parse(cycleTs)) / 1000);
+  return age < -60 ? null : Math.max(0, age);
+}
+
 /**
  * GET /api/system → SystemPayload. Not wrapped in cachedLens: it carries CloudWatch values and an age.
  * A failed CloudWatch read leaves those values null; a failed DynamoDB read fails the request.
@@ -15,10 +21,9 @@ export async function GET() {
     ]);
     const now = Date.now();
     const cycleTs = status?.cycleTs ?? null;
-    const ageSeconds = cycleTs ? Math.max(0, Math.floor((now - Date.parse(cycleTs)) / 1000)) : null;
     const body: SystemPayload = {
       checkedAt: new Date(now).toISOString(),
-      collect: { cycleTs, ageSeconds, stats: status?.stats ?? null },
+      collect: { cycleTs, ageSeconds: cycleTs ? ageOf(cycleTs, now) : null, stats: status?.stats ?? null },
       history,
       archive,
     };

@@ -65,3 +65,7 @@ export function timeAgo(ts: string, t: (k: string, p?: Record<string, string | n
 /** HH:mm in the browser's time zone. */
 export const clockTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** Month and day in the browser's time zone: "12. 30." or "Dec 30". */
+export const shortDate = (iso: string, lang: 'ko' | 'en') =>
+  new Date(iso).toLocaleDateString(lang, { month: lang === 'ko' ? 'numeric' : 'short', day: 'numeric' });

@@ -7,8 +7,10 @@
 
 export interface SseStatus { stage: string; message?: string }
 export interface SseChunk { delta: string }
-export interface SseToolsReady { count: number; ms: number }
-export interface SseToolEnd { name: string; ok: boolean; ms: number }
+/** `cached`: the list was kept from an earlier question, the gateway was not asked. */
+export interface SseToolsReady { count: number; ms: number; cached: boolean }
+/** `delivered` is false when the call did not get through the gateway, so nothing is known about the tool. */
+export interface SseToolEnd { name: string; ok: boolean; delivered: boolean; ms: number }
 export interface SseDone {
   content: string;
   usedTools?: string[];

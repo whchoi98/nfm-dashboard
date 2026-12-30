@@ -58,6 +58,13 @@ it('returns nulls when no cycle was recorded', async () => {
   expect(body.history).toEqual([]);
 });
 
+it.each([[60, 0], [61, null]])('a record dated %d s in the future has the age %s', async (ahead, ageSeconds) => {
+  const cycleTs = new Date(now + ahead * 1000).toISOString();
+  status.mockResolvedValue({ cycleTs, stats });
+  const { collect } = await (await GET()).json();
+  expect(collect).toEqual({ cycleTs, ageSeconds, stats });
+});
+
 it('CloudWatch failure: 200 with null archive values', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   send.mockRejectedValue(new Error(`not allowed for ${ARN}`));

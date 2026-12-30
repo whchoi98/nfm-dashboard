@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { requestRefresh, trackRequest, usePendingRequests } from './refresh-bus';
 import { usePolling } from './use-polling';
@@ -226,4 +226,103 @@ it('keeps showing a repeated failure of the same url while it is polled again', 
   fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
   await act(async () => requestRefresh());
   expect(result.current.error).toBe('boom');
+});
+
+// With a maximum age: for a page that shows what is happening now.
+describe('usePolling with maxAgeMs', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+  const live = () => renderHook(() => ({ pending: usePendingRequests(), poll: usePolling<{ n: number }>('/a', 60_000, true, 120_000) }));
+  const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+  /** As fetch does: it stays open until its signal is aborted. */
+  const hang = () => fetchMock.mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+    init!.signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+  }));
+
+  it('reports an answer that is too old as a failure until there is a new one', async () => {
+    const { result } = live();
+    await pass();
+    hang();
+    await pass(120_000);
+    expect(result.current.poll).toMatchObject({ data: { n: 1 }, error: null });
+    await pass(1_000);
+    expect(result.current.poll.error).toBe('outdated');
+    fetchMock.mockImplementation(ok);
+    await pass(59_000);
+    expect(result.current.poll.error).toBeNull();
+  });
+
+  it('a clock that was set back does not make an old answer young', async () => {
+    const { result } = live();
+    await pass();
+    hang();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await pass(121_000);
+    expect(result.current.poll.error).toBe('outdated');
+  });
+
+  it('gives up a poll that hangs when the next one is due, without reporting an error', async () => {
+    const { result } = live();
+    await pass();
+    hang();
+    await pass(60_000);
+    const { signal } = fetchMock.mock.calls[1][1]!;
+    await pass(59_999);
+    expect(signal!.aborted).toBe(false);
+    fetchMock.mockImplementation(ok);
+    await pass(1);
+    expect(signal!.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.current.poll.error).toBeNull();
+  });
+
+  it('a first request that is given up is no longer pending and the page goes on loading', async () => {
+    hang();
+    const { result } = live();
+    expect(result.current.pending).toBe(1);
+    await pass(60_000);
+    expect(result.current.pending).toBe(0);
+    expect(result.current.poll).toMatchObject({ data: null, error: null, loading: true });
+    fetchMock.mockImplementation(ok);
+    await pass(60_000);
+    expect(result.current.poll).toMatchObject({ data: { n: 1 }, loading: false });
+  });
+
+  it('polls at once when the page becomes visible, and then every 60 s from there', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    const see = (state: DocumentVisibilityState) => {
+      visibility.mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+      return pass();
+    };
+    const { result, unmount } = live();
+    await pass(50_000);
+    await see('hidden');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await see('visible');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.current.pending).toBe(0);
+    await pass(59_999);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    unmount();
+    await see('visible');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('without it a slow answer is still waited for, whatever its age', async () => {
+    let answer!: (r: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const { result } = renderHook(() => usePolling<{ n: number }>('/slow', 30_000));
+    hang();
+    await pass(45_000);
+    expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(false);
+    await act(async () => answer(Response.json({ n: 2 })));
+    await pass(600_000);
+    expect(result.current).toMatchObject({ data: { n: 2 }, error: null });
+  });
 });

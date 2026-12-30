@@ -19,8 +19,9 @@ export interface SystemPayload {
   archive: ArchiveMetrics;
 }
 export interface TracePayload {
-  serverMs: number;
-  dynamodb: { ok: boolean; ms: number; cached: boolean };
+  serverMs: number; // from the start of the reads to the end of the last one
+  record: { ok: boolean; ms: number }; // the collection record, which is read every time
+  flows: { ok: boolean; ms: number; cached: boolean };
   cloudwatch: { ok: boolean; ms: number; cached: boolean };
 }
 export type TraceInput = { status: 'idle' | 'running' }
@@ -29,8 +30,9 @@ export type TraceInput = { status: 'idle' | 'running' }
 
 /** What the page heard about one question; `at` is milliseconds since it was sent. */
 export type AskEvent = { at: number } & (
-  | { type: 'sent' } | { type: 'status'; stage: string } | { type: 'tools_ready'; count: number; ms: number }
-  | { type: 'tool_end'; name: string; ok: boolean; ms: number } | { type: 'chunk' }
+  | { type: 'sent' } | { type: 'status'; stage: string }
+  | { type: 'tools_ready'; count: number; ms: number; cached: boolean }
+  | { type: 'tool_end'; name: string; ok: boolean; delivered: boolean; ms: number } | { type: 'chunk' }
   | { type: 'done'; model: string; usedTools: string[] }
   | { type: 'error'; reason: 'auth' | 'cut' | 'server' } | { type: 'stopped' });
 /** One part of the answer, in the order they began; `ok` is null while it is under way, and if the question was stopped then. */
@@ -54,7 +56,7 @@ function blankView(flow: FlowId, initial: SegmentState): MapView {
 
 // Where one part has several readings, the first of these that any of them shows wins.
 const PRECEDENCE: SegmentState[] = ['failed', 'delayed', 'unknown', 'ok'];
-const worstOf = (parts: SegmentView[]): SegmentView =>
+const worstOf = <T extends { state: SegmentState }>(parts: T[]): T =>
   parts.reduce((worst, p) => (PRECEDENCE.indexOf(p.state) < PRECEDENCE.indexOf(worst.state) ? p : worst));
 
 function applyCycle(view: MapView, { ageSeconds, stats }: SystemPayload['collect']): void {
@@ -146,36 +148,36 @@ export function traceState(input: TraceInput): MapView {
     return view;
   }
 
-  const { totalMs, pop, server: { serverMs, dynamodb, cloudwatch } } = input;
+  const { totalMs, pop, server: { serverMs, record, flows, cloudwatch } } = input;
   const ms = (n: number) => text('system.v.ms', { ms: Math.round(n) });
   const total = ms(totalMs);
   const location = pop === null ? null : text('system.v.pop', { pop });
-  // CloudFront and the ALB cannot be timed apart: everything outside the server is one value.
+  // CloudFront and the ALB cannot be timed apart: everything but the reads of the server is one value.
   const network = text('system.v.network', { ms: Math.max(0, Math.round(totalMs - serverMs)) });
-  const cache = text(dynamodb.cached ? 'system.v.cacheHit' : 'system.v.cacheMiss');
   const source = (ok: boolean, value: SegmentText): SegmentView =>
     (ok ? { state: 'ok', value } : { state: 'failed', value: null });
-  const used = text('system.v.cacheUsed');
-  const reading = (s: { ms: number; cached: boolean }) => (s.cached ? used : ms(s.ms));
-  const db = source(dynamodb.ok, reading(dynamodb));
-  const metrics = source(cloudwatch.ok, reading(cloudwatch));
-  const failed = !dynamodb.ok || !cloudwatch.ok;
+  // The two reads run side by side. That of reused flows is only the check for a new collection.
+  const dbMs = Math.max(record.ms, flows.ms);
+  const db = source(record.ok && flows.ok, ms(dbMs));
+  const metrics = source(cloudwatch.ok, cloudwatch.cached ? text('system.v.cacheUsed') : ms(cloudwatch.ms));
+  const failed = db.state === 'failed' || metrics.state === 'failed';
+  const reused = flows.cached && cloudwatch.cached ? 'bothCached'
+    : flows.cached ? 'flowsCached' : cloudwatch.cached ? 'metricsCached' : null;
 
   const view = blankView('trace', 'ok');
   view.steps.connect = { state: 'ok', value: network, note: location };
-  view.steps.cache = { state: 'ok', value: cache, note: text('system.note.onePod') };
-  // The sources are read side by side, so the step takes as long as the slowest one. A reused
-  // answer was not read, so its time does not count.
-  const readMs = [dynamodb, cloudwatch].filter((s) => !s.cached).map((s) => s.ms);
+  view.steps.cache = { state: 'ok', value: text(flows.cached ? 'system.v.cacheHit' : 'system.v.cacheMiss'),
+    note: text('system.note.onePod') };
+  // The sources are read side by side as well. A reused CloudWatch answer was not read.
   view.steps.read = failed ? { state: 'failed', value: null, note: null }
-    : readMs.length === 0 ? { state: 'ok', value: used, note: null }
-      : { state: 'ok', value: ms(Math.max(...readMs)), note: readMs.length === 1 ? used : null };
+    : { state: 'ok', value: ms(cloudwatch.cached ? dbMs : Math.max(dbMs, cloudwatch.ms)),
+      note: reused && text(`system.note.${reused}`) };
   view.steps.respond = { state: 'ok', value: total, note: null };
 
   view.nodes.browser = { state: 'ok', value: total };
   view.nodes.cloudfront = { state: 'ok', value: location };
   view.nodes.alb = { state: 'ok', value: network };
-  view.nodes.app = { state: 'ok', value: cache };
+  view.nodes.app = { state: 'ok', value: text('system.v.server', { ms: serverMs }) };
   view.nodes.dynamodb = db;
   view.nodes.cloudwatch = metrics;
   view.edges['app-dynamodb'] = db.state;
@@ -202,9 +204,8 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
   const log: AskLogRow[] = [];
   let open = null as AskLogRow | null; // the row of what is under way
   let firstText: SegmentText | null = null;
-  const results = new Map<string, boolean>(); // the latest result of each tool, by its full name
-  /** Failed while the latest result of any of these tools is a failure. */
-  const resultOf = (tools: [string, boolean][]): SegmentState => (tools.every(([, ok]) => ok) ? 'ok' : 'failed');
+  let toolList: SegmentText | null = null; // what the gateway shows of it
+  const results = new Map<string, Extract<AskEvent, { type: 'tool_end' }>>(); // the latest of each tool, by its full name
 
   /** Replaces one state on every node, edge and step. */
   const replace = (from: SegmentState, to: SegmentState) => {
@@ -242,10 +243,11 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
       view.steps.prepare.value = value;
       view.nodes.gateway.value = value;
     } else if (e.type === 'tools_ready') {
-      if (open) open.ms = e.ms;
+      if (open && !e.cached) open.ms = e.ms;
       think(e.at);
+      toolList = e.cached ? text('system.v.cacheUsed') : text('system.v.ms', { ms: e.ms });
       view.steps.prepare.value = text('system.v.toolCount', { n: e.count });
-      view.nodes.gateway.value = text('system.v.ms', { ms: e.ms });
+      view.nodes.gateway.value = toolList;
     } else if (e.type === 'status' && e.stage === 'fallback') {
       const value = text('system.v.noTools');
       if (open) open.text = value;
@@ -266,15 +268,23 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
       if (node) view.nodes[node].value = value;
     } else if (e.type === 'tool_end') {
       const { node } = toolName(e.name);
-      results.set(e.name, e.ok);
+      results.set(e.name, e);
       const value = text('system.v.ms', { ms: e.ms });
       if (open) open.ms = e.ms;
       close(e.ok);
       replace('active', 'ok'); // the model starts again with `analyzing`, after all tools of the turn
-      view.steps.tool = { state: resultOf([...results]), value, note: null };
+      // A failure stays until the same tool is called again and works.
+      const latest = [...results.values()];
+      const lost = latest.some((r) => !r.delivered);
+      view.steps.tool = { state: latest.every((r) => r.ok) ? 'ok' : 'failed', value,
+        note: lost ? text('system.note.notDelivered') : null };
+      view.nodes.gateway = lost ? { state: 'failed', value: null } : { state: 'ok', value: toolList };
+      view.edges['app-gateway'] = view.nodes.gateway.state;
       if (node) {
-        const state = resultOf([...results].filter(([name]) => toolName(name).node === node));
-        view.nodes[node] = { state, value };
+        // A call that the gateway did not deliver says nothing about the tool.
+        const { state } = worstOf(latest.filter((r) => toolName(r.name).node === node)
+          .map((r): { state: SegmentState } => ({ state: r.ok ? 'ok' : r.delivered ? 'failed' : 'unknown' })));
+        view.nodes[node] = { state, value: state === 'unknown' || !e.delivered ? null : value };
         view.edges[`gateway-${node}`] = state;
       }
     } else if (e.type === 'chunk') {

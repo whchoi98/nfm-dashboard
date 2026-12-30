@@ -44,6 +44,8 @@ const show = (lang: 'ko' | 'en' = 'ko') =>
   render(<LanguageProvider initialLang={lang}><Harness /></LanguageProvider>);
 const pass = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 const button = (name = '질문 보내기') => screen.getByRole<HTMLButtonElement>('button', { name });
+/** Busy it can keep the focus, so it is not disabled. */
+const isBusy = () => button().getAttribute('aria-disabled') === 'true';
 const press = async (name?: string) => {
   fireEvent.click(button(name));
   await pass();
@@ -76,10 +78,10 @@ it('질문 보내기 posts one prepared question in the current language and sho
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/ai']);
   expect(body(0)).toEqual({ messages: [{ role: 'user', content: chosen }], lang: 'ko' });
   // One question at a time.
-  expect(button().disabled).toBe(true);
+  expect(isBusy()).toBe(true);
   expect(screen.getByRole<HTMLFieldSetElement>('group', { name: '질문 선택' }).disabled).toBe(true);
   fireEvent.click(button());
-  await pass(60_000);
+  await pass(40_000);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   cleanup();
 
@@ -100,15 +102,15 @@ it('the map follows the events; the log lists them with their times', async () =
 
   await hear(100, 'status', { stage: 'connecting' });
   expect(active()).toEqual(['app', 'gateway']);
-  await hear(400, 'tools_ready', { count: 27, ms: 380 });
+  await hear(400, 'tools_ready', { count: 27, ms: 380, cached: false });
   expect(active()).toEqual(['app', 'bedrock']);
   await hear(2000, 'status', { stage: `tool:${NFM_TOOL}` });
   expect(active()).toEqual(['gateway', 'toolNfm']);
   expect(node('toolNfm').textContent).toContain('get_network_health');
-  await hear(700, 'tool_end', { name: NFM_TOOL, ok: false, ms: 690 });
+  await hear(700, 'tool_end', { name: NFM_TOOL, ok: false, delivered: true, ms: 690 });
   expect(node('toolNfm').getAttribute('data-state')).toBe('failed');
   await hear(0, 'status', { stage: `tool:${DDB_TOOL}` });
-  await hear(150, 'tool_end', { name: DDB_TOOL, ok: true, ms: 148 });
+  await hear(150, 'tool_end', { name: DDB_TOOL, ok: true, delivered: true, ms: 148 });
   await hear(0, 'status', { stage: 'analyzing' });
   expect(active()).toEqual(['app', 'bedrock']);
   await hear(3000, 'chunk', { delta: '가' });
@@ -150,7 +152,7 @@ it('done shows the total time, the model, the tools and that follow-up questions
   expect(node('browser').textContent).toContain('3.9초');
   expect(active()).toEqual([]);
   expect(status()).toContain('답변이 끝났습니다');
-  expect(button().disabled).toBe(false);
+  expect(isBusy()).toBe(false);
   cleanup();
 
   show();
@@ -173,7 +175,7 @@ it('a stream that ends without done or error is shown as failed (reason cut)', a
   show();
   await press();
   await hear(100, 'status', { stage: 'connecting' });
-  await hear(400, 'tools_ready', { count: 27, ms: 380 });
+  await hear(400, 'tools_ready', { count: 27, ms: 380, cached: false });
   answer.close();
   await pass();
   expect(changed.mock.lastCall![0].at(-1)).toMatchObject({ type: 'error', reason: 'cut' });
@@ -181,7 +183,7 @@ it('a stream that ends without done or error is shown as failed (reason cut)', a
   expect(node('bedrock').getAttribute('data-state')).toBe('failed');
   expect(log().at(-1)).toEqual(['0.5초', '추론', '실패']);
   expect(status()).toBe('답변이 끝나기 전에 연결이 끊겼습니다.');
-  expect(button().disabled).toBe(false);
+  expect(isBusy()).toBe(false);
 });
 
 it('a connection that breaks in the middle of the answer has the same reason; without any answer it is a failure', async () => {
@@ -197,6 +199,107 @@ it('a connection that breaks in the middle of the answer has the same reason; wi
   await press();
   expect(changed.mock.lastCall![0].at(-1)).toMatchObject({ type: 'error', reason: 'server' });
   expect(status()).toBe('응답을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+});
+
+const failedNodes = () =>
+  [...screen.getByRole('img').querySelectorAll('[data-state=failed]')].map((n) => n.getAttribute('data-node'));
+
+it('a gateway that fails after the tool list came from the cache is shown as failed, not its tool', async () => {
+  show();
+  await press();
+  await hear(100, 'status', { stage: 'connecting' });
+  await hear(1, 'tools_ready', { count: 27, ms: 0, cached: true });
+  expect(node('gateway').textContent).toContain('캐시 사용');
+  expect(node('gateway').textContent).not.toContain('ms');
+  await hear(900, 'status', { stage: `tool:${NFM_TOOL}` });
+  await hear(120, 'tool_end', { name: NFM_TOOL, ok: false, delivered: false, ms: 118 });
+  await hear(0, 'status', { stage: 'analyzing' });
+  await hear(900, 'chunk', { delta: '가' });
+  await hear(900, 'done', { content: '가', elapsedMs: 2900, model: 'test-model', usedTools: [NFM_TOOL] });
+  expect(failedNodes()).toEqual(['gateway']);
+  expect(node('gateway').textContent).toContain('실패');
+  expect(node('toolNfm').textContent).toContain('확인할 수 없음');
+  expect(log()).toContainEqual(['1초', 'get_network_health', '118 ms', '실패']);
+});
+
+it('no event for 45 s ends the question as cut off', async () => {
+  show();
+  await press();
+  await hear(100, 'status', { stage: 'connecting' });
+  await hear(400, 'tools_ready', { count: 27, ms: 380, cached: false });
+  await pass(44_999);
+  expect(active()).toEqual(['app', 'bedrock']);
+  await pass(1);
+  expect(changed.mock.lastCall![0].at(-1)).toEqual({ type: 'error', reason: 'cut', at: 45_500 });
+  expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(true);
+  expect(active()).toEqual([]);
+  expect(node('bedrock').getAttribute('data-state')).toBe('failed');
+  expect(status()).toBe('답변이 끝나기 전에 연결이 끊겼습니다.');
+  expect(isBusy()).toBe(false);
+});
+
+it('a keepalive and every other event start the 45 s again', async () => {
+  show();
+  await press();
+  for (let i = 0; i < 6; i++) await hear(40_000, 'status', { stage: 'keepalive' });
+  expect(isBusy()).toBe(true);
+  // Only the first of these is recorded, and the questions at the end are not at all.
+  await hear(40_000, 'chunk', { delta: '가' });
+  await hear(40_000, 'chunk', { delta: '나' });
+  await hear(40_000, 'followups', { questions: ['q'] });
+  await hear(40_000, 'done', { content: '가나', elapsedMs: 1, model: 'test-model', usedTools: [] });
+  const calls = changed.mock.calls.length;
+  await pass(120_000);
+  expect(status()).toBe('답변이 끝났습니다.');
+  expect(changed).toHaveBeenCalledTimes(calls);
+});
+
+it('a request without any response is over after 45 s as well', async () => {
+  fetchMock.mockImplementationOnce(() => new Promise<Response>(() => {}));
+  show();
+  await press();
+  await pass(45_000);
+  expect(status()).toBe('답변이 끝나기 전에 연결이 끊겼습니다.');
+});
+
+it('leaving the page ends the waiting, too', async () => {
+  const { unmount } = show();
+  await press();
+  unmount();
+  const calls = changed.mock.calls.length;
+  await pass(120_000);
+  expect(changed).toHaveBeenCalledTimes(calls);
+});
+
+it('the send button keeps the focus while a question runs', async () => {
+  show();
+  button().focus();
+  await press();
+  expect(isBusy()).toBe(true);
+  expect(button().disabled).toBe(false);
+  expect(document.activeElement).toBe(button());
+});
+
+it.each([
+  ['it is pressed', () => press('중지')],
+  ['the answer ends', () => hear(100, 'done', { content: '가', elapsedMs: 900, model: 'test-model', usedTools: [] })],
+  ['the stream breaks', async () => { answer.close(); await pass(); }],
+])('when 중지 disappears because %s, its focus goes to the send button', async (_, end) => {
+  show();
+  await press();
+  button('중지').focus();
+  await end();
+  expect(screen.queryByRole('button', { name: '중지' })).toBeNull();
+  expect(document.activeElement).toBe(button());
+});
+
+it('the end of a question takes the focus from nothing but 중지', async () => {
+  show();
+  await press();
+  const drawing = screen.getByRole('group', { name: '시스템 구조 그림' });
+  drawing.focus();
+  await hear(100, 'done', { content: '가', elapsedMs: 900, model: 'test-model', usedTools: [] });
+  expect(document.activeElement).toBe(drawing);
 });
 
 it('nothing that follows done or error changes the result', async () => {
@@ -224,7 +327,7 @@ it('중지 ends a running question, which is then shown as stopped and not as fa
   expect(screen.queryByRole('button', { name: '중지' })).toBeNull();
   await press();
   await hear(100, 'status', { stage: 'connecting' });
-  await hear(400, 'tools_ready', { count: 27, ms: 380 });
+  await hear(400, 'tools_ready', { count: 27, ms: 380, cached: false });
   await pass(700);
   await press('중지');
   expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(true);
@@ -235,7 +338,7 @@ it('중지 ends a running question, which is then shown as stopped and not as fa
   expect(screen.getByRole('img').querySelector('[data-state=failed]')).toBeNull();
   expect(log().at(-1)).toEqual(['0.5초', '추론', '중지됨']);
   expect(screen.queryByRole('button', { name: '중지' })).toBeNull();
-  expect(button().disabled).toBe(false);
+  expect(isBusy()).toBe(false);
 
   await press();
   expect(fetchMock).toHaveBeenCalledTimes(2);
