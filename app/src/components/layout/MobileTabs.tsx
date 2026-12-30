@@ -48,7 +48,7 @@ export default function MobileTabs() {
               href={href}
               onClick={() => setMoreOpen(false)}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] ${
+              className={`flex min-h-11 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[10px] ${
                 active ? 'font-medium text-ink dark:text-white' : 'text-ink/50 dark:text-white/50'
               }`}
             >
@@ -61,7 +61,7 @@ export default function MobileTabs() {
           type="button"
           onClick={() => setMoreOpen((v) => !v)}
           aria-expanded={moreOpen}
-          className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] ${
+          className={`flex min-h-11 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[10px] ${
             moreActive || moreOpen ? 'font-medium text-ink dark:text-white' : 'text-ink/50 dark:text-white/50'
           }`}
         >
