@@ -353,6 +353,12 @@ describe('view contents', () => {
     expect(text('rank-namespaces')).not.toContain('전체');
   });
 
+  it('shows a DNS p95 under 10 ms with decimals instead of 0ms', async () => {
+    replies['/api/analytics/dns'] = { enabled: true, failures: [], latency: { p95: 0.131, count: 10 } };
+    await renderHome('/?view=kubernetes');
+    expect(text('summary-card-dns-p95')).toContain('0.13ms');
+  });
+
   it('puts each end of a path on its own line, so that two paths from one source stay apart', async () => {
     await renderHome('/?view=network');
     const lines = [...link('rank-retrans-paths', 'shop/cart ↔ shop/db').children].map((el) => el.textContent);

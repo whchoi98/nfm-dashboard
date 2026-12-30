@@ -21,6 +21,9 @@ import type { ViewProps } from './ViewContent';
 const DNS_FAIL_WARN = 0.01;
 const DNS_FAIL_DANGER = 0.05;
 
+/** Resolver answers are often under 1 ms, which whole numbers would show as 0ms. */
+const dnsMillis = (ms: number) => `${ms < 10 ? ms.toFixed(2) : Math.round(ms)}ms`;
+
 export default function KubernetesView({ data, error, filters }: ViewProps<'kubernetes'> & { filters: AnalyticsFilters }) {
   const { t } = useLanguage();
   const router = useRouter();
@@ -71,7 +74,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
           testId="summary-card-dns-p95"
           href="/insights?tab=dns"
           label={t('home.dns.p95')}
-          value={dnsValue((d) => (d.latency.count > 0 ? `${Math.round(d.latency.p95)}ms` : '—'))}
+          value={dnsValue((d) => (d.latency.count > 0 ? dnsMillis(d.latency.p95) : '—'))}
           basis={t('home.basis.fleetLatest')}
           error={dns.error !== null}
         />
