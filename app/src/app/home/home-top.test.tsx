@@ -192,6 +192,8 @@ describe('attention list', () => {
     await renderHome();
     expect(rows()).toHaveLength(5);
     const more = button(card(), '모두 보기');
+    // In the header, where it costs no height: the KPIs below must stay in view.
+    expect(more.parentElement!.textContent).toContain('최근 1시간과 직전 1시간');
     expect(more.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(more);
     expect(rows()).toHaveLength(7);

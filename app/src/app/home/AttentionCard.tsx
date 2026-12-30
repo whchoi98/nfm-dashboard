@@ -91,7 +91,21 @@ export default function AttentionCard({
         <h2 ref={headingRef} tabIndex={-1} className="ui-section-title">
           {t('home.attention.title')}
         </h2>
-        <p className="text-xs text-ink/60 dark:text-white/60">{t('home.basis.hourPair')}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-xs text-ink/60 dark:text-white/60">{t('home.basis.hourPair')}</p>
+          {view.items.length > COLLAPSED_ROWS ? (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={LIST_ID}
+              onClick={() => setExpanded((e) => !e)}
+              // The negative margin keeps the header as low as its text.
+              className={`-my-2 ${textButtonCls}`}
+            >
+              {t(expanded ? 'home.attention.showLess' : 'home.attention.showAll')}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className="flex flex-col gap-2">
@@ -122,18 +136,6 @@ export default function AttentionCard({
               />
             ))}
           </ul>
-        ) : null}
-
-        {view.items.length > COLLAPSED_ROWS ? (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={LIST_ID}
-            onClick={() => setExpanded((e) => !e)}
-            className={`self-start ${textButtonCls}`}
-          >
-            {t(expanded ? 'home.attention.showLess' : 'home.attention.showAll')}
-          </button>
         ) : null}
 
         {view.hidden > 0 ? (
