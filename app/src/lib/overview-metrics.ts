@@ -10,6 +10,7 @@ import { percentile, ratePerGb, type Series } from './analytics/aggregate';
 import { scorecardLens, scoreStatus } from './analytics/scorecard';
 import { efficiencyLens } from './analytics/efficiency';
 import { concentration } from './analytics/dependencies';
+import { GRAIN_SWITCH_BUCKETS } from './analytics/filters';
 
 export type OverviewKpiKey = 'dataTransferred' | 'retransmissions' | 'timeouts' | 'rtt';
 export interface OverviewKpi {
@@ -80,21 +81,51 @@ function kpiOf(spark: number[], reduce: (xs: number[]) => number): OverviewKpi {
 
 export interface ErrorRatePoint { t: string; retransRate: number; timeoutRate: number; }
 
+const HOUR_MS = 3_600_000;
+
 /**
- * Golden-signal strip for the overview: fleet retransmission/timeout RATE
- * (events per GB, shared ratePerGb guard) per 5-min bucket from the flows
- * window, ascending by bucket. Additive to the /api/overview payload.
+ * Point a flow bucket belongs to on a window's time axis. Up to 3h it is the
+ * 5-min bucket itself. Above that, closed hours are hourly rows and the newest
+ * ones raw, so both are summed per hour; the hour in progress is null, as a
+ * partial sum would look like a sudden drop.
  */
-export function errorRateSeries(flows: FlowEdge[]): ErrorRatePoint[] {
-  const byBucket = new Map<string, { bytes: number; retrans: number; timeouts: number }>();
+export function bucketGrouper(buckets: number, now: number): (bucket: string) => string | null {
+  if (buckets <= GRAIN_SWITCH_BUCKETS) return (bucket) => bucket;
+  const openHour = Math.floor(now / HOUR_MS) * HOUR_MS;
+  const seen = new Map<string, string | null>(); // a window repeats each bucket thousands of times
+  return (bucket) => {
+    let point = seen.get(bucket);
+    if (point === undefined) {
+      const hour = Math.floor(Date.parse(bucket) / HOUR_MS) * HOUR_MS;
+      point = hour >= openHour ? null : new Date(hour).toISOString().replace(/\.\d+Z/, 'Z');
+      seen.set(bucket, point);
+    }
+    return point;
+  };
+}
+
+/**
+ * Golden-signal strip: fleet retransmission/timeout RATE (events per GB,
+ * shared ratePerGb guard) from the flows window, ascending by time. Without
+ * `window` the points are the flows' own buckets; with it they follow
+ * bucketGrouper.
+ */
+export function errorRateSeries(
+  flows: FlowEdge[],
+  window?: { buckets: number; now: number },
+): ErrorRatePoint[] {
+  const pointOf = bucketGrouper(window?.buckets ?? 0, window?.now ?? 0);
+  const byPoint = new Map<string, { bytes: number; retrans: number; timeouts: number }>();
   for (const f of flows) {
-    const b = byBucket.get(f.bucket) ?? { bytes: 0, retrans: 0, timeouts: 0 };
+    const t = pointOf(f.bucket);
+    if (t === null) continue;
+    let b = byPoint.get(t);
+    if (!b) { b = { bytes: 0, retrans: 0, timeouts: 0 }; byPoint.set(t, b); }
     if (f.metric === 'DATA_TRANSFERRED') b.bytes += f.value;
     else if (f.metric === 'RETRANSMISSIONS') b.retrans += f.value;
     else if (f.metric === 'TIMEOUTS') b.timeouts += f.value;
-    byBucket.set(f.bucket, b);
   }
-  return [...byBucket.entries()]
+  return [...byPoint.entries()]
     .sort(([x], [y]) => x.localeCompare(y))
     .map(([t, v]) => ({ t, retransRate: ratePerGb(v.retrans, v.bytes), timeoutRate: ratePerGb(v.timeouts, v.bytes) }));
 }

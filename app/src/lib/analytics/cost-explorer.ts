@@ -32,6 +32,11 @@ const SAVINGS_HINT: Partial<Record<DestCategory, string>> = {
   INTER_REGION: 'costHint.region',
 };
 
+/** i18n key of the savings advice for a billed category. */
+export function savingsHint(category: DestCategory): string {
+  return SAVINGS_HINT[category] ?? 'costHint.colocate';
+}
+
 /** Default monitor→cluster deriver (collector naming convention):
  *  `nfm-eks-<cluster>` → `<cluster>`, `nfm-vpc-*` → 'vpc', otherwise the monitor name. */
 export function deriveCluster(monitor: string): string {
@@ -119,7 +124,7 @@ export function costExplorerLens(
   // dominant category; rows are already desc by usd from topCostContributors.
   const savings: SavingsRow[] = topCostContributors(billedFlows, 'service', SAVINGS_LIMIT)
     .filter((r) => r.usd > 0)
-    .map((r) => ({ label: r.label, usd: r.usd, hint: SAVINGS_HINT[r.category] ?? 'costHint.colocate' }));
+    .map((r) => ({ label: r.label, usd: r.usd, hint: savingsHint(r.category) }));
 
   return {
     totalUsd,

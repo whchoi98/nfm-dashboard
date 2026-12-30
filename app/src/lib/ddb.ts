@@ -2,6 +2,7 @@ import { Agent as HttpsAgent } from 'node:https';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { listMonitorNames } from './cw-metrics';
+import { GRAIN_SWITCH_BUCKETS } from './analytics/filters';
 import type { CollectionStatus, Coverage, CycleStats, DnsAggregate, FlowEdge, TopologySnapshot,
   WiResult } from './types';
 
@@ -39,7 +40,7 @@ export interface WindowPlan { parts: WindowPart[]; buckets: string[]; windowSeco
 
 // Requests over 3h read hour-grain HFLOW rollups (closed hours) plus the open
 // hour's 5-min buckets as a live tail; smaller requests stay raw (unchanged).
-export const GRAIN_SWITCH_BUCKETS = 36;
+export { GRAIN_SWITCH_BUCKETS };
 const HOUR_MS = 3_600_000;
 const isoNoMs = (t: number) => new Date(t).toISOString().replace(/\.\d+Z/, 'Z');
 

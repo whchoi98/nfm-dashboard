@@ -173,3 +173,22 @@ describe('overviewSummary', () => {
     expect(Number.isNaN(s.monthlyUsdRunRate)).toBe(false);
   });
 });
+
+describe('errorRateSeries window rules', () => {
+  const now = Date.parse('2026-12-30T12:07:00Z');
+  const f = (hhmm: string, metric: FlowEdge['metric'], value: number): FlowEdge => ({
+    edgeHash: 'e', monitor: 'm', metric, category: 'INTRA_AZ', bucket: `2026-12-30T${hhmm}:00Z`, value,
+    unit: 'x', a: {}, b: {}, traversedConstructs: [] });
+  const flows = [f('11:00', 'DATA_TRANSFERRED', 1e9), f('11:05', 'DATA_TRANSFERRED', 1e9),
+    f('11:05', 'TIMEOUTS', 4), f('12:00', 'DATA_TRANSFERRED', 1e9)];
+
+  it('keeps 5-minute points up to 3 h (12 buckets, the overview window, is unchanged)', () => {
+    expect(errorRateSeries(flows, { buckets: 12, now })).toEqual(errorRateSeries(flows));
+    expect(errorRateSeries(flows, { buckets: 36, now })).toHaveLength(3);
+  });
+
+  it('sums to hours above 3 h and drops the hour in progress', () => {
+    expect(errorRateSeries(flows, { buckets: 288, now }))
+      .toEqual([{ t: '2026-12-30T11:00:00Z', retransRate: 0, timeoutRate: 2 }]);
+  });
+});

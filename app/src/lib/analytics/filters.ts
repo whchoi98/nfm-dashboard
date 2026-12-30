@@ -48,6 +48,12 @@ export function rangeToBuckets(range: TimeRange): number {
   }
 }
 
+/**
+ * Windows over this many 5-min buckets (3h) are read and charted at hour grain.
+ * Lives here, not in ddb.ts, so browser code can use it without the AWS SDK.
+ */
+export const GRAIN_SWITCH_BUCKETS = 36;
+
 /** Widest flows window a lens route will fetch: 7 days (hour-grain via rollups over 36 buckets). */
 const MAX_BUCKETS = 2016;
 const DEFAULT_BUCKETS = 12;
