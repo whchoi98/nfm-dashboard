@@ -13,12 +13,18 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { appRuntimeStatements } from './app-permissions';
+import { dashboardBehaviors, dashboardVpcOrigin, EksOrigin } from './dashboard-distribution';
 
 const VPC_ID = 'vpc-0dfa5610180dfa628'; // cc-on-bedrock-vpc (existing, reuse NAT)
 const CLOUDFRONT_ORIGIN_FACING_PL = 'pl-22a6434b'; // com.amazonaws.global.cloudfront.origin-facing
 const ADMIN_SECRET_NAME = 'nfm-dashboard/cognito-admin'; // created out-of-band (scripts/save-cognito-secret.sh)
 const DOMAIN_NAME = 'nfm.whchoi.net'; // official address: CloudFront alias and login address
 const CERTIFICATE_ID = '7d53182a-2a2a-4225-a319-4f94030561b7'; // existing ACM certificate, us-east-1
+
+export interface AppStackProps extends cdk.StackProps {
+  /** Set to serve the EKS pods; without it CloudFront uses this stack's public ALB. */
+  readonly eksOrigin?: EksOrigin;
+}
 
 /**
  * AppStack: ECR image → ECS Fargate (arm64) behind ALB, fronted by CloudFront,
@@ -43,7 +49,7 @@ export class AppStack extends cdk.Stack {
   /** Exposed for OpsAlarmsStack (HealthyHostCount metric dimensions). */
   readonly targetGroup: elbv2.ApplicationTargetGroup;
 
-  constructor(scope: Construct, id: string, props: cdk.StackProps) {
+  constructor(scope: Construct, id: string, props: AppStackProps) {
     super(scope, id, props);
     const region = 'ap-northeast-2';
 
@@ -74,31 +80,17 @@ export class AppStack extends cdk.Stack {
       generateSecretString: { passwordLength: 48, excludePunctuation: true, includeSpace: false } });
 
     // ── CloudFront ─────────────────────────────────────────────────────────
-    const origin = new origins.HttpOrigin(alb.loadBalancerDnsName, {
-      protocolPolicy: cloudfront.OriginProtocolPolicy.HTTP_ONLY,
-      readTimeout: cdk.Duration.seconds(60), keepaliveTimeout: cdk.Duration.seconds(60),
-      // Dynamic reference — resolved by CloudFormation, never plaintext in the template.
-      customHeaders: { 'X-Origin-Verify': originVerify.secretValue.unsafeUnwrap() } });
-    const noCache = {
-      origin,
-      allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
-      cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
-      originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER,
-      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-    } satisfies cloudfront.BehaviorOptions;
+    // Dynamic reference — resolved by CloudFormation, never plaintext in the template.
+    const originVerifyValue = originVerify.secretValue.unsafeUnwrap();
+    const origin = props.eksOrigin
+      ? dashboardVpcOrigin(props.eksOrigin, originVerifyValue)
+      : new origins.HttpOrigin(alb.loadBalancerDnsName, {
+        protocolPolicy: cloudfront.OriginProtocolPolicy.HTTP_ONLY,
+        readTimeout: cdk.Duration.seconds(60), keepaliveTimeout: cdk.Duration.seconds(60),
+        customHeaders: { 'X-Origin-Verify': originVerifyValue } });
     const distribution = new cloudfront.Distribution(this, 'Dist', {
       comment: 'nfm-dashboard',
-      defaultBehavior: noCache, // dynamic pages + SSE: no caching, no buffering
-      additionalBehaviors: {
-        '/api/*': noCache, // explicit: API (incl. SSE /api/ai) is never cached
-        '/_next/static/*': {
-          origin,
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
-          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED, // immutable hashed assets
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        },
-      },
-      httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
+      ...dashboardBehaviors(origin),
       domainNames: [DOMAIN_NAME],
       certificate: acm.Certificate.fromCertificateArn(this, 'Cert',
         `arn:aws:acm:us-east-1:${this.account}:certificate/${CERTIFICATE_ID}`),
@@ -229,6 +221,11 @@ export class AppStack extends cdk.Stack {
         unhealthyThresholdCount: 5 } });
     this.alb = alb;
     this.targetGroup = targetGroup;
+    // NfmDash-Ops imports these three. CloudFormation refuses to remove an export
+    // that is still imported, so they stay when Ops moves to the EKS ALB.
+    this.exportValue(alb.loadBalancerFullName);
+    this.exportValue(targetGroup.targetGroupFullName);
+    this.exportValue(listener.listenerArn);
 
     // ── Outputs ────────────────────────────────────────────────────────────
     new cdk.CfnOutput(this, 'AppUrl', { value: appUrl });
