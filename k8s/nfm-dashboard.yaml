@@ -1,0 +1,216 @@
+# Dashboard pods on icn-eks-01. Apply through scripts/deploy-eks.sh only: it
+# fills the placeholders with envsubst and creates the origin-verify Secret.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nfm-dashboard
+  labels:
+    app.kubernetes.io/name: nfm-dashboard
+    app.kubernetes.io/part-of: nfm-dashboard
+    elbv2.k8s.aws/pod-readiness-gate-inject: enabled
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: nfm-dashboard # bound to the pod role by the NfmDash-Eks stack
+  namespace: nfm-dashboard
+  labels:
+    app.kubernetes.io/name: nfm-dashboard
+    app.kubernetes.io/part-of: nfm-dashboard
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nfm-dashboard
+  namespace: nfm-dashboard
+  labels:
+    app.kubernetes.io/name: nfm-dashboard
+    app.kubernetes.io/part-of: nfm-dashboard
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: nfm-dashboard
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: nfm-dashboard
+  namespace: nfm-dashboard
+  labels:
+    app.kubernetes.io/name: nfm-dashboard
+    app.kubernetes.io/part-of: nfm-dashboard
+spec:
+  # No networking field: with it the controller adds rules of its own to the
+  # node security group, which the whole cluster shares. CDK adds the only rule.
+  targetType: ip
+  serviceRef:
+    name: nfm-dashboard
+    port: 80
+  targetGroupARN: ${TARGET_GROUP_ARN}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: nfm-dashboard
+  namespace: nfm-dashboard
+  labels:
+    app.kubernetes.io/name: nfm-dashboard
+    app.kubernetes.io/part-of: nfm-dashboard
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nfm-dashboard
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nfm-dashboard
+  namespace: nfm-dashboard
+  labels:
+    app.kubernetes.io/name: nfm-dashboard
+    app.kubernetes.io/part-of: nfm-dashboard
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nfm-dashboard
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nfm-dashboard
+        app.kubernetes.io/part-of: nfm-dashboard
+      annotations:
+        instrumentation.opentelemetry.io/inject-nodejs: "false"
+        instrumentation.opentelemetry.io/inject-java: "false"
+        instrumentation.opentelemetry.io/inject-python: "false"
+        instrumentation.opentelemetry.io/inject-dotnet: "false"
+        sidecar.istio.io/inject: "false"
+    spec:
+      serviceAccountName: nfm-dashboard
+      automountServiceAccountToken: false
+      nodeSelector:
+        karpenter.sh/nodepool: general
+        kubernetes.io/arch: arm64
+      topologySpreadConstraints:
+        - maxSkew: 1
+          minDomains: 2
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: nfm-dashboard
+          # Spread each revision on its own, not old and new pods together.
+          matchLabelKeys:
+            - pod-template-hash
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # preStop (20 s) plus the longest chat response (300 s), with margin.
+      terminationGracePeriodSeconds: 330
+      containers:
+        - name: app
+          image: ${APP_IMAGE}
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: NODE_OPTIONS
+              value: "--max-old-space-size=3072"
+            - name: AWS_REGION
+              value: "ap-northeast-2"
+            - name: APP_URL
+              value: "${APP_URL}"
+            - name: COGNITO_USER_POOL_ID
+              value: "${COGNITO_USER_POOL_ID}"
+            - name: COGNITO_CLIENT_ID
+              value: "${COGNITO_CLIENT_ID}"
+            - name: COGNITO_DOMAIN
+              value: "${COGNITO_DOMAIN}"
+            - name: TABLE_FLOWS
+              value: "nfm-dashboard-flows"
+            - name: TABLE_META
+              value: "nfm-dashboard-meta"
+            - name: COLLECTOR_FUNCTION
+              value: "nfm-dashboard-collector"
+            - name: MONITORS
+              value: "${MONITORS}"
+            - name: ATHENA_WORKGROUP
+              value: "nfm-dashboard"
+            - name: GLUE_DB
+              value: "nfm_dashboard"
+            - name: GLUE_TABLE
+              value: "flows_archive"
+            # Longer than the ALB idle timeout (120 s), so Node does not close
+            # a connection the ALB is about to reuse.
+            - name: KEEP_ALIVE_TIMEOUT
+              value: "125000"
+            - name: ORIGIN_VERIFY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: nfm-dashboard-origin-verify
+                  key: ORIGIN_VERIFY_SECRET
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              memory: 4Gi
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          # Same tolerance as the target group: a cold compute blocks the event
+          # loop for tens of seconds (2026-07-15 incident).
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          # TCP only, and slow to fail: a busy pod must not be restarted.
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 30
+            failureThreshold: 10
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 20 # keep serving while the ALB deregisters the pod
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: next-cache
+              mountPath: /srv/app/.next/cache
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: next-cache
+          emptyDir:
+            sizeLimit: 256Mi
