@@ -5,7 +5,7 @@ import { Card, PrimaryButton } from '@/components/ui/Controls';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { install, installState, subscribeInstallState } from '@/lib/install-prompt';
 
-const textCls = 'text-sm text-ink/80 dark:text-white/80';
+const textCls = 'text-sm text-secondary';
 
 /** Settings: install the dashboard as an app, as far as this browser offers it. */
 export default function InstallCard() {
