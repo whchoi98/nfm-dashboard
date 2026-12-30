@@ -4,15 +4,26 @@
 // by composite id and the shown anomaly is re-derived from the LIVE polled
 // array each render, so the panel follows polls and auto-closes when the
 // anomaly resolves out of the list.
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import AnomaliesPage from './page';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Anomaly } from '@/lib/analytics/anomalies';
+import ko from '@/lib/i18n/translations/ko.json';
 
 // No vitest globals in this repo, so testing-library's auto-cleanup does not
 // run between tests — clean up explicitly (matches FacetRail/AnomalyDetailPanel tests).
 afterEach(cleanup);
+beforeEach(() => {
+  pollData = { anomalies };
+  polled.length = 0;
+  window.sessionStorage.clear();
+});
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 const anomalies: Anomaly[] = [
   { key: 'ecommerce/cart-svc', label: 'ecommerce/cart-svc', kind: 'retrans',
@@ -23,9 +34,14 @@ const anomalies: Anomaly[] = [
 // usePolling is the page's only data source — stub it to read a mutable
 // module-scope value so a test can vary what the "poll" returns between the
 // initial render and a rerender (simulating the 30s refresh).
-let pollData: { anomalies: Anomaly[] } = { anomalies };
+let pollData: { anomalies: Anomaly[]; insufficientPrior?: true } = { anomalies };
+/** Every url the page asked to poll; null (not ready yet) is left out. */
+const polled: string[] = [];
 vi.mock('@/lib/use-polling', () => ({
-  usePolling: () => ({ data: pollData, error: null, loading: false }),
+  usePolling: (url: string | null) => {
+    if (url?.startsWith('/api/anomalies')) polled.push(url);
+    return { data: pollData, error: null, loading: false };
+  },
 }));
 // Settings hook provides thresholds/σ read into the query string.
 vi.mock('@/lib/settings', () => ({
@@ -59,5 +75,32 @@ describe('AnomaliesPage selection', () => {
     pollData = { anomalies: [] };
     rerender(<LanguageProvider><AnomaliesPage /></LanguageProvider>);
     await waitFor(() => expect(screen.queryByTestId('anomaly-detail')).toBeNull());
+  });
+});
+
+// Literal, so a missing translation key cannot make the assertions vacuous.
+const INSUFFICIENT = '비교할 이전 기간의 데이터가 부족합니다';
+
+describe('AnomaliesPage shared filters', () => {
+  it('shows the insufficientPrior message instead of the empty message', () => {
+    pollData = { anomalies: [], insufficientPrior: true };
+    renderPage();
+    expect(screen.getByText(INSUFFICIENT)).toBeTruthy();
+    expect(screen.queryByText(ko['anomalies.empty'])).toBeNull();
+    // Nothing was compared, so the tiles must not report a healthy zero.
+    expect(screen.getByTestId('anomalies-count-retrans').textContent).toContain('—');
+  });
+
+  it('requests namespace and category from the shared filters', () => {
+    window.sessionStorage.setItem(
+      'nfm-analytics-filters',
+      JSON.stringify({ range: '24h', namespace: 'shop', category: 'INTER_AZ' }),
+    );
+    renderPage();
+    // One url only: the page never polls with the defaults first.
+    expect([...new Set(polled)]).toEqual([
+      '/api/anomalies?buckets=288&namespace=shop&category=INTER_AZ&retrans=10&timeout=5&sigma=3',
+    ]);
+    expect(screen.getByTestId('filter-bar')).toBeTruthy();
   });
 });

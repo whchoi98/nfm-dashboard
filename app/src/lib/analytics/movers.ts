@@ -31,6 +31,8 @@ export interface MoversResult {
   /** Went-silent entities (prior > 0 → current 0) across all three metric
    *  lists, deduped by key keeping the mover with the largest prior. */
   silent: Mover[];
+  /** Set by the route when the prior window is too incomplete to compare. */
+  insufficientPrior?: true;
 }
 
 /**

@@ -76,4 +76,32 @@ describe('FilterBar', () => {
     expect(cluster.options).toHaveLength(1);
     expect(namespace.options).toHaveLength(1);
   });
+
+  it('keeps a selected namespace that is not in the list', () => {
+    wrap(
+      <FilterBar
+        filters={{ ...DEFAULT_FILTERS, namespace: 'gone' }}
+        setFilter={vi.fn()}
+        namespaces={['default']}
+      />,
+    );
+    const namespace = screen.getByLabelText(ko['filter.namespace']) as HTMLSelectElement;
+    expect(namespace.value).toBe('gone');
+    expect([...namespace.options].map((o) => o.value)).toEqual(['all', 'default', 'gone']);
+  });
+
+  // Literal, so a missing translation key cannot make the assertion vacuous.
+  it('shows 필터 초기화 only when isDefault is false', () => {
+    const onReset = vi.fn();
+    const bar = (isDefault: boolean) => (
+      <LanguageProvider>
+        <FilterBar filters={DEFAULT_FILTERS} setFilter={vi.fn()} onReset={onReset} isDefault={isDefault} />
+      </LanguageProvider>
+    );
+    const { rerender } = render(bar(true));
+    expect(screen.queryByRole('button', { name: '필터 초기화' })).toBeNull();
+    rerender(bar(false));
+    fireEvent.click(screen.getByRole('button', { name: '필터 초기화' }));
+    expect(onReset).toHaveBeenCalledOnce();
+  });
 });

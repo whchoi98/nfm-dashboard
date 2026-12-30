@@ -1,66 +1,157 @@
 'use client';
-// Global analytics filter state: URL query is the source of truth, mirrored to
-// sessionStorage ('nfm-analytics-filters') so the selection survives navigation.
+// Filter state shared by the analytics pages. Priority per field: override > URL query >
+// sessionStorage ('nfm-analytics-filters') > settings.defaultRange > DEFAULT_FILTERS.
 // NOTE: useSearchParams requires a <Suspense> boundary during prerender.
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   type AnalyticsFilters,
   DEFAULT_FILTERS,
   parseFilters,
 } from '../analytics/filters';
+import { CATEGORY_ORDER, type DestCategory } from '../chart-tokens';
+import { parseSettings, SETTINGS_KEY } from '../settings';
 
 const STORAGE_KEY = 'nfm-analytics-filters';
+const FILTER_KEYS = Object.keys(DEFAULT_FILTERS) as (keyof AnalyticsFilters)[];
+/** The filters the pages actually apply: what "reset" clears and isDefault compares. */
+const SHARED_KEYS = ['range', 'namespace', 'category'] as const;
 
-function readStored(): Record<string, unknown> {
-  if (typeof window === 'undefined') return {};
+/** The valid fields of one layer, so that a bad value never hides the layer below it. */
+function validFields(input: unknown): Partial<AnalyticsFilters> {
+  const rec = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const k of FILTER_KEYS) {
+    const v = rec[k];
+    if (v == null || parseFilters({ [k]: v })[k] !== v) continue;
+    if (k === 'category' && v !== 'all' && !CATEGORY_ORDER.includes(v as DestCategory)) continue;
+    out[k] = v;
+  }
+  return out as Partial<AnalyticsFilters>;
+}
+
+// Storage access throws when the browser blocks it.
+function readStored(): Partial<AnalyticsFilters> {
   try {
-    const raw = window.sessionStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    return validFields(JSON.parse(window.sessionStorage.getItem(STORAGE_KEY) ?? 'null'));
   } catch {
     return {};
   }
 }
 
-export function useAnalyticsFilters(): {
+function writeStored(chosen: Partial<AnalyticsFilters>): void {
+  try {
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(chosen));
+  } catch {
+    // sessionStorage unavailable (private mode/quota) — state still updates.
+  }
+}
+
+function readDefaultRange(): AnalyticsFilters['range'] {
+  try {
+    return parseSettings(window.localStorage.getItem(SETTINGS_KEY)).defaultRange;
+  } catch {
+    return DEFAULT_FILTERS.range;
+  }
+}
+
+/**
+ * `override` (for deep links such as /network?ns=) applies once, at mount.
+ * `ready` is false until the saved filters are read; fetch nothing before that.
+ */
+export function useAnalyticsFilters(override?: Partial<AnalyticsFilters>): {
   filters: AnalyticsFilters;
   setFilter: <K extends keyof AnalyticsFilters>(k: K, v: AnalyticsFilters[K]) => void;
+  resetFilters: () => void;
+  isDefault: boolean;
+  ready: boolean;
 } {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [filters, setFilters] = useState<AnalyticsFilters>(() => {
-    // URL query wins over sessionStorage; both fall back to DEFAULT_FILTERS.
+  const fromLink = (): Partial<AnalyticsFilters> => {
     const fromUrl: Record<string, unknown> = {};
-    for (const k of Object.keys(DEFAULT_FILTERS)) {
-      const v = searchParams?.get(k);
-      if (v != null) fromUrl[k] = v;
-    }
-    return parseFilters({ ...readStored(), ...fromUrl });
-  });
+    for (const k of FILTER_KEYS) fromUrl[k] = searchParams?.get(k);
+    return { ...validFields(fromUrl), ...validFields(override) };
+  };
 
-  // Ref keeps setFilter stable while always seeing the latest filters.
-  const filtersRef = useRef(filters);
-  filtersRef.current = filters;
+  // The first render uses the link alone, so server and browser render the same markup.
+  const [state, setState] = useState(() => ({
+    filters: { ...DEFAULT_FILTERS, ...fromLink() },
+    defaultRange: DEFAULT_FILTERS.range,
+    ready: false,
+  }));
 
-  const setFilter = useCallback(
-    <K extends keyof AnalyticsFilters>(k: K, v: AnalyticsFilters[K]) => {
-      const next = { ...filtersRef.current, [k]: v };
-      setFilters(next);
-      if (typeof window === 'undefined') return;
-      try {
-        window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // sessionStorage unavailable (private mode/quota) — state still updates.
-      }
-      // Start from the current query so unrelated params (e.g. the hub's ?tab=)
-      // survive filter changes; filter keys are then overwritten.
+  // Fields somebody chose (link or control). Only these are saved: a range that came
+  // from settings must keep following settings.
+  const chosenRef = useRef<Partial<AnalyticsFilters>>({});
+  // Updated synchronously, so that two calls in one tick both apply.
+  const filtersRef = useRef(state.filters);
+  const defaultRangeRef = useRef(state.defaultRange);
+
+  useEffect(() => {
+    const defaultRange = readDefaultRange();
+    const chosen = { ...readStored(), ...fromLink() };
+    const filters = { ...DEFAULT_FILTERS, range: defaultRange, ...chosen };
+    chosenRef.current = chosen;
+    filtersRef.current = filters;
+    defaultRangeRef.current = defaultRange;
+    writeStored(chosen);
+    setState({ filters, defaultRange, ready: true });
+    // Mount only: later URL or override changes do not undo what the user selected.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Start from the current query so unrelated params (e.g. the hub's ?tab=) survive.
+  const replaceQuery = useCallback(
+    (edit: (q: URLSearchParams) => void) => {
       const q = new URLSearchParams(window.location.search);
-      for (const [key, val] of Object.entries(next)) q.set(key, String(val));
-      router.replace(`${window.location.pathname}?${q.toString()}`, { scroll: false });
+      q.delete('ns'); // a deep link must not override the new selection on reload
+      edit(q);
+      const qs = q.toString();
+      router.replace(`${window.location.pathname}${qs ? `?${qs}` : ''}`, { scroll: false });
     },
     [router],
   );
 
-  return { filters, setFilter };
+  const setFilter = useCallback(
+    <K extends keyof AnalyticsFilters>(k: K, v: AnalyticsFilters[K]) => {
+      const filters = { ...filtersRef.current, [k]: v };
+      filtersRef.current = filters;
+      chosenRef.current = { ...chosenRef.current, [k]: v };
+      setState((s) => ({ ...s, filters }));
+      writeStored(chosenRef.current);
+      replaceQuery((q) => {
+        for (const [key, val] of Object.entries(chosenRef.current)) q.set(key, String(val));
+      });
+    },
+    [replaceQuery],
+  );
+
+  const resetFilters = useCallback(() => {
+    const filters: AnalyticsFilters = {
+      ...filtersRef.current,
+      range: defaultRangeRef.current,
+      namespace: DEFAULT_FILTERS.namespace,
+      category: DEFAULT_FILTERS.category,
+    };
+    const chosen = { ...chosenRef.current };
+    for (const k of SHARED_KEYS) delete chosen[k];
+    filtersRef.current = filters;
+    chosenRef.current = chosen;
+    setState((s) => ({ ...s, filters }));
+    writeStored(chosen);
+    replaceQuery((q) => {
+      for (const k of SHARED_KEYS) q.delete(k);
+    });
+  }, [replaceQuery]);
+
+  const { filters, defaultRange, ready } = state;
+  const isDefault =
+    !ready ||
+    (filters.range === defaultRange &&
+      filters.namespace === DEFAULT_FILTERS.namespace &&
+      filters.category === DEFAULT_FILTERS.category);
+
+  return { filters, setFilter, resetFilters, isDefault, ready };
 }

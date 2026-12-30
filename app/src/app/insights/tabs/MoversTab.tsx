@@ -18,7 +18,7 @@ import { LensState, type TabProps } from './shared';
 
 interface SectionDef {
   metric: 'DATA_TRANSFERRED' | 'RETRANSMISSIONS' | 'TIMEOUTS';
-  field: keyof MoversResult;
+  field: 'dataTransferred' | 'retransmissions' | 'timeouts';
   testId: string;
   format: (v: number) => string;
   /** Retrans/timeout increases are BAD (danger); traffic direction is neutral. */
@@ -40,6 +40,8 @@ export default function MoversTab({ filters }: TabProps) {
     `/api/analytics/movers${lensQuery(filters)}`,
   );
   const firstLoad = loading && !data;
+  // "No change" would be a false verdict when there was nothing to compare with.
+  const notCompared = data?.insufficientPrior ? t('common.insufficientPrior') : null;
 
   const rowsBySection: ToplistRow[][] = useMemo(() => {
     // Delta chip text: "new" when there is no prior baseline (deltaPct null),
@@ -88,7 +90,7 @@ export default function MoversTab({ filters }: TabProps) {
             loading={firstLoad}
             error={error}
             empty={rowsBySection[i].length === 0}
-            emptyLabel={t('insights.movers.empty')}
+            emptyLabel={notCompared ?? t('insights.movers.empty')}
           >
             <p className="mb-2 text-[11px] text-ink/40 dark:text-white/40">
               {t('insights.movers.vsPrior')}
@@ -108,7 +110,7 @@ export default function MoversTab({ filters }: TabProps) {
           loading={firstLoad}
           error={error}
           empty={silentRows.length === 0}
-          emptyLabel={t('insights.movers.silentEmpty')}
+          emptyLabel={notCompared ?? t('insights.movers.silentEmpty')}
         >
           <p className="mb-2 text-[11px] text-ink/40 dark:text-white/40">
             {t('insights.movers.vsPrior')}

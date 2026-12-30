@@ -21,6 +21,8 @@ export default function FilterBar({
   clusters = [],
   namespaces = [],
   hide = [],
+  onReset,
+  isDefault = true,
 }: {
   filters: AnalyticsFilters;
   setFilter: <K extends keyof AnalyticsFilters>(k: K, v: AnalyticsFilters[K]) => void;
@@ -28,6 +30,9 @@ export default function FilterBar({
   namespaces?: string[];
   /** Controls to omit (e.g. the insights hub hides cluster/metric it does not wire). */
   hide?: FilterBarField[];
+  onReset?: () => void;
+  /** The reset button shows only when this is false. */
+  isDefault?: boolean;
 }) {
   const { t } = useLanguage();
   const show = (f: FilterBarField) => !hide.includes(f);
@@ -35,10 +40,15 @@ export default function FilterBar({
     { value: 'all', label: t('filter.all') },
     ...values.map((v) => ({ value: v, label: v })),
   ];
+  // A selected namespace stays listed even when the current snapshot does not have it.
+  const namespaceValues =
+    filters.namespace === 'all' || namespaces.includes(filters.namespace)
+      ? namespaces
+      : [...namespaces, filters.namespace].sort();
   return (
     <div
       data-testid="filter-bar"
-      className="sticky top-0 z-20 flex flex-wrap items-end gap-3 rounded-card bg-surface p-3 dark:bg-ink"
+      className="sticky top-14 z-20 flex flex-wrap items-end gap-3 rounded-card bg-surface p-3 dark:bg-ink"
     >
       {show('range') ? (
         <Select
@@ -61,7 +71,7 @@ export default function FilterBar({
           label={t('filter.namespace')}
           value={filters.namespace}
           onChange={(v) => setFilter('namespace', v)}
-          options={withAll(namespaces)}
+          options={withAll(namespaceValues)}
         />
       ) : null}
       {show('category') ? (
@@ -83,6 +93,20 @@ export default function FilterBar({
           options={METRIC_NAMES.map((m) => ({ value: m, label: t(`metric.${m}`) }))}
         />
       ) : null}
+      {onReset && !isDefault ? <ResetFiltersButton onClick={onReset} /> : null}
     </div>
+  );
+}
+
+export function ResetFiltersButton({ onClick }: { onClick: () => void }) {
+  const { t } = useLanguage();
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium text-ink/70 underline hover:bg-black/5 dark:text-white/70 dark:hover:bg-white/10"
+    >
+      {t('filter.reset')}
+    </button>
   );
 }

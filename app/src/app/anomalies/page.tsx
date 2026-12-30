@@ -2,16 +2,20 @@
 
 // /anomalies — baseline-deviation detection across service entities:
 // threshold exceedances (retrans/timeout events per GB) plus window-over-window
-// spikes (current > σ × prior). Thresholds and σ come from useSettings()
+// spikes (current > σ × prior). Range, namespace and category are the shared
+// analytics filters. Thresholds and σ come from useSettings()
 // (Settings page, localStorage) and are passed to /api/anomalies as query
 // params; the route falls back to the reliability lens defaults when absent.
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { Clock, Repeat, TrendingUp, type LucideIcon } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { useSettings } from '@/lib/settings';
-import { rangeToBuckets } from '@/lib/analytics/filters';
+import { lensQuery } from '@/lib/analytics/filters';
+import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
+import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
+import FilterBar from '@/components/analytics/FilterBar';
 import { formatAnomalyValue, type Anomaly, type AnomalyKind, type AnomalySeverity } from '@/lib/analytics/anomalies';
 import { STATUS } from '@/lib/chart-tokens';
 import { formatCount } from '@/lib/format';
@@ -23,6 +27,8 @@ import { LensState } from '@/app/insights/tabs/shared';
 
 interface AnomaliesResponse {
   anomalies: Anomaly[];
+  /** The prior window is not retained well enough to compare; nothing was checked. */
+  insufficientPrior?: true;
 }
 
 // Severity dot colors from chart tokens — ALWAYS dual-encoded with the
@@ -89,16 +95,21 @@ function AnomalyRow({
   );
 }
 
-export default function AnomaliesPage() {
+function AnomaliesPageInner() {
   const { t } = useLanguage();
   const { settings } = useSettings();
+  const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters();
+  const namespaces = useNamespaceOptions();
   const query =
-    `?buckets=${rangeToBuckets(settings.defaultRange)}` +
+    lensQuery(filters) +
     `&retrans=${settings.retransThreshold}&timeout=${settings.timeoutThreshold}` +
     `&sigma=${settings.anomalySigma}`;
-  const { data, error, loading } = usePolling<AnomaliesResponse>(`/api/anomalies${query}`);
+  const { data, error, loading } = usePolling<AnomaliesResponse>(
+    ready ? `/api/anomalies${query}` : null,
+  );
   const firstLoad = loading && !data;
   const anomalies = data?.anomalies ?? [];
+  const notCompared = data?.insufficientPrior === true;
   // Track the selection by its composite id, not the object, so the panel
   // follows the 30s poll: `selected` is re-derived from the LIVE array each
   // render — it picks up updated value/baseline and drops to null (panel
@@ -122,6 +133,14 @@ export default function AnomaliesPage() {
         </Link>
       </div>
       <PageIntro page="anomalies" />
+      <FilterBar
+        filters={filters}
+        setFilter={setFilter}
+        namespaces={namespaces}
+        hide={['cluster', 'metric']}
+        onReset={resetFilters}
+        isDefault={isDefault}
+      />
       <p className="text-xs text-ink/60 dark:text-white/60">
         {t('anomalies.hint', {
           retrans: settings.retransThreshold,
@@ -136,8 +155,8 @@ export default function AnomaliesPage() {
             key={kind}
             testId={`anomalies-count-${kind}`}
             label={t(`anomalies.kind.${kind}`)}
-            value={firstLoad ? '…' : formatCount(counts[kind])}
-            status={firstLoad ? undefined : counts[kind] > 0 ? 'danger' : 'ok'}
+            value={firstLoad ? '…' : notCompared ? '—' : formatCount(counts[kind])}
+            status={firstLoad || notCompared ? undefined : counts[kind] > 0 ? 'danger' : 'ok'}
           />
         ))}
       </div>
@@ -147,7 +166,7 @@ export default function AnomaliesPage() {
           loading={firstLoad}
           error={error}
           empty={anomalies.length === 0}
-          emptyLabel={t('anomalies.empty')}
+          emptyLabel={t(notCompared ? 'common.insufficientPrior' : 'anomalies.empty')}
         >
           <ul className="flex flex-col gap-2">
             {anomalies.map((a) => {
@@ -169,5 +188,14 @@ export default function AnomaliesPage() {
         <AnomalyDetailPanel anomaly={selected} onClose={() => setSelectedId(null)} />
       )}
     </div>
+  );
+}
+
+// useSearchParams() (via useAnalyticsFilters) requires a Suspense boundary.
+export default function AnomaliesPage() {
+  return (
+    <Suspense>
+      <AnomaliesPageInner />
+    </Suspense>
   );
 }

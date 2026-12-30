@@ -1,18 +1,21 @@
 'use client';
 
 // /cost — Cost Explorer (Phase 8 Task 4): a deeper billed-cost view than the
-// insights Efficiency tab. Polls /api/cost-explorer over a selectable range:
+// insights Efficiency tab. Polls /api/cost-explorer with the shared range,
+// namespace and category filters:
 // window total + monthly run-rate, billed cost grouped by cluster / namespace /
 // monitor / category, savings recommendations and the billed-USD trend.
 // All USD figures are estimates derived from cost.ts bytesToUsd.
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
-import { rangeToBuckets, TIME_RANGES, type TimeRange } from '@/lib/analytics/filters';
+import { lensQuery } from '@/lib/analytics/filters';
+import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
+import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
 import type { CostExplorerResult, CostGroupRow } from '@/lib/analytics/cost-explorer';
 import { CATEGORY_ORDER, type DestCategory } from '@/lib/chart-tokens';
 import { formatBytes } from '@/lib/format';
-import { Select } from '@/components/ui/Controls';
+import FilterBar from '@/components/analytics/FilterBar';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import StatDelta from '@/components/charts/StatDelta';
@@ -26,11 +29,12 @@ function groupRows(rows: CostGroupRow[] | undefined): ToplistRow[] {
   return (rows ?? []).map((r) => ({ label: r.label, value: r.usd, sub: formatBytes(r.bytes) }));
 }
 
-export default function CostExplorerPage() {
+function CostExplorerPageInner() {
   const { t } = useLanguage();
-  const [range, setRange] = useState<TimeRange>('1h');
+  const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters();
+  const namespaces = useNamespaceOptions();
   const { data, error, loading } = usePolling<CostExplorerResult>(
-    `/api/cost-explorer?buckets=${rangeToBuckets(range)}`,
+    ready ? `/api/cost-explorer${lensQuery(filters)}` : null,
   );
   const firstLoad = loading && !data;
 
@@ -62,20 +66,21 @@ export default function CostExplorerPage() {
 
   return (
     <div data-testid="cost-explorer-page" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold">{t('cost.title')}</h1>
-          <p className="text-xs text-ink/50 dark:text-white/50">{t('cost.estimateNote')}</p>
-        </div>
-        <Select
-          label={t('filter.range')}
-          value={range}
-          onChange={(v) => setRange(v as TimeRange)}
-          options={TIME_RANGES.map((r) => ({ value: r, label: t(`filter.range.${r}`) }))}
-        />
+      <div>
+        <h1 className="text-lg font-semibold">{t('cost.title')}</h1>
+        <p className="text-xs text-ink/50 dark:text-white/50">{t('cost.estimateNote')}</p>
       </div>
 
       <PageIntro page="cost" />
+
+      <FilterBar
+        filters={filters}
+        setFilter={setFilter}
+        namespaces={namespaces}
+        hide={['cluster', 'metric']}
+        onReset={resetFilters}
+        isDefault={isDefault}
+      />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Widget title={t('cost.summary')} testId="widget-cost-summary">
@@ -161,5 +166,14 @@ export default function CostExplorerPage() {
         </Widget>
       </div>
     </div>
+  );
+}
+
+// useSearchParams() (via useAnalyticsFilters) requires a Suspense boundary.
+export default function CostExplorerPage() {
+  return (
+    <Suspense>
+      <CostExplorerPageInner />
+    </Suspense>
   );
 }

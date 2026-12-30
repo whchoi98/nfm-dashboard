@@ -4,12 +4,11 @@
 // Tabs live in the TABS registry so Task 4b can append latency/dependencies/dns
 // entries without touching the shell; only the ACTIVE tab component mounts, so
 // each lens is fetched on demand.
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { usePolling } from '@/lib/use-polling';
-import type { TopologySnapshot } from '@/lib/types';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
+import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
 import PageIntro from '@/components/PageIntro';
 import FilterBar from '@/components/analytics/FilterBar';
 import { HoverSyncProvider } from '@/components/analytics/HoverSync';
@@ -63,7 +62,7 @@ function InsightsHub() {
   const { t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { filters, setFilter } = useAnalyticsFilters();
+  const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters();
 
   // Active tab lives in ?tab= (default 'cost'); component state is the source
   // of truth after hydration, the URL is kept in sync for deep links.
@@ -72,14 +71,8 @@ function InsightsHub() {
     TABS.some((x) => x.key === urlTab) ? (urlTab as string) : TABS[0].key,
   );
 
-  // Namespace options for the FilterBar come from the topology snapshot
-  // (cluster/metric are hidden — the hub does not wire them).
-  const { data: topology } = usePolling<TopologySnapshot>('/api/topology');
-  const namespaces = useMemo(() => {
-    const set = new Set<string>();
-    for (const n of topology?.nodes ?? []) if (n.namespace) set.add(n.namespace);
-    return [...set].sort();
-  }, [topology]);
+  // Cluster/metric are hidden — the hub does not wire them.
+  const namespaces = useNamespaceOptions();
 
   const selectTab = (key: string) => {
     setTab(key);
@@ -102,6 +95,8 @@ function InsightsHub() {
         setFilter={setFilter}
         namespaces={namespaces}
         hide={['cluster', 'metric']}
+        onReset={resetFilters}
+        isDefault={isDefault}
       />
 
       <div className="flex flex-wrap gap-1" role="group" aria-label={t('nav.insights')}>
@@ -128,7 +123,8 @@ function InsightsHub() {
 
       {/* Shared crosshair context for the active tab's timeseries widgets. */}
       <HoverSyncProvider>
-        <ActiveComp filters={filters} />
+        {/* A tab fetches on mount, so mount it only once the saved filters are known. */}
+        {ready ? <ActiveComp filters={filters} /> : <HubFallback />}
       </HoverSyncProvider>
     </div>
   );

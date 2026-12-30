@@ -1,7 +1,7 @@
 'use client';
 // Network Analytics (Phase 9 Task 2) — Datadog-CNM-style source→dest view:
 // scope selects + metric toggle + time range on top, a FacetRail (namespace/
-// category → lensQuery params) on the left, and a dense health-colored pair
+// category → lensQuery params, shared with the other analytics pages) on the left, and a dense health-colored pair
 // table with inline sparklines. Row click drills down to /flows (namespace
 // source scope) or /topology.
 import { Suspense, useMemo, useState } from 'react';
@@ -10,7 +10,6 @@ import { MoveRight } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import {
-  type AnalyticsFilters,
   TIME_RANGES,
   type TimeRange,
   lensQuery,
@@ -29,11 +28,12 @@ import { formatBytes, formatCount, formatMicros } from '@/lib/format';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import { Card, Select } from '@/components/ui/Controls';
 import FacetRail, { type FacetGroup } from '@/components/analytics/FacetRail';
+import { ResetFiltersButton } from '@/components/analytics/FilterBar';
+import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import Sparkline from '@/components/charts/Sparkline';
 import { SortableHeader } from '@/components/SortableHeader';
 import { LensState } from '@/app/insights/tabs/shared';
 import PageIntro from '@/components/PageIntro';
-import { initialFacetSel } from './ns-param';
 
 /** Selected-metric cell, formatted per metric unit. */
 function metricValue(metric: NetMetric, p: NetPair): string {
@@ -73,22 +73,13 @@ function NetworkPageInner() {
   const [src, setSrc] = useState<Scope>('service');
   const [dst, setDst] = useState<Scope>('service');
   const [metric, setMetric] = useState<NetMetric>('volume');
-  const [range, setRange] = useState<TimeRange>('1h');
-  const [facetSel, setFacetSel] = useState<Record<string, string>>(
-    () => initialFacetSel(searchParams.get('ns')),
-  );
-
-  // Facet selections map onto the standard lens params (namespace/category),
-  // applied server-side by applyFlowFilters — same semantics as the hub.
-  const filters: AnalyticsFilters = {
-    range,
-    cluster: 'all',
-    namespace: facetSel.namespace ?? 'all',
-    category: facetSel.category ?? 'all',
-    metric: 'DATA_TRANSFERRED',
-  };
+  // ?ns= deep links overwrite the shared namespace on arrival. Namespace and
+  // category are applied server-side by applyFlowFilters — same as the hub.
+  const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters({
+    namespace: searchParams.get('ns') ?? undefined,
+  });
   const { data, error, loading } = usePolling<NetworkAnalyticsResult>(
-    `/api/network${lensQuery(filters)}&src=${src}&dst=${dst}&metric=${metric}`,
+    ready ? `/api/network${lensQuery(filters)}&src=${src}&dst=${dst}&metric=${metric}` : null,
   );
   const firstLoad = loading && !data;
   const pairs = data?.pairs ?? [];
@@ -121,15 +112,18 @@ function NetworkPageInner() {
     for (const n of topology?.nodes ?? []) {
       if (n.namespace) nsCounts.set(n.namespace, (nsCounts.get(n.namespace) ?? 0) + 1);
     }
+    // A selected namespace stays listed even when the snapshot does not have it.
+    const names = new Set(nsCounts.keys());
+    if (filters.namespace !== 'all') names.add(filters.namespace);
     return [
       {
         key: 'namespace',
         label: t('filter.namespace'),
         options: [
           { value: 'all', label: t('filter.all') },
-          ...[...nsCounts.entries()]
-            .sort((a, b) => a[0].localeCompare(b[0]))
-            .map(([ns, count]) => ({ value: ns, label: ns, count })),
+          ...[...names]
+            .sort((a, b) => a.localeCompare(b))
+            .map((ns) => ({ value: ns, label: ns, count: nsCounts.get(ns) })),
         ],
       },
       {
@@ -141,7 +135,7 @@ function NetworkPageInner() {
         ],
       },
     ];
-  }, [topology, t]);
+  }, [topology, filters.namespace, t]);
 
   // Drill-down pivot: namespace sources land on /flows, everything else on
   // /topology (both routes exist; /flows?ns= is a best-effort deep link).
@@ -182,10 +176,11 @@ function NetworkPageInner() {
           />
           <Select
             label={t('filter.range')}
-            value={range}
-            onChange={(v) => setRange(v as TimeRange)}
+            value={filters.range}
+            onChange={(v) => setFilter('range', v as TimeRange)}
             options={TIME_RANGES.map((r) => ({ value: r, label: t(`filter.range.${r}`) }))}
           />
+          {isDefault ? null : <ResetFiltersButton onClick={resetFilters} />}
           <div
             role="group"
             aria-label={t('filter.metric')}
@@ -217,8 +212,8 @@ function NetworkPageInner() {
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
         <FacetRail
           facets={facets}
-          value={facetSel}
-          onChange={(key, val) => setFacetSel((prev) => ({ ...prev, [key]: val }))}
+          value={{ namespace: filters.namespace, category: filters.category }}
+          onChange={(key, val) => setFilter(key as 'namespace' | 'category', val)}
         />
 
         <Card
