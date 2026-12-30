@@ -250,14 +250,20 @@ export type HomePayload =
   | (HomeBase & { view: 'network'; topShare: number; breachCount: number; retransPaths: Ranking; components: Ranking; categories: Ranking })
   | (HomeBase & { view: 'kubernetes'; namespaces: Ranking });
 
-/** Summary and rankings of one view over an already filtered flows window. */
+/**
+ * Summary and rankings of one view over an already filtered flows window.
+ * `axis` says which buckets were collected: build it from the unfiltered window,
+ * so that traffic which stopped under a filter shows as 0.
+ */
 export function homeLens(
   flows: FlowEdge[],
-  opts: { view: HomeView; buckets: number; windowSeconds: number; now: number },
+  opts: { view: HomeView; buckets: number; windowSeconds: number; now: number; axis?: TrendAxis },
 ): HomePayload {
   const { view, buckets, windowSeconds, now } = opts;
+  // errorRates deliberately does not follow the axis: a rate per GB is undefined
+  // without traffic, so buckets with no matching flow stay out of the series.
   const base: HomeBase = { buckets, errorRates: errorRateSeries(flows, { buckets, now }) };
-  const axis = trendAxis(flows, buckets, now);
+  const axis = opts.axis ?? trendAxis(flows, buckets, now);
   switch (view) {
     case 'infra': {
       const { monthlyUsdRunRate, billedRatio } = efficiencyLens(flows, { windowSeconds });

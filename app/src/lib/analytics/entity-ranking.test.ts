@@ -234,3 +234,19 @@ describe('homeLens', () => {
       .toEqual([{ t: at('11:00'), retransRate: 8, timeoutRate: 0 }]);
   });
 });
+
+describe('homeLens with a collected-bucket axis', () => {
+  const times = Array.from({ length: 12 }, (_, i) => `11:${String(i * 5).padStart(2, '0')}`);
+  const window = times.map((t, i) => flow({ bucket: at(t), value: 1, a: svc(i < 10 ? 'cart' : 'db') }));
+  const cart = window.slice(0, 10);
+
+  it('shows collected buckets without a matching flow as 0', () => {
+    const out = homeLens(cart, {
+      view: 'kubernetes', buckets: 12, windowSeconds: 3600, now: NOW, axis: axisOf(window),
+    });
+    if (out.view !== 'kubernetes') throw new Error('wrong view');
+    expect(out.namespaces.rows[0].spark).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0]);
+    // A rate per GB is undefined without traffic, so those buckets stay out of the series.
+    expect(out.errorRates).toHaveLength(10);
+  });
+});

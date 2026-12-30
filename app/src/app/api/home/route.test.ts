@@ -50,3 +50,14 @@ it('answers 500 without detail when the flow read fails', async () => {
   read.mockRejectedValue(new Error('ddb down'));
   expect(await get('')).toEqual({ status: 500, body: { error: 'internal error' } });
 });
+
+it('keeps collected buckets as 0 when the filtered traffic stops; uncollected ones are no point', async () => {
+  const atBucket = (ns: string, mm: string, value: number): FlowEdge =>
+    ({ ...flow(ns, 'INTRA_AZ', value), bucket: `2026-12-30T11:${mm}:00Z` });
+  // 11:50 is missing from every flow of the window: that cycle was not collected.
+  read.mockResolvedValue([
+    atBucket('shop', '35', 5), atBucket('shop', '40', 7), atBucket('pay', '45', 1), atBucket('pay', '55', 1),
+  ]);
+  const { body } = await get('?view=kubernetes&namespace=shop');
+  expect(body.namespaces.rows[0].spark).toEqual([5, 7, 0, 0]);
+});

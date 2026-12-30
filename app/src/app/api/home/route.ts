@@ -1,6 +1,6 @@
 import { cachedLens, getFlowsWindow, lensCacheKey, windowPlan } from '@/lib/ddb';
 import { applyFlowFilters, parseLensParams } from '@/lib/analytics/filters';
-import { homeLens, parseHomeView } from '@/lib/analytics/entity-ranking';
+import { homeLens, parseHomeView, trendAxis } from '@/lib/analytics/entity-ranking';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,9 +9,12 @@ export async function GET(req: Request) {
     const { buckets, namespace, category } = parseLensParams(req);
     const view = parseHomeView(new URL(req.url).searchParams.get('view')) ?? 'network';
     const data = await cachedLens(lensCacheKey('home', req.url), async () => {
-      const flows = applyFlowFilters(await getFlowsWindow(buckets), { namespace, category });
-      return homeLens(flows, {
-        view, buckets, windowSeconds: windowPlan(buckets).windowSeconds, now: Date.now(),
+      const allFlows = await getFlowsWindow(buckets);
+      const now = Date.now();
+      // Before filtering: the axis is what was collected, not what matches the filter.
+      const axis = trendAxis(allFlows, buckets, now);
+      return homeLens(applyFlowFilters(allFlows, { namespace, category }), {
+        view, buckets, windowSeconds: windowPlan(buckets).windowSeconds, now, axis,
       });
     });
     return Response.json(data);
