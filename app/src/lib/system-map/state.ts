@@ -205,7 +205,9 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
   let open = null as AskLogRow | null; // the row of what is under way
   let firstText: SegmentText | null = null;
   let toolList: SegmentText | null = null; // what the gateway shows of it
-  const results = new Map<string, Extract<AskEvent, { type: 'tool_end' }>>(); // the latest of each tool, by its full name
+  // The latest result of each tool, by its full name: of all calls, and of those that reached the tool.
+  const results = new Map<string, Extract<AskEvent, { type: 'tool_end' }>>();
+  const delivered = new Map(results);
 
   /** Replaces one state on every node, edge and step. */
   const replace = (from: SegmentState, to: SegmentState) => {
@@ -269,22 +271,24 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
     } else if (e.type === 'tool_end') {
       const { node } = toolName(e.name);
       results.set(e.name, e);
+      if (e.delivered) delivered.set(e.name, e);
       const value = text('system.v.ms', { ms: e.ms });
       if (open) open.ms = e.ms;
       close(e.ok);
       replace('active', 'ok'); // the model starts again with `analyzing`, after all tools of the turn
-      // A failure stays until the same tool is called again and works.
+      // A failure stays on the step and the tool until the same tool is called again and works.
       const latest = [...results.values()];
       const lost = latest.some((r) => !r.delivered);
       view.steps.tool = { state: latest.every((r) => r.ok) ? 'ok' : 'failed', value,
         note: lost ? text('system.note.notDelivered') : null };
-      view.nodes.gateway = lost ? { state: 'failed', value: null } : { state: 'ok', value: toolList };
+      // The gateway is as the latest call found it, whichever tool that was for.
+      view.nodes.gateway = e.delivered ? { state: 'ok', value: toolList } : { state: 'failed', value: null };
       view.edges['app-gateway'] = view.nodes.gateway.state;
       if (node) {
         // A call that the gateway did not deliver says nothing about the tool.
-        const { state } = worstOf(latest.filter((r) => toolName(r.name).node === node)
-          .map((r): { state: SegmentState } => ({ state: r.ok ? 'ok' : r.delivered ? 'failed' : 'unknown' })));
-        view.nodes[node] = { state, value: state === 'unknown' || !e.delivered ? null : value };
+        const own = [...delivered.values()].filter((r) => toolName(r.name).node === node);
+        const state = own.length === 0 ? 'unknown' : own.every((r) => r.ok) ? 'ok' : 'failed';
+        view.nodes[node] = { state, value: e.delivered ? value : null };
         view.edges[`gateway-${node}`] = state;
       }
     } else if (e.type === 'chunk') {

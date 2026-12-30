@@ -631,7 +631,7 @@ describe('askState', () => {
     expect(over.nodes.toolNfm).toEqual({ state: 'unknown', value: null });
   });
 
-  it('a retry that the gateway delivers clears the failure of the gateway; another tool does not', () => {
+  it('the next call that the gateway delivers shows that it works again, also one of another tool', () => {
     const start = [...calls(), status(5, `tool:${NFM_TOOL}`), lost(9, NFM_TOOL)];
     const retried = askState([...start, status(10, `tool:${NFM_TOOL}`), end(20, NFM_TOOL, true, 8)]);
     expect(inState(retried, 'failed')).toEqual([]);
@@ -640,9 +640,23 @@ describe('askState', () => {
     expect(retried.steps.tool.note).toBeNull();
 
     const other = askState([...start, status(10, `tool:${DDB_TOOL}`), end(20, DDB_TOOL, true, 8)]);
-    expect(inState(other, 'failed')).toEqual(['app-gateway', 'gateway', 'step:tool']);
+    expect(other.nodes.gateway).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 400 }) });
     expect(other.nodes.toolNfm.state).toBe('unknown');
     expect(other.nodes.toolDdb.state).toBe('ok');
+    // The lost call is not forgotten.
+    expect(inState(other, 'failed')).toEqual(['step:tool']);
+    expect(other.steps.tool.note).toEqual(text('system.note.notDelivered'));
+  });
+
+  it('a tool Lambda is judged by the calls that reached it', () => {
+    const lostFirst = askState([...calls(), status(5, `tool:${NFM_TOOL}`), lost(9, NFM_TOOL),
+      status(10, `tool:${OTHER_NFM_TOOL}`), end(20, OTHER_NFM_TOOL, true, 8)]);
+    expect(lostFirst.nodes.toolNfm).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 8 }) });
+    expect(lostFirst.edges['gateway-toolNfm']).toBe('ok');
+
+    const lostAfter = askState([...calls([NFM_TOOL, true]), status(30, `tool:${NFM_TOOL}`), lost(40, NFM_TOOL)]);
+    expect(lostAfter.nodes.toolNfm).toEqual({ state: 'ok', value: null });
+    expect(inState(lostAfter, 'failed')).toEqual(['app-gateway', 'gateway', 'step:tool']);
   });
 
   it('a tool that reported an error stays failed when a later call of its target is not delivered', () => {
