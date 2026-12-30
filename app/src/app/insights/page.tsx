@@ -71,6 +71,13 @@ function InsightsHub() {
     TABS.some((x) => x.key === urlTab) ? (urlTab as string) : TABS[0].key,
   );
 
+  // A link to another tab can arrive while the hub is open (quick jump).
+  const [seenUrlTab, setSeenUrlTab] = useState(urlTab);
+  if (urlTab !== seenUrlTab) {
+    setSeenUrlTab(urlTab);
+    if (TABS.some((x) => x.key === urlTab)) setTab(urlTab as string);
+  }
+
   // Cluster/metric are hidden — the hub does not wire them.
   const namespaces = useNamespaceOptions();
 

@@ -1,7 +1,8 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { Moon, RotateCw, Sun, TriangleAlert } from 'lucide-react';
+import { Moon, RotateCw, Search, Sun, TriangleAlert } from 'lucide-react';
 import { STATUS } from '@/lib/chart-tokens';
 import { isStale, useCollectionStatus } from '@/lib/collection-status';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -50,7 +51,27 @@ function CollectionStatusLabel() {
   );
 }
 
-export default function Topbar() {
+function QuickJumpButton({ onClick }: { onClick: () => void }) {
+  const { t } = useLanguage();
+  // The platform is unknown on the server, so the Mac hint appears after mount.
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={t('quickjump.title')}
+      aria-label={t('quickjump.title')}
+      aria-keyshortcuts="Control+K Meta+K"
+      className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-card text-ink/60 hover:bg-surface hover:text-ink lg:h-9 lg:min-w-9 lg:px-2 dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+    >
+      <Search size={16} strokeWidth={1.5} aria-hidden />
+      <kbd aria-hidden className="hidden font-sans text-xs lg:inline">{mac ? '⌘K' : 'Ctrl K'}</kbd>
+    </button>
+  );
+}
+
+export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump?: () => void }) {
   const pending = usePendingRequests() > 0;
   const { lang, setLang, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
@@ -64,6 +85,7 @@ export default function Topbar() {
         <CollectionStatusLabel />
       </div>
       <div className="ml-2 flex shrink-0 items-center gap-1">
+        {onOpenQuickJump && <QuickJumpButton onClick={onOpenQuickJump} />}
         <button
           type="button"
           onClick={requestRefresh}

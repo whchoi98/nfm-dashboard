@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import type { FlowEdge } from '@/lib/types';
@@ -31,7 +32,21 @@ const bucketLabel = (iso: string) =>
 const LIMITS = ['50', '100', '200', '500'];
 
 export default function FlowsPage() {
+  // useSearchParams requires a Suspense boundary during prerender.
+  return (
+    <Suspense fallback={null}>
+      <FlowsContent />
+    </Suspense>
+  );
+}
+
+function FlowsContent() {
   const { t } = useLanguage();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  // ?ns=&pod= is the pod-mode deep link (search results).
+  const linkNs = searchParams.get('ns') ?? '';
+  const linkPod = searchParams.get('pod') ?? '';
   // The 12 most-recent 5-min buckets, refreshed so the list tracks the current grid.
   // Start empty so SSR and the first client render agree (recentBuckets() reads
   // Date.now() + toLocaleTimeString, which differ between server and client and
@@ -41,10 +56,24 @@ export default function FlowsPage() {
   // a concrete value = explicit user pick, which is kept as-is.
   const [bucket, setBucket] = useState('');
   const [monitor, setMonitor] = useState('');
-  const [ns, setNs] = useState('');
-  const [pod, setPod] = useState('');
-  const [applied, setApplied] = useState<{ ns: string; pod: string }>({ ns: '', pod: '' });
+  const [ns, setNs] = useState(linkNs);
+  const [pod, setPod] = useState(linkPod);
+  const [applied, setApplied] = useState({ ns: linkNs, pod: linkPod });
   const [limit, setLimit] = useState('200');
+
+  // The link can change while the page is open.
+  useEffect(() => {
+    if (!linkNs || !linkPod) return;
+    setNs(linkNs);
+    setPod(linkPod);
+    setApplied({ ns: linkNs, pod: linkPod });
+  }, [linkNs, linkPod]);
+
+  // A filter chosen by hand replaces the linked one, so that opening the same link applies it again.
+  const applyByHand = (next: { ns: string; pod: string }) => {
+    setApplied(next);
+    if (linkNs || linkPod) router.replace('/flows', { scroll: false });
+  };
 
   useEffect(() => {
     setBuckets(recentBuckets(12)); // client-only initial fill (avoids SSR hydration mismatch)
@@ -115,7 +144,7 @@ export default function FlowsPage() {
           className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            setApplied({ ns: ns.trim(), pod: pod.trim() });
+            applyByHand({ ns: ns.trim(), pod: pod.trim() });
           }}
         >
           <Select
@@ -152,7 +181,7 @@ export default function FlowsPage() {
               onClick={() => {
                 setNs('');
                 setPod('');
-                setApplied({ ns: '', pod: '' });
+                applyByHand({ ns: '', pod: '' });
               }}
               className="h-9 rounded-lg bg-surface px-4 text-xs font-medium text-ink/70 hover:text-ink dark:bg-white/10 dark:text-white/70 dark:hover:text-white"
             >
