@@ -1,15 +1,21 @@
 # infra — AWS CDK Module
 
 ## Role
-CDK v2 (TypeScript) app defining all AWS infrastructure. Six stacks, env pinned to account `<ACCOUNT_ID>` / `ap-northeast-2` in `bin/nfm-dashboard.ts`:
-`NfmDash-Data`, `NfmDash-Onboarding`, `NfmDash-AgentCore`, `NfmDash-App`, `NfmDash-Ops`, `NfmDash-Dns`.
+CDK v2 (TypeScript) app defining all AWS infrastructure. Seven stacks, env pinned to account `<ACCOUNT_ID>` / `ap-northeast-2` in `bin/nfm-dashboard.ts`:
+`NfmDash-Data`, `NfmDash-Onboarding`, `NfmDash-AgentCore`, `NfmDash-App`, `NfmDash-Ops`, `NfmDash-Dns`, `NfmDash-Eks` (plus the temporary `NfmDash-EksTest`, only with `-c testDistribution=true`).
+
+Production runs on ECS (`NfmDash-App`). The EKS target (`NfmDash-Eks`, `k8s/`) is prepared and not deployed; the cutover is in `docs/runbooks/eks-cutover.md` (ADR-012).
 
 ## Key Files
-- `bin/nfm-dashboard.ts` — app entry; instantiates the 6 stacks (Ops consumes `alb`/`targetGroup` from AppStack)
+- `bin/nfm-dashboard.ts` — app entry; App, Ops, Eks and EksTest are wired by `buildAppStacks`
+- `lib/app-stacks.ts` — the `originTarget` context (`ecs` | `eks`, no default; `cdk.json` sets it) selects the CloudFront origin and which ALB/target group Ops watches. AppStack always exports the three values Ops imports
+- `lib/dashboard-distribution.ts` — behaviors and VPC origin shared by the production and the test distribution; origin timeouts and header (`originOptions`) and `ORIGIN_VERIFY_SECRET_NAME`
+- `lib/eks-test-distribution-stack.ts` — temporary distribution on the VPC origin: default certificate, no alias
 - `lib/data-stack.ts` — DynamoDB tables + collector Lambda + schedule + flow-archive pipeline: `flows` stream (`NEW_IMAGE`) → transform Lambda (`archive-transform.handler`) → Firehose L1 `CfnDeliveryStream` (Parquet, dynamic-partition by `dt`) → S3 archive bucket, catalogued by Glue L1 `CfnDatabase`/`CfnTable` (`nfm_dashboard.flows_archive`, partition projection) + Athena L1 `CfnWorkGroup` (`nfm-dashboard`). Glue columns MUST match the transform Lambda's `FlatFlowRow` (minus `dt`) or Firehose routes records to `errors/`. Fixed resource names (account `<ACCOUNT_ID>`) — no cross-stack export
 - `lib/nfm-onboarding-stack.ts` — NFM onboarding resources
 - `lib/agentcore-stack.ts` — AgentCore MCP tool Lambdas (Python 3.13, arm64) + gateway IAM role
-- `lib/app-stack.ts` — ECR image → ECS Fargate (arm64) behind ALB, fronted by CloudFront, Cognito Hosted UI (PKCE). Header comment documents the ALB → CloudFront → Cognito circular-dependency resolution — read it before touching ordering. The `authDisabled` context injects `AUTH_DISABLED=1` into the task env, disabling only the middleware session gate (Cognito resources + origin-verify stay; ADR-005). Currently OFF — login enforced. Task tuning from the 2026-07-14/15 incidents: 4096 MiB memory + `NODE_OPTIONS=--max-old-space-size=3072` (heap failures exit 134, not cgroup 137) and target-group `unhealthyThresholdCount: 5` (75s tolerance so a slow cold 24h lens compute can't crash-loop the task).
+- `lib/app-stack.ts` — ECR image → ECS Fargate (arm64) behind ALB, fronted by CloudFront, Cognito Hosted UI (PKCE). The distribution carries the alias `nfm.whchoi.net` (the login address) with an existing us-east-1 ACM certificate imported by ARN; keep both, or a deploy removes them from the live distribution. Header comment documents the ALB → CloudFront → Cognito circular-dependency resolution — read it before touching ordering. The `authDisabled` context injects `AUTH_DISABLED=1` into the task env, disabling only the middleware session gate (Cognito resources + origin-verify stay; ADR-005). Currently OFF — login enforced. Task tuning from the 2026-07-14/15 incidents: 4096 MiB memory + `NODE_OPTIONS=--max-old-space-size=3072` (heap failures exit 134, not cgroup 137) and target-group `unhealthyThresholdCount: 5` (75s tolerance so a slow cold 24h lens compute can't crash-loop the task).
+- `lib/eks-app-stack.ts` + `lib/app-permissions.ts` — EKS migration: internal ALB, CloudFront VPC origin and Pod Identity role on existing `icn-vpc-01`/`icn-eks-01`, imported by id (the node security group is cluster-shared: only add the port 3000 rule). `appRuntimeStatements` is shared with the ECS task role; the pod role has no DynamoDB writes. It always exports the five values App, Ops and EksTest import, so its template is the same for every `originTarget`
 - `lib/ops-alarms.ts` — CloudWatch alarms on ALB/target group
 - `lib/dns-stack.ts` — DNS resources
 - `cdk.json`, `cdk.context.json` — CDK config/context; `test/` — stack tests (vitest)

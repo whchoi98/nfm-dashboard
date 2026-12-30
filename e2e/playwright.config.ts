@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
  * Live smoke suite against the deployed CloudFront URL.
  *
  * Required env (scripts/smoke.sh sets them):
- *   APP_URL           — e.g. https://dv4r4bnlhlpcx.cloudfront.net (always)
+ *   APP_URL           — e.g. https://nfm.whchoi.net (always)
  *   E2E_AUTH_DISABLED — '1' when the deployed `authDisabled` CDK context is on
  *   E2E_EMAIL / E2E_PASSWORD — Cognito admin creds, auth-on mode only
  *                       (from Secrets Manager `nfm-dashboard/cognito-admin`)

@@ -4,6 +4,7 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
@@ -11,23 +12,34 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import { appRuntimeStatements } from './app-permissions';
+import {
+  dashboardBehaviors, dashboardVpcOrigin, EksOrigin, ORIGIN_VERIFY_SECRET_NAME, originOptions,
+} from './dashboard-distribution';
 
 const VPC_ID = 'vpc-0dfa5610180dfa628'; // cc-on-bedrock-vpc (existing, reuse NAT)
 const CLOUDFRONT_ORIGIN_FACING_PL = 'pl-22a6434b'; // com.amazonaws.global.cloudfront.origin-facing
 const ADMIN_SECRET_NAME = 'nfm-dashboard/cognito-admin'; // created out-of-band (scripts/save-cognito-secret.sh)
+const DOMAIN_NAME = 'nfm.whchoi.net'; // official address: CloudFront alias and login address
+const CERTIFICATE_ID = '7d53182a-2a2a-4225-a319-4f94030561b7'; // existing ACM certificate, us-east-1
+
+export interface AppStackProps extends cdk.StackProps {
+  /** Set to serve the EKS pods; without it CloudFront uses this stack's public ALB. */
+  readonly eksOrigin?: EksOrigin;
+}
 
 /**
  * AppStack: ECR image → ECS Fargate (arm64) behind ALB, fronted by CloudFront,
  * auth via Cognito Hosted UI (public client + PKCE). The Cognito session gate
  * can be temporarily disabled via the `authDisabled` context (ADR-005).
  *
- * Circular-dependency resolution (APP_URL ↔ CloudFront ↔ Cognito ↔ container env):
+ * Circular-dependency resolution (CloudFront ↔ Cognito ↔ container env):
  *   1. ALB is created first (no listener targets yet) — CloudFront only needs its DNS name.
- *   2. CloudFront Distribution references the ALB DNS; its `distributionDomainName`
- *      token becomes APP_URL.
- *   3. The Cognito UserPoolClient callback/logout URLs and the container env both
- *      consume the APP_URL token — no cycle, CloudFormation orders: ALB → Distribution
- *      → (UserPoolClient, TaskDefinition) → Service → Listener/TargetGroup.
+ *   2. CloudFront Distribution references the ALB DNS.
+ *   3. APP_URL (container env) is the fixed alias https://nfm.whchoi.net. The Cognito
+ *      UserPoolClient callback/logout URLs list it first, then the Distribution's
+ *      `distributionDomainName` token — no cycle, CloudFormation orders: ALB → Distribution
+ *      → UserPoolClient → TaskDefinition → Service → Listener/TargetGroup.
  *   4. ORIGIN_VERIFY_SECRET is a Secrets Manager generated secret: stable across
  *      deploys (no synth-time randomness → no task-def/distribution churn), injected
  *      into CloudFront via a CFN dynamic reference and into the container via ECS
@@ -39,7 +51,7 @@ export class AppStack extends cdk.Stack {
   /** Exposed for OpsAlarmsStack (HealthyHostCount metric dimensions). */
   readonly targetGroup: elbv2.ApplicationTargetGroup;
 
-  constructor(scope: Construct, id: string, props: cdk.StackProps) {
+  constructor(scope: Construct, id: string, props: AppStackProps) {
     super(scope, id, props);
     const region = 'ap-northeast-2';
 
@@ -65,37 +77,27 @@ export class AppStack extends cdk.Stack {
 
     // ── Origin-verify shared secret (CloudFront ↔ middleware) ─────────────
     const originVerify = new secretsmanager.Secret(this, 'OriginVerify', {
-      secretName: 'nfm-dashboard/origin-verify',
+      secretName: ORIGIN_VERIFY_SECRET_NAME,
       description: 'X-Origin-Verify header shared between CloudFront and the app middleware',
       generateSecretString: { passwordLength: 48, excludePunctuation: true, includeSpace: false } });
 
     // ── CloudFront ─────────────────────────────────────────────────────────
-    const origin = new origins.HttpOrigin(alb.loadBalancerDnsName, {
-      protocolPolicy: cloudfront.OriginProtocolPolicy.HTTP_ONLY,
-      readTimeout: cdk.Duration.seconds(60), keepaliveTimeout: cdk.Duration.seconds(60),
-      // Dynamic reference — resolved by CloudFormation, never plaintext in the template.
-      customHeaders: { 'X-Origin-Verify': originVerify.secretValue.unsafeUnwrap() } });
-    const noCache = {
-      origin,
-      allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
-      cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
-      originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER,
-      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-    } satisfies cloudfront.BehaviorOptions;
+    // Dynamic reference — resolved by CloudFormation, never plaintext in the template.
+    const originVerifyValue = originVerify.secretValue.unsafeUnwrap();
+    const origin = props.eksOrigin
+      ? dashboardVpcOrigin(props.eksOrigin, originVerifyValue)
+      : new origins.HttpOrigin(alb.loadBalancerDnsName, {
+        protocolPolicy: cloudfront.OriginProtocolPolicy.HTTP_ONLY,
+        ...originOptions(originVerifyValue) });
     const distribution = new cloudfront.Distribution(this, 'Dist', {
       comment: 'nfm-dashboard',
-      defaultBehavior: noCache, // dynamic pages + SSE: no caching, no buffering
-      additionalBehaviors: {
-        '/api/*': noCache, // explicit: API (incl. SSE /api/ai) is never cached
-        '/_next/static/*': {
-          origin,
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
-          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED, // immutable hashed assets
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        },
-      },
-      httpVersion: cloudfront.HttpVersion.HTTP2_AND_3 });
-    const appUrl = `https://${distribution.distributionDomainName}`;
+      ...dashboardBehaviors(origin),
+      domainNames: [DOMAIN_NAME],
+      certificate: acm.Certificate.fromCertificateArn(this, 'Cert',
+        `arn:aws:acm:us-east-1:${this.account}:certificate/${CERTIFICATE_ID}`),
+      minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021 });
+    const appUrl = `https://${DOMAIN_NAME}`;
+    const cloudFrontUrl = `https://${distribution.distributionDomainName}`; // still accepted by Cognito
 
     // ── Cognito ────────────────────────────────────────────────────────────
     const userPool = new cognito.UserPool(this, 'UserPool', {
@@ -116,8 +118,8 @@ export class AppStack extends cdk.Stack {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL],
-        callbackUrls: [`${appUrl}/api/auth/callback`],
-        logoutUrls: [`${appUrl}/login`] } });
+        callbackUrls: [`${appUrl}/api/auth/callback`, `${cloudFrontUrl}/api/auth/callback`],
+        logoutUrls: [`${appUrl}/login`, `${cloudFrontUrl}/login`] } });
 
     // Initial admin user. The password is read INSIDE the Lambda from Secrets
     // Manager (scripts/save-cognito-secret.sh) — it never appears in the template.
@@ -195,51 +197,9 @@ export class AppStack extends cdk.Stack {
     }));
 
     // Task role — least privilege per runtime needs of the app.
-    const task = taskDef.taskRole;
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // Converse(Stream) on global inference profile
-      actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
-      resources: ['*'] })); // global profile fans out to multi-region foundation-model ARNs
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // SigV4 MCP calls to the AgentCore gateway
-      actions: ['bedrock-agentcore:InvokeGateway'],
-      resources: [`arn:aws:bedrock-agentcore:${region}:${this.account}:gateway/*`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({
-      actions: ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:Scan', 'dynamodb:BatchGetItem',
-        'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:BatchWriteItem'],
-      resources: [`arn:aws:dynamodb:${region}:${this.account}:table/nfm-dashboard-*`,
-        `arn:aws:dynamodb:${region}:${this.account}:table/nfm-dashboard-*/index/*`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({
-      actions: ['lambda:InvokeFunction'],
-      resources: [`arn:aws:lambda:${region}:${this.account}:function:nfm-dashboard-collector`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({
-      actions: ['cloudwatch:GetMetricData', 'cloudwatch:ListMetrics', 'cloudwatch:DescribeAlarms'],
-      resources: ['*'] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({
-      actions: ['ssm:GetParameter'],
-      resources: [`arn:aws:ssm:${region}:${this.account}:parameter/nfm-dashboard/*`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // SecureString /nfm-dashboard/gateway-url (aws/ssm key)
-      actions: ['kms:Decrypt'], resources: ['*'],
-      conditions: { StringEquals: { 'kms:ViaService': `ssm.${region}.amazonaws.com` } } }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // /api/history: run Athena queries against the flow archive
-      actions: ['athena:StartQueryExecution', 'athena:GetQueryExecution', 'athena:GetQueryResults',
-        'athena:StopQueryExecution'],
-      resources: [`arn:aws:athena:${region}:${this.account}:workgroup/nfm-dashboard`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // Glue: resolve the flows_archive table schema/partitions
-      actions: ['glue:GetTable', 'glue:GetDatabase', 'glue:GetPartitions', 'glue:GetTableVersions'],
-      resources: [
-        `arn:aws:glue:${region}:${this.account}:catalog`,
-        `arn:aws:glue:${region}:${this.account}:database/nfm_dashboard`,
-        `arn:aws:glue:${region}:${this.account}:table/nfm_dashboard/flows_archive`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // S3: read Parquet objects from the flow archive bucket
-      actions: ['s3:GetObject', 's3:ListBucket', 's3:GetBucketLocation'],
-      resources: [
-        `arn:aws:s3:::nfm-dashboard-flow-archive-${this.account}`,
-        `arn:aws:s3:::nfm-dashboard-flow-archive-${this.account}/*`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // S3: Athena writes/reads query results in this bucket
-      // GetBucketLocation is required for Athena to verify the query-output bucket.
-      actions: ['s3:GetObject', 's3:PutObject', 's3:ListBucket', 's3:GetBucketLocation'],
-      resources: [
-        `arn:aws:s3:::nfm-dashboard-athena-results-${this.account}`,
-        `arn:aws:s3:::nfm-dashboard-athena-results-${this.account}/*`] }));
+    for (const statement of appRuntimeStatements(this, { dynamoWrite: true })) {
+      taskDef.taskRole.addToPrincipalPolicy(statement);
+    }
 
     const service = new ecs.FargateService(this, 'Service', {
       cluster, taskDefinition: taskDef, serviceName: 'nfm-dashboard-app',
@@ -262,6 +222,11 @@ export class AppStack extends cdk.Stack {
         unhealthyThresholdCount: 5 } });
     this.alb = alb;
     this.targetGroup = targetGroup;
+    // NfmDash-Ops imports these three. CloudFormation refuses to remove an export
+    // that is still imported, so they stay when Ops moves to the EKS ALB.
+    this.exportValue(alb.loadBalancerFullName);
+    this.exportValue(targetGroup.targetGroupFullName);
+    this.exportValue(listener.listenerArn);
 
     // ── Outputs ────────────────────────────────────────────────────────────
     new cdk.CfnOutput(this, 'AppUrl', { value: appUrl });
