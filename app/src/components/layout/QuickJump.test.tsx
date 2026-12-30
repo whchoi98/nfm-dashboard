@@ -77,11 +77,11 @@ it('opens with Ctrl+K while a Korean input source reports a Hangul key', () => {
   expect(screen.getByRole('dialog')).toBeTruthy();
 });
 
-it('lists the 17 menus before typing and filters them by the current-language label', () => {
+it('lists the 18 menus before typing and filters them by the current-language label', () => {
   renderJump('ko');
   openJump();
-  expect(NAV_ITEMS).toHaveLength(17);
-  expect(options()).toHaveLength(17);
+  expect(NAV_ITEMS).toHaveLength(18);
+  expect(options()).toHaveLength(18);
   type(ko['nav.topology']);
   expect(options()).toHaveLength(1);
   expect(options()[0]).toContain(ko['nav.topology']);
@@ -92,6 +92,16 @@ it('lists the 17 menus before typing and filters them by the current-language la
   type(en['nav.topology'].toUpperCase());
   expect(options()).toHaveLength(1);
   expect(options()[0]).toContain(en['nav.topology']);
+});
+
+it('the menu and the quick jump contain 시스템 구조 directly below the home', () => {
+  expect(NAV_ITEMS.slice(0, 2).map((i) => i.href)).toEqual(['/', '/system']);
+  renderJump('ko');
+  openJump();
+  expect(options()[1]).toContain('시스템 구조');
+  type('시스템');
+  key('Enter');
+  expect(push).toHaveBeenCalledWith('/system');
 });
 
 it('searches after 300 ms from 2 characters; 1 character sends no request', async () => {

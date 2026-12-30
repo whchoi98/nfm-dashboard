@@ -1,0 +1,51 @@
+'use client';
+// What the selected step does, what was read for it, where and when.
+import { Card } from '@/components/ui/Controls';
+import { clockTime } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { FLOWS, type FlowId } from '@/lib/system-map/map';
+import type { MapView } from '@/lib/system-map/state';
+import { StateLabel, nodeName, textOf } from './segment';
+
+const sourceKey = (flow: FlowId, step: string) =>
+  `system.source.${flow !== 'collect' ? flow : step === 'archive' ? 'metrics' : 'record'}`;
+
+/** `checkedAt`: when the values were read; null while there are none. */
+export function StepDetail({ flow, view, step, checkedAt }: {
+  flow: FlowId; view: MapView; step: string; checkedAt: string | null;
+}) {
+  const { t } = useLanguage();
+  const { steps } = FLOWS[flow];
+  const index = steps.findIndex((s) => s.id === step);
+  const { labelKey, bodyKey, nodes } = steps[index];
+  const { state, value, note } = view.steps[step];
+  // The parts an earlier step has brought in show the values of that step.
+  const earlier = steps.slice(0, index).flatMap((s) => s.nodes);
+  const facts: [string, string][] = [
+    ...nodes.filter((id) => !earlier.includes(id)).flatMap((id): [string, string][] => {
+      const text = textOf(t, view.nodes[id].value);
+      return text ? [[nodeName(t, id), text]] : [];
+    }),
+    [t('system.detail.source'), t(sourceKey(flow, step))],
+    ...(checkedAt ? [[t('system.detail.checkedAt'), clockTime(checkedAt)] as [string, string]] : []),
+  ];
+
+  return (
+    <Card testId="step-detail" title={`${index + 1}. ${t(labelKey)}`} action={<StateLabel state={state} />}>
+      {value || note ? (
+        <p className="mb-2 text-sm font-medium">
+          {[textOf(t, value), textOf(t, note)].filter(Boolean).join(', ')}
+        </p>
+      ) : null}
+      <p className="text-sm text-ink/80 dark:text-white/80">{t(bodyKey)}</p>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        {facts.map(([term, text]) => (
+          <div key={term} className="contents">
+            <dt className="text-ink/60 dark:text-white/60">{term}</dt>
+            <dd className="tabular-nums">{text}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  );
+}

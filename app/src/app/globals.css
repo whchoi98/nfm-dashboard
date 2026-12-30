@@ -114,6 +114,24 @@ body {
   }
 }
 
+/* System map: a line of the selected step, or of what is under way, runs towards its arrowhead. */
+.system-line-moving {
+  stroke-dasharray: 6 5;
+  animation: system-line 0.9s linear infinite;
+}
+@keyframes system-line {
+  to {
+    stroke-dashoffset: -11;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .system-line-moving {
+    animation: none;
+    stroke-dasharray: none;
+    stroke-width: 4px;
+  }
+}
+
 /* ---------------------------------------------------------------------------
  * .chat-markdown — shared renderer styles for AI answers
  * (components/Markdown.tsx: ChatPanel bubbles + /diagnose output).

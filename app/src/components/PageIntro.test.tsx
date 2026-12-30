@@ -8,11 +8,11 @@ import en from '@/lib/i18n/translations/en.json';
 afterEach(cleanup);
 const wrap = (ui: React.ReactNode) => render(<LanguageProvider>{ui}</LanguageProvider>);
 
-// The 17 sidebar pages that carry an intro box (must match nav.ts + the wiring).
+// The 18 sidebar pages that carry an intro box (must match nav.ts + the wiring).
 const PAGES = [
   'overview', 'topology', 'network', 'flows', 'paths', 'insights', 'workload',
   'monitors', 'history', 'alerts', 'anomalies', 'diagnose', 'agents', 'cost',
-  'reports', 'search', 'settings',
+  'reports', 'search', 'settings', 'system',
 ];
 
 describe('PageIntro', () => {
@@ -40,7 +40,7 @@ describe('PageIntro i18n coverage', () => {
     }
   });
 
-  it('every one of the 17 pages has .what + .features in BOTH ko and en', () => {
+  it('every one of the 18 pages has .what + .features in BOTH ko and en', () => {
     for (const page of PAGES) {
       for (const suffix of ['what', 'features'] as const) {
         const key = `pageintro.${page}.${suffix}`;

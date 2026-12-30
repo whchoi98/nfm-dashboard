@@ -1,0 +1,78 @@
+'use client';
+// The system map: which services the dashboard consists of and how its data flows are doing now.
+import { useState } from 'react';
+import PageIntro from '@/components/PageIntro';
+import { CycleBars } from '@/components/system-map/CycleBars';
+import { SegmentTable } from '@/components/system-map/SegmentTable';
+import { StepDetail } from '@/components/system-map/StepDetail';
+import { StepStrip } from '@/components/system-map/StepStrip';
+import { SystemMap } from '@/components/system-map/SystemMap';
+import { Card } from '@/components/ui/Controls';
+import TabList from '@/components/ui/TabList';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { FLOWS, type FlowId } from '@/lib/system-map/map';
+import { askState, collectState, traceState, type SystemPayload } from '@/lib/system-map/state';
+import { usePolling } from '@/lib/use-polling';
+
+const PANEL_ID = 'system-flow-panel';
+const tabId = (flow: FlowId) => `system-tab-${flow}`;
+
+export default function SystemPage() {
+  const { t } = useLanguage();
+  const [flow, setFlow] = useState<FlowId>('collect');
+  // null until the visitor chooses a step: the drawing then shows the whole flow alike.
+  const [picked, setPicked] = useState<string | null>(null);
+  const polling = usePolling<SystemPayload>('/api/system', 60000);
+  // usePolling keeps the last answer after a failure, which says nothing about now.
+  const failed = polling.error !== null;
+  const system = failed ? null : polling.data;
+  const collecting = flow === 'collect';
+
+  const view = collecting ? collectState(system, failed)
+    : flow === 'trace' ? traceState({ status: 'idle' })
+    : askState([]);
+  const step = picked ?? FLOWS[flow].steps[0].id;
+
+  // The bottom padding lets the last card scroll clear of the chat button (and the bottom tabs).
+  return (
+    <div className="flex flex-col gap-4 pb-[calc(3rem+env(safe-area-inset-bottom))] lg:pb-20">
+      <h1 className="text-lg font-semibold">{t('nav.system')}</h1>
+      <PageIntro page="system" />
+      <TabList
+        items={Object.values(FLOWS).map(({ id, labelKey }) => ({ id, label: t(labelKey) }))}
+        selected={flow}
+        onSelect={(next) => {
+          setFlow(next);
+          setPicked(null);
+        }}
+        label={t('system.flow.label')}
+        tabId={tabId}
+        panelId={PANEL_ID}
+      />
+      <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabId(flow)} className="flex flex-col gap-4">
+        <Card>
+          <div className="flex flex-col gap-4">
+            {collecting && !system ? (
+              <p role="status" className="text-sm text-ink/70 dark:text-white/70">
+                {t(failed ? 'system.notice.failed' : 'common.loading')}
+              </p>
+            ) : null}
+            <SystemMap flow={flow} view={view} step={picked} />
+            <StepStrip key={flow} flow={flow} view={view} step={step} onSelect={setPicked} />
+          </div>
+        </Card>
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-4">
+            <StepDetail flow={flow} view={view} step={step} checkedAt={collecting ? system?.checkedAt ?? null : null} />
+            {collecting && system ? (
+              <Card title={t('system.cycles.title')}>
+                <CycleBars history={system.history} />
+              </Card>
+            ) : null}
+          </div>
+          <SegmentTable flow={flow} view={view} />
+        </div>
+      </div>
+    </div>
+  );
+}

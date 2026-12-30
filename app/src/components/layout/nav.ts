@@ -16,6 +16,7 @@ import {
   TriangleAlert,
   Wallet,
   Waypoints,
+  Workflow,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -35,7 +36,10 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     key: 'overview',
     labelKey: 'nav.group.overview',
-    items: [{ href: '/', key: 'nav.overview', icon: LayoutDashboard }],
+    items: [
+      { href: '/', key: 'nav.overview', icon: LayoutDashboard },
+      { href: '/system', key: 'nav.system', icon: Workflow },
+    ],
   },
   {
     key: 'network',
