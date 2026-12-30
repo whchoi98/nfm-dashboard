@@ -29,6 +29,8 @@
   "common.loading": "불러오는 중…",
   "common.error": "오류가 발생했습니다",
   "common.refresh": "새로고침",
+  "common.collectedAt": "수집 {time}",
+  "common.collectionDelayed": "수집 지연",
   "common.collecting": "수집 중",
   "common.close": "닫기",
   "common.switchLang": "Language / 언어",

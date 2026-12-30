@@ -7,7 +7,7 @@
 ## English
 
 ### 1. Overview
-The API layer is a set of Next.js App Router route handlers under `app/src/app/api/` — 31 `route.ts` files serving dashboard data, analytics, auth, health, the SSE AI chat, and the Athena-backed flow archive query. All routes except `/api/health` and `/api/auth/*` are gated by `app/src/middleware.ts`.
+The API layer is a set of Next.js App Router route handlers under `app/src/app/api/` — 32 `route.ts` files serving dashboard data, analytics, auth, health, the SSE AI chat, and the Athena-backed flow archive query. All routes except `/api/health` and `/api/auth/*` are gated by `app/src/middleware.ts`.
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -18,6 +18,7 @@ The API layer is a set of Next.js App Router route handlers under `app/src/app/a
 | Analytics | `app/src/app/api/analytics/{latency,reliability,cost,dns,dependencies,efficiency,scorecard,movers}/route.ts` | Aggregations via `app/src/lib/analytics/*`; the `dns` route also returns per-source stats (`bySource`: CoreDNS vs Route53 Resolver) for the resolver-compare panel (G3) |
 | Monitors | `app/src/app/api/monitors/route.ts`, `app/src/app/api/monitors/[name]/route.ts` | NFM monitor list/detail (CloudWatch) |
 | Ops & diagnostics | `app/src/app/api/{health,insights,diagnose,agents}/route.ts`, `app/src/app/api/nfm/refresh/route.ts` | Healthcheck, workload insights, diagnose context, agent/coverage status, manual refresh |
+| Collection status | `app/src/app/api/status/route.ts` | Last collection cycle for the Topbar: `{ cycleTs, stats, ageSeconds }` (all null before the first cycle); `ageSeconds` comes from the server clock; never cached |
 | New menus (Phase 8) | `app/src/app/api/{alerts,search,anomalies,cost-explorer,reports,network}/route.ts` | Alerts (CloudWatch alarms + derived event feed + G5 composite-condition view via `app/src/lib/analytics/composite-conditions.ts`), unified entity search, baseline anomaly detection, cost explorer, report data, network (source→dest matrix gains a `port` dest-scope — G1 port/service traffic mix) |
 | Flow history (Phase 13) | `app/src/app/api/history/route.ts` | Athena query over the S3/Parquet flow archive (`nfm_dashboard.flows_archive`) via `app/src/lib/athena.ts`; `?from=&to=&monitor=&namespace=&metric=&limit=`, defaults to the last 7 days, injection-safe SQL builder (`buildHistorySql`) |
 
@@ -41,7 +42,7 @@ The API layer is a set of Next.js App Router route handlers under `app/src/app/a
 ## 한국어
 
 ### 1. 개요
-API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음이다 — 31개의 `route.ts`가 대시보드 데이터, 분석, 인증, 헬스체크, SSE AI 채팅, Athena 기반 flow 아카이브 조회를 제공한다. `/api/health`와 `/api/auth/*`를 제외한 모든 라우트는 `app/src/middleware.ts`가 보호한다.
+API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음이다 — 32개의 `route.ts`가 대시보드 데이터, 분석, 인증, 헬스체크, SSE AI 채팅, Athena 기반 flow 아카이브 조회를 제공한다. `/api/health`와 `/api/auth/*`를 제외한 모든 라우트는 `app/src/middleware.ts`가 보호한다.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
@@ -52,6 +53,7 @@ API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음�
 | 분석 | `app/src/app/api/analytics/{latency,reliability,cost,dns,dependencies,efficiency,scorecard,movers}/route.ts` | `app/src/lib/analytics/*` 기반 집계; `dns` 라우트는 resolver 비교 패널(G3)을 위해 소스별 통계(`bySource`: CoreDNS vs Route53 Resolver)도 반환 |
 | 모니터 | `app/src/app/api/monitors/route.ts`, `app/src/app/api/monitors/[name]/route.ts` | NFM 모니터 목록/상세(CloudWatch) |
 | 운영·진단 | `app/src/app/api/{health,insights,diagnose,agents}/route.ts`, `app/src/app/api/nfm/refresh/route.ts` | 헬스체크, workload insights, 진단 컨텍스트, 에이전트/커버리지 상태, 수동 갱신 |
+| 수집 상태 | `app/src/app/api/status/route.ts` | 상단 막대용 마지막 수집 주기: `{ cycleTs, stats, ageSeconds }`(첫 수집 전에는 모두 null); `ageSeconds`는 서버 시계로 계산; 캐시하지 않음 |
 | 신규 메뉴 (Phase 8) | `app/src/app/api/{alerts,search,anomalies,cost-explorer,reports,network}/route.ts` | 알림(CloudWatch 알람 + 파생 이벤트 피드 + `app/src/lib/analytics/composite-conditions.ts` 기반 G5 복합 조건 뷰), 통합 엔티티 검색, baseline 이상 탐지, 비용 탐색, 리포트 데이터, network(source→dest 매트릭스에 `port` 목적지 스코프 추가 — G1 포트/서비스 트래픽 믹스) |
 | Flow 히스토리 (Phase 13) | `app/src/app/api/history/route.ts` | `app/src/lib/athena.ts`를 통해 S3/Parquet flow 아카이브(`nfm_dashboard.flows_archive`)를 Athena로 조회; `?from=&to=&monitor=&namespace=&metric=&limit=`, 기본값은 최근 7일, SQL 인젝션 방어 빌더(`buildHistorySql`) |
 

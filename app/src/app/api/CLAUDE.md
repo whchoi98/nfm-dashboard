@@ -17,6 +17,7 @@ Next.js route handlers — the dashboard's entire API surface. All routes are pr
 - `insights`, `diagnose`, `agents` — workload insights, diagnose context, agent/coverage status
 - `nfm/refresh/route.ts` — manual collection refresh trigger
 - `health/route.ts` — unauthenticated ALB healthcheck
+- `status/route.ts` — last collection cycle for the Topbar: `{ cycleTs, stats, ageSeconds }` (all null before the first cycle); age is computed on the server, never cached
 - `history/route.ts` — Athena-backed query over the S3/Parquet flow archive (`nfm_dashboard.flows_archive`) via `app/src/lib/athena.ts`; `?from=&to=&monitor=&namespace=&metric=&limit=`, defaults to the last 7 days
 
 ## Rules

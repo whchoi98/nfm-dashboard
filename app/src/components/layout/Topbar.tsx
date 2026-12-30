@@ -1,12 +1,50 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { Moon, RotateCw, Sun } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { Moon, RotateCw, Sun, TriangleAlert } from 'lucide-react';
+import { STATUS } from '@/lib/chart-tokens';
+import { isStale, useCollectionStatus } from '@/lib/collection-status';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { requestRefresh, usePendingRequests } from '@/lib/refresh-bus';
 import { useTheme } from '@/lib/theme/ThemeContext';
 
+/** HH:mm in the browser's time zone. */
+const clockTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+function CollectionStatusLabel() {
+  const { t } = useLanguage();
+  // /api/status needs a session, so /login would only get a 401.
+  const { data } = useCollectionStatus(usePathname() !== '/login');
+  if (!data) return null;
+
+  const time = data.cycleTs ? clockTime(data.cycleTs) : null;
+  const stale = isStale(data);
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-xs text-ink/60 dark:text-white/60">
+      {time && (
+        <time dateTime={data.cycleTs!} className="whitespace-nowrap">
+          {/* Narrow screens show the time alone; screen readers always get the full label. */}
+          <span className="sr-only sm:not-sr-only">{t('common.collectedAt', { time })}</span>
+          <span aria-hidden className="sm:hidden">{time}</span>
+        </time>
+      )}
+      {stale && (
+        <span
+          className="flex items-center gap-1 whitespace-nowrap rounded-card px-2 py-0.5 text-ink"
+          style={{ backgroundColor: STATUS.warn }}
+        >
+          <TriangleAlert size={14} strokeWidth={2} aria-hidden />
+          {/* With no time to show, the words stay visible on narrow screens too. */}
+          <span className={time ? 'sr-only sm:not-sr-only' : undefined}>{t('common.collectionDelayed')}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 export default function Topbar() {
-  const router = useRouter();
+  const pending = usePendingRequests() > 0;
   const { lang, setLang, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
 
@@ -15,15 +53,24 @@ export default function Topbar() {
       data-testid="topbar"
       className="sticky top-0 z-40 flex h-14 shrink-0 items-center border-b border-black/5 bg-white px-4 dark:border-white/10 dark:bg-ink"
     >
-      <div className="ml-auto flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex min-w-0 items-center">
+        <CollectionStatusLabel />
+      </div>
+      <div className="ml-2 flex shrink-0 items-center gap-1">
         <button
           type="button"
-          onClick={() => router.refresh()}
+          onClick={requestRefresh}
+          aria-busy={pending}
           title={t('common.refresh')}
           aria-label={t('common.refresh')}
           className="flex h-11 w-11 items-center justify-center rounded-card text-ink/60 hover:bg-surface hover:text-ink lg:h-9 lg:w-9 dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
         >
-          <RotateCw size={16} strokeWidth={1.5} aria-hidden />
+          <RotateCw
+            size={16}
+            strokeWidth={1.5}
+            aria-hidden
+            className={pending ? 'animate-spin motion-reduce:animate-none' : undefined}
+          />
         </button>
         <button
           type="button"

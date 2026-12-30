@@ -29,6 +29,8 @@
   "common.loading": "Loading…",
   "common.error": "Something went wrong",
   "common.refresh": "Refresh",
+  "common.collectedAt": "Collected {time}",
+  "common.collectionDelayed": "Collection delayed",
   "common.collecting": "Collecting",
   "common.close": "Close",
   "common.switchLang": "Language / 언어",
