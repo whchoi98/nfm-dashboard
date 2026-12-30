@@ -101,6 +101,22 @@ describe('attentionItems', () => {
       .toEqual(['service:shop/cart']);
   });
 
+  const node = { instanceId: 'i-1', ip: '10.0.1.9' };
+  const nodeAfter = (now: FlowEdge['a']) =>
+    attentionItems([bytes(now, 1e6)], [bytes(node, 60e6)], OPTS).map((i) => i.key);
+
+  it('missing: an instance whose flows return with a name is not reported', () => {
+    expect(nodeAfter({ ...node, podNamespace: 'shop', podName: 'proxy-1' })).toEqual([]);
+  });
+
+  it('missing: an instance whose named flows carry no IP is not reported', () => {
+    expect(nodeAfter({ instanceId: 'i-1' })).toEqual([]);
+  });
+
+  it('missing: an instance with no current flow of its own is still reported', () => {
+    expect(nodeAfter(svc('alive'))).toEqual(['instance:i-1']);
+  });
+
   it('missing: nothing is reported when the current window holds no flow', () => {
     expect(attentionItems([], [bytes(svc('gone'), 60e6)], OPTS)).toEqual([]);
   });

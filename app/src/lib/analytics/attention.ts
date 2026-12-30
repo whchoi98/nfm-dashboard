@@ -136,7 +136,10 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Ano
   if (current.length > 0) {
     const own = (e: EndpointInfo) => refs.get(entityKey(e, 'service'))?.key;
     const carried = servicesOfUnnamed(prior);
-    const now = bytesByRef(current, (e) => [own(e), ...carried(e)]);
+    // A named flow is labelled by its name, yet its instance is still moving bytes.
+    const instance = (e: EndpointInfo) =>
+      e.instanceId ? entityRef({ instanceId: e.instanceId }).key : undefined;
+    const now = bytesByRef(current, (e) => [own(e), instance(e), ...carried(e)]);
     const before = bytesByRef(prior, (e) => [own(e)]);
     for (const ref of new Map([...refs.values()].map((r) => [r.key, r])).values()) {
       // Pod names change on a rollout and IPs are reused, so their absence says nothing.
