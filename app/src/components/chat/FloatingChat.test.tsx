@@ -348,6 +348,8 @@ describe('chat window size', () => {
     openDrawer();
     const edge = screen.getByRole('separator', { name: ko['chat.resizeWidth'] });
     fireEvent.pointerDown(edge, { pointerId: 1, button: 0, clientX: 600, clientY: 10 });
+    // Without it the drag ends at the border of the iframe.
+    expect(Element.prototype.setPointerCapture).toHaveBeenCalledWith(1);
     fireEvent.pointerMove(edge, { pointerId: 1, clientX: 500, clientY: 10 });
     expect(drawerWidth()).toBe('516px');
     fireEvent.pointerUp(edge, { pointerId: 1, clientX: 500, clientY: 10 });
@@ -376,6 +378,24 @@ describe('chat window size', () => {
     expect(drawerWidth()).toBe('921px');
     fireEvent.doubleClick(edge);
     expect(drawerWidth()).toBe('416px');
+  });
+
+  it('follows the size of the browser window', () => {
+    renderChat();
+    openDrawer();
+    fireEvent.click(screen.getByRole('button', { name: ko['chat.enlarge'] }));
+    const edge = screen.getByRole('separator', { name: ko['chat.resizeWidth'] });
+    try {
+      window.innerWidth = 800;
+      fireEvent(window, new Event('resize'));
+      expect(drawerWidth()).toBe('720px');
+      expect(edge.getAttribute('aria-valuenow')).toBe('720');
+      fireEvent.pointerDown(edge, { pointerId: 1, button: 0, clientX: 80, clientY: 10 });
+      fireEvent.pointerMove(edge, { pointerId: 1, clientX: 180, clientY: 10 });
+      expect(drawerWidth()).toBe('620px');
+    } finally {
+      window.innerWidth = 1024;
+    }
   });
 
   it('the iframe window can be enlarged and resized in both directions', () => {

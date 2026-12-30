@@ -20,6 +20,10 @@ describe('shownSize', () => {
     expect(shownSize('drawer', { width: 416, height: 640, large: true }, { width: 1100, height: 700 }).width).toBe(990);
     expect(shownSize('modal', { width: 420, height: 640, large: true }, wide)).toEqual({ width: 1152, height: 900 });
   });
+
+  it('enlarging never makes a window narrower', () => {
+    expect(shownSize('drawer', { width: 1440, height: 640, large: true }, wide).width).toBe(1440);
+  });
 });
 
 describe('parseChatSizes', () => {

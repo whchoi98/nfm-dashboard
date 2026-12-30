@@ -23,6 +23,9 @@ const AFTER_TOOLS: Message[] = [
   { role: 'user', content: [{ text: 'Continue with my question. Call more tools if you need them.' }] },
 ];
 
+/** Model calls per question, so a model that only calls tools ends. */
+const MAX_TURNS = 8;
+
 export async function POST(req: NextRequest) {
   let body: { messages?: ChatMessage[]; lang?: 'ko' | 'en' };
   try {
@@ -71,7 +74,7 @@ export async function POST(req: NextRequest) {
         }));
         let full = '';
         let stopReason = '';
-        for (let turn = 0; turn < 8; turn++) {
+        for (let turn = 1; ; turn++) {
           const { response: res, modelId } = await sendConverseStream({
             modelId: modelUsed,
             system,
@@ -133,6 +136,8 @@ export async function POST(req: NextRequest) {
             .filter(([, blk]) => blk.toolUseId && blk.name);
           full += text;
           if (stopReason !== 'tool_use') break;
+          // The text so far is only "let me check", not an answer to save or build on.
+          if (turn === MAX_TURNS) throw new Error(`no final answer after ${MAX_TURNS} model turns`);
           const results: ContentBlock[] = [];
           for (const [idx, tu] of toolUses) {
             usedTools.push(tu.name);

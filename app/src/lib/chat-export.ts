@@ -6,50 +6,78 @@ export type ChatExportFormat = 'md' | 'html';
 export interface ExportedMessage {
   role: 'user' | 'assistant';
   content: string;
-  /** The answer broke off (see ChatMessage.error). */
+  /** The answer broke off (see ChatMessage). */
   error?: boolean;
+  stopped?: boolean;
   usedTools?: string[];
 }
 
-/** The user's text as a Markdown quote that keeps its line breaks. */
-function quote(text: string): string {
-  const lines = text.split('\n');
-  return lines
-    .map((line, i) => (line.trim() ? `> ${line}${i < lines.length - 1 ? '  ' : ''}` : '>'))
-    .join('\n');
+export interface ExportedPart {
+  role: ExportedMessage['role'];
+  heading: string;
+  content: string;
+  partial: boolean;
+  tools: string[];
+}
+
+/** What both formats show per message. Questions are numbered when there are several. */
+export function exportParts(messages: ExportedMessage[], t: (key: string) => string): ExportedPart[] {
+  const numbered = messages.filter((m) => m.role === 'user').length > 1;
+  let n = 0;
+  return messages.map((m) => {
+    if (m.role === 'user') n++;
+    const name = t(m.role === 'user' ? 'chat.export.question' : 'chat.export.answer');
+    return {
+      role: m.role,
+      heading: numbered ? `${name} ${n}` : name,
+      content: m.content,
+      partial: !!(m.error || m.stopped),
+      tools: m.usedTools ?? [],
+    };
+  });
+}
+
+/** Text that a Markdown viewer could change: more than one line, or a character with a meaning. */
+const NOT_PLAIN = /[\\`*_~[\]<>|&\n]|^\s|^[-+=#]|^\d+[.)]/;
+
+/** The user's text, which is not Markdown: a quote if it is plain, else a code block. */
+function literal(text: string): string {
+  if (!NOT_PLAIN.test(text)) return `> ${text}`;
+  const longest = Math.max(2, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}text\n${text}\n${fence}`;
 }
 
 /** Closes a code block that a stopped answer left open; it would swallow everything after it. */
 function closeCodeBlock(text: string): string {
-  let open = '';
+  let open: { indent: string; marker: string } | null = null;
   for (const line of text.split('\n')) {
-    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    const fence = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
     if (!fence) continue;
-    if (!open) open = fence[1];
-    else if (fence[1].startsWith(open) && !fence[2].trim()) open = '';
+    const [, indent, marker, rest] = fence;
+    if (open) {
+      if (marker.startsWith(open.marker) && !rest.trim()) open = null;
+    } else if (marker[0] === '~' || !rest.includes('`')) {
+      // ```like this``` on one line is inline code.
+      open = { indent, marker };
+    }
   }
-  return open ? `${text}\n${open}` : text;
+  // The same indent, so that a block inside a list is closed inside the list.
+  return open ? `${text}\n${open.indent}${open.marker}` : text;
 }
 
-/** The messages as one Markdown document. Questions are numbered when there are several. */
+/** The messages as one Markdown document. */
 export function buildChatMarkdown(
   messages: ExportedMessage[],
   { title, savedAt, t }: { title: string; savedAt: string; t: (key: string) => string },
 ): string {
-  const numbered = messages.filter((m) => m.role === 'user').length > 1;
-  const parts = [`# ${title}`, `${t('chat.export.savedAt')}: ${savedAt}`];
-  let n = 0;
-  for (const m of messages) {
-    if (m.role === 'user') n++;
-    const heading = t(m.role === 'user' ? 'chat.export.question' : 'chat.export.answer');
-    parts.push(`## ${heading}${numbered ? ` ${n}` : ''}`);
-    parts.push(m.role === 'user' ? quote(m.content) : closeCodeBlock(m.content));
-    if (m.error) parts.push(t('chat.export.partial'));
-    if (m.usedTools?.length) {
-      parts.push(`${t('chat.usedTools')}: ${m.usedTools.map((name) => `\`${name}\``).join(', ')}`);
-    }
+  const blocks = [`# ${title}`, `${t('chat.export.savedAt')}: ${savedAt}`];
+  for (const { role, heading, content, partial, tools } of exportParts(messages, t)) {
+    blocks.push(`## ${heading}`, role === 'user' ? literal(content) : closeCodeBlock(content));
+    if (partial) blocks.push(t('chat.export.partial'));
+    if (tools.length) blocks.push(`${t('chat.usedTools')}: ${tools.map((name) => `\`${name}\``).join(', ')}`);
   }
-  return `${parts.join('\n\n')}\n`;
+  return `${blocks.join('\n\n')}\n`;
 }
 
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -63,7 +91,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.7 system
 main { max-width: 60rem; margin: 0 auto; padding: 2rem 1.25rem; overflow-wrap: anywhere; }
 h1 { font-size: 1.5rem; } h2 { font-size: 1.2rem; margin-top: 2rem; } h3 { font-size: 1.05rem; }
 blockquote { margin: 0; padding: 0.5rem 1rem; background: var(--soft); border-left: 3px solid ${TOKENS.chartViolet}; }
-blockquote p { margin: 0.25rem 0; }
+blockquote.question { white-space: pre-wrap; }
 table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.9em; }
 th, td { border: 1px solid var(--line); padding: 0.4rem 0.65rem; text-align: left; vertical-align: top; }
 th, pre, :not(pre) > code { background: var(--soft); }

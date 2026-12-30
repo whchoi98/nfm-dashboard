@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 /** The drawer uses the width only; the iframe window uses both. */
 export type ChatSurface = 'drawer' | 'modal';
@@ -22,6 +22,12 @@ const DEFAULTS: Record<ChatSurface, ChatSize> = {
 };
 const LARGE_WIDTH = 1152;
 
+function onWindowResize(notify: () => void) {
+  window.addEventListener('resize', notify);
+  return () => window.removeEventListener('resize', notify);
+}
+const windowSize = () => `${window.innerWidth}x${window.innerHeight}`;
+
 export function sizeLimits(surface: ChatSurface, view: Box): { min: Box; max: Box } {
   return {
     min: { width: 360, height: 400 },
@@ -37,7 +43,7 @@ export function shownSize(surface: ChatSurface, size: ChatSize, view: Box): Box 
   const { min, max } = sizeLimits(surface, view);
   const fit = (value: number, side: keyof Box) => Math.round(Math.min(max[side], Math.max(min[side], value)));
   return {
-    width: fit(size.large ? LARGE_WIDTH : size.width, 'width'),
+    width: fit(size.large ? Math.max(LARGE_WIDTH, size.width) : size.width, 'width'),
     height: fit(size.large ? max.height : size.height, 'height'),
   };
 }
@@ -72,6 +78,8 @@ function loadSizes() {
 /** Size of one chat surface, remembered in this browser. */
 export function useChatSize(surface: ChatSurface) {
   const [size, setSize] = useState(DEFAULTS[surface]);
+  // Renders again when the browser window changes: the size on screen depends on it.
+  useSyncExternalStore(onWindowResize, windowSize, () => '');
 
   useEffect(() => setSize(loadSizes()[surface]), [surface]);
 

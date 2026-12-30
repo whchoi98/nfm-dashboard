@@ -23,6 +23,12 @@ const CODE = '{ "a": 1 }';
 const FENCED = '```json\n' + CODE + '\n```';
 
 describe('Markdown', () => {
+  it('keeps single tildes, which Korean text uses for ranges', () => {
+    const { container } = wrap('지난 1~2시간과 3~4시간, ~~지움~~');
+    expect(container.textContent).toBe('지난 1~2시간과 3~4시간, 지움');
+    expect(container.querySelectorAll('del')).toHaveLength(1);
+  });
+
   it('renders headings, lists, tables and inline code inside .chat-markdown', () => {
     const { container } = wrap(
       [

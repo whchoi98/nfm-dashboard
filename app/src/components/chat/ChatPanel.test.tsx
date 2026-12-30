@@ -267,13 +267,21 @@ describe('saving the chat', () => {
     expect(doc.querySelector('button')).toBeNull();
   });
 
+  it('marks an answer that the user stopped as incomplete', async () => {
+    renderPanel();
+    typeAndSend('q');
+    act(() => handlers.onChunk?.({ delta: 'half of' }));
+    fireEvent.click(screen.getByTestId('chat-stop'));
+    fireEvent.click(button('chat.export.answerAs', 'MD')[0]);
+    expect(await saved[0].text).toContain(ko['chat.export.partial']);
+  });
+
   it('offers nothing to save before the first message or while an answer streams', () => {
     renderPanel();
     expect(screen.queryByTestId('chat-save')).toBeNull();
     typeAndSend('q');
     act(() => handlers.onChunk?.({ delta: 'par' }));
-    for (const b of screen.queryAllByRole('button', { name: /MD|HTML/ })) {
-      expect((b as HTMLButtonElement).disabled).toBe(true);
-    }
+    const buttons = screen.getAllByRole<HTMLButtonElement>('button', { name: /MD|HTML/ });
+    expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
   });
 });

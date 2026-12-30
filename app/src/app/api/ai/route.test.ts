@@ -112,6 +112,17 @@ describe('POST /api/ai', () => {
     expect(order[0]).toBeGreaterThan(-1);
   });
 
+  it('reports an error when the model still wants tools at the last turn', async () => {
+    const requests = mockTurns(...Array.from({ length: 9 }, (_, i) => [delta(0, { text: 'Checking.' }), ...toolTurn(`t${i}`)]));
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sse = await ask();
+    err.mockRestore();
+    expect(requests).toHaveLength(8);
+    expect(callTool).toHaveBeenCalledTimes(7); // nobody would read the results of the eighth
+    expect(sse).toContain('event: error');
+    expect(sse).not.toContain('event: done');
+  });
+
   it('sends an explicit effort and no sampling params', async () => {
     const requests = mockTurns([delta(0, { text: 'hi' }), { messageStop: { stopReason: 'end_turn' } }]);
     await ask();

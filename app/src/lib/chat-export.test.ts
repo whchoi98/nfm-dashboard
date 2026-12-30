@@ -9,7 +9,7 @@ describe('buildChatMarkdown', () => {
   it('writes the title, the time, the question as a quote and the answer as it is', () => {
     const md = buildChatMarkdown(
       [
-        { role: 'user', content: 'first line\n\nsecond' },
+        { role: 'user', content: 'Which pod is slow?' },
         { role: 'assistant', content: '| a | b |\n|---|---|\n| 1 | 2 |', usedTools: ['get_flows', 'get_pods'] },
       ],
       base,
@@ -22,9 +22,7 @@ describe('buildChatMarkdown', () => {
         '',
         `## ${ko['chat.export.question']}`,
         '',
-        '> first line  ',
-        '>',
-        '> second',
+        '> Which pod is slow?',
         '',
         `## ${ko['chat.export.answer']}`,
         '',
@@ -57,6 +55,11 @@ describe('buildChatMarkdown', () => {
   it('says when an answer is incomplete', () => {
     const md = buildChatMarkdown([{ role: 'assistant', content: 'half', error: true }], base);
     expect(md).toContain(ko['chat.export.partial']);
+  });
+
+  it('writes a question that Markdown would change as a code block', () => {
+    const md = buildChatMarkdown([{ role: 'user', content: 'a ```` b\n# c' }], base);
+    expect(md).toContain('\n\n`````text\na ```` b\n# c\n`````\n');
   });
 
   it('closes a code block that a stopped answer left open, so the next part is not code', () => {

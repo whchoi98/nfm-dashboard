@@ -11,6 +11,8 @@ export interface ChatMessage {
   content: string;
   /** The request behind this answer failed (partial/absent content). */
   error?: boolean;
+  /** The user stopped this answer, so it is incomplete. */
+  stopped?: boolean;
   /** Tool names reported by the `done` event (assistant answers only). */
   usedTools?: string[];
   /** Agent stages seen while this answer streamed (`status` events). */

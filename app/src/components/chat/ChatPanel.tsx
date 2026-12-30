@@ -241,7 +241,7 @@ export default function ChatPanel({
     const partial = streamRef.current;
     settle(
       partial
-        ? { role: 'assistant', content: partial, stages: seenStages() }
+        ? { role: 'assistant', content: partial, stopped: true, stages: seenStages() }
         : null,
     );
   };
