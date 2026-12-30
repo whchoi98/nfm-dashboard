@@ -16,8 +16,11 @@ export interface Polling<T> {
  * component) is discarded instead of overwriting the current url's data.
  * `enabled=false` pauses polling entirely (no fetch, no interval) while
  * keeping the last received data — used by the topology LIVE/pause toggle.
- * `url=null` means "not ready yet": nothing is fetched and `loading` stays true.
+ * `url=null` means "not ready yet": nothing is fetched, `loading` stays true and the
+ * previous url's data and error are cleared.
  * requestRefresh() (refresh-bus) refetches every active poller.
+ * Only requests started by mount, a url change, enabling or a refresh count as pending;
+ * interval polls run in the background.
  */
 export function usePolling<T>(url: string | null, ms = 30000, enabled = true): Polling<T> {
   const [data, setData] = useState<T | null>(null);
@@ -28,6 +31,8 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
 
   useEffect(() => {
     if (url === null) {
+      setData(null);
+      setError(null);
       setLoading(true);
       return;
     }
@@ -40,8 +45,8 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
     // Requests of this run still counted as pending; cleanup releases them.
     const inFlight = new Set<() => void>();
 
-    const load = async () => {
-      const done = trackRequest();
+    const load = async (tracked: boolean) => {
+      const done = tracked ? trackRequest() : () => {};
       inFlight.add(done);
       try {
         const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
@@ -63,8 +68,8 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
     };
 
     setLoading(true);
-    load();
-    const id = setInterval(load, ms);
+    load(true);
+    const id = setInterval(() => load(false), ms);
     const offRefresh = onRefresh(() => setTick((t) => t + 1));
     return () => {
       cancelled = true;
@@ -77,5 +82,7 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
+  // The effect clears after paint; mask here so that no render shows the old target.
+  if (url === null) return { data: null, error: null, loading, refresh };
   return { data, error, loading, refresh };
 }

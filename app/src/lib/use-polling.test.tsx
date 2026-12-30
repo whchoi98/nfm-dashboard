@@ -112,3 +112,45 @@ it('finishing a tracked request twice counts once', () => {
   act(() => second());
   expect(result.current).toBe(0);
 });
+
+it('an interval poll does not count as pending', async () => {
+  vi.useFakeTimers();
+  try {
+    const held = holdFetches();
+    const { result } = renderPending();
+    expect(result.current.pending).toBe(1);
+    await act(async () => held[0].resolve(Response.json({ n: 1 })));
+    await act(async () => vi.advanceTimersByTime(30000));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.current.pending).toBe(0);
+    // A refresh is asked for, so it counts again.
+    act(() => requestRefresh());
+    expect(result.current.pending).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  ['data', () => Promise.resolve(Response.json({ n: 1 }))],
+  ['error', () => Promise.reject(new Error('down'))],
+])('a url that becomes null clears the old %s', async (_, respond) => {
+  fetchMock.mockImplementation(respond);
+  const renders: { url: string | null; data: unknown; error: string | null }[] = [];
+  const { result, rerender } = renderHook(
+    ({ url }) => {
+      const poll = usePolling(url);
+      renders.push({ url, data: poll.data, error: poll.error });
+      return poll;
+    },
+    { initialProps: { url: '/a' as string | null } },
+  );
+  await waitFor(() => expect(result.current.loading).toBe(false));
+
+  rerender({ url: null });
+  // Not even the first render without a url may show the old target's result.
+  for (const r of renders.filter((x) => x.url === null)) {
+    expect(r).toEqual({ url: null, data: null, error: null });
+  }
+  expect(result.current.loading).toBe(true);
+});

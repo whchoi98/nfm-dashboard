@@ -135,3 +135,32 @@ it('drops the unavailable label after the next successful response', async () =>
   expect(await screen.findByText(collected)).toBeTruthy();
   expect(screen.queryByText(UNAVAILABLE)).toBeNull();
 });
+
+it('keeps a status region mounted, so a later warning is announced', async () => {
+  renderTopbar();
+  const region = screen.getByRole('status');
+  expect(region.textContent).toBe('');
+  await screen.findByText(collected);
+  // The collection time stays outside: it must not be announced on every cycle.
+  expect(region.textContent).toBe('');
+
+  fetchMock.mockImplementation(failure);
+  await clickRefresh();
+  expect(screen.getByRole('status')).toBe(region);
+  expect(region.textContent).toBe(UNAVAILABLE);
+});
+
+it('shows nothing on /login after the status failed on another page', async () => {
+  fetchMock.mockImplementation(failure);
+  const view = renderTopbar();
+  await screen.findByText(UNAVAILABLE);
+
+  pathname = '/login';
+  view.rerender(
+    <LanguageProvider initialLang="ko">
+      <Topbar />
+    </LanguageProvider>,
+  );
+  expect(screen.queryByText(UNAVAILABLE)).toBeNull();
+  expect(screen.queryByRole('status')).toBeNull();
+});

@@ -17,7 +17,7 @@ function CollectionStatusLabel() {
   // /api/status needs a session, so /login would only get a 401.
   const onLogin = usePathname() === '/login';
   const { data, error } = useCollectionStatus(!onLogin);
-  if (onLogin || (!data && !error)) return null;
+  if (onLogin) return null;
 
   const time = data?.cycleTs ? clockTime(data.cycleTs) : null;
   // A failed read leaves the age unknown, so it replaces the delay verdict of the last response.
@@ -33,16 +33,19 @@ function CollectionStatusLabel() {
           <span aria-hidden className="sm:hidden">{time}</span>
         </time>
       )}
-      {warning && (
-        <span
-          className="flex items-center gap-1 whitespace-nowrap rounded-card px-2 py-0.5 text-ink"
-          style={{ backgroundColor: STATUS.warn }}
-        >
-          <TriangleAlert size={14} strokeWidth={2} aria-hidden />
-          {/* With no time to show, the words stay visible on narrow screens too. */}
-          <span className={time ? 'sr-only sm:not-sr-only' : undefined}>{warning}</span>
-        </span>
-      )}
+      {/* Always mounted: screen readers announce only changes inside an existing live region. */}
+      <div role="status" className="flex empty:-ml-2">
+        {warning && (
+          <span
+            className="flex items-center gap-1 whitespace-nowrap rounded-card px-2 py-0.5 text-ink"
+            style={{ backgroundColor: STATUS.warn }}
+          >
+            <TriangleAlert size={14} strokeWidth={2} aria-hidden />
+            {/* With no time to show, the words stay visible on narrow screens too. */}
+            <span className={time ? 'sr-only sm:not-sr-only' : undefined}>{warning}</span>
+          </span>
+        )}
+      </div>
     </div>
   );
 }
