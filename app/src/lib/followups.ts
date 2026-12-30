@@ -17,12 +17,14 @@ export function parseFollowups(text: string): string[] {
 /**
  * Generate 3 suggested follow-up questions from the assistant's answer and the
  * user's last question, via a short NON-streaming Converse call. Graceful: any
- * failure (model error, throttle, timeout) resolves to `[]` — never throws.
+ * failure (model error, throttle, timeout) resolves to `[]` — never throws. An
+ * aborted `signal` ends the call; that is no failure and is not logged.
  */
 export async function generateFollowups(
   answer: string,
   lastUser: string,
   lang: 'ko' | 'en',
+  signal?: AbortSignal,
 ): Promise<string[]> {
   if (!answer.trim()) return [];
   try {
@@ -42,13 +44,13 @@ export async function generateFollowups(
       // No sampling params: Sonnet 5.x rejects them. maxTokens also covers reasoning tokens.
       inferenceConfig: { maxTokens: 1024 },
       additionalModelRequestFields: { output_config: { effort: 'low' } },
-    });
+    }, signal);
     const text = (response.output?.message?.content ?? [])
       .map((b) => ('text' in b && b.text) ? b.text : '')
       .join('\n');
     return parseFollowups(text);
   } catch (e) {
-    console.warn('[followups] generation failed — skipping:', e);
+    if (!signal?.aborted) console.warn('[followups] generation failed — skipping:', e);
     return [];
   }
 }

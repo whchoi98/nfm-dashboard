@@ -33,7 +33,7 @@ The API layer is a set of Next.js App Router route handlers under `app/src/app/a
 
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
-- `app/src/app/api/ai/route.ts` — SSE stream with 15s keepalive `status` events; other stages: `connecting`, `fallback`, `tool:<name>`, `analyzing` (the tools are done, the model reads the results); `tools_ready` and `tool_end` report the tool list and the end of each tool (fields in [Agent and LLM](agent-llm.md)); language pick order: body `lang` → `Accept-Language` → `'ko'`
+- `app/src/app/api/ai/route.ts` — SSE stream with 15s keepalive `status` events; other stages: `connecting`, `fallback`, `tool:<name>`, `analyzing` (the tools are done, the model reads the results); `tools_ready` and `tool_end` report the tool list and the end of each tool (fields in [Agent and LLM](agent-llm.md)); an aborted request ends the work, with no new model or tool call; language pick order: body `lang` → `Accept-Language` → `'ko'`
 - `app/src/lib/sse.ts` — `sseEvent()` helper used by streaming routes
 - `app/src/middleware.ts` — public paths (`/login`, `/api/health`, `/api/auth/*`) and origin-verify enforcement for everything else
 
@@ -73,7 +73,7 @@ API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음�
 
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->
-- `app/src/app/api/ai/route.ts` — 15초 keepalive `status` 이벤트를 포함한 SSE 스트림; 그 밖의 단계: `connecting`, `fallback`, `tool:<name>`, `analyzing`(도구 실행이 끝나고 모델이 결과를 읽는 중); `tools_ready`와 `tool_end`는 도구 목록의 준비와 각 도구의 종료를 알림(필드는 [Agent와 LLM](agent-llm.md) 참고); 언어 결정 순서: body `lang` → `Accept-Language` → `'ko'`
+- `app/src/app/api/ai/route.ts` — 15초 keepalive `status` 이벤트를 포함한 SSE 스트림; 그 밖의 단계: `connecting`, `fallback`, `tool:<name>`, `analyzing`(도구 실행이 끝나고 모델이 결과를 읽는 중); `tools_ready`와 `tool_end`는 도구 목록의 준비와 각 도구의 종료를 알림(필드는 [Agent와 LLM](agent-llm.md) 참고); 요청이 중단되면 작업을 끝내고 모델이나 도구를 새로 호출하지 않음; 언어 결정 순서: body `lang` → `Accept-Language` → `'ko'`
 - `app/src/lib/sse.ts` — 스트리밍 라우트가 쓰는 `sseEvent()` 헬퍼
 - `app/src/middleware.ts` — 공개 경로(`/login`, `/api/health`, `/api/auth/*`)와 그 외 전 경로의 origin-verify 강제
 

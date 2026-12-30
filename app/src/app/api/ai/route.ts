@@ -42,6 +42,12 @@ export async function POST(req: NextRequest) {
     ? body.lang
     : (req.headers.get('accept-language') ?? '').toLowerCase().startsWith('en') ? 'en' : 'ko';
 
+  // Nobody waits for the answer any more: the request was aborted (Stop, a closed page, a lost
+  // connection) or the stream was cancelled. The model call under way ends and nothing new starts;
+  // a tool that is running ends by itself.
+  const cancelled = new AbortController();
+  const stopped = AbortSignal.any([req.signal, cancelled.signal]);
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -51,6 +57,7 @@ export async function POST(req: NextRequest) {
         try { controller.enqueue(encoder.encode(sseEvent(e, d))); } catch { closed = true; }
       };
       const ka = setInterval(() => send('status', { stage: 'keepalive' }), 15000);
+      stopped.addEventListener('abort', () => clearInterval(ka));
       const t0 = Date.now();
       const usedTools: string[] = [];
       let modelUsed = MODEL_ID;
@@ -78,6 +85,7 @@ export async function POST(req: NextRequest) {
         let full = '';
         let stopReason = '';
         for (let turn = 1; ; turn++) {
+          stopped.throwIfAborted();
           const { response: res, modelId } = await sendConverseStream({
             modelId: modelUsed,
             system,
@@ -85,7 +93,7 @@ export async function POST(req: NextRequest) {
             additionalModelRequestFields: { output_config: { effort: 'medium' } },
             // BedrockTool matches the Tool.ToolSpecMember wire shape (plain JSON, no $unknown).
             ...(tools.length ? { toolConfig: { tools: tools as unknown as Tool[] } } : {}),
-          });
+          }, stopped);
           modelUsed = modelId; // stick with the fallback once engaged
           // Track tool-use blocks by contentBlockIndex so each delta maps to
           // its block deterministically (a delta arriving without a preceding
@@ -132,6 +140,7 @@ export async function POST(req: NextRequest) {
               blk.input += ev.contentBlockDelta.delta.toolUse.input;
             } else if (ev.messageStop) stopReason = ev.messageStop.stopReason ?? '';
           }
+          stopped.throwIfAborted(); // an aborted stream may just end, like a complete one
           // Ordered list at messageStop; a lazily-created block that never got
           // an id/name cannot be echoed back to Bedrock, so drop it.
           const toolUses = [...toolUseByIndex.entries()]
@@ -143,6 +152,7 @@ export async function POST(req: NextRequest) {
           if (turn === MAX_TURNS) throw new Error(`no final answer after ${MAX_TURNS} model turns`);
           const results: ContentBlock[] = [];
           for (const [idx, tu] of toolUses) {
+            stopped.throwIfAborted();
             usedTools.push(tu.name);
             send('status', { stage: `tool:${tu.name}` });
             const toolStart = Date.now();
@@ -189,7 +199,7 @@ export async function POST(req: NextRequest) {
         if (full.trim()) {
           const lastUserMessage =
             [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-          const fu = await generateFollowups(full, lastUserMessage, lang);
+          const fu = await generateFollowups(full, lastUserMessage, lang, stopped);
           if (fu.length) send('followups', { questions: fu });
         }
         // usedTools answers "WHICH tools were used" — a tool called twice must
@@ -197,12 +207,16 @@ export async function POST(req: NextRequest) {
         send('done', { content: full, usedTools: [...new Set(usedTools)],
           elapsedMs: Date.now() - t0, model: modelUsed });
       } catch (e) {
+        if (stopped.aborted) return; // not an error, and there is nobody to tell
         console.error('[api/ai]', e);
         send('error', { message: (e as Error).message });
       } finally {
         clearInterval(ka);
         if (!closed) { try { controller.close(); } catch { /* already closed */ } }
       }
+    },
+    cancel() {
+      cancelled.abort();
     },
   });
   return new Response(stream, { headers: { 'Content-Type': 'text/event-stream',

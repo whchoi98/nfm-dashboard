@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The AI question with everything of ours in place: only the AWS clients and fetch are replaced.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 type Send = (command: { input: Record<string, unknown> }, options?: { abortSignal?: AbortSignal }) => Promise<unknown>;
@@ -53,6 +53,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 /** One list of events per model call. */
@@ -88,4 +89,104 @@ it.each([
   expect(sent.filter((e) => e.event === 'tool_end').map((e) => e.data))
     .toEqual([{ name: TOOL, ok: false, delivered, ms: expect.any(Number) }]);
   expect(sent.at(-1)).toMatchObject({ event: 'done', data: { content: 'Answer.' } });
+});
+
+describe.each(['the request is aborted', 'the stream is cancelled'])('a question that nobody waits for: %s', (way) => {
+  let reader: ReadableStreamDefaultReader<Uint8Array>;
+  let request: AbortController;
+  let logged: ReturnType<typeof vi.spyOn>[];
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }); // counts the keepalive
+    logged = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')];
+    request = new AbortController();
+  });
+  const start = async () => { reader = (await ask(request.signal)).body!.getReader(); };
+  const until = async (event: string) => {
+    for (let text = ''; !text.includes(`event: ${event}\n`);) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error(`the stream ended before ${event}`);
+      text += new TextDecoder().decode(value);
+    }
+  };
+  const stop = async () => {
+    if (way === 'the request is aborted') request.abort();
+    else await reader.cancel();
+  };
+  /** Everything that a finished or a waiting promise would still start has started by then. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const aborted = (call?: Parameters<Send>) => call?.[1]?.abortSignal?.aborted;
+  const expectSilence = () => {
+    expect(vi.getTimerCount(), 'keepalive timers').toBe(0);
+    for (const log of logged) expect(log).not.toHaveBeenCalled();
+  };
+
+  it.each(['breaks', 'just ends'])('while the model answers, and its stream %s', async (end) => {
+    bedrock.stream.mockImplementationOnce(async (_command, options) => ({ stream: (async function* () {
+      yield answers[0];
+      await new Promise((resolve) => options?.abortSignal?.addEventListener('abort', resolve));
+      if (end === 'breaks') throw new DOMException('Request aborted', 'AbortError');
+    })() }));
+    await start();
+    await until('chunk');
+    expect(aborted(bedrock.stream.mock.calls[0])).toBe(false);
+    await stop();
+    await settle();
+    expect(aborted(bedrock.stream.mock.calls[0])).toBe(true);
+    expect(bedrock.stream).toHaveBeenCalledTimes(1);
+    expect(bedrock.once).not.toHaveBeenCalled();
+    expectSilence();
+  });
+
+  it('while a tool runs: no other tool and no model call follows', async () => {
+    turns([callsTool[0], { contentBlockStart: { contentBlockIndex: 1, start: { toolUse: { toolUseId: 't2', name: TOOL } } } },
+      callsTool[1]], answers);
+    let finish!: (r: Response) => void;
+    gateway.call = () => new Promise((resolve) => { finish = resolve; });
+    await start();
+    await until('status');
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await stop();
+    expect(vi.getTimerCount(), 'keepalive timers').toBe(0);
+    finish(working.call() as Response);
+    await settle();
+    expect(fetchMock, 'the tool list and one tool').toHaveBeenCalledTimes(2);
+    expect(bedrock.stream).toHaveBeenCalledTimes(1);
+    expectSilence();
+  });
+
+  it('while the tool list is read: the model is not called', async () => {
+    let finish!: (r: Response) => void;
+    gateway.list = () => new Promise<Response>((resolve) => { finish = resolve; }) as unknown as Response;
+    turns(answers);
+    await start();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await stop();
+    finish(working.list());
+    await settle();
+    expect(bedrock.stream).not.toHaveBeenCalled();
+    expectSilence();
+  });
+
+  it('while the follow-up questions are written: that call ends as well', async () => {
+    turns(answers);
+    bedrock.once.mockReset().mockImplementationOnce((_command, options) => new Promise((_resolve, reject) => {
+      options?.abortSignal?.addEventListener('abort', () => reject(new DOMException('Request aborted', 'AbortError')));
+    }));
+    await start();
+    await until('chunk');
+    await vi.waitFor(() => expect(bedrock.once).toHaveBeenCalledTimes(1));
+    await stop();
+    await settle();
+    expect(aborted(bedrock.once.mock.calls[0])).toBe(true);
+    expectSilence();
+  });
+});
+
+it('a question that is read to its end aborts nothing', async () => {
+  const request = new AbortController();
+  turns(callsTool, answers);
+  expect((await events(await ask(request.signal))).at(-1)!.event).toBe('done');
+  for (const [, options] of [...bedrock.stream.mock.calls, ...bedrock.once.mock.calls]) {
+    expect(options?.abortSignal?.aborted).toBe(false);
+  }
 });

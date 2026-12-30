@@ -48,7 +48,7 @@ Lens routes accept `range` (`15m` \| `1h` \| `3h` \| `24h` → bucket count), `n
 
 ### AI (Bedrock, SSE streaming)
 
-Both routes return `text/event-stream` (`maxDuration = 300`) with events: `status` (stages incl. `keepalive` every 15s, `tool:<name>`, `fallback`), `chunk` (`{delta}`), `followups` (`{questions[]}`), `done` (`{content, elapsedMs, model, ...}`), `error` (`{message}`). `/api/ai` also sends `tools_ready` (`{count, ms, cached}`) once the tool list is there and `tool_end` (`{name, ok, delivered, ms}`) after each tool, where `delivered: false` means that the gateway did not deliver the call; clients ignore events they do not know. `lang` resolves body field → `Accept-Language` → `ko`.
+Both routes return `text/event-stream` (`maxDuration = 300`) with events: `status` (stages incl. `keepalive` every 15s, `tool:<name>`, `fallback`), `chunk` (`{delta}`), `followups` (`{questions[]}`), `done` (`{content, elapsedMs, model, ...}`), `error` (`{message}`). `/api/ai` also sends `tools_ready` (`{count, ms, cached}`) once the tool list is there and `tool_end` (`{name, ok, delivered, ms}`) after each tool, where `delivered: false` means that the gateway did not deliver the call; clients ignore events they do not know. When the client aborts the request, `/api/ai` closes the running model call and starts no other model or tool call. `lang` resolves body field → `Accept-Language` → `ko`.
 
 | Method | Path | Purpose | Request body |
 |--------|------|---------|--------------|

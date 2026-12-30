@@ -30,19 +30,23 @@ function isModelUnavailable(e: unknown): boolean {
 /**
  * ConverseStream with MODEL_ID, retrying once with FALLBACK_MODEL_ID when the
  * primary model is unavailable. Returns the response plus the model actually used.
+ * `abortSignal` closes the connection to Bedrock, also while the answer is streaming; the stream
+ * then breaks or just ends, so check the signal after reading it.
  */
 export async function sendConverseStream(
   params: Omit<ConverseStreamCommandInput, 'modelId'> & { modelId?: string },
+  abortSignal?: AbortSignal,
 ): Promise<{ response: ConverseStreamCommandOutput; modelId: string }> {
   const primary = params.modelId ?? MODEL_ID;
   try {
-    const response = await bedrock.send(new ConverseStreamCommand({ ...params, modelId: primary }));
+    const response = await bedrock.send(new ConverseStreamCommand({ ...params, modelId: primary }), { abortSignal });
     return { response, modelId: primary };
   } catch (e) {
     if (primary !== FALLBACK_MODEL_ID && isModelUnavailable(e)) {
       console.warn(`[bedrock] model ${primary} unavailable (${(e as Error).message}) — falling back to ${FALLBACK_MODEL_ID}`);
       const response = await bedrock.send(
         new ConverseStreamCommand({ ...params, modelId: FALLBACK_MODEL_ID }),
+        { abortSignal },
       );
       return { response, modelId: FALLBACK_MODEL_ID };
     }
@@ -56,16 +60,18 @@ export async function sendConverseStream(
  */
 export async function converseOnce(
   params: Omit<ConverseCommandInput, 'modelId'> & { modelId?: string },
+  abortSignal?: AbortSignal,
 ): Promise<{ response: ConverseCommandOutput; modelId: string }> {
   const primary = params.modelId ?? MODEL_ID;
   try {
-    const response = await bedrock.send(new ConverseCommand({ ...params, modelId: primary }));
+    const response = await bedrock.send(new ConverseCommand({ ...params, modelId: primary }), { abortSignal });
     return { response, modelId: primary };
   } catch (e) {
     if (primary !== FALLBACK_MODEL_ID && isModelUnavailable(e)) {
       console.warn(`[bedrock] model ${primary} unavailable (${(e as Error).message}) — falling back to ${FALLBACK_MODEL_ID}`);
       const response = await bedrock.send(
         new ConverseCommand({ ...params, modelId: FALLBACK_MODEL_ID }),
+        { abortSignal },
       );
       return { response, modelId: FALLBACK_MODEL_ID };
     }

@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/system` and `GET /api/system/trace`. `/api/ai` sends two more events, `tools_ready` and `tool_end`; the chat ignores them and works as before.
 - Two e2e specs for the page.
 
+### Fixed
+- Stop, in the chat and on the system map, now also ends the work on the server. When the app learns that nobody waits for the answer, it closes the running Bedrock call and starts no further model call, tool call or follow-up question. Until now the server worked on until the answer was complete.
+
 ## [0.12.2] - 2026-12-30
 
 ### Fixed
@@ -291,6 +294,9 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 - 단계를 차례로 재생할 수 있고 모든 기능을 키보드로 쓸 수 있습니다. 운영체제에서 움직임 줄이기를 설정하면 아무것도 움직이지 않습니다.
 - `GET /api/system`과 `GET /api/system/trace`를 추가했습니다. `/api/ai`는 이벤트 `tools_ready`와 `tool_end`를 더 보냅니다. 채팅은 이 이벤트를 무시하고 이전과 같이 동작합니다.
 - 이 페이지의 e2e spec 두 개를 추가했습니다.
+
+### Fixed
+- 채팅과 시스템 구조의 중지가 이제 서버의 작업도 끝냅니다. 답변을 기다리는 사람이 없다는 것을 앱이 알게 되면 진행 중인 Bedrock 호출을 닫고 모델 호출, 도구 호출, 후속 질문을 새로 시작하지 않습니다. 지금까지는 답변이 완성될 때까지 서버가 계속 작업했습니다.
 
 ## [0.12.2] - 2026-12-30
 
