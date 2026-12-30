@@ -4,11 +4,12 @@
 Next.js 16 (App Router) + React 19 dashboard workspace. Serves the UI pages, the entire API surface (`src/app/api/*` route handlers), and all server-side data access for the NFM dashboard. Shipped as a standalone container (see `Dockerfile`) to ECS Fargate.
 
 ## Key Files
-- `src/app/` — App Router pages: overview (`/`), topology, network, flows, paths, workload, monitors, insights, history, alerts, anomalies, diagnose, agents, cost, reports, search, settings, chat-popup, login
+- `src/app/` — App Router pages: operations home (`/`), topology, network, flows, paths, workload, monitors, insights, history, alerts, anomalies, diagnose, agents, cost, reports, search, settings, chat-popup, login
 - `src/app/home/` — parts of the operations home at `/` (role tabs, "needs attention now" list and panel, KPI row, per-role summaries and rankings, trend and collection cards, deep links); not a route
 - `src/app/api/` — route handlers (see `src/app/api/CLAUDE.md`)
 - `src/lib/` — data access, Bedrock/MCP clients, i18n, tokens (see `src/lib/CLAUDE.md`)
 - `src/components/` — presentational components (see `src/components/CLAUDE.md`)
+- Root layout renders the language from the `nfm-lang` cookie (`src/lib/i18n/lang.ts`) and applies the saved or OS theme before hydration.
 - `src/middleware.ts` — Cognito session gate + CloudFront origin-verify
 - `tailwind.config.ts` — Tailwind v4 / SnowUI tokens (mirrored by `src/lib/chart-tokens.ts`)
 - `Dockerfile` — production image (linux/arm64) built by `scripts/build-push.sh`

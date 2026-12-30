@@ -19,6 +19,8 @@ Cognito Hosted UI (authorization code + PKCE, public client). The Next.js middle
 |--------|------|---------|--------------------|
 | GET | `/api/kpis` | Fleet KPIs, NHI, traffic trend per monitor, collection status and agent coverage for the selected range. Query: `buckets`. Reads CloudWatch and the meta table, no flows | `{ buckets, kpis, rttP50, rttP95, nhi, traffic[], status, coverage, metricsAvailable }` (`KpisPayload`) |
 | GET | `/api/home` | Summary, rankings and error-rate series of one role view from the flows window. Query: `view` (`infra` \| `network` \| `kubernetes`, unknown falls back to `network`), `buckets`, `namespace`, `category` | `{ view, buckets, errorRates[], ... }` (`HomePayload`) |
+| GET | `/api/attention` | Items for "needs attention now": the last 12 buckets against the 12 before. Query: `retrans`, `timeout`, `sigma` | `{ items[] }` |
+| GET | `/api/status` | Last collection cycle and its age in seconds; all null before the first cycle | `{ cycleTs, stats, ageSeconds }` |
 | GET | `/api/flows` | Flow edges for a 5-min bucket, or a pod's flows. Query: `bucket`, `monitor`, `ns`+`pod` (must be paired, else 400), `limit` (1–1000, default 200) | `{ flows: FlowEdge[] }` |
 | GET | `/api/paths` | Time series for one edge. Query: `edge` (required, else 400); returns up to 288 bucket#metric items (~6h of 5-min buckets, newest first) | `{ series[], latest }` |
 | GET | `/api/topology` | Latest topology snapshot | `{ generatedAt, nodes[], edges[] }` |

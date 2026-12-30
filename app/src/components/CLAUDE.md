@@ -4,11 +4,12 @@
 Presentational React components for the dashboard: chart primitives, topology graph, chat UI, page widgets, and the app shell. Components receive data via props/hooks — no direct AWS SDK access.
 
 ## Key Files
-- `charts/` — recharts + custom SVG charts (TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, …) and `ChartTooltip.tsx`
+- `charts/` — recharts + custom SVG charts (TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, …) and `ChartTooltip.tsx`; `StatDelta` shows warn/danger as a `StatusPill`, and its `detail` prop puts further figures next to the label
+- `charts/ztd/` — the only place that imports `ztd-charts` (ADR-011): `ZtdProvider` (app theme and locale), `ZtdSparkline`, `AzHeatmap`, `ChangeDumbbell`, `theme.ts`
 - `topology/` — reactflow-rendered + d3-force-laid-out pod/service topology view (`NetworkGraph.tsx`): node grouping (namespace/AZ/cluster) with collapse/expand + aggregate edges, click-to-isolate ego-network, min-traffic threshold slider, `ResourceIcon` kind icons (shape-only channel), cross-AZ / high-retransmit corner badges, deterministic pinned layout + localStorage persistence, and a live `MiniMap`; `GraphLegend` (interactive health legend), `AdjacencyMatrix`, `TierFlowMap`, `TopEdgesPanel`, `TagFilterPanel`
 - `chat/` — `FloatingChat.tsx`, `ChatPanel.tsx`, `ChatMessages.tsx` (AI chatbot UI); `askInChat` (`lib/chat-launcher.ts`) opens the drawer with a question typed in, not sent
-- `layout/` — `AppShell.tsx`, `Sidebar.tsx`, `Topbar.tsx`, `MobileTabs.tsx`, `nav.ts`
-- `cards/`, `analytics/`, `monitors/` — page-level widgets
+- `layout/` — `AppShell.tsx`, `Sidebar.tsx`, `Topbar.tsx` (collection time and delay warning, refresh, language, theme), `MobileTabs.tsx`, `QuickJump.tsx` (Ctrl/Cmd+K dialog over `NAV_ITEMS` and `/api/search`), `nav.ts`
+- `cards/`, `analytics/`, `monitors/` — page-level widgets; `cards/StatusPill.tsx` is the status as icon and word on its STATUS color
 - `analytics/AnomalyDetailPanel.tsx` — /anomalies row-select right slide-over (`role=dialog`/`aria-modal`, Escape/backdrop close, focus-on-open) with topology (`?focus=`) / network (`?ns=`) deep-link buttons
 - `PageIntro.tsx` — per-page 개요/기능 intro box rendered under each of the 17 page titles; `{ page }` prop → `t('pageintro.overview')`/`t('pageintro.features')` labels + `t(\`pageintro.${page}.what\`)`/`.features` copy (bilingual), tinted token box, `data-testid="page-intro"` + `data-page`
 - `ui/Controls.tsx` — shared controls

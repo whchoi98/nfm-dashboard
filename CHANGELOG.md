@@ -17,10 +17,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
+### Added
+- Operations home at `/`, in place of the overview. Role tabs (infrastructure, network, Kubernetes) show a summary and three rankings for that role. The chosen role stays in `?view=` and in the browser.
+- "Needs attention now" on the home: the last hour against the hour before (thresholds and sigma from Settings, traffic no longer observed, composite conditions), CloudWatch alarms and degraded monitors. Each row has a cause view and an "Ask AI" button that types a question into the chat without sending it. Late collection and failed reads are reported as such, not as "nothing to check".
+- The four KPIs and the traffic trend on the home follow the selected range (15m to 7d).
+- Quick jump (`Ctrl+K` or `Cmd+K`, or the button in the top bar) finds menus and network entities from any page.
+- The top bar shows when data was last collected and warns after 15 minutes without a new cycle.
+- AZ-to-AZ traffic heatmap on the home, and a prior-to-current change chart per service on the home and the Insights movers tab (`ztd-charts` 0.14.0).
+- New read APIs: `/api/kpis`, `/api/home`, `/api/attention`, `/api/status`. `/api/alerts` now names the CloudWatch sources it could not read (`unavailable`).
+
 ### Changed
+- Range, namespace and category are kept across the home, Insights, Network, Cost and Anomalies, with a button to reset them. The filter bar stays at the top while scrolling on tablet and desktop widths only.
+- The server renders the chosen language (cookie `nfm-lang`), so English users no longer see Korean first. A first visit follows the browser language, and the OS theme applies until you pick one.
+- Warning and critical states in stat tiles and summary cards show an icon and a word, not color alone.
+- Anomalies and the Insights movers tab say when the prior period has too little data to compare.
 - Move the AI chat, diagnosis and follow-up questions to Claude Sonnet 5.6 with an explicit effort (`medium`, follow-ups `low`), and the fallback model to Claude Sonnet 5.5. The chat tool loop now sends reasoning blocks back with the tool results.
 
+### Removed
+- The overview page with its six summary cards, and `GET /api/overview`. Scripts that called it should use `/api/kpis` and `/api/home`.
+
 ### Fixed
+- The refresh button in the top bar now fetches the data of the open page again.
+- The counters on `/anomalies` show warning when no anomaly of that kind is critical.
+- A pod chosen from search results now filters the Flows page.
 - Follow-up questions no longer send `temperature`, which Sonnet 5.x rejects. An answer without text (for example a refusal) is now reported as an error instead of an empty message.
 
 ## [0.11.0] - 2026-07-15
@@ -179,7 +200,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.8.0...v0.9.0
@@ -208,10 +230,31 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
+### Added
+- `/`의 개요 화면을 운영 홈으로 교체. 관점 탭(인프라, 네트워크, 쿠버네티스)마다 요약과 순위 세 개를 표시하고 고른 관점은 `?view=`와 브라우저에 남음.
+- 홈의 "지금 확인할 것": 최근 1시간을 직전 1시간과 비교한 신호(설정의 임곗값과 σ, 전송량 미관측, 복합 조건), CloudWatch 경보, 상태가 나빠진 모니터를 표시. 줄마다 원인 보기와 "AI에 질문" 버튼이 있으며 질문은 채팅 입력란에 채우기만 하고 보내지 않음. 수집 지연과 조회 실패는 "확인할 항목이 없습니다"와 구분해 표시.
+- 홈의 핵심 지표 네 개와 전송량 추이가 선택한 기간(15분에서 7일)을 따름.
+- 빠른 이동(`Ctrl+K`, `Cmd+K` 또는 상단 버튼) 추가. 어느 화면에서나 메뉴와 네트워크 대상을 검색.
+- 상단 막대에 마지막 수집 시각을 표시하고 15분 넘게 새 수집이 없으면 지연을 알림.
+- 홈에 AZ 간 전송량 히트맵, 홈과 Insights 증감 탭에 서비스별 직전 값과 현재 값을 비교하는 차트 추가(`ztd-charts` 0.14.0).
+- 조회 API 추가: `/api/kpis`, `/api/home`, `/api/attention`, `/api/status`. `/api/alerts`는 읽지 못한 CloudWatch 소스를 `unavailable`로 알림.
+
 ### Changed
+- 기간, 네임스페이스, 범주 선택이 운영 홈, Insights, 네트워크, 비용, 이상 징후 사이에서 유지되며 초기화 버튼을 제공. 필터 막대는 태블릿과 데스크톱 폭에서만 스크롤 중 위에 고정.
+- 서버가 선택한 언어(쿠키 `nfm-lang`)로 첫 화면을 그려 영어 사용자에게 한글이 먼저 보이지 않음. 첫 방문은 브라우저 언어를 따르고 테마를 고르기 전에는 OS 테마를 따름.
+- 지표 타일과 요약 카드의 주의, 심각 상태를 색과 함께 아이콘과 글자로 표시.
+- 비교할 직전 기간의 데이터가 부족하면 이상 징후 화면과 Insights 증감 탭이 그 사실을 표시.
 - AI 채팅, 진단, 후속 질문의 모델을 Claude Sonnet 5.6으로 변경하고 effort를 명시(`medium`, 후속 질문은 `low`), 폴백 모델은 Claude Sonnet 5.5로 변경. 채팅 툴 루프가 추론 블록을 툴 결과와 함께 되돌려 보냄.
 
+### Removed
+- 요약 카드 6개가 있던 개요 화면과 `GET /api/overview` 삭제. 이 API를 호출하던 스크립트는 `/api/kpis`와 `/api/home`을 사용.
+
 ### Fixed
+- 상단 새로고침 버튼이 열린 화면의 데이터를 다시 조회하도록 수정.
+- `/anomalies`의 건수 타일이 심각 항목이 없는 종류는 주의로 표시하도록 수정.
+- 검색 결과에서 Pod를 고르면 Flows 화면에 그 Pod 필터가 적용되도록 수정.
 - 후속 질문 요청에서 Sonnet 5.x가 거부하는 `temperature` 제거. 본문 없는 응답(예: 거절)은 빈 메시지 대신 오류로 표시.
 
 ## [0.11.0] - 2026-07-15
@@ -370,7 +413,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.8.0...v0.9.0
