@@ -355,6 +355,19 @@ describe('view contents', () => {
     expect(text('rank-namespaces')).not.toContain('전체');
   });
 
+  it('dates the DNS cards by the stored aggregate', async () => {
+    replies['/api/analytics/dns'] = { ...dnsOn, cycleTs: new Date(Date.now() - 200_000).toISOString() };
+    await renderHome('/?view=kubernetes');
+    for (const id of ['summary-card-dns', 'summary-card-dns-p95', 'rank-dns-failures']) {
+      expect(text(id)).toContain('전체, 3분 전 집계');
+    }
+  });
+
+  it('states the thresholds behind the breach count', async () => {
+    await renderHome('/?view=network');
+    expect(text('summary-card-breaches')).toContain('GB당 재전송 10, 타임아웃 5 기준');
+  });
+
   it('shows a DNS p95 under 10 ms with decimals instead of 0ms', async () => {
     replies['/api/analytics/dns'] = { enabled: true, failures: [], latency: { p95: 0.131, count: 10 } };
     await renderHome('/?view=kubernetes');

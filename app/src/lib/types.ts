@@ -51,6 +51,8 @@ export interface DnsAggregate { enabled: boolean;
   queryTypes: { type: string; count: number }[];
   resolution: { nodes: { name: string }[]; links: { source: number; target: number; value: number }[] };
   nameFlow: { ip: string; name: string }[];
+  /** The collection cycle that stored this aggregate; null when there is none. */
+  cycleTs?: string | null;
   // Optional: older DNS#latest items (written before this field existed) won't have it —
   // UI must handle the awaiting-data / undefined case.
   bySource?: { coredns: DnsSourceStat; resolver: DnsSourceStat }; }

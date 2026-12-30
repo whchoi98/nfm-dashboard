@@ -38,6 +38,7 @@ export default function TrafficWidget({
         </a>
       }
     >
+      <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{t('home.basis.cloudwatch')}</p>
       {traffic ? (
         <TimeSeries
           series={traffic.map((s) => ({ name: s.label, points: s.points }))}

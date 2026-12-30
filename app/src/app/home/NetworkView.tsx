@@ -1,6 +1,7 @@
 'use client';
 // Network role: reliability, concentration and breaches, then paths, components and categories.
 import type { AnalyticsFilters } from '@/lib/analytics/filters';
+import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '@/lib/analytics/reliability';
 import { scoreStatus, type ScorecardResult } from '@/lib/analytics/scorecard';
 import { formatBytes, formatCount } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -54,6 +55,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           testId="summary-card-breaches"
           href="/insights?tab=reliability"
           label={t('home.breaches')}
+          basis={t('home.basis.breach', { retrans: DEFAULT_RETRANS_RATE, timeout: DEFAULT_TIMEOUT_RATE })}
           value={data ? formatCount(data.breachCount) : pending}
           status={statusFor(data?.breachCount, BREACH_WARN, BREACH_DANGER)}
           error={!data && error !== null}

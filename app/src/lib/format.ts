@@ -50,3 +50,14 @@ export function formatMicros(n: number): string {
   if (v < 1_000_000) return `${neg}${trim1(v / 1000)} ms`;
   return `${neg}${trim1(v / 1_000_000)} s`;
 }
+
+/** Relative time through the alerts.* keys ("just now" under a minute). */
+export function timeAgo(ts: string, t: (k: string, p?: Record<string, string | number>) => string): string {
+  const ms = Date.now() - Date.parse(ts);
+  if (!Number.isFinite(ms) || ms < 60_000) return t('alerts.justNow');
+  const min = Math.floor(ms / 60_000);
+  if (min < 60) return t('alerts.minAgo', { min });
+  const h = Math.floor(min / 60);
+  if (h < 24) return t('alerts.hourAgo', { h });
+  return t('alerts.dayAgo', { d: Math.floor(h / 24) });
+}

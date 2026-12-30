@@ -19,6 +19,7 @@ import type { AlarmState } from '@/lib/cw-alarms';
 import type { AlertEvent, AlertKind, AlertSeverity } from '@/lib/alerts';
 import type { CompositeRow } from '@/lib/analytics/composite-conditions';
 import { STATUS, TOKENS } from '@/lib/chart-tokens';
+import { timeAgo } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import { LensState } from '@/app/insights/tabs/shared';
 import PageIntro from '@/components/PageIntro';
@@ -44,17 +45,6 @@ const KIND_ICON: Record<AlertKind, LucideIcon> = {
   collection: Database,
   spike: TrendingUp,
 };
-
-/** Relative time for the event feed ("just now" under a minute). */
-function timeAgo(ts: string, t: (k: string, p?: Record<string, string | number>) => string): string {
-  const ms = Date.now() - Date.parse(ts);
-  if (!Number.isFinite(ms) || ms < 60_000) return t('alerts.justNow');
-  const min = Math.floor(ms / 60_000);
-  if (min < 60) return t('alerts.minAgo', { min });
-  const h = Math.floor(min / 60);
-  if (h < 24) return t('alerts.hourAgo', { h });
-  return t('alerts.dayAgo', { d: Math.floor(h / 24) });
-}
 
 /** Alarm state chip, dual-encoded (icon + text) — StatusBadge's look for alarm states. */
 function AlarmChip({ state }: { state: AlarmState['stateValue'] }) {

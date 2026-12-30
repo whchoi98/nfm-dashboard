@@ -39,7 +39,8 @@ export default function KpiRow({
     return (
       <StatDelta
         testId={`kpi-${key}`}
-        label={t(`kpi.${key}`)}
+        // The other KPIs are totals of the range; this one is a mean per 5 minutes.
+        label={t(key === 'dataTransferred' ? 'home.kpi.dataTransferred' : `kpi.${key}`)}
         value={value !== null ? format(value) : data || error ? '—' : '…'}
         detail={detail}
         deltaPct={kpi?.deltaPct ?? undefined}
@@ -53,7 +54,10 @@ export default function KpiRow({
   return (
     <section data-testid="kpi-row" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="ui-section-title">{t('home.kpi.title')}</h2>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <h2 className="ui-section-title">{t('home.kpi.title')}</h2>
+          <p className="text-xs text-ink/60 dark:text-white/60">{t('home.basis.cloudwatch')}</p>
+        </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-xs text-ink/60 dark:text-white/60">{t('monitors.nhi')}</span>
           <StatusBadge value={data?.nhi ?? null} testId="nhi-badge" />

@@ -6,7 +6,7 @@ import Widget from '@/components/analytics/Widget';
 import type { RankRow } from '@/lib/analytics/entity-ranking';
 import { lensQuery, type AnalyticsFilters } from '@/lib/analytics/filters';
 import type { MoversResult } from '@/lib/analytics/movers';
-import { formatBytes, formatCount } from '@/lib/format';
+import { formatBytes, formatCount, timeAgo } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { dnsFailureRows, dnsFleetFailRate } from '@/lib/overview-metrics';
 import type { DnsAggregate } from '@/lib/types';
@@ -38,6 +38,9 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
   const dnsValue = (format: (d: DnsAggregate) => string) =>
     off ? t('overview.summary.dnsOff') : dns.data ? format(dns.data) : dns.error ? '—' : '…';
   const failRate = dnsFleetFailRate(dns.data);
+  const dnsBasis = dns.data?.cycleTs
+    ? t('home.basis.fleetLatest', { ago: timeAgo(dns.data.cycleTs, t) })
+    : t('home.basis.fleetLatestUnknown');
 
   const failures = dns.data && !off ? dnsFailureRows(dns.data) : null;
   const clientIps = new Set(failures?.filter((f) => f.isClientIp).map((f) => f.key));
@@ -67,7 +70,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
           label={t('overview.summary.dns')}
           value={dnsValue(() => (failRate != null ? `${(failRate * 100).toFixed(1)}%` : '—'))}
           status={statusFor(failRate, DNS_FAIL_WARN, DNS_FAIL_DANGER)}
-          basis={t('home.basis.fleetLatest')}
+          basis={dnsBasis}
           error={dns.error !== null}
         />
         <SummaryCard
@@ -75,7 +78,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
           href="/insights?tab=dns"
           label={t('home.dns.p95')}
           value={dnsValue((d) => (d.latency.count > 0 ? dnsMillis(d.latency.p95) : '—'))}
-          basis={t('home.basis.fleetLatest')}
+          basis={dnsBasis}
           error={dns.error !== null}
         />
       </div>
@@ -110,7 +113,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
         </Widget>
         {off ? (
           <Widget title={t('home.rank.dnsFailures')} testId="rank-dns-failures" className="min-w-0">
-            <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{t('home.basis.fleetLatest')}</p>
+            <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{dnsBasis}</p>
             <p className="ui-empty flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
               {t('overview.summary.dnsOff')}
             </p>
@@ -119,7 +122,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
           <RankCard
             testId="rank-dns-failures"
             title={t('home.rank.dnsFailures')}
-            basis={t('home.basis.fleetLatest')}
+            basis={dnsBasis}
             rows={failureRows}
             error={dns.error}
             totalHeader={t('home.col.failures')}

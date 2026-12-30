@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 const EMPTY: DnsAggregate = { enabled: false, topDomains: [], failures: [],
   latency: { p50: 0, p90: 0, p95: 0, max: 0, count: 0 }, queryTypes: [],
-  resolution: { nodes: [], links: [] }, nameFlow: [] };
+  resolution: { nodes: [], links: [] }, nameFlow: [], cycleTs: null };
 
 export async function GET() {
   try {

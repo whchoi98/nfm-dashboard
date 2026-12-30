@@ -474,7 +474,8 @@ describe('KPI row', () => {
     await renderHome();
     for (const id of ['kpi-dataTransferred', 'kpi-retransmissions', 'kpi-rtt']) {
       expect(tile(id).textContent).toContain('—');
-      expect(tile(id).textContent).not.toMatch(/\d/);
+      // The transfer label names its 5-minute average.
+      expect(tile(id).textContent!.replace('(5분 평균)', '')).not.toMatch(/\d/);
     }
     expect(tile('kpi-timeouts').textContent).toContain('0');
     expect(screen.getByText('일부 CloudWatch 값을 읽지 못했습니다')).toBeTruthy();
@@ -484,6 +485,14 @@ describe('KPI row', () => {
     window.sessionStorage.setItem('nfm-analytics-filters', JSON.stringify({ range: '7d' }));
     await renderHome();
     expect(requested('/api/kpis')).toEqual(['/api/kpis?buckets=2016']);
+  });
+
+  it('names the transfer as a 5-minute average and its source, filtered or not', async () => {
+    await renderHome();
+    expect(tile('kpi-dataTransferred').textContent).toContain('데이터 전송량 (5분 평균)');
+    const source = 'CloudWatch 전체 기준';
+    expect(within(screen.getByTestId('kpi-row')).getByText(source)).toBeTruthy();
+    expect(within(screen.getByTestId('widget-overview-traffic')).getByText(source)).toBeTruthy();
   });
 
   it('shows 전체 기준 when only a category is selected', async () => {

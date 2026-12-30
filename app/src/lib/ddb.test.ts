@@ -174,10 +174,16 @@ describe('getDns', () => {
       resolution: { nodes: [], links: [] }, nameFlow: [] };
     ddbMock.on(GetCommand).resolves({ Item: { pk: 'DNS#latest', sk: 'all', dns } });
 
-    await expect(getDns()).resolves.toEqual(dns);
+    await expect(getDns()).resolves.toEqual({ ...dns, cycleTs: null });
 
     const input = ddbMock.commandCalls(GetCommand)[0].args[0].input;
     expect(input.Key).toEqual({ pk: 'DNS#latest', sk: 'all' });
+  });
+
+  it('returns the cycle the aggregate was stored in', async () => {
+    const cycleTs = '2026-12-30T11:55:00Z';
+    ddbMock.on(GetCommand).resolves({ Item: { dns: { enabled: true }, cycleTs } });
+    await expect(getDns()).resolves.toEqual({ enabled: true, cycleTs });
   });
 
   it('returns null when the item is missing', async () => {
