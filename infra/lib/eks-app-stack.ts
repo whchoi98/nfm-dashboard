@@ -68,7 +68,7 @@ export class EksAppStack extends cdk.Stack {
       healthCheck: { path: '/api/health', healthyHttpCodes: '200',
         interval: cdk.Duration.seconds(15), healthyThresholdCount: 2,
         unhealthyThresholdCount: 5 } });
-    this.alb.addListener('Http', {
+    const listener = this.alb.addListener('Http', {
       port: 80, open: false, // open: true would add a 0.0.0.0/0 ingress rule
       defaultTargetGroups: [this.targetGroup] });
 
@@ -85,6 +85,14 @@ export class EksAppStack extends cdk.Stack {
     new eks.CfnPodIdentityAssociation(this, 'PodIdentity', {
       clusterName: CLUSTER_NAME, namespace: NAMESPACE, serviceAccount: SERVICE_ACCOUNT,
       roleArn: podRole.roleArn });
+
+    // Imported by NfmDash-App, Ops and EksTest. Exported whether or not one of them does, so
+    // no deploy depends on the context this stack was last deployed with.
+    this.exportValue(this.alb.loadBalancerDnsName);
+    this.exportValue(this.vpcOrigin.vpcOriginId);
+    this.exportValue(this.alb.loadBalancerFullName);
+    this.exportValue(this.targetGroup.targetGroupFullName);
+    this.exportValue(listener.listenerArn);
 
     new cdk.CfnOutput(this, 'TargetGroupArn', { value: this.targetGroup.targetGroupArn });
   }

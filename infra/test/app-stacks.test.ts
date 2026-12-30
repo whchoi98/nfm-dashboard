@@ -158,3 +158,24 @@ it('the test distribution exists only with testDistribution=true, has no alias a
     expect(stacks.test!.dependencies).toEqual([stacks.eks]);
   }
 });
+
+const COMBINATIONS = ['ecs', 'eks'].flatMap((originTarget) =>
+  [false, true].map((testDistribution) => ({ originTarget, testDistribution })));
+
+it('the Eks template does not depend on originTarget or testDistribution', () => {
+  const [first, ...others] = COMBINATIONS.map((context) => json(build(context).eks));
+  for (const other of others) expect(other).toEqual(first);
+});
+
+// An export that appears only with its consumer makes a deploy with --exclusively depend on the
+// context Eks was last deployed with.
+it('every value imported from Eks is exported by the Eks template at ecs', () => {
+  const deployed: string[] = Object.values<Json>(json(build({ originTarget: 'ecs' }).eks).Outputs)
+    .flatMap((o) => (o.Export ? [o.Export.Name] : []));
+  const stacks = build({ originTarget: 'eks', testDistribution: true });
+  for (const consumer of [stacks.app, stacks.ops, stacks.test!]) {
+    const names = importsIn(json(consumer));
+    expect(names.length, consumer.stackName).toBeGreaterThan(0);
+    for (const name of names) expect(deployed, `${consumer.stackName} imports it`).toContain(name);
+  }
+});
