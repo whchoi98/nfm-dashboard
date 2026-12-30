@@ -128,7 +128,7 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 ```
 
-**Expected change set:** the distribution and the user pool client `Modify` without replacement. The task definition may also be listed, as `Modify` with replacement `Conditional`, because its `APP_URL` references the domain name of the distribution (`Fn::GetAtt`), and then the service as `Modify`, because it references the task definition. This has not been observed on a real change set. Look at the details of every resource except the distribution:
+**Expected change set:** the distribution and the user pool client `Modify` without replacement. The task definition may also be listed, as `Modify` with replacement `Conditional`, because its `APP_URL` references the domain name of the distribution (`Fn::GetAtt`), and then the service as `Modify`, because it references the task definition. On 2026-12-30 the change set listed both this way; the execution updated only the distribution and the client, and no new task definition was registered. Look at the details of every resource except the distribution:
 
 ```bash
 aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage1a --output json \
@@ -487,7 +487,7 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 ```
 
-**Expected change set:** the distribution `Modify` without replacement. The user pool client may also appear as `Modify` without replacement, because its addresses reference the distribution (`Fn::GetAtt`). Accept it only when every line of its details says `ResourceAttribute` and `Dynamic`; this has not been observed on a real change set. Nothing else.
+**Expected change set:** the distribution `Modify` without replacement. The user pool client may also appear as `Modify` without replacement, because its addresses reference the distribution (`Fn::GetAtt`). Accept it only when every line of its details says `ResourceAttribute` and `Dynamic`, as the references to the distribution did in step 1a on 2026-12-30. Nothing else.
 
 ```bash
 aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage4 --output table \
@@ -746,7 +746,7 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 ```
 
-**Go on only if** the change set holds the distribution, and at most the user pool client as `Modify` without replacement whose details all say `ResourceAttribute` and `Dynamic` (not observed on a real change set). Otherwise stop as described below. The client appears only in the change set, not in the template diff above.
+**Go on only if** the change set holds the distribution, and at most the user pool client as `Modify` without replacement whose details all say `ResourceAttribute` and `Dynamic`. Otherwise stop as described below. The client appears only in the change set, not in the template diff above.
 
 ```bash
 aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name origin-secret --output table \
@@ -952,7 +952,7 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 ```
 
-**기대하는 변경 세트:** 배포판과 사용자 풀 클라이언트가 교체 없는 `Modify`입니다. 작업 정의의 `APP_URL`이 배포판의 도메인 이름을 참조(`Fn::GetAtt`)하므로 작업 정의가 교체 여부 `Conditional`인 `Modify`로 나올 수 있고 이때 작업 정의를 참조하는 서비스도 `Modify`로 나옵니다. 실제 변경 세트에서 관찰한 것은 아닙니다. 배포판을 뺀 모든 리소스의 상세를 봅니다.
+**기대하는 변경 세트:** 배포판과 사용자 풀 클라이언트가 교체 없는 `Modify`입니다. 작업 정의의 `APP_URL`이 배포판의 도메인 이름을 참조(`Fn::GetAtt`)하므로 작업 정의가 교체 여부 `Conditional`인 `Modify`로 나올 수 있고 이때 작업 정의를 참조하는 서비스도 `Modify`로 나옵니다. 2026-12-30의 변경 세트에 둘 다 이렇게 나왔고, 실행하자 배포판과 클라이언트만 갱신됐으며 새 작업 정의는 등록되지 않았습니다. 배포판을 뺀 모든 리소스의 상세를 봅니다.
 
 ```bash
 aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage1a --output json \
@@ -1311,7 +1311,7 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 ```
 
-**기대하는 변경 세트:** 배포판이 교체 없는 `Modify`입니다. 사용자 풀 클라이언트의 주소가 배포판을 참조(`Fn::GetAtt`)하므로 클라이언트도 교체 없는 `Modify`로 나올 수 있습니다. 상세의 모든 줄이 `ResourceAttribute`와 `Dynamic`일 때만 허용합니다. 실제 변경 세트에서 관찰한 것은 아닙니다. 그 밖의 항목은 없어야 합니다.
+**기대하는 변경 세트:** 배포판이 교체 없는 `Modify`입니다. 사용자 풀 클라이언트의 주소가 배포판을 참조(`Fn::GetAtt`)하므로 클라이언트도 교체 없는 `Modify`로 나올 수 있습니다. 상세의 모든 줄이 `ResourceAttribute`와 `Dynamic`일 때만 허용합니다. 2026-12-30의 1a에서도 배포판을 참조하는 줄은 이렇게 나왔습니다. 그 밖의 항목은 없어야 합니다.
 
 ```bash
 aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage4 --output table \
@@ -1570,7 +1570,7 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 ```
 
-변경 세트에 배포판이 있고 그 밖에는 상세가 모두 `ResourceAttribute`와 `Dynamic`인 사용자 풀 클라이언트의 교체 없는 `Modify`만 있을 수 있습니다(실제 변경 세트에서 관찰한 것은 아님). 이때만 **다음으로 넘어갑니다**. 아니면 아래의 방법으로 중단합니다. 클라이언트는 변경 세트에만 나오고 위의 템플릿 비교에는 나오지 않습니다.
+변경 세트에 배포판이 있고 그 밖에는 상세가 모두 `ResourceAttribute`와 `Dynamic`인 사용자 풀 클라이언트의 교체 없는 `Modify`만 있을 수 있습니다. 이때만 **다음으로 넘어갑니다**. 아니면 아래의 방법으로 중단합니다. 클라이언트는 변경 세트에만 나오고 위의 템플릿 비교에는 나오지 않습니다.
 
 ```bash
 aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name origin-secret --output table \
