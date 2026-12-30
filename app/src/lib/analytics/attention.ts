@@ -55,15 +55,40 @@ function refsByLabel(flows: FlowEdge[]): Map<string, EntityRef> {
 }
 
 /** Bytes per entity; a flow counts once per entity. */
-function bytesByRef(flows: FlowEdge[], refOf: (e: EndpointInfo) => EntityRef | undefined): Map<string, number> {
+function bytesByRef(flows: FlowEdge[], keysOf: (e: EndpointInfo) => (string | undefined)[]): Map<string, number> {
   const bytes = new Map<string, number>();
   for (const f of flows) {
     if (f.metric !== 'DATA_TRANSFERRED') continue;
-    for (const key of new Set([refOf(f.a)?.key, refOf(f.b)?.key])) {
+    for (const key of new Set([...keysOf(f.a), ...keysOf(f.b)])) {
       if (key) bytes.set(key, (bytes.get(key) ?? 0) + f.value);
     }
   }
   return bytes;
+}
+
+const podKey = (e: EndpointInfo) => `pod:${e.podNamespace ?? ''}/${e.podName}`;
+
+/**
+ * Many flows carry no Kubernetes names, so a service whose workload still moves
+ * bytes must not read as gone. Maps the pods and IPs that the given flows name
+ * to their services, and returns the services of an endpoint that lacks the name.
+ */
+function servicesOfUnnamed(flows: FlowEdge[]): (e: EndpointInfo) => string[] {
+  const services = new Map<string, Set<string>>();
+  for (const f of flows) {
+    for (const e of [f.a, f.b]) {
+      if (!e.serviceName) continue;
+      const { key } = entityRef(e);
+      for (const workload of [e.podName && podKey(e), e.ip && `ip:${e.ip}`]) {
+        if (workload) services.set(workload, (services.get(workload) ?? new Set()).add(key));
+      }
+    }
+  }
+  return (e) => {
+    if (e.serviceName) return [];
+    // A pod name decides alone: its IP may have belonged to another pod before.
+    return [...(services.get(e.podName ? podKey(e) : `ip:${e.ip}`) ?? [])];
+  };
 }
 
 /** How far past its bar a signal is, to compare signals of different kinds. */
@@ -109,9 +134,10 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Ano
 
   // An empty current window means collection stopped, not that everything vanished.
   if (current.length > 0) {
-    const refOf = (e: EndpointInfo) => refs.get(entityKey(e, 'service'));
-    const now = bytesByRef(current, refOf);
-    const before = bytesByRef(prior, refOf);
+    const own = (e: EndpointInfo) => refs.get(entityKey(e, 'service'))?.key;
+    const carried = servicesOfUnnamed(prior);
+    const now = bytesByRef(current, (e) => [own(e), ...carried(e)]);
+    const before = bytesByRef(prior, (e) => [own(e)]);
     for (const ref of new Map([...refs.values()].map((r) => [r.key, r])).values()) {
       // Pod names change on a rollout and IPs are reused, so their absence says nothing.
       if (ref.kind !== 'service' && ref.kind !== 'instance') continue;

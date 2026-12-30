@@ -84,6 +84,23 @@ describe('attentionItems', () => {
     expect(attentionItems([alive], prior, OPTS).map((i) => i.key)).toEqual(['instance:i-1']);
   });
 
+  const cartPod = { podNamespace: 'shop', serviceName: 'cart', podName: 'cart-1', ip: '10.0.1.5' };
+  const missingAfter = (now: FlowEdge['a']) =>
+    attentionItems([bytes(now, 1e6)], [bytes(cartPod, 60e6)], OPTS).map((i) => i.key);
+
+  it('missing: a service whose IP still moves bytes without any name is not reported', () => {
+    expect(missingAfter({ ip: '10.0.1.5' })).toEqual([]);
+  });
+
+  it('missing: a service whose pod still moves bytes without a service name is not reported', () => {
+    expect(missingAfter({ podNamespace: 'shop', podName: 'cart-1' })).toEqual([]);
+  });
+
+  it('missing: a service whose IP now belongs to another pod is reported', () => {
+    expect(missingAfter({ podNamespace: 'shop', podName: 'job-9', ip: '10.0.1.5' }))
+      .toEqual(['service:shop/cart']);
+  });
+
   it('missing: nothing is reported when the current window holds no flow', () => {
     expect(attentionItems([], [bytes(svc('gone'), 60e6)], OPTS)).toEqual([]);
   });
