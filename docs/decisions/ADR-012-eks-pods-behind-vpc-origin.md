@@ -11,7 +11,7 @@
 
 ## Status
 
-Accepted — 2026-12-30. Code prepared, not deployed; production still runs on ECS. Cutover: [docs/runbooks/eks-cutover.md](../runbooks/eks-cutover.md).
+Accepted — 2026-12-30. Production runs on the pods since 2026-12-30; ECS still runs without user traffic until it is deleted. Cutover: [docs/runbooks/eks-cutover.md](../runbooks/eks-cutover.md).
 
 ## Context
 
@@ -56,7 +56,7 @@ This is accepted for two replicas, and no external cache is added. Revisit it if
 
 ## Status
 
-승인됨 — 2026-12-30. 코드는 준비됐고 배포하지 않았습니다. 운영은 아직 ECS에서 동작합니다. 전환 절차는 [docs/runbooks/eks-cutover.md](../runbooks/eks-cutover.md)에 있습니다.
+승인됨 — 2026-12-30. 2026-12-30부터 운영은 Pod에서 동작합니다. ECS는 삭제하기 전까지 사용자 요청 없이 계속 동작합니다. 전환 절차는 [docs/runbooks/eks-cutover.md](../runbooks/eks-cutover.md)에 있습니다.
 
 ## Context
 
