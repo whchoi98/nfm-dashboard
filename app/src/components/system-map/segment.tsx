@@ -10,6 +10,9 @@ type T = (key: string, vars?: Record<string, string | number>) => string;
 const LABEL_KEYS = new Map(NODES.map((n) => [n.id, n.labelKey]));
 export const nodeName = (t: T, id: NodeId) => t(LABEL_KEYS.get(id)!);
 export const textOf = (t: T, text: SegmentText | null) => (text ? t(text.key, text.vars) : null);
+/** A text that may break after an underscore, the only good place in a long tool name. */
+export const breakable = (text: string | null) =>
+  text?.split(/(?<=_)/).flatMap((part, i) => (i ? [<wbr key={i} />, part] : [part]));
 export const stateWord = (t: T, state: SegmentState) => t(`system.state.${state}`);
 
 /** Whether a step has to name its state: a value alone says that it is in order. */

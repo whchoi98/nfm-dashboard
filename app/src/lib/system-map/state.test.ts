@@ -340,8 +340,9 @@ const ready = (at: number): AskEvent => ({ type: 'tools_ready', count: 27, ms: 4
 const end = (at: number, name: string, ok: boolean, ms: number): AskEvent => ({ type: 'tool_end', name, ok, ms, at });
 const chunk = (at: number): AskEvent => ({ type: 'chunk', at });
 const finished = (at: number): AskEvent =>
-  ({ type: 'done', at, elapsedMs: 12_340, model: 'm', usedTools: [NFM_TOOL] });
+  ({ type: 'done', at, model: 'm', usedTools: [NFM_TOOL] });
 const broken = (at: number): AskEvent => ({ type: 'error', reason: 'cut', at });
+const stopped = (at: number): AskEvent => ({ type: 'stopped', at });
 
 /** The ids of the nodes, edges and steps in a state. */
 const inState = (v: MapView, state: string) => [
@@ -399,9 +400,9 @@ describe('askState', () => {
     // What the question never used.
     expect(v.nodes.toolNetwork).toEqual({ state: 'unused', value: null });
     expect(v.edges['gateway-toolNetwork']).toBe('unused');
-    expect(v.steps.answer).toEqual({ state: 'ok', value: text('system.v.seconds', { s: 12.3 }),
+    expect(v.steps.answer).toEqual({ state: 'ok', value: text('system.v.seconds', { s: 12.4 }),
       note: text('system.v.firstChunk', { s: 2.1 }) });
-    expect(v.nodes.browser.value).toEqual(text('system.v.seconds', { s: 12.3 }));
+    expect(v.nodes.browser.value).toEqual(text('system.v.seconds', { s: 12.4 }));
 
     const row = (at: number, t: SegmentText, ok: boolean, ms: number | null = null) => ({ at, text: t, ok, ms });
     const think = text('system.step.ask.think');
@@ -479,15 +480,31 @@ describe('askState', () => {
     }
   });
 
-  it('no active segment remains after done or error', () => {
+  it('no active segment remains after done, error or stopped', () => {
     for (let n = 1; n < recorded.length; n++) {
-      for (const last of [finished(20_000), broken(20_000)]) {
+      for (const last of [finished(20_000), broken(20_000), stopped(20_000)]) {
         const v = askState([...recorded.slice(0, n), last]);
         expect(inState(v, 'active'), `${last.type} after ${n}`).toEqual([]);
         expect(inState(v, 'idle'), `${last.type} after ${n}`).toEqual([]);
-        expect(v.log.filter((r) => r.ok === null)).toEqual([]);
+        if (last.type !== 'stopped') expect(v.log.filter((r) => r.ok === null)).toEqual([]);
       }
     }
+  });
+
+  it('a stopped question fails nothing: what was in progress has no result, and its step says why', () => {
+    const v = askState([...recorded.slice(0, 5), stopped(3000)]);
+    expect(inState(v, 'failed')).toEqual([]);
+    expect(v.steps.tool).toEqual({ state: 'unknown', value: text('system.v.tool', { name: 'list_monitors' }),
+      note: text('system.v.stopped') });
+    expect(v.nodes.toolNfm.state).toBe('unknown');
+    expect(v.nodes.toolDdb).toEqual({ state: 'unknown', value: null });
+    expect(v.nodes.bedrock.state).toBe('ok');
+    // The text before the tool was not the whole answer.
+    expect(v.steps.answer).toEqual({ state: 'unknown', value: text('system.v.firstChunk', { s: 2.1 }), note: null });
+    expect(v.log.map((r) => r.ok)).toEqual([true, true, true, null, null]);
+    // A tool that had failed before stays failed.
+    expect(inState(askState([...recorded.slice(0, 9), stopped(5000)]), 'failed'))
+      .toEqual(['gateway-toolDdb', 'step:tool', 'toolDdb']);
   });
 
   it('an error fails what was in progress; what was not reached is unknown', () => {
@@ -582,7 +599,8 @@ describe('askState', () => {
   });
 
   it('every text is translated and gets all its placeholders', () => {
-    const views = [...recorded.map((_, i) => after(i + 1)), askState([sent, status(1, 'connecting'), status(2, 'fallback')])];
+    const views = [...recorded.map((_, i) => after(i + 1)), askState([sent, status(1, 'connecting'), status(2, 'fallback')]),
+      askState([sent, stopped(9)])];
     for (const dict of [ko, en] as Record<string, string>[]) {
       for (const t of views.flatMap((v) => [...texts(v), ...v.log.map((r) => r.text)])) {
         const filled = dict[t.key]?.replace(/\{(\w+)\}/g, (m, name) => String(t.vars?.[name] ?? m));

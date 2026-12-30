@@ -3,9 +3,9 @@
 import { Card } from '@/components/ui/Controls';
 import { clockTime } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { FLOWS, type FlowId } from '@/lib/system-map/map';
+import { FLOWS, type FlowId, type NodeId } from '@/lib/system-map/map';
 import type { MapView } from '@/lib/system-map/state';
-import { StateLabel, nodeName, textOf } from './segment';
+import { StateLabel, breakable, nodeName, textOf } from './segment';
 
 const sourceKey = (flow: FlowId, step: string) =>
   `system.source.${flow !== 'collect' ? flow : step === 'archive' ? 'metrics' : 'record'}`;
@@ -19,10 +19,11 @@ export function StepDetail({ flow, view, step, at }: {
   const index = steps.findIndex((s) => s.id === step);
   const { labelKey, bodyKey, nodes } = steps[index];
   const { state, value, note } = view.steps[step];
-  // The parts an earlier step has brought in show the values of that step.
-  const earlier = steps.slice(0, index).flatMap((s) => s.nodes);
+  // A part shows a value of the first step it belongs to; the browser, of the step that brings the answer back to it.
+  const ownStep = (id: NodeId) =>
+    (id === 'browser' && steps.find((s) => s.backwards)) || steps.find((s) => s.nodes.includes(id));
   const facts: [string, string][] = [
-    ...nodes.filter((id) => !earlier.includes(id)).flatMap((id): [string, string][] => {
+    ...nodes.filter((id) => ownStep(id) === steps[index]).flatMap((id): [string, string][] => {
       const text = textOf(t, view.nodes[id].value);
       return text ? [[nodeName(t, id), text]] : [];
     }),
@@ -34,7 +35,7 @@ export function StepDetail({ flow, view, step, at }: {
     <Card testId="step-detail" title={`${index + 1}. ${t(labelKey)}`} action={<StateLabel state={state} />}>
       {value || note ? (
         <p className="mb-2 text-sm font-medium">
-          {[textOf(t, value), textOf(t, note)].filter(Boolean).join(', ')}
+          {breakable([textOf(t, value), textOf(t, note)].filter(Boolean).join(', '))}
         </p>
       ) : null}
       <p className="text-sm text-ink/80 dark:text-white/80">{t(bodyKey)}</p>
@@ -42,7 +43,7 @@ export function StepDetail({ flow, view, step, at }: {
         {facts.map(([term, text]) => (
           <div key={term} className="contents">
             <dt className="text-ink/60 dark:text-white/60">{term}</dt>
-            <dd className="tabular-nums">{text}</dd>
+            <dd className="tabular-nums">{breakable(text)}</dd>
           </div>
         ))}
       </dl>

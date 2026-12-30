@@ -5,7 +5,7 @@ import { Pause, Play } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { FLOWS, type FlowId } from '@/lib/system-map/map';
 import type { MapView } from '@/lib/system-map/state';
-import { StateLabel, namesState, textOf } from './segment';
+import { StateLabel, breakable, namesState, textOf } from './segment';
 
 const PLAY_MS = 2600;
 
@@ -71,7 +71,7 @@ export function StepStrip({ flow, view, step, onSelect }: {
                   <span>{t(s.labelKey)}</span>
                   {namesState(view.steps[s.id]) ? <StateLabel state={state} /> : null}
                 </span>
-                {value ? <span className="text-sm tabular-nums [overflow-wrap:anywhere]">{textOf(t, value)}</span> : null}
+                {value ? <span className="text-sm tabular-nums [overflow-wrap:anywhere]">{breakable(textOf(t, value))}</span> : null}
                 {note ? <span className="text-xs text-ink/70 dark:text-white/70">{textOf(t, note)}</span> : null}
               </button>
             </li>

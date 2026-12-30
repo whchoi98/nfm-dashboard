@@ -139,7 +139,8 @@ it('done shows the total time, the model, the tools and that follow-up questions
   show();
   await press();
   await hear(900, 'chunk', { delta: '가' });
-  await hear(3000, 'done', { content: '가', elapsedMs: 3850, model: 'test-model', usedTools: [NFM_TOOL, DDB_TOOL] });
+  // The server counts from the arrival of the question; the total is on the clock of the log, from the click.
+  await hear(3000, 'done', { content: '가', elapsedMs: 3600, model: 'test-model', usedTools: [NFM_TOOL, DDB_TOOL] });
   answer.close();
   await pass();
   const value = (term: string) => screen.getByText(term, { selector: 'dt' }).nextElementSibling!.textContent;
@@ -181,6 +182,64 @@ it('a stream that ends without done or error is shown as failed (reason cut)', a
   expect(log().at(-1)).toEqual(['0.5초', '추론', '실패']);
   expect(status()).toBe('답변이 끝나기 전에 연결이 끊겼습니다.');
   expect(button().disabled).toBe(false);
+});
+
+it('a connection that breaks in the middle of the answer has the same reason; without any answer it is a failure', async () => {
+  show();
+  await press();
+  await hear(900, 'chunk', { delta: '가' });
+  answer.error(new TypeError('network error'));
+  await pass();
+  expect(changed.mock.lastCall![0].at(-1)).toMatchObject({ type: 'error', reason: 'cut' });
+  expect(status()).toBe('답변이 끝나기 전에 연결이 끊겼습니다.');
+
+  reply = () => { throw new TypeError('Failed to fetch'); };
+  await press();
+  expect(changed.mock.lastCall![0].at(-1)).toMatchObject({ type: 'error', reason: 'server' });
+  expect(status()).toBe('응답을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+});
+
+it('nothing that follows done or error changes the result', async () => {
+  show();
+  await press();
+  await hear(900, 'done', { content: '가', elapsedMs: 880, model: 'test-model', usedTools: [] });
+  let calls = changed.mock.calls.length;
+  await hear(10, 'chunk', { delta: '나' });
+  answer.error(new TypeError('network error'));
+  await pass();
+  expect(changed).toHaveBeenCalledTimes(calls);
+  expect(status()).toBe('답변이 끝났습니다.');
+
+  await press();
+  await hear(900, 'error', { message: 'boom' });
+  calls = changed.mock.calls.length;
+  answer.error(new TypeError('network error'));
+  await pass();
+  expect(changed).toHaveBeenCalledTimes(calls);
+  expect(status()).toBe('응답을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+});
+
+it('중지 ends a running question, which is then shown as stopped and not as failed', async () => {
+  show();
+  expect(screen.queryByRole('button', { name: '중지' })).toBeNull();
+  await press();
+  await hear(100, 'status', { stage: 'connecting' });
+  await hear(400, 'tools_ready', { count: 27, ms: 380 });
+  await pass(700);
+  await press('중지');
+  expect(fetchMock.mock.calls[0][1]!.signal!.aborted).toBe(true);
+  expect(changed.mock.lastCall![0].at(-1)).toEqual({ type: 'stopped', at: 1200 });
+  expect(status()).toBe('질문을 중지했습니다.');
+  expect(active()).toEqual([]);
+  expect(node('bedrock').getAttribute('data-state')).toBe('unknown');
+  expect(screen.getByRole('img').querySelector('[data-state=failed]')).toBeNull();
+  expect(log().at(-1)).toEqual(['0.5초', '추론', '중지됨']);
+  expect(screen.queryByRole('button', { name: '중지' })).toBeNull();
+  expect(button().disabled).toBe(false);
+
+  await press();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(log()).toEqual([['0초', '전송', '진행 중']]);
 });
 
 it('401 is shown as a login problem, not as a server failure', async () => {

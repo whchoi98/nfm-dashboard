@@ -190,6 +190,29 @@ it('reports a stream that ends without a done or error event', async () => {
   expect(onError).toHaveBeenCalledWith({ message: 'stream ended' });
 });
 
+it('reports a connection that breaks while the answer comes in like a stream that ended', async () => {
+  let pulls = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (pulls++ === 0) controller.enqueue(new TextEncoder().encode('event: chunk\ndata: {"delta":"a"}\n\n'));
+      else controller.error(new TypeError('network error'));
+    },
+  });
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, body }) as unknown as Response));
+  const onChunk = vi.fn();
+  const onError = vi.fn();
+  await sendSse('/api/ai', {}, { onChunk, onError }).done;
+  expect(onChunk).toHaveBeenCalledTimes(1);
+  expect(onError.mock.calls).toEqual([[{ message: 'stream ended' }]]);
+});
+
+it('keeps the message of a request that never got a response', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+  const onError = vi.fn();
+  await sendSse('/api/ai', {}, { onError }).done;
+  expect(onError.mock.calls).toEqual([[{ message: 'Failed to fetch' }]]);
+});
+
 it('reports one error only when the server sent an error event', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => sseResponse(['event: error\ndata: {"message":"boom"}\n\n'])));
   const onError = vi.fn();

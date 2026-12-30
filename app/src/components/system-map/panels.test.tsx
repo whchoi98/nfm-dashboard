@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { clockTime } from '@/lib/format';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import { FLOWS } from '@/lib/system-map/map';
-import { collectState, traceState, type SystemPayload } from '@/lib/system-map/state';
+import { askState, collectState, traceState, type SystemPayload } from '@/lib/system-map/state';
 import { CycleBars } from './CycleBars';
 import { SegmentTable } from './SegmentTable';
 import { StepDetail } from './StepDetail';
@@ -51,6 +51,27 @@ describe('StepDetail', () => {
     expect(text).toContain('Collection record in DynamoDB');
     expect(text).not.toContain('Read at');
   });
+
+  it('what comes back to the browser is a value of the step that brings it back, not of the first one', () => {
+    const terms = () => [...screen.getByTestId('step-detail').querySelectorAll('dt')].map((dt) =>
+      [dt.textContent, dt.nextElementSibling!.textContent]);
+    const answered = askState([{ type: 'sent', at: 0 }, { type: 'chunk', at: 2100 },
+      { type: 'done', at: 16_800, model: 'm', usedTools: [] }]);
+    const loaded = traceState({ status: 'done', totalMs: 312, pop: 'ICN57-P1', server: {
+      serverMs: 240, dynamodb: { ok: true, ms: 31, cached: false }, cloudwatch: { ok: true, ms: 220, cached: false } } });
+
+    show(<StepDetail flow="ask" view={answered} step="send" at={null} />);
+    expect(terms().map(([term]) => term)).toEqual(['값의 출처']);
+    cleanup();
+    show(<StepDetail flow="ask" view={answered} step="answer" at={null} />);
+    expect(terms()[0]).toEqual(['브라우저', '16.8초']);
+    cleanup();
+    show(<StepDetail flow="trace" view={loaded} step="connect" at={null} />);
+    expect(terms().slice(0, 2)).toEqual([['CloudFront', '위치 ICN57-P1'], ['ALB', '네트워크 72 ms']]);
+    cleanup();
+    show(<StepDetail flow="trace" view={loaded} step="respond" at={null} />);
+    expect(terms()[0]).toEqual(['브라우저', '312 ms']);
+  });
 });
 
 describe('SegmentTable', () => {
@@ -79,6 +100,14 @@ describe('SegmentTable', () => {
     expect(all).toContainEqual(['Cognito', '쓰지 않음', '선택 경로']);
     expect(all).toContainEqual(['Athena', '쓰지 않음', '선택 경로']);
     expect(screen.getByText(/^쓰지 않음: /).textContent).not.toContain('Athena');
+  });
+
+  it('a tool name may break after its underscores', () => {
+    const calling = askState([{ type: 'sent', at: 0 }, { type: 'status', stage: 'tool:nfm-mcp-target___get_network_health', at: 9 }]);
+    show(<SegmentTable flow="ask" view={calling} />);
+    expect(rows()).toContainEqual(['NFM 도구', '진행 중', 'get_network_health']);
+    const cell = screen.getByText('get_network_health', { selector: 'td' });
+    expect(cell.innerHTML).toBe('get_<wbr>network_<wbr>health');
   });
 });
 

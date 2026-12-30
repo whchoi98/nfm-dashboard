@@ -57,6 +57,12 @@ it('a step in order without a value says so in words', () => {
     .toEqual(['1전송정상', '2준비도구 27개', '3추론진행 중']);
 });
 
+it('a tool name may break after its underscores', () => {
+  const calling = askState([{ at: 0, type: 'sent' }, { at: 20, type: 'status', stage: 'tool:nfm-mcp-target___get_network_health' }]);
+  render(<LanguageProvider><StepStrip flow="ask" view={calling} step="send" onSelect={() => {}} /></LanguageProvider>);
+  expect(screen.getByText('get_network_health').innerHTML).toBe('get_<wbr>network_<wbr>health');
+});
+
 it('play advances every 2.6 s, stops on the last step and never starts by itself', async () => {
   show();
   await wait(20_000);

@@ -9,9 +9,9 @@ Draws the system map and says the same in words. Structure and state are not dec
 - `StepDetail.tsx` — text, values, source and time of the selected step.
 - `SegmentTable.tsx` — every part with its state in words, the text version of the drawing.
 - `TracePanel.tsx` — sends one page load to `/api/system/trace`, measures it from the click to the parsed body and gives up after 30 s.
-- `AskPanel.tsx` — sends one of three prepared questions to `/api/ai` and records its events. `AskLog` lists them with their times and shows total time, model and tools. The text of the answer is not shown, and nothing is written to the chat history.
+- `AskPanel.tsx` — sends one of three prepared questions to `/api/ai` and records its events. What follows `done` or `error` is ignored, and Stop ends a running question without a failure. `AskLog` lists the events with their times and shows total time (from the click), model and tools. The text of the answer is not shown, and nothing is written to the chat history.
 - `CycleBars.tsx` — the last collections with time and succeeded/started queries.
-- `segment.tsx` — words and labels shared by the files above.
+- `segment.tsx` — words and labels shared by the files above. `breakable` lets a long tool name break after its underscores.
 
 ## Rules
 - A state is never color alone: `delayed` and `failed` have a `STATUS` fill and an icon, `unknown` has a dashed border and its word, `active` a thick border. Text on a `STATUS` color is ink in both themes.

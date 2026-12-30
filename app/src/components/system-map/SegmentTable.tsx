@@ -4,7 +4,7 @@ import { Card } from '@/components/ui/Controls';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { FLOWS, NODE_IDS, type FlowId } from '@/lib/system-map/map';
 import type { MapView } from '@/lib/system-map/state';
-import { StateLabel, nodeName, stateWord, textOf } from './segment';
+import { StateLabel, breakable, nodeName, stateWord, textOf } from './segment';
 
 const headCls = 'py-1.5 text-left text-[11px] font-semibold text-ink/60 dark:text-white/60';
 
@@ -33,7 +33,7 @@ export function SegmentTable({ flow, view }: { flow: FlowId; view: MapView }) {
                 <th scope="row" className="py-1.5 text-left font-medium">{nodeName(t, id)}</th>
                 <td className="w-px whitespace-nowrap py-1.5 pl-3"><StateLabel state={state} /></td>
                 <td className="w-[36%] py-1.5 pl-3 tabular-nums [overflow-wrap:anywhere]">
-                  {optional.includes(id) ? t('system.optional') : textOf(t, value)}
+                  {optional.includes(id) ? t('system.optional') : breakable(textOf(t, value))}
                 </td>
               </tr>
             );

@@ -36,10 +36,12 @@ export interface SseRequest {
   abort: () => void;
 }
 
+const STREAM_ENDED = 'stream ended';
+
 /**
  * Map the stable error tokens sendSse emits ('unauthorized', 'HTTP <n>',
- * 'stream ended' or a raw fetch/server message) to a translation key. Every SSE surface (chat,
- * diagnose) localizes through this so the tokens never leak into the UI.
+ * 'stream ended' for an answer that was cut off, or a raw fetch/server message) to a translation
+ * key. Every SSE surface (chat, diagnose) localizes through this so the tokens never leak into the UI.
  */
 export function sseErrorKey(message: string): 'chat.errAuth' | 'chat.errGeneric' {
   return message === 'unauthorized' ? 'chat.errAuth' : 'chat.errGeneric';
@@ -117,7 +119,10 @@ export function sendSse(url: string, body: unknown, handlers: SseHandlers): SseR
       try {
         for (;;) {
           if (controller.signal.aborted) break;
-          const { value, done: finished } = await reader.read();
+          const { value, done: finished } = await reader.read().catch((e: Error) => {
+            // The connection broke: for the caller the same as a stream that just ends.
+            throw e.name === 'AbortError' ? e : new Error(STREAM_ENDED);
+          });
           if (finished) break;
           buffer += decoder.decode(value, { stream: true });
           // Split complete frames off the buffer; the trailing remainder (if
@@ -135,7 +140,7 @@ export function sendSse(url: string, body: unknown, handlers: SseHandlers): SseR
         }
         // A pod restart or a proxy timeout can end the stream without an event;
         // the caller would otherwise wait for an answer that never comes.
-        if (!controller.signal.aborted && !closed) handlers.onError?.({ message: 'stream ended' });
+        if (!controller.signal.aborted && !closed) handlers.onError?.({ message: STREAM_ENDED });
       } finally {
         // A throwing handler (or abort mid-read) must not leave the reader
         // locked and the connection lingering — always release it.

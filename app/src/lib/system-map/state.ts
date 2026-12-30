@@ -31,9 +31,9 @@ export type TraceInput = { status: 'idle' | 'running' }
 export type AskEvent = { at: number } & (
   | { type: 'sent' } | { type: 'status'; stage: string } | { type: 'tools_ready'; count: number; ms: number }
   | { type: 'tool_end'; name: string; ok: boolean; ms: number } | { type: 'chunk' }
-  | { type: 'done'; elapsedMs: number; model: string; usedTools: string[] }
-  | { type: 'error'; reason: 'auth' | 'cut' | 'server' });
-/** One part of the answer, in the order they began; `ok` is null while it is under way. */
+  | { type: 'done'; model: string; usedTools: string[] }
+  | { type: 'error'; reason: 'auth' | 'cut' | 'server' } | { type: 'stopped' });
+/** One part of the answer, in the order they began; `ok` is null while it is under way, and if the question was stopped then. */
 export interface AskLogRow { at: number; text: SegmentText; ok: boolean | null; ms: number | null }
 
 const text = (key: string, vars?: SegmentText['vars']): SegmentText => (vars ? { key, vars } : { key });
@@ -284,20 +284,24 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
       view.steps.answer.value = firstText;
       view.nodes.browser.value = firstText;
     } else if (e.type === 'done') {
-      const total = text('system.v.seconds', { s: seconds(e.elapsedMs) });
+      const total = text('system.v.seconds', { s: seconds(e.at) });
       close(true);
       replace('active', 'ok');
       replace('idle', 'unused');
       view.steps.answer = { state: 'ok', value: total, note: firstText };
       view.nodes.browser = { state: 'ok', value: total };
-    } else if (e.type === 'error') {
-      close(false);
-      replace('active', 'failed');
+    } else if (e.type === 'error' || e.type === 'stopped') {
+      // Stopped by the visitor, nothing has failed: what was under way has no result.
+      const failed = e.type === 'error';
+      const end = failed ? 'failed' : 'unknown';
+      if (failed) close(false);
+      else for (const s of Object.values(view.steps)) if (s.state === 'active') s.note = text('system.v.stopped');
+      replace('active', end);
       replace('idle', 'unknown');
       // The answer was cut off, also when a tool or the model had followed its first text.
       if (firstText) {
-        view.steps.answer.state = 'failed';
-        log.findLast((r) => r.text.key === 'system.step.ask.answer')!.ok = false;
+        view.steps.answer.state = end;
+        log.findLast((r) => r.text.key === 'system.step.ask.answer')!.ok = failed ? false : null;
       }
     }
   }

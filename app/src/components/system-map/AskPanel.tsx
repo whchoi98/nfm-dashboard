@@ -5,52 +5,65 @@ import { useEffect, useRef, useState } from 'react';
 import { Card, PrimaryButton } from '@/components/ui/Controls';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { askState, seconds, toolName, type AskEvent } from '@/lib/system-map/state';
-import { sendSse, type SseRequest } from '@/lib/use-sse';
-import { StateLabel, textOf } from './segment';
+import { sendSse } from '@/lib/use-sse';
+import { StateLabel, breakable, textOf } from './segment';
 
 /** Two that need tools, of different targets, and one that the model answers by itself. */
 const QUESTION_KEYS = ['retransmissions', 'monitors', 'concept'].map((q) => `system.ask.question.${q}`);
 
 type Failure = Extract<AskEvent, { type: 'error' }>['reason'];
-// The messages that sendSse makes itself; any other one comes from the server or the network.
+// The messages that sendSse makes itself; any other one comes from the server or a request without a response.
 const REASONS: Record<string, Failure> = { unauthorized: 'auth', 'stream ended': 'cut' };
 const FAILURE_KEYS: Record<Failure, string> = {
   auth: 'chat.errAuth', cut: 'system.ask.cut', server: 'chat.errGeneric',
 };
 
+/** Whether the question is over; nothing that is heard later belongs to it. */
+const isOver = (last: AskEvent | undefined) =>
+  last?.type === 'done' || last?.type === 'error' || last?.type === 'stopped';
+
 /** Unmounting it aborts the question, so the page only hides it while another flow is shown. */
 export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (events: AskEvent[]) => void }) {
   const { t, lang } = useLanguage();
   const [question, setQuestion] = useState(QUESTION_KEYS[0]);
-  const request = useRef<SseRequest | null>(null);
+  const request = useRef<{ abort: () => void; stop: () => void } | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
   const last = events.at(-1);
-  const running = last !== undefined && last.type !== 'done' && last.type !== 'error';
+  const running = last !== undefined && !isOver(last);
 
   const send = () => {
     const start = performance.now();
     const at = () => Math.round(performance.now() - start);
     let heard: AskEvent[] = [];
     const add = (event: AskEvent) => {
+      if (isOver(heard.at(-1))) return;
       heard = [...heard, event];
       onChange(heard);
     };
     add({ type: 'sent', at: 0 });
-    request.current = sendSse('/api/ai', { messages: [{ role: 'user', content: t(question) }], lang }, {
+    const { abort } = sendSse('/api/ai', { messages: [{ role: 'user', content: t(question) }], lang }, {
       onStatus: ({ stage }) => add({ type: 'status', stage, at: at() }),
       onToolsReady: ({ count, ms }) => add({ type: 'tools_ready', count, ms, at: at() }),
       onToolEnd: ({ name, ok, ms }) => add({ type: 'tool_end', name, ok, ms, at: at() }),
       onChunk: () => {
         if (heard.at(-1)?.type !== 'chunk') add({ type: 'chunk', at: at() });
       },
-      onDone: ({ elapsedMs, model, usedTools = [] }) => add({ type: 'done', elapsedMs, model, usedTools, at: at() }),
+      onDone: ({ model, usedTools = [] }) => add({ type: 'done', model, usedTools, at: at() }),
       onError: ({ message }) => add({ type: 'error', reason: REASONS[message] ?? 'server', at: at() }),
     });
+    request.current = {
+      abort,
+      stop: () => {
+        abort();
+        add({ type: 'stopped', at: at() });
+      },
+    };
   };
 
   const message = last === undefined ? 'system.ask.hint'
     : last.type === 'done' ? 'system.ask.done'
+    : last.type === 'stopped' ? 'system.ask.stopped'
     : last.type === 'error' ? FAILURE_KEYS[last.reason]
     : 'system.waiting';
 
@@ -72,6 +85,15 @@ export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (
       </fieldset>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <PrimaryButton onClick={send} disabled={running}>{t('system.ask.send')}</PrimaryButton>
+        {running ? (
+          <button
+            type="button"
+            onClick={() => request.current?.stop()}
+            className="min-h-9 rounded-lg border border-black/10 px-4 text-sm font-medium text-ink/70 hover:bg-black/5 dark:border-white/15 dark:text-white/70 dark:hover:bg-white/10"
+          >
+            {t('chat.stop')}
+          </button>
+        ) : null}
         <p className="text-sm font-medium">{t('system.ask.cost')}</p>
         <p role="status" className="text-sm">{t(message)}</p>
       </div>
@@ -85,7 +107,7 @@ export function AskLog({ events }: { events: AskEvent[] }) {
   const last = events.at(-1);
   if (last === undefined) return null;
   const facts = last.type === 'done' ? [
-    [t('system.ask.total'), `${t('system.v.seconds', { s: seconds(last.elapsedMs) })}, ${t('system.ask.followups')}`],
+    [t('system.ask.total'), `${t('system.v.seconds', { s: seconds(last.at) })}, ${t('system.ask.followups')}`],
     [t('system.ask.model'), last.model],
     [t('chat.usedTools'), last.usedTools.map((name) => toolName(name).name).join(', ') || t('system.ask.noTools')],
   ] : [];
@@ -101,10 +123,14 @@ export function AskLog({ events }: { events: AskEvent[] }) {
               </span>
               {/* A long tool name keeps its line and the duration goes below it. */}
               <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{textOf(t, text)}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{breakable(textOf(t, text))}</span>
                 {ms === null ? null : <span>{t('system.v.ms', { ms })}</span>}
               </span>
-              <span className="w-18 shrink-0"><StateLabel state={ok === null ? 'active' : ok ? 'ok' : 'failed'} /></span>
+              <span className="w-18 shrink-0">
+                {ok === null && last.type === 'stopped'
+                  ? <span className="text-xs text-ink/70 dark:text-white/70">{t('system.v.stopped')}</span>
+                  : <StateLabel state={ok === null ? 'active' : ok ? 'ok' : 'failed'} />}
+              </span>
             </li>
           ))}
         </ol>
@@ -114,7 +140,7 @@ export function AskLog({ events }: { events: AskEvent[] }) {
           {facts.map(([term, text]) => (
             <div key={term} className="contents">
               <dt className="text-ink/60 dark:text-white/60">{term}</dt>
-              <dd className="tabular-nums [overflow-wrap:anywhere]">{text}</dd>
+              <dd className="tabular-nums [overflow-wrap:anywhere]">{breakable(text)}</dd>
             </div>
           ))}
         </dl>

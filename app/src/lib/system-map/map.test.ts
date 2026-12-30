@@ -144,6 +144,13 @@ describe('system map', () => {
     for (const k of keys) expect(dicts[lang][k], k).toBeTruthy();
   });
 
+  it.each(['ko', 'en'] as const)('the text of the read step names both sources that a cache can answer for in %s', (lang) => {
+    const sentence = dicts[lang]['system.stepBody.trace.read'].split('. ')
+      .find((s) => s.toLowerCase().includes(dicts[lang]['system.v.cacheUsed'].toLowerCase()));
+    expect(sentence).toContain('DynamoDB');
+    expect(sentence).toContain('CloudWatch');
+  });
+
   it.each(['ko', 'en'] as const)('labels fit their node with 12 px padding in %s', (lang) => {
     for (const n of NODES) {
       expect(textWidth(dicts[lang][n.labelKey], LABEL_PX), n.id).toBeLessThanOrEqual(n.w - 12 - ICON_SPACE);
