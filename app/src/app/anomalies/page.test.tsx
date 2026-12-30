@@ -16,6 +16,7 @@ import ko from '@/lib/i18n/translations/ko.json';
 afterEach(cleanup);
 beforeEach(() => {
   pollData = { anomalies };
+  pollError = null;
   polled.length = 0;
   window.sessionStorage.clear();
 });
@@ -33,13 +34,14 @@ const anomalies: Anomaly[] = [
 // usePolling is the page's only data source — stub it to read a mutable
 // module-scope value so a test can vary what the "poll" returns between the
 // initial render and a rerender (simulating the 30s refresh).
-let pollData: { anomalies: Anomaly[]; insufficientPrior?: true } = { anomalies };
+let pollData: { anomalies: Anomaly[]; insufficientPrior?: true } | null = { anomalies };
+let pollError: string | null = null;
 /** Every url the page asked to poll; null (not ready yet) is left out. */
 const polled: string[] = [];
 vi.mock('@/lib/use-polling', () => ({
   usePolling: (url: string | null) => {
     if (url?.startsWith('/api/anomalies')) polled.push(url);
-    return { data: pollData, dataUrl: url, error: null, loading: false };
+    return { data: pollData, error: pollError, loading: false };
   },
 }));
 // Settings hook provides thresholds/σ read into the query string.
@@ -116,6 +118,14 @@ describe('AnomaliesPage shared filters', () => {
 
 describe('AnomaliesPage count tiles', () => {
   const tile = (kind: string) => screen.getByTestId(`anomalies-count-${kind}`).textContent!;
+
+  it('reports no healthy zero when the url has no answer', () => {
+    pollData = null;
+    pollError = 'boom';
+    renderPage();
+    expect(tile('retrans')).toContain('—');
+    expect(tile('retrans')).not.toContain(ko['status.healthy']);
+  });
 
   it('takes each tile status from the most severe anomaly of its kind', () => {
     pollData = {

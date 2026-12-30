@@ -3,9 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { onRefresh, trackRequest } from './refresh-bus';
 
 export interface Polling<T> {
+  /** The answer to the current url; null until there is one. */
   data: T | null;
-  /** The url `data` came from; null while there is none. */
-  dataUrl: string | null;
   /** Why the last request for the current url failed. */
   error: string | null;
   loading: boolean;
@@ -18,16 +17,18 @@ export interface Polling<T> {
  * response belonging to a superseded url/interval (or an unmounted
  * component) is discarded instead of overwriting the current url's data.
  * `enabled=false` pauses polling entirely (no fetch, no interval) while
- * keeping the last received data — used by the topology LIVE/pause toggle.
+ * keeping the current url's data — used by the topology LIVE/pause toggle.
  * `url=null` means "not ready yet": nothing is fetched, `loading` stays true and the
  * previous url's data and error are cleared.
+ * Another url's data is never returned: from the first render with a new url,
+ * `data` is null and `loading` true until that url answers or fails.
  * requestRefresh() (refresh-bus) refetches every active poller.
  * Only requests started by mount, a url change, enabling or a refresh count as pending;
  * interval polls run in the background.
  */
 export function usePolling<T>(url: string | null, ms = 30000, enabled = true): Polling<T> {
   // One state, so that data and its url never disagree.
-  const [held, setHeld] = useState<{ data: T | null; dataUrl: string | null }>({ data: null, dataUrl: null });
+  const [held, setHeld] = useState<{ data: T | null; url: string | null }>({ data: null, url: null });
   const [failure, setFailure] = useState<{ error: string | null; url: string | null }>({ error: null, url: null });
   const [loading, setLoading] = useState(true);
   // Bumping this restarts the polling effect (used by refresh()).
@@ -35,7 +36,7 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
 
   useEffect(() => {
     if (url === null) {
-      setHeld({ data: null, dataUrl: null });
+      setHeld({ data: null, url: null });
       setFailure({ error: null, url: null });
       setLoading(true);
       return;
@@ -61,7 +62,7 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
         if (!res.ok) {
           setFailure({ error: body?.error ?? `HTTP ${res.status}`, url });
         } else {
-          setHeld({ data: body, dataUrl: url });
+          setHeld({ data: body, url });
           setFailure({ error: null, url });
         }
       } catch (e) {
@@ -89,7 +90,14 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
   // The effect clears after paint; mask here so that no render shows the old target.
-  if (url === null) return { data: null, dataUrl: null, error: null, loading, refresh };
+  if (url === null) return { data: null, error: null, loading, refresh };
   // Compared here too: the effect runs only after the first render with a new url.
-  return { ...held, error: failure.url === url ? failure.error : null, loading, refresh };
+  const current = held.url === url;
+  const error = failure.url === url ? failure.error : null;
+  return {
+    data: current ? held.data : null,
+    error,
+    loading: loading || (enabled && !current && error === null),
+    refresh,
+  };
 }

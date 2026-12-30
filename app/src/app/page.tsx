@@ -30,8 +30,6 @@ function Home() {
   const status = useCollectionStatus();
   const buckets = rangeToBuckets(filters.range);
   const kpis = usePolling<KpisPayload>(ready ? `/api/kpis?buckets=${buckets}` : null);
-  // usePolling keeps the previous range's response while the new one loads.
-  const current = kpis.data?.buckets === buckets ? kpis.data : null;
   const kpisFailed = kpis.error !== null;
   const neverCollected = !status.error && status.data !== null && status.data.cycleTs === null;
 
@@ -58,11 +56,11 @@ function Home() {
         onClearNamespace={() => setFilter('namespace', 'all')}
       />
       <KpiRow
-        data={current}
+        data={kpis.data}
         error={kpisFailed}
         filtered={filters.namespace !== 'all' || filters.category !== 'all'}
       />
-      <ViewContent view={view} filters={filters} ready={ready} current={current} kpisFailed={kpisFailed} />
+      <ViewContent view={view} filters={filters} ready={ready} current={kpis.data} kpisFailed={kpisFailed} />
     </div>
   );
 }

@@ -120,7 +120,7 @@ function AnomaliesPageInner() {
 
   const counts: Record<AnomalyKind, number> = { retrans: 0, timeout: 0, spike: 0 };
   for (const a of anomalies) counts[a.kind] += 1;
-  const unchecked = (kind: AnomalyKind) => notCompared && counts[kind] === 0;
+  const unchecked = (kind: AnomalyKind) => !data || (notCompared && counts[kind] === 0);
   const tileStatus = (kind: AnomalyKind) => {
     if (counts[kind] === 0) return 'ok';
     return anomalies.some((a) => a.kind === kind && a.severity === 'critical') ? 'danger' : 'warn';

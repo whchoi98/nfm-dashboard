@@ -18,7 +18,7 @@ import AttentionRow from './AttentionRow';
 const COLLAPSED_ROWS = 5;
 const LIST_ID = 'attention-list';
 
-/** A failed poll stays 'failed' although usePolling still holds the older data. */
+/** A failed poll stays 'failed' although usePolling still holds that url's older data. */
 const stateOf = (p: Polling<unknown>): SourceState =>
   p.error ? 'failed' : p.data ? 'ok' : 'loading';
 

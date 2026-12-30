@@ -102,6 +102,8 @@ function FlowsContent() {
 
   const { data, error, loading } = usePolling<{ flows: FlowEdge[] }>(url);
   const flows = useMemo(() => data?.flows ?? [], [data]);
+  // A new filter or bucket is a new url: until it answers, "no flows" is not known yet.
+  const pending = loading && !data;
 
   // Superset of every monitor seen across fetches, so applying a monitor
   // filter (which narrows the fetched rows) never removes the other options.
@@ -198,14 +200,18 @@ function FlowsContent() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Widget title={t('flows.topTalkers')} testId="widget-flows-top-talkers">
-          <Toplist
-            rows={aggregates.topTalkers}
-            valueFormatter={formatBytes}
-            testId="toplist-flows-talkers"
-          />
+          <LensState loading={pending} error={error}>
+            <Toplist
+              rows={aggregates.topTalkers}
+              valueFormatter={formatBytes}
+              testId="toplist-flows-talkers"
+            />
+          </LensState>
         </Widget>
         <Widget title={t('flows.categoryMix')} testId="widget-flows-category-mix">
-          <CategoryDonut values={aggregates.byCategory} valueFormatter={formatBytes} />
+          <LensState loading={pending} error={error}>
+            <CategoryDonut values={aggregates.byCategory} valueFormatter={formatBytes} />
+          </LensState>
         </Widget>
         <Widget title={t('flows.activity')} testId="widget-flows-activity">
           <LensState loading={activity.loading && !activity.data} error={activity.error}>
@@ -218,14 +224,16 @@ function FlowsContent() {
         title={t('flows.tableTitle')}
         action={
           <span className="text-xs text-ink/50 dark:text-white/50">
-            {loading && !data ? t('common.loading') : t('flows.count', { n: flows.length })}
+            {pending ? t('common.loading') : t('flows.count', { n: flows.length })}
           </span>
         }
       >
         {error ? (
           <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p>
         ) : (
-          <FlowTable flows={flows} />
+          <LensState loading={pending} error={error}>
+            <FlowTable flows={flows} />
+          </LensState>
         )}
       </Card>
     </div>

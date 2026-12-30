@@ -14,7 +14,7 @@ const urls: string[] = [];
 vi.mock('@/lib/use-polling', () => ({
   usePolling: (url: string) => {
     urls.push(url);
-    return { data: null, dataUrl: null, error: null, loading: true };
+    return { data: null, error: null, loading: true };
   },
 }));
 
@@ -66,4 +66,11 @@ it('keeps a filter applied by hand when the link query is dropped', () => {
   query = '';
   rerender(view());
   expect(flowsUrl()).toBe('/api/flows?limit=200&ns=shop&pod=cart-9');
+});
+
+it('shows loading, not "no data", while the flows of a url are on their way', () => {
+  render(view());
+  const none = [ko['toplist.empty'], ko['chart.empty']];
+  for (const text of none) expect(screen.queryByText(text)).toBeNull();
+  expect(screen.queryByRole('table')).toBeNull();
 });

@@ -155,23 +155,35 @@ it.each([
   expect(result.current.loading).toBe(true);
 });
 
-it('names the url of the held data and keeps it until the next response arrives', async () => {
+it('shows only the data of the current url, loading from the very first render with a new one', async () => {
   let release!: (r: Response) => void;
   fetchMock.mockImplementation((url) =>
     url === '/a' ? ok() : new Promise<Response>((r) => { release = r; }));
-  const { result, rerender } = renderHook(({ url }) => usePolling<{ n: number }>(url), {
-    initialProps: { url: '/a' as string | null },
-  });
-  expect(result.current.dataUrl).toBeNull();
-  await waitFor(() => expect(result.current.dataUrl).toBe('/a'));
+  const renders: { url: string; data: unknown; loading: boolean }[] = [];
+  const { result, rerender } = renderHook(({ url }) => {
+    const p = usePolling<{ n: number }>(url);
+    renders.push({ url, data: p.data, loading: p.loading });
+    return p;
+  }, { initialProps: { url: '/a' } });
+  await waitFor(() => expect(result.current.data).toEqual({ n: 1 }));
 
   rerender({ url: '/b' });
-  expect(result.current).toMatchObject({ data: { n: 1 }, dataUrl: '/a' });
+  for (const r of renders.filter((x) => x.url === '/b')) {
+    expect(r).toEqual({ url: '/b', data: null, loading: true });
+  }
   await act(async () => release(Response.json({ n: 2 })));
-  expect(result.current).toMatchObject({ data: { n: 2 }, dataUrl: '/b' });
+  expect(result.current).toMatchObject({ data: { n: 2 }, loading: false });
+});
 
-  rerender({ url: null });
-  expect(result.current).toMatchObject({ data: null, dataUrl: null });
+it('pausing keeps the data of the same url, and another url shows none of it', async () => {
+  const { result, rerender } = renderHook(
+    ({ url, enabled }) => usePolling<{ n: number }>(url, 30000, enabled),
+    { initialProps: { url: '/a', enabled: true } });
+  await waitFor(() => expect(result.current.data).toEqual({ n: 1 }));
+  rerender({ url: '/a', enabled: false });
+  expect(result.current).toMatchObject({ data: { n: 1 }, loading: false });
+  rerender({ url: '/b', enabled: false });
+  expect(result.current).toMatchObject({ data: null, loading: false });
 });
 
 const fail = () => Promise.resolve(Response.json({ error: 'boom' }, { status: 500 }));

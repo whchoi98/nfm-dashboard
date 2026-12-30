@@ -28,10 +28,9 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
   const { t } = useLanguage();
   const router = useRouter();
   const excluded = useExcludedNote();
-  const moversUrl = `/api/analytics/movers${lensQuery({ ...filters, range: '1h' })}&named=1`;
-  const movers = usePolling<MoversResult>(moversUrl);
-  // The previous filters' response stays in the hook while the new one loads.
-  const moversData = movers.dataUrl === moversUrl ? movers.data : null;
+  const movers = usePolling<MoversResult>(
+    `/api/analytics/movers${lensQuery({ ...filters, range: '1h' })}&named=1`,
+  );
   const dns = usePolling<DnsAggregate>('/api/analytics/dns');
   const off = dns.data?.enabled === false;
 
@@ -59,7 +58,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
     return clientIps.has(row.key) ? '/insights?tab=dns' : networkWithFilters(filters, { namespace: row.key });
   };
 
-  const changes = moversData?.dataTransferred ?? [];
+  const changes = movers.data?.dataTransferred ?? [];
 
   return (
     <>
@@ -97,10 +96,10 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
         <Widget title={t('home.rank.changes')} testId="rank-changes" className="min-w-0">
           <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{t('home.basis.hourPair')}</p>
           <LensState
-            loading={!moversData}
-            error={moversData ? null : movers.error}
+            loading={!movers.data}
+            error={movers.data ? null : movers.error}
             empty={changes.length === 0}
-            emptyLabel={t(moversData?.insufficientPrior ? 'common.insufficientPrior' : 'insights.movers.empty')}
+            emptyLabel={t(movers.data?.insufficientPrior ? 'common.insufficientPrior' : 'insights.movers.empty')}
           >
             {/* The chart has no per-row switch: no mark is clickable if one would do nothing. */}
             <ServiceChanges

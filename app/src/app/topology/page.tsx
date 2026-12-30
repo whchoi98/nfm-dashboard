@@ -7,7 +7,7 @@
 // Selects pre-filter the snapshot before it reaches any view (filterTopology).
 // Selecting an edge (graph edge, matrix cell, or top-edges row) opens a
 // dialog that fetches /api/paths for that edge and renders its HopPath.
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowRight, Search, X } from 'lucide-react';
@@ -240,7 +240,10 @@ function TopologyPageInner() {
     30000,
     flowsActive && !!flowBucket,
   );
-  const healthFlows = flowsData?.flows ?? [];
+  // Each new bucket is a new url without data for a moment: keep the last matrix until then.
+  const lastFlows = useRef<FlowEdge[]>([]);
+  if (flowsData) lastFlows.current = flowsData.flows;
+  const healthFlows = flowsData?.flows ?? lastFlows.current;
 
   // Cluster/category re-scoping rebuilds the topology with a disjoint node-id
   // set — a stale tag selection would empty the graph (buildGraphModel keeps
@@ -673,8 +676,7 @@ function TopologyPageInner() {
       </div>
 
       {selectedEdge ? (
-        // key: remount per edge so the hop-path poll restarts — otherwise
-        // usePolling keeps the previous edge's data visible under the new header.
+        // key: remount per edge, so that no state of the previous edge stays.
         <EdgeHopPanel
           key={selectedEdge.id}
           edge={selectedEdge}

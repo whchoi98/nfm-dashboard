@@ -33,9 +33,7 @@ export default function ViewContent({
   const { t } = useLanguage();
   const url = ready && view ? `/api/home?view=${view}&${lensQuery(filters).slice(1)}` : null;
   const home = usePolling<HomePayload>(url);
-  // usePolling keeps the previous request's response while the new one loads.
-  const data = home.dataUrl === url ? home.data : null;
-  const { error } = home;
+  const { data, error } = home;
 
   return (
     <>
