@@ -1,9 +1,8 @@
 'use client';
 // How an attention item's severity and signals read, shared by the list and the panel.
-import { OctagonAlert, TriangleAlert } from 'lucide-react';
+import StatusPill from '@/components/cards/StatusPill';
 import type { AttentionSignal } from '@/lib/analytics/attention';
 import { formatAnomalyValue, type Anomaly } from '@/lib/analytics/anomalies';
-import { STATUS } from '@/lib/chart-tokens';
 import { formatBytes } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 
@@ -50,11 +49,7 @@ export function signalText(t: T, s: AttentionSignal): string {
 
 export function Severity({ severity }: { severity: 'critical' | 'warn' }) {
   const { t } = useLanguage();
-  const Icon = severity === 'critical' ? OctagonAlert : TriangleAlert;
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold">
-      <Icon size={14} strokeWidth={2} aria-hidden style={{ color: STATUS[severity === 'critical' ? 'danger' : 'warn'] }} />
-      {t(`anomalies.severity.${severity}`)}
-    </span>
+    <StatusPill status={severity === 'critical' ? 'danger' : 'warn'} label={t(`anomalies.severity.${severity}`)} />
   );
 }

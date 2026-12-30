@@ -1,15 +1,15 @@
 'use client';
 // One headline number of a role view; the whole card links to the page that explains it.
-import { ArrowRight, CircleCheck, OctagonAlert, TriangleAlert } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import StatusPill from '@/components/cards/StatusPill';
 import type { StatStatus } from '@/components/charts/StatDelta';
-import { STATUS } from '@/lib/chart-tokens';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 
-const STATUS_MARK = {
-  ok: { Icon: CircleCheck, word: 'status.healthy' },
-  warn: { Icon: TriangleAlert, word: 'anomalies.severity.warn' },
-  danger: { Icon: OctagonAlert, word: 'anomalies.severity.critical' },
+const STATUS_WORD = {
+  ok: 'status.healthy',
+  warn: 'anomalies.severity.warn',
+  danger: 'anomalies.severity.critical',
 };
 
 export function statusFor(
@@ -43,7 +43,6 @@ export default function SummaryCard({
   error?: boolean;
 }) {
   const { t } = useLanguage();
-  const mark = status ? STATUS_MARK[status] : null;
   return (
     <Link
       href={href}
@@ -56,12 +55,7 @@ export default function SummaryCard({
       </p>
       <p className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
-        {mark && status ? (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold">
-            <mark.Icon size={14} strokeWidth={2} aria-hidden style={{ color: STATUS[status] }} />
-            {t(mark.word)}
-          </span>
-        ) : null}
+        {status ? <StatusPill status={status} label={t(STATUS_WORD[status])} /> : null}
       </p>
       {sub ? <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{sub}</p> : null}
       {error ? <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{t('common.error')}</p> : null}

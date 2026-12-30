@@ -1,6 +1,7 @@
 'use client';
 
-import { Minus, OctagonAlert, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
+import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import StatusPill from '@/components/cards/StatusPill';
 import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import ZtdSparkline from './ztd/ZtdSparkline';
@@ -23,8 +24,8 @@ const TREND_ICONS: Record<StatTrend, typeof TrendingUp> = {
 /**
  * SnowUI-style stat tile: big value + delta badge + mini sparkline.
  * Trend is dual-encoded (lucide icon direction + signed %), never color-alone;
- * an optional status tints the sparkline and shows as a dot ('ok') or as an icon
- * with a visible word ('warn', 'danger').
+ * an optional status tints the sparkline and shows as a dot ('ok') or as a pill
+ * with icon and visible word ('warn', 'danger').
  * `testId` overrides the label-derived root data-testid — required for
  * non-ASCII/Korean labels, whose slug collapses to the colliding 'stat-'.
  */
@@ -51,7 +52,6 @@ export default function StatDelta({
   note?: string;
 }) {
   const { t } = useLanguage();
-  const StatusIcon = status === 'danger' ? OctagonAlert : TriangleAlert;
   const effectiveTrend: StatTrend =
     trend ?? (deltaPct == null || deltaPct === 0 ? 'flat' : deltaPct > 0 ? 'up' : 'down');
   const TrendIcon = TREND_ICONS[effectiveTrend];
@@ -73,12 +73,10 @@ export default function StatDelta({
         {label}
         {status === 'ok' ? <span className="sr-only">({t('status.healthy')})</span> : null}
         {status && status !== 'ok' ? (
-          <span className="inline-flex items-center gap-1 text-ink dark:text-white">
-            <StatusIcon size={14} strokeWidth={2} aria-hidden style={{ color: STATUS[status] }} />
-            <span className="font-semibold">
-              {t(`anomalies.severity.${status === 'danger' ? 'critical' : 'warn'}`)}
-            </span>
-          </span>
+          <StatusPill
+            status={status}
+            label={t(`anomalies.severity.${status === 'danger' ? 'critical' : 'warn'}`)}
+          />
         ) : null}
       </p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
