@@ -100,7 +100,7 @@ it('CloudFront has a no-cache /api/* behavior and forwards the origin-verify hea
   }) });
 });
 
-it('Cognito client is a public PKCE client with CloudFront callback URLs', () => {
+it('Cognito client is a public PKCE client and only admins create users', () => {
   const t = template();
   t.hasResourceProperties('AWS::Cognito::UserPoolClient', {
     GenerateSecret: false, // PUBLIC client — PKCE only
