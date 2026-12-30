@@ -7,7 +7,7 @@
 ## English
 
 ### 1. Overview
-The API layer is a set of Next.js App Router route handlers under `app/src/app/api/` — 34 `route.ts` files serving dashboard data, analytics, auth, health, the SSE AI chat, and the Athena-backed flow archive query. All routes except `/api/health` and `/api/auth/*` are gated by `app/src/middleware.ts`.
+The API layer is a set of Next.js App Router route handlers under `app/src/app/api/` — 35 `route.ts` files serving dashboard data, analytics, auth, health, the SSE AI chat, and the Athena-backed flow archive query. All routes except `/api/health` and `/api/auth/*` are gated by `app/src/middleware.ts`.
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -16,6 +16,7 @@ The API layer is a set of Next.js App Router route handlers under `app/src/app/a
 | Auth flow | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Cognito Hosted UI + PKCE session flow |
 | Flow data | `app/src/app/api/{flows,topology,paths,workload,overview}/route.ts` | DynamoDB-backed dashboard data via `app/src/lib/ddb.ts` |
 | Analytics | `app/src/app/api/analytics/{latency,reliability,cost,dns,dependencies,efficiency,scorecard,movers}/route.ts` | Aggregations via `app/src/lib/analytics/*`; the `dns` route also returns per-source stats (`bySource`: CoreDNS vs Route53 Resolver) for the resolver-compare panel (G3); `movers?named=1` drops `unknown` keys before ranking and, with `namespace`, keeps only that namespace's keys |
+| Range KPIs | `app/src/app/api/kpis/route.ts` | CloudWatch KPIs, NHI, traffic trend per monitor, collection status and agent coverage for `?buckets=` (default 12); above 3h the points are hourly, DataTransferred is the mean per 5 minutes and the hour in progress is left out of the trends; `metricsAvailable: false` with null values when CloudWatch cannot be read; reads no flows |
 | Operations home | `app/src/app/api/home/route.ts` | Per-role summary, rankings and error-rate series from the flows window (`?view=infra\|network\|kubernetes&buckets=&namespace=&category=`, unknown view falls back to network) via `app/src/lib/analytics/entity-ranking.ts`; above 3h the trends are hourly and omit the hour in progress |
 | Needs attention | `app/src/app/api/attention/route.ts` | `{ items }`: entities over a threshold, spiking, meeting composite conditions or no longer observed, via `app/src/lib/analytics/attention.ts`; always the last 12 buckets against the 12 before; `?retrans=&timeout=&sigma=` with the `/api/anomalies` defaults; codes and numbers only; ignores namespace and category |
 | Monitors | `app/src/app/api/monitors/route.ts`, `app/src/app/api/monitors/[name]/route.ts` | NFM monitor list/detail (CloudWatch) |
@@ -25,7 +26,7 @@ The API layer is a set of Next.js App Router route handlers under `app/src/app/a
 | Flow history (Phase 13) | `app/src/app/api/history/route.ts` | Athena query over the S3/Parquet flow archive (`nfm_dashboard.flows_archive`) via `app/src/lib/athena.ts`; `?from=&to=&monitor=&namespace=&metric=&limit=`, defaults to the last 7 days, injection-safe SQL builder (`buildHistorySql`) |
 
 ### 3. Key Decisions
-- The 10 pure flow-lens routes (analytics cost/dependencies/efficiency/latency/movers, home, attention, anomalies, network, cost-explorer) wrap their compute in `cachedLens(lensCacheKey(route, req.url), …)` — responses are cached in-process until the collector writes a new cycle or the 5-min grid rolls, and shared across users (ADR-007). Routes mixing CloudWatch alarms/metrics or user-specific data (reliability, scorecard, alerts, overview, reports, search) are never response-cached.
+- The 10 pure flow-lens routes (analytics cost/dependencies/efficiency/latency/movers, home, attention, anomalies, network, cost-explorer) wrap their compute in `cachedLens(lensCacheKey(route, req.url), …)` — responses are cached in-process until the collector writes a new cycle or the 5-min grid rolls, and shared across users (ADR-007). Routes mixing CloudWatch alarms/metrics or user-specific data (reliability, scorecard, alerts, overview, kpis, reports, search) are never response-cached.
 - Interactive lens ranges cover 15m–7d: `parseLensParams` clamps `?buckets` to [1, 2016]; requests over 36 buckets (>3h) are hour-quantized — served from closed-hour HFLOW rollups plus a live 5-minute tail instead of a raw fan-out (ADR-009, superseding ADR-008's 24h cap). Beyond-7-day / arbitrary-date-range analysis is served by the Athena-backed `/api/history`.
 
 ### 4. Code Pointers
@@ -44,7 +45,7 @@ The API layer is a set of Next.js App Router route handlers under `app/src/app/a
 ## 한국어
 
 ### 1. 개요
-API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음이다 — 34개의 `route.ts`가 대시보드 데이터, 분석, 인증, 헬스체크, SSE AI 채팅, Athena 기반 flow 아카이브 조회를 제공한다. `/api/health`와 `/api/auth/*`를 제외한 모든 라우트는 `app/src/middleware.ts`가 보호한다.
+API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음이다 — 35개의 `route.ts`가 대시보드 데이터, 분석, 인증, 헬스체크, SSE AI 채팅, Athena 기반 flow 아카이브 조회를 제공한다. `/api/health`와 `/api/auth/*`를 제외한 모든 라우트는 `app/src/middleware.ts`가 보호한다.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
@@ -53,6 +54,7 @@ API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음�
 | 인증 플로우 | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Cognito Hosted UI + PKCE 세션 플로우 |
 | Flow 데이터 | `app/src/app/api/{flows,topology,paths,workload,overview}/route.ts` | `app/src/lib/ddb.ts` 기반 DynamoDB 대시보드 데이터 |
 | 분석 | `app/src/app/api/analytics/{latency,reliability,cost,dns,dependencies,efficiency,scorecard,movers}/route.ts` | `app/src/lib/analytics/*` 기반 집계; `dns` 라우트는 resolver 비교 패널(G3)을 위해 소스별 통계(`bySource`: CoreDNS vs Route53 Resolver)도 반환; `movers?named=1`은 순위를 매기기 전에 `unknown` 키를 빼고, `namespace`가 있으면 그 네임스페이스의 키만 남김 |
+| 기간별 KPI | `app/src/app/api/kpis/route.ts` | `?buckets=`(기본 12) 기간의 CloudWatch KPI, NHI, 모니터별 트래픽 추이, 수집 상태, 에이전트 커버리지. 3시간을 넘으면 1시간 단위로 조회하고 DataTransferred는 5분 평균으로 바꾸며 추이에서 진행 중인 시간은 뺍니다. CloudWatch를 읽지 못하면 `metricsAvailable: false`와 null 값을 반환합니다. 흐름 데이터는 읽지 않습니다 |
 | 운영 홈 | `app/src/app/api/home/route.ts` | 흐름 데이터로 계산한 관점별 요약, 순위, 오류율 추이(`?view=infra\|network\|kubernetes&buckets=&namespace=&category=`, 잘못된 view는 network로 처리). `app/src/lib/analytics/entity-ranking.ts` 사용. 3시간을 넘으면 추이를 1시간 단위로 묶고 진행 중인 시간은 뺍니다 |
 | 확인할 것 | `app/src/app/api/attention/route.ts` | `{ items }`: 임계값 초과, 급증, 복합 조건, 미관측 대상. `app/src/lib/analytics/attention.ts` 사용. 항상 최근 12개 버킷을 그 앞 12개와 비교; `?retrans=&timeout=&sigma=`의 기본값은 `/api/anomalies`와 같음; 코드와 숫자만 반환; namespace와 category는 적용하지 않음 |
 | 모니터 | `app/src/app/api/monitors/route.ts`, `app/src/app/api/monitors/[name]/route.ts` | NFM 모니터 목록/상세(CloudWatch) |
@@ -62,7 +64,7 @@ API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음�
 | Flow 히스토리 (Phase 13) | `app/src/app/api/history/route.ts` | `app/src/lib/athena.ts`를 통해 S3/Parquet flow 아카이브(`nfm_dashboard.flows_archive`)를 Athena로 조회; `?from=&to=&monitor=&namespace=&metric=&limit=`, 기본값은 최근 7일, SQL 인젝션 방어 빌더(`buildHistorySql`) |
 
 ### 3. 주요 결정
-- 순수 flow-lens 라우트 10개(analytics cost/dependencies/efficiency/latency/movers, home, attention, anomalies, network, cost-explorer)는 계산을 `cachedLens(lensCacheKey(route, req.url), …)`로 감쌉니다 — 응답은 수집기가 새 사이클을 기록하거나 5분 그리드가 넘어갈 때까지 인프로세스에 캐시되며 사용자 간 공유됩니다(ADR-007). CloudWatch 알람/메트릭 또는 사용자별 데이터가 섞인 라우트(reliability, scorecard, alerts, overview, reports, search)는 응답 캐시 대상에서 제외합니다.
+- 순수 flow-lens 라우트 10개(analytics cost/dependencies/efficiency/latency/movers, home, attention, anomalies, network, cost-explorer)는 계산을 `cachedLens(lensCacheKey(route, req.url), …)`로 감쌉니다 — 응답은 수집기가 새 사이클을 기록하거나 5분 그리드가 넘어갈 때까지 인프로세스에 캐시되며 사용자 간 공유됩니다(ADR-007). CloudWatch 알람/메트릭 또는 사용자별 데이터가 섞인 라우트(reliability, scorecard, alerts, overview, kpis, reports, search)는 응답 캐시 대상에서 제외합니다.
 - 인터랙티브 lens 범위는 15m–7d: `parseLensParams`가 `?buckets`를 [1, 2016]으로 클램프; 36버킷(3시간) 초과 요청은 시간 단위로 양자화되어 — 원시 fan-out 대신 마감된 시간 HFLOW rollup + 실시간 5분 tail로 서빙됩니다(ADR-009, ADR-008의 24h 상한을 대체). 7일 초과/임의 날짜 범위 분석은 Athena 기반 `/api/history`가 담당합니다.
 
 ### 4. 코드 포인터

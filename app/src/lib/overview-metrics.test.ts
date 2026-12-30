@@ -9,7 +9,9 @@ import {
   combineAcrossMonitors,
   errorRateSeries,
   halfWindowDeltaPct,
+  kpiStatus,
   overviewSummary,
+  trafficByMonitor,
 } from './overview-metrics';
 
 const T = ['2026-07-10T00:00:00.000Z', '2026-07-10T00:05:00.000Z', '2026-07-10T00:10:00.000Z',
@@ -190,5 +192,72 @@ describe('errorRateSeries window rules', () => {
   it('sums to hours above 3 h and drops the hour in progress', () => {
     expect(errorRateSeries(flows, { buckets: 288, now }))
       .toEqual([{ t: '2026-12-30T11:00:00Z', retransRate: 0, timeoutRate: 2 }]);
+  });
+});
+
+describe('buildOverviewKpis at hour grain', () => {
+  const now = Date.parse('2026-12-30T12:07:00Z');
+  const H = ['2026-12-30T10:00:00.000Z', '2026-12-30T11:00:00.000Z', '2026-12-30T12:00:00.000Z']; // last is open
+  const metrics: Record<string, NfmSeries> = {
+    'DataTransferred:a': series('DataTransferred', 'a', H, [100, 300, 5]),
+    'Retransmissions:a': series('Retransmissions', 'a', H, [10, 20, 3]),
+    'Timeouts:a': series('Timeouts', 'a', H, [1, 3, 2]),
+    'RoundTripTime:a': series('RoundTripTime', 'a', H, [900, 600, 200]),
+  };
+
+  it('hourly: the open hour is left out of spark, deltaPct and the DataTransferred mean, but kept in the Retransmissions and Timeouts sums', () => {
+    const r = buildOverviewKpis(metrics, { hourly: true, now });
+    expect(r.kpis.dataTransferred).toEqual({ value: 200, deltaPct: 200, spark: [100, 300] });
+    expect(r.kpis.retransmissions).toEqual({ value: 33, deltaPct: 100, spark: [10, 20] });
+    expect(r.kpis.timeouts).toEqual({ value: 6, deltaPct: 200, spark: [1, 3] });
+  });
+
+  it('keeps the open hour in the RTT value and percentiles only', () => {
+    const r = buildOverviewKpis(metrics, { hourly: true, now });
+    expect(r.kpis.rtt.value).toBe(200);
+    expect(r.kpis.rtt.spark).toEqual([900, 600]);
+    expect(r.kpis.rtt.deltaPct).toBeCloseTo(-100 / 3, 6);
+    expect(r.rttP50).toBe(600);
+    expect(r.rttP95).toBe(900);
+  });
+
+  it('with only the open hour: no DataTransferred value or spark, counters keep their sum', () => {
+    const r = buildOverviewKpis({
+      'DataTransferred:a': series('DataTransferred', 'a', [H[2]], [5]),
+      'Retransmissions:a': series('Retransmissions', 'a', [H[2]], [3]),
+    }, { hourly: true, now });
+    expect(r.kpis.dataTransferred).toEqual({ value: null, deltaPct: null, spark: [] });
+    expect(r.kpis.retransmissions).toEqual({ value: 3, deltaPct: null, spark: [] });
+  });
+
+  it('without opts counts every point', () => {
+    expect(buildOverviewKpis(metrics).kpis.dataTransferred.spark).toEqual([100, 300, 5]);
+  });
+});
+
+describe('kpiStatus', () => {
+  it('scales the 1 h thresholds to the range', () => {
+    expect(kpiStatus(1_000, 1_000, 10_000, 12)).toBe('warn');
+    expect(kpiStatus(1_000, 1_000, 10_000, 288)).toBe('ok'); // 24 h scales warn to 24,000
+    expect(kpiStatus(null, 1_000, 10_000, 12)).toBeUndefined();
+  });
+
+  it('is danger at the scaled danger, and scales down below 1 h', () => {
+    expect(kpiStatus(240_000, 1_000, 10_000, 288)).toBe('danger');
+    expect(kpiStatus(250, 1_000, 10_000, 3)).toBe('warn');
+    expect(kpiStatus(249, 1_000, 10_000, 3)).toBe('ok');
+  });
+});
+
+describe('trafficByMonitor', () => {
+  it('gives one DataTransferred series per monitor, by name, points ascending', () => {
+    expect(trafficByMonitor({
+      'DataTransferred:b': series('DataTransferred', 'b', [T[0]], [1]),
+      'Timeouts:a': series('Timeouts', 'a', [T[0]], [9]),
+      'DataTransferred:a': series('DataTransferred', 'a', [T[1], T[0]], [20, 10]),
+    })).toEqual([
+      { label: 'a', points: [{ t: T[0], v: 10 }, { t: T[1], v: 20 }] },
+      { label: 'b', points: [{ t: T[0], v: 1 }] },
+    ]);
   });
 });

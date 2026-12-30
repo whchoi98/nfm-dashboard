@@ -1,11 +1,11 @@
-// Pure reducers for /api/overview. They apply the AWS NFM traffic-summary
+// Pure reducers for /api/overview and /api/kpis. They apply the AWS NFM traffic-summary
 // semantics (§15.4: DataTransferred avg, Retransmissions/Timeouts sum,
 // RoundTripTime min + nearest-rank p50/p95) fleet-wide over a getNfmMetrics()
 // result keyed "<MetricName>:<monitorName>": each metric's series are first
 // combined across monitors into one per-bucket array (the StatDelta sparkline),
 // then reduced to the KPI value; deltaPct compares the window's halves.
 import type { NfmSeries } from './cw-metrics';
-import type { DnsAggregate, FlowEdge } from './types';
+import type { CollectionStatus, Coverage, DnsAggregate, FlowEdge } from './types';
 import { percentile, ratePerGb, type Series } from './analytics/aggregate';
 import { scorecardLens, scoreStatus } from './analytics/scorecard';
 import { efficiencyLens } from './analytics/efficiency';
@@ -25,6 +25,15 @@ export interface OverviewKpis {
   nhi: number | null;
 }
 
+/** /api/kpis: the KPIs of the selected range, in numbers and codes only. */
+export type KpisPayload = OverviewKpis & {
+  buckets: number;
+  traffic: Series[]; // DataTransferred per monitor, bytes per 5 minutes
+  status: CollectionStatus | null; // null = nothing collected yet
+  coverage: Coverage | null;
+  metricsAvailable: boolean; // false when a CloudWatch read failed
+};
+
 // Lab-scale reliability status thresholds shared by the overview KPI tiles and
 // the /monitors card health chips (heuristics like the cost tab's WARN/DANGER_USD
 // — revisit after observing real data).
@@ -32,6 +41,53 @@ export const RETRANS_WARN = 1_000;
 export const RETRANS_DANGER = 10_000;
 export const TIMEOUT_WARN = 1;
 export const TIMEOUT_DANGER = 100;
+
+/**
+ * Tile status over a range of `buckets` 5-min buckets. The thresholds above are
+ * for 1 h (12 buckets) and event sums grow with the range, so they scale with it.
+ */
+export function kpiStatus(
+  value: number | null,
+  warn: number,
+  danger: number,
+  buckets: number,
+): 'ok' | 'warn' | 'danger' | undefined {
+  if (value === null) return undefined;
+  const scale = buckets / 12;
+  return value >= danger * scale ? 'danger' : value >= warn * scale ? 'warn' : 'ok';
+}
+
+const HOUR_MS = 3_600_000;
+const openHourStart = (now: number) => Math.floor(now / HOUR_MS) * HOUR_MS;
+
+/** The series without the hour in progress, whose partial sum would look like a sudden drop. */
+export function closedHours(
+  metrics: Record<string, NfmSeries>,
+  now: number,
+): Record<string, NfmSeries> {
+  const openHour = openHourStart(now);
+  return Object.fromEntries(Object.entries(metrics).map(([key, s]) => {
+    const keep = s.timestamps.map((t) => Date.parse(t) < openHour);
+    return [key, {
+      ...s,
+      timestamps: s.timestamps.filter((_, i) => keep[i]),
+      values: s.values.filter((_, i) => keep[i]),
+    }];
+  }));
+}
+
+/** DataTransferred as one chart series per monitor, by name, points ascending. */
+export function trafficByMonitor(metrics: Record<string, NfmSeries>): Series[] {
+  return Object.values(metrics)
+    .filter((s) => s.metric === 'DataTransferred')
+    .map((s) => ({
+      label: s.monitor,
+      points: s.timestamps
+        .map((t, i) => ({ t, v: s.values[i] }))
+        .sort((a, b) => a.t.localeCompare(b.t)),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const mean = (xs: number[]) => (xs.length === 0 ? 0 : sum(xs) / xs.length);
@@ -71,17 +127,20 @@ export function halfWindowDeltaPct(values: number[]): number | null {
   return ((mean(values.slice(mid)) - prior) / prior) * 100;
 }
 
-function kpiOf(spark: number[], reduce: (xs: number[]) => number): OverviewKpi {
+/** `values` feed the KPI value; `spark` (the same, or less the open hour) the trend. */
+function kpiOf(
+  values: number[],
+  spark: number[],
+  reduce: (xs: number[]) => number,
+): OverviewKpi {
   return {
-    value: spark.length ? reduce(spark) : null,
+    value: values.length ? reduce(values) : null,
     deltaPct: halfWindowDeltaPct(spark),
     spark,
   };
 }
 
 export interface ErrorRatePoint { t: string; retransRate: number; timeoutRate: number; }
-
-const HOUR_MS = 3_600_000;
 
 /**
  * Point a flow bucket belongs to on a window's time axis. Up to 3h it is the
@@ -91,7 +150,7 @@ const HOUR_MS = 3_600_000;
  */
 export function bucketGrouper(buckets: number, now: number): (bucket: string) => string | null {
   if (buckets <= GRAIN_SWITCH_BUCKETS) return (bucket) => bucket;
-  const openHour = Math.floor(now / HOUR_MS) * HOUR_MS;
+  const openHour = openHourStart(now);
   const seen = new Map<string, string | null>(); // a window repeats each bucket thousands of times
   return (bucket) => {
     let point = seen.get(bucket);
@@ -130,8 +189,27 @@ export function errorRateSeries(
     .map(([t, v]) => ({ t, retransRate: ratePerGb(v.retrans, v.bytes), timeoutRate: ratePerGb(v.timeouts, v.bytes) }));
 }
 
-/** /api/overview KPI block: 4 KPIs + pooled RTT percentiles + worst-latest NHI. */
-export function buildOverviewKpis(metrics: Record<string, NfmSeries>): OverviewKpis {
+/**
+ * KPI block: 4 KPIs + pooled RTT percentiles + worst-latest NHI. With `hourly`
+ * the points are hours and the one in progress is left out of the trends and
+ * the DataTransferred mean. It stays in the event sums, and in RTT, where part
+ * of an hour is still a valid sample.
+ */
+export function buildOverviewKpis(
+  metrics: Record<string, NfmSeries>,
+  opts: { hourly?: boolean; now?: number } = {},
+): OverviewKpis {
+  const closed = opts.hourly ? closedHours(metrics, opts.now ?? Date.now()) : metrics;
+  const kpi = (
+    metric: string,
+    combine: 'sum' | 'min',
+    reduce: (xs: number[]) => number,
+    source = metrics,
+  ) => kpiOf(
+    combineAcrossMonitors(source, metric, combine),
+    combineAcrossMonitors(closed, metric, combine),
+    reduce,
+  );
   // Percentiles pool every raw RTT sample (per monitor+bucket), matching the
   // per-monitor trafficSummary(); the KPI value/spark use per-bucket minima.
   const rttPool = Object.values(metrics)
@@ -144,10 +222,10 @@ export function buildOverviewKpis(metrics: Record<string, NfmSeries>): OverviewK
     .map((s) => s.values[s.values.length - 1]);
   return {
     kpis: {
-      dataTransferred: kpiOf(combineAcrossMonitors(metrics, 'DataTransferred', 'sum'), mean),
-      retransmissions: kpiOf(combineAcrossMonitors(metrics, 'Retransmissions', 'sum'), sum),
-      timeouts: kpiOf(combineAcrossMonitors(metrics, 'Timeouts', 'sum'), sum),
-      rtt: kpiOf(combineAcrossMonitors(metrics, 'RoundTripTime', 'min'), (xs) => Math.min(...xs)),
+      dataTransferred: kpi('DataTransferred', 'sum', mean, closed),
+      retransmissions: kpi('Retransmissions', 'sum', sum),
+      timeouts: kpi('Timeouts', 'sum', sum),
+      rtt: kpi('RoundTripTime', 'min', (xs) => Math.min(...xs)),
     },
     rttP50: rttPool.length ? percentile(rttPool, 50) : null,
     rttP95: rttPool.length ? percentile(rttPool, 95) : null,

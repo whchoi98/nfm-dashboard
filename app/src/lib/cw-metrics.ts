@@ -72,20 +72,37 @@ export async function listMonitorNames(): Promise<string[]> {
 }
 
 /**
+ * Hourly DataTransferred sums → mean bytes per 5 minutes, so the value reads in
+ * the same unit at both grains. Averages and event counters stay as they are.
+ */
+export function hourlyToFiveMinuteMean(series: Record<string, NfmSeries>): Record<string, NfmSeries> {
+  return Object.fromEntries(Object.entries(series).map(([key, s]) =>
+    [key, s.metric === 'DataTransferred' ? { ...s, values: s.values.map((v) => v / 12) } : s]));
+}
+
+/**
  * Time series for every AWS/NetworkFlowMonitor metric over the last `minutes`,
  * keyed by `<MetricName>:<monitorName>`. Returns {} when no metrics exist.
+ * At 3600 s the start is moved back to the hour, so the result is whole hours
+ * plus the one in progress.
  */
-export async function getNfmMetrics(minutes = 60): Promise<Record<string, NfmSeries>> {
+export async function getNfmMetrics(
+  minutes = 60,
+  opts: { periodSeconds?: 300 | 3600; now?: number } = {},
+): Promise<Record<string, NfmSeries>> {
+  const { periodSeconds = 300, now = Date.now() } = opts;
   const metrics = await listNfmMetrics();
   if (metrics.length === 0) return {};
-  const end = new Date();
-  const start = new Date(end.getTime() - minutes * 60000);
+  const end = new Date(now);
+  let startMs = now - minutes * 60000;
+  if (periodSeconds === 3600) startMs -= startMs % 3_600_000;
+  const start = new Date(startMs);
   const out: Record<string, NfmSeries> = {};
   for (let i = 0; i < metrics.length; i += 500) { // GetMetricData caps at 500 queries/call
     const chunk = metrics.slice(i, i + 500);
     const queries = chunk.map((m, j) => ({ Id: `m${i + j}`, MetricStat: {
       Metric: { Namespace: NAMESPACE, MetricName: m.MetricName, Dimensions: m.Dimensions },
-      Period: 300, Stat: statFor(m.MetricName ?? '') } }));
+      Period: periodSeconds, Stat: statFor(m.MetricName ?? '') } }));
     let nextToken: string | undefined;
     do {
       const res = await cw().send(new GetMetricDataCommand({ StartTime: start, EndTime: end,
