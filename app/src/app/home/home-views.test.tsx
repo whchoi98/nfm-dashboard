@@ -90,7 +90,7 @@ beforeEach(() => {
   push.mockClear();
   replies = {
     '/api/home': payloadFor,
-    '/api/attention': { items: [] },
+    '/api/attention': { items: [], observed: true, compared: true },
     '/api/alerts': { alarms: [], events: [], unavailable: [] },
     '/api/kpis': (url: string) => ({
       kpis: Object.fromEntries(['dataTransferred', 'retransmissions', 'timeouts', 'rtt']

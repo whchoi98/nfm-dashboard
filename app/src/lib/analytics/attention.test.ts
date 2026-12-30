@@ -178,9 +178,9 @@ const alarming = payload({ alarms: [{ name: 'nfm-dashboard-x', stateValue: 'ALAR
 
 type Input = Parameters<typeof buildAttentionView>[0];
 const view = (over: Partial<Input> = {}) => buildAttentionView({
-  flow: { state: 'ok', items: [] },
+  flow: { state: 'ok', items: [], observed: true, compared: true },
   alerts: { state: 'ok', data: payload() },
-  status: { state: 'ok', stale: false },
+  status: { state: 'ok', stale: false, stats: null },
   namespace: 'all',
   ...over,
 });
@@ -209,7 +209,7 @@ describe('buildAttentionView', () => {
     const signal = two[0].signals[0];
     const many = flowItem('shop/many', 'shop', { severity: 'critical', signals: [signal, signal] });
     const out = view({
-      flow: { state: 'ok', items: [two[0], many] }, alerts: { state: 'ok', data: alarming },
+      flow: { state: 'ok', items: [two[0], many], observed: true, compared: true }, alerts: { state: 'ok', data: alarming },
     });
     expect(out.items.map((i) => i.name)).toEqual(['shop/many', 'nfm-dashboard-x', 'shop/cart']);
     expect(out.notice).toBeNull();
@@ -217,7 +217,7 @@ describe('buildAttentionView', () => {
 
   it('namespace filter hides other namespaces and counts them; alarms and monitors stay visible', () => {
     const out = view({
-      flow: { state: 'ok', items: [...two, flowItem('10.0.0.1', null)] },
+      flow: { state: 'ok', items: [...two, flowItem('10.0.0.1', null)], observed: true, compared: true },
       alerts: { state: 'ok', data: alarming },
       namespace: 'shop',
     });
@@ -227,22 +227,22 @@ describe('buildAttentionView', () => {
 
   it('stale collection drops flow items, keeps alarms, notice is stale', () => {
     const out = view({
-      flow: { state: 'ok', items: two }, alerts: { state: 'ok', data: alarming },
-      status: { state: 'ok', stale: true }, namespace: 'shop',
+      flow: { state: 'ok', items: two, observed: true, compared: true }, alerts: { state: 'ok', data: alarming },
+      status: { state: 'ok', stale: true, stats: null }, namespace: 'shop',
     });
     expect(out.items.map((i) => i.name)).toEqual(['nfm-dashboard-x']);
     expect(out).toMatchObject({ hidden: 0, notice: 'stale' });
   });
 
   it('flow failed → notice failed, never empty', () => {
-    expect(view({ flow: { state: 'failed', items: [] } }).notice).toBe('failed');
+    expect(view({ flow: { state: 'failed', items: [], observed: false, compared: false } }).notice).toBe('failed');
   });
 
   it('loading flows or status shows loading; flow items wait for the status, alarms do not', () => {
-    expect(view({ flow: { state: 'loading', items: [] } }).notice).toBe('loading');
+    expect(view({ flow: { state: 'loading', items: [], observed: false, compared: false } }).notice).toBe('loading');
     const out = view({
-      flow: { state: 'ok', items: two }, alerts: { state: 'ok', data: alarming },
-      status: { state: 'loading', stale: false }, namespace: 'shop',
+      flow: { state: 'ok', items: two, observed: true, compared: true }, alerts: { state: 'ok', data: alarming },
+      status: { state: 'loading', stale: false, stats: null }, namespace: 'shop',
     });
     expect(out.items.map((i) => i.name)).toEqual(['nfm-dashboard-x']);
     expect(out).toMatchObject({ hidden: 0, notice: 'loading' });
@@ -253,8 +253,8 @@ describe('buildAttentionView', () => {
   });
 
   it('status failed with no items → notice failed', () => {
-    expect(view({ status: { state: 'failed', stale: false } }).notice).toBe('failed');
-    const out = view({ flow: { state: 'ok', items: two }, status: { state: 'failed', stale: false } });
+    expect(view({ status: { state: 'failed', stale: false, stats: null } }).notice).toBe('failed');
+    const out = view({ flow: { state: 'ok', items: two, observed: true, compared: true }, status: { state: 'failed', stale: false, stats: null } });
     expect(out.items).toHaveLength(2);
     expect(out.notice).toBeNull();
   });
@@ -267,11 +267,54 @@ describe('buildAttentionView', () => {
   });
 
   it('all ok and nothing hidden → notice empty', () => {
-    expect(view()).toEqual({ items: [], hidden: 0, notice: 'empty', alertsFailed: false });
+    expect(view()).toEqual({
+      items: [], hidden: 0, notice: 'empty', alertsFailed: false,
+      failedQueries: null, notCompared: false, alertsLoading: false,
+    });
   });
 
   it('hidden > 0 and no visible items → notice is not empty', () => {
-    expect(view({ flow: { state: 'ok', items: two }, namespace: 'none' }))
+    expect(view({ flow: { state: 'ok', items: two, observed: true, compared: true }, namespace: 'none' }))
       .toMatchObject({ items: [], hidden: 2, notice: null });
+  });
+
+  const stats = (failed: number, started = 8) =>
+    ({ started, succeeded: started - failed, failed, throttled: 0, rows: 0 });
+  const status = (failed: number, stale = false) => ({ state: 'ok' as const, stale, stats: stats(failed) });
+  const flow = (over: Partial<Input['flow']> = {}): Input['flow'] =>
+    ({ state: 'ok', items: [], observed: true, compared: true, ...over });
+
+  it('all queries of the last cycle failed → failed, and the items of the last hour stay', () => {
+    expect(view({ status: status(8) })).toMatchObject({ notice: 'failed', failedQueries: null });
+    const out = view({ status: status(8), flow: flow({ items: two }) });
+    expect(out.notice).toBe('failed');
+    expect(out.items).toHaveLength(2);
+  });
+
+  it('an empty current hour → failed, never empty', () => {
+    expect(view({ flow: flow({ observed: false, compared: false }) }))
+      .toMatchObject({ notice: 'failed', notCompared: false });
+  });
+
+  it('some failed queries are counted and prevent empty', () => {
+    expect(view({ status: status(3) }))
+      .toMatchObject({ notice: null, failedQueries: { failed: 3, started: 8 } });
+    expect(view({ status: status(3, true) })).toMatchObject({ notice: 'stale', failedQueries: null });
+  });
+
+  it('a cycle without failures, or without queries, allows empty', () => {
+    expect(view({ status: status(0) }).notice).toBe('empty');
+    expect(view({ status: { state: 'ok', stale: false, stats: stats(0, 0) } }).notice).toBe('empty');
+  });
+
+  it('hours that could not be compared are named and prevent empty', () => {
+    expect(view({ flow: flow({ compared: false }) })).toMatchObject({ notice: null, notCompared: true });
+    expect(view({ flow: flow({ compared: false }), status: status(0, true) }).notCompared).toBe(false);
+  });
+
+  it('says that the alarms are still loading only when no notice says it', () => {
+    const alerts = { state: 'loading' as const, data: null };
+    expect(view({ alerts, flow: flow({ items: two }) })).toMatchObject({ notice: null, alertsLoading: true });
+    expect(view({ alerts })).toMatchObject({ notice: 'loading', alertsLoading: false });
   });
 });

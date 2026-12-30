@@ -46,6 +46,9 @@ const kpis = (buckets: number, over: Record<string, unknown> = {}) => ({
   rttP50: null, rttP95: null, nhi: 0, buckets, traffic: [], status: null, coverage: null,
   metricsAvailable: true, ...over,
 });
+/** What /api/attention answers for two complete hours. */
+const attention = (items: AttentionItem[]) => ({ items, observed: true, compared: true });
+const stats = (failed: number) => ({ started: 8, succeeded: 8 - failed, failed, throttled: 0, rows: 0 });
 const infraHome = (buckets: number) => ({
   view: 'infra', buckets, errorRates: [], monthlyUsd: 12, billedRatio: 0.5,
   instances: { rows: [], excludedShare: null }, billed: [],
@@ -71,7 +74,7 @@ const cycleTime = new Date(CYCLE).toLocaleTimeString([], {
 
 beforeEach(() => {
   replies = {
-    '/api/attention': { items: [cart] },
+    '/api/attention': attention([cart]),
     '/api/alerts': { alarms: [], events: [], unavailable: [] },
     '/api/kpis': (url: string) => kpis(Number(new URL(url, 'http://x').searchParams.get('buckets'))),
     '/api/status': { cycleTs: CYCLE, stats: null, ageSeconds: 60 },
@@ -188,7 +191,7 @@ describe('role tabs', () => {
 
 describe('attention list', () => {
   it('shows 5 rows, expands in place with 모두 보기 and collapses again', async () => {
-    replies['/api/attention'] = { items: Array.from({ length: 7 }, (_, i) => item(`shop/s${i}`)) };
+    replies['/api/attention'] = attention(Array.from({ length: 7 }, (_, i) => item(`shop/s${i}`)));
     await renderHome();
     expect(rows()).toHaveLength(5);
     const more = button(card(), '모두 보기');
@@ -204,8 +207,7 @@ describe('attention list', () => {
   });
 
   it('states the compared period and shows severity as icon and word, and every signal', async () => {
-    replies['/api/attention'] = {
-      items: [
+    replies['/api/attention'] = attention([
         cart,
         item('shop/gone', {
           signals: [signal({ kind: 'missing', metric: 'DATA_TRANSFERRED', value: 0, baseline: 60e6, changePct: -100 })],
@@ -213,8 +215,7 @@ describe('attention list', () => {
         item('shop/both', {
           signals: [signal({ kind: 'composite', metric: null, value: 4, baseline: 1, changePct: -60 })],
         }),
-      ],
-    };
+    ]);
     await renderHome();
     expect(within(card()).getByText('최근 1시간과 직전 1시간')).toBeTruthy();
     const critical = row('shop/cart');
@@ -229,9 +230,8 @@ describe('attention list', () => {
   });
 
   it('원인 보기 opens the panel for a flow item; the network link has range=1h and Escape returns focus', async () => {
-    replies['/api/attention'] = {
-      items: [cart, item('i-0abc', { key: 'instance:i-0abc', kind: 'instance', namespace: null })],
-    };
+    replies['/api/attention'] = attention(
+      [cart, item('i-0abc', { key: 'instance:i-0abc', kind: 'instance', namespace: null })]);
     await renderHome();
     const cause = button(row('shop/cart'), '원인 보기');
     cause.focus();
@@ -274,11 +274,11 @@ describe('attention list', () => {
   it('the panel follows the poll and, when its item is gone, focus goes to the heading', async () => {
     await renderHome();
     fireEvent.click(button(row('shop/cart'), '원인 보기'));
-    replies['/api/attention'] = { items: [{ ...cart, signals: [signal({ value: 77 })] }] };
+    replies['/api/attention'] = attention([{ ...cart, signals: [signal({ value: 77 })] }]);
     await refresh();
     expect(screen.getByRole('dialog').textContent).toContain('77.0/GB');
 
-    replies['/api/attention'] = { items: [] };
+    replies['/api/attention'] = attention([]);
     await refresh();
     expect(screen.queryByRole('dialog')).toBeNull();
     const heading = screen.getByRole('heading', { name: '지금 확인할 것' });
@@ -287,7 +287,7 @@ describe('attention list', () => {
   });
 
   it('원인 보기 is a link to /alerts for an alarm and to the monitor for a monitor', async () => {
-    replies['/api/attention'] = { items: [] };
+    replies['/api/attention'] = attention([]);
     replies['/api/alerts'] = {
       alarms: [{ name: 'high-retrans', stateValue: 'ALARM' }],
       events: [{ kind: 'nhi', detail: 'a b' }],
@@ -325,14 +325,14 @@ describe('attention list', () => {
   });
 
   it('empty, stale and failed show three different messages; empty shows the collection time', async () => {
-    replies['/api/attention'] = { items: [] };
+    replies['/api/attention'] = attention([]);
     await renderHome();
     expect(card().textContent).toContain('확인할 항목이 없습니다');
     expect(card().textContent).toContain(`수집 ${cycleTime}`);
     cleanup();
 
     replies['/api/status'] = { cycleTs: CYCLE, stats: null, ageSeconds: 3600 };
-    replies['/api/attention'] = { items: [cart] };
+    replies['/api/attention'] = attention([cart]);
     await renderHome();
     expect(card().textContent).toContain('수집이 지연되어 확인하지 못했습니다');
     expect(card().textContent).not.toContain('확인할 항목이 없습니다');
@@ -355,7 +355,7 @@ describe('attention list', () => {
   });
 
   it('a status error is not read as fresh data', async () => {
-    replies['/api/attention'] = { items: [] };
+    replies['/api/attention'] = attention([]);
     delete replies['/api/status'];
     await renderHome();
     expect(within(card()).getByText('확인하지 못했습니다')).toBeTruthy();
@@ -378,6 +378,57 @@ describe('attention list', () => {
     expect(rows()).toHaveLength(1);
     const q = new URLSearchParams(window.location.search);
     expect([q.get('namespace'), q.get('range')]).toEqual(['all', '24h']);
+  });
+});
+
+describe('attention list: what was not checked', () => {
+  const withStatus = (failed: number) =>
+    ({ cycleTs: CYCLE, stats: stats(failed), ageSeconds: 60 });
+  const empty = '확인할 항목이 없습니다';
+
+  it('never says empty when every query of the last cycle failed, and keeps the items', async () => {
+    replies['/api/attention'] = attention([]);
+    replies['/api/status'] = withStatus(8);
+    await renderHome();
+    expect(within(card()).getByText('확인하지 못했습니다')).toBeTruthy();
+    expect(card().textContent).not.toContain(empty);
+    cleanup();
+
+    replies['/api/attention'] = attention([cart]);
+    await renderHome();
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('counts the failed queries', async () => {
+    replies['/api/attention'] = attention([]);
+    replies['/api/status'] = withStatus(3);
+    await renderHome();
+    expect(card().textContent).toContain('마지막 수집에서 쿼리 8건 중 3건이 실패해 일부를 확인하지 못했습니다');
+    expect(card().textContent).not.toContain(empty);
+  });
+
+  it('says that changes were not compared', async () => {
+    replies['/api/attention'] = { items: [], observed: true, compared: false };
+    await renderHome();
+    expect(card().textContent).toContain('최근 2시간의 데이터가 부족해 증감은 비교하지 않았습니다');
+    expect(card().textContent).not.toContain(empty);
+  });
+
+  it('says that the alarms are still being checked beside the flow items', async () => {
+    replies['/api/alerts'] = () => new Promise(() => {});
+    await renderHome();
+    expect(rows()).toHaveLength(1);
+    expect(card().textContent).toContain('CloudWatch 경보를 확인하는 중입니다');
+  });
+
+  it('says that the category filter does not apply, only while one is set', async () => {
+    const note = '범주 필터는 이 목록에 적용되지 않습니다';
+    await renderHome();
+    expect(card().textContent).not.toContain(note);
+    await act(async () =>
+      fireEvent.change(screen.getByLabelText('카테고리'), { target: { value: 'INTER_AZ' } }));
+    expect(card().textContent).toContain(note);
+    expect(rows()).toHaveLength(1);
   });
 });
 

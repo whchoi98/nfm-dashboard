@@ -4,7 +4,7 @@
 // server modules (cw-alarms, cw-metrics, ddb).
 import type { AlertEvent } from '../alerts';
 import type { AlarmState } from '../cw-alarms';
-import type { EndpointInfo, FlowEdge, MetricName } from '../types';
+import type { CycleStats, EndpointInfo, FlowEdge, MetricName } from '../types';
 import { entityKey, RETRANS_RATE_DANGER } from './aggregate';
 import { detectAnomalies, type AnomalyOpts } from './anomalies';
 import { compositeConditions } from './composite-conditions';
@@ -160,6 +160,12 @@ export interface AttentionView {
   /** 'empty' only when every source was checked and nothing was hidden. */
   notice: 'loading' | 'empty' | 'stale' | 'failed' | null;
   alertsFailed: boolean;
+  /** Some, not all, queries of the last collection failed. */
+  failedQueries: { failed: number; started: number } | null;
+  /** The two hours were too incomplete to compare, so no change was looked for. */
+  notCompared: boolean;
+  /** Alarms are still loading and no notice says so. */
+  alertsLoading: boolean;
 }
 
 /** An ALARM alarm or a degraded monitor: critical, and above any measured magnitude. */
@@ -173,9 +179,10 @@ function alertItem(kind: 'alarm' | 'monitor', name: string): AttentionItem {
 
 /** What the list shows, given how far each of its three sources got. */
 export function buildAttentionView(input: {
-  flow: { state: SourceState; items: AttentionItem[] };
+  /** `observed`: the last hour holds data; `compared`: both hours were complete enough. */
+  flow: { state: SourceState; items: AttentionItem[]; observed: boolean; compared: boolean };
   alerts: { state: SourceState; data: AlertsPayload | null };
-  status: { state: SourceState; stale: boolean };
+  status: { state: SourceState; stale: boolean; stats: CycleStats | null };
   namespace: string;
 }): AttentionView {
   const { flow, alerts, status, namespace } = input;
@@ -191,15 +198,31 @@ export function buildAttentionView(input: {
   const items = [...alarms, ...monitors, ...shown].sort(byUrgency);
   const alertsFailed = alerts.state === 'failed' || (alerts.data?.unavailable.length ?? 0) > 0;
 
+  // A cycle whose queries all failed still writes a new cycleTs, so its age says nothing.
+  const stats = status.state === 'ok' ? status.stats : null;
+  const collectedNothing = stats !== null && stats.started > 0 && stats.succeeded === 0;
+
   const notice = ((): AttentionView['notice'] => {
     if (flow.state === 'failed') return 'failed';
     if (stale) return 'stale';
     if (flow.state === 'loading' || status.state === 'loading') return 'loading';
+    if (collectedNothing || !flow.observed) return 'failed';
     if (items.length > 0) return null;
     if (alerts.state === 'loading') return 'loading';
     if (status.state === 'failed') return 'failed';
-    return hidden === 0 && !alertsFailed ? 'empty' : null;
+    const checkedAll = hidden === 0 && !alertsFailed && flow.compared && (stats?.failed ?? 0) === 0;
+    return checkedAll ? 'empty' : null;
   })();
 
-  return { items, hidden, notice, alertsFailed };
+  return {
+    items,
+    hidden,
+    notice,
+    alertsFailed,
+    failedQueries: stats && !stale && !collectedNothing && stats.failed > 0
+      ? { failed: stats.failed, started: stats.started }
+      : null,
+    notCompared: flow.state === 'ok' && flow.observed && !stale && !flow.compared,
+    alertsLoading: alerts.state === 'loading' && notice === null,
+  };
 }

@@ -53,6 +53,7 @@ function Home() {
       <AttentionCard
         status={status}
         namespace={filters.namespace}
+        category={filters.category}
         ready={ready}
         onClearNamespace={() => setFilter('namespace', 'all')}
       />

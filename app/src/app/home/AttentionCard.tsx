@@ -28,27 +28,39 @@ const textButtonCls =
 export default function AttentionCard({
   status,
   namespace,
+  category,
   ready,
   onClearNamespace,
 }: {
   status: Polling<StatusPayload>;
   namespace: string;
+  /** This list does not follow it, which the card says while one is set. */
+  category: string;
   /** False until the saved filters and settings are read. */
   ready: boolean;
   onClearNamespace: () => void;
 }) {
   const { t } = useLanguage();
   const { settings } = useSettings();
-  const flow = usePolling<{ items: AttentionItem[] }>(
+  const flow = usePolling<{ items: AttentionItem[]; observed: boolean; compared: boolean }>(
     ready
       ? `/api/attention?retrans=${settings.retransThreshold}&timeout=${settings.timeoutThreshold}&sigma=${settings.anomalySigma}`
       : null,
   );
   const alerts = usePolling<AlertsPayload>('/api/alerts');
   const view = buildAttentionView({
-    flow: { state: stateOf(flow), items: flow.data?.items ?? [] },
+    flow: {
+      state: stateOf(flow),
+      items: flow.data?.items ?? [],
+      observed: flow.data?.observed ?? false,
+      compared: flow.data?.compared ?? false,
+    },
     alerts: { state: stateOf(alerts), data: alerts.data },
-    status: { state: stateOf(status), stale: status.data ? isStale(status.data) : false },
+    status: {
+      state: stateOf(status),
+      stale: status.data ? isStale(status.data) : false,
+      stats: status.data?.stats ?? null,
+    },
     namespace,
   });
 
@@ -119,8 +131,16 @@ export default function AttentionCard({
             ) : null}
           </p>
         ) : null}
-        {view.alertsFailed ? (
-          <p className="text-sm text-ink/70 dark:text-white/70">{t('home.attention.alertsFailed')}</p>
+        {[
+          view.failedQueries ? t('home.attention.partial', view.failedQueries) : null,
+          view.notCompared ? t('home.attention.notCompared') : null,
+          view.alertsFailed ? t('home.attention.alertsFailed') : null,
+          view.alertsLoading ? t('home.attention.alertsLoading') : null,
+        ].map((line) => (line ? (
+          <p key={line} className="text-sm text-ink/70 dark:text-white/70">{line}</p>
+        ) : null))}
+        {category !== 'all' ? (
+          <p className="text-xs text-ink/60 dark:text-white/60">{t('home.attention.categoryIgnored')}</p>
         ) : null}
 
         {rows.length > 0 ? (
