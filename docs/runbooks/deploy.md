@@ -16,7 +16,7 @@ The procedure for shipping a change to the live NFM Dashboard
 stack(s), verifying the rollout, running the smoke test, and rolling back.
 
 This runbook covers the ECS deployment, which is what production runs on. An EKS
-target is prepared and not deployed; moving to it is a separate procedure, the
+target runs next to it without user traffic; moving to it is a separate procedure, the
 [EKS cutover runbook](eks-cutover.md).
 
 > **Warning:** until `feat/eks-migration` is merged, deploy `NfmDash-App` and
@@ -157,8 +157,8 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 `<ACCOUNT_ID>`, 리전 `ap-northeast-2`)에 변경을 배포하는 절차. 아티팩트 빌드,
 영향받는 CDK 스택 배포, 롤아웃 검증, 스모크 테스트 실행, 롤백을 다룬다.
 
-이 런북은 지금 운영이 동작하는 ECS 배포를 다룬다. EKS 구성은 준비만 됐고
-배포하지 않았으며 옮기는 절차는 따로 [EKS 전환 런북](eks-cutover.md)에 있다.
+이 런북은 지금 운영이 동작하는 ECS 배포를 다룬다. EKS 구성은 ECS와 나란히
+배포됐고 사용자 요청은 아직 받지 않으며 옮기는 절차는 따로 [EKS 전환 런북](eks-cutover.md)에 있다.
 
 > **주의:** `feat/eks-migration`이 병합될 때까지 `NfmDash-App`과 `NfmDash-Ops`는
 > 그 브랜치에서만 배포한다. 다른 브랜치에는 별칭, 인증서, `originTarget`이 없어

@@ -7,7 +7,7 @@
 ## English
 
 ### 1. Overview
-All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScript): seven stacks instantiated from `bin/nfm-dashboard.ts` (plus the temporary `NfmDash-EksTest`), env pinned to account `<ACCOUNT_ID>` / `ap-northeast-2`. Production runs on ECS (`NfmDash-App`). The EKS target (`NfmDash-Eks` and `k8s/`) is prepared and not deployed; see the [cutover runbook](../runbooks/eks-cutover.md).
+All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScript): seven stacks instantiated from `bin/nfm-dashboard.ts` (plus the temporary `NfmDash-EksTest`), env pinned to account `<ACCOUNT_ID>` / `ap-northeast-2`. Production runs on ECS (`NfmDash-App`). The EKS target (`NfmDash-Eks` and `k8s/`) is deployed next to it and gets no user traffic yet; see the [cutover runbook](../runbooks/eks-cutover.md).
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -15,7 +15,7 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 | CDK app entry | `infra/bin/nfm-dashboard.ts` | Instantiates the stacks; App, Ops, Eks and EksTest are wired by `buildAppStacks` |
 | Origin selection | `infra/lib/app-stacks.ts` | Context `originTarget` (`ecs` or `eks`, no default in code, `cdk.json` holds `ecs`) picks the CloudFront origin and the ALB that Ops watches |
 | Shared distribution settings | `infra/lib/dashboard-distribution.ts` | Behaviors, origin timeouts, origin-verify header and secret name |
-| EKS stack | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks` (not deployed): internal ALB, target group, CloudFront VPC origin, Pod Identity role |
+| EKS stack | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks` (no user traffic yet): internal ALB, target group, CloudFront VPC origin, Pod Identity role |
 | Test distribution stack | `infra/lib/eks-test-distribution-stack.ts` | `NfmDash-EksTest`: temporary, only with `-c testDistribution=true` |
 | Data stack | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB tables + collector Lambda + schedule + flow-archive pipeline (DDB Streams → transform Lambda → Firehose Parquet → S3 + Glue/Athena) |
 | Onboarding stack | `infra/lib/nfm-onboarding-stack.ts` | `NfmDash-Onboarding`: NFM monitor onboarding resources |
@@ -48,7 +48,7 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 ## 한국어
 
 ### 1. 개요
-모든 AWS 리소스는 `infra` 워크스페이스에서 AWS CDK v2(TypeScript)로 정의된다. `bin/nfm-dashboard.ts`에서 7개 스택(임시 `NfmDash-EksTest` 제외)을 생성하며, env는 계정 `<ACCOUNT_ID>` / `ap-northeast-2`로 고정. 운영은 ECS(`NfmDash-App`)에서 동작한다. EKS 구성(`NfmDash-Eks`와 `k8s/`)은 준비만 됐고 배포하지 않았다. [전환 런북](../runbooks/eks-cutover.md) 참조.
+모든 AWS 리소스는 `infra` 워크스페이스에서 AWS CDK v2(TypeScript)로 정의된다. `bin/nfm-dashboard.ts`에서 7개 스택(임시 `NfmDash-EksTest` 제외)을 생성하며, env는 계정 `<ACCOUNT_ID>` / `ap-northeast-2`로 고정. 운영은 ECS(`NfmDash-App`)에서 동작한다. EKS 구성(`NfmDash-Eks`와 `k8s/`)은 ECS와 나란히 배포됐고 사용자 요청은 아직 받지 않는다. [전환 런북](../runbooks/eks-cutover.md) 참조.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
@@ -56,7 +56,7 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 | CDK 앱 엔트리 | `infra/bin/nfm-dashboard.ts` | 스택 생성; App, Ops, Eks, EksTest는 `buildAppStacks`가 연결 |
 | 원본 선택 | `infra/lib/app-stacks.ts` | context `originTarget`(`ecs` 또는 `eks`, 코드에 기본값 없음, `cdk.json`의 값은 `ecs`)이 CloudFront 원본과 Ops가 보는 ALB를 정한다 |
 | 공용 배포판 설정 | `infra/lib/dashboard-distribution.ts` | 캐시 동작, 원본 타임아웃, origin-verify 헤더와 비밀값 이름 |
-| EKS 스택 | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`(미배포): 내부 ALB, 대상 그룹, CloudFront VPC Origin, Pod Identity 역할 |
+| EKS 스택 | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`(사용자 요청은 아직 받지 않음): 내부 ALB, 대상 그룹, CloudFront VPC Origin, Pod Identity 역할 |
 | 임시 배포판 스택 | `infra/lib/eks-test-distribution-stack.ts` | `NfmDash-EksTest`: `-c testDistribution=true`일 때만 생성하는 임시 스택 |
 | Data 스택 | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB 테이블 + collector Lambda + 스케줄 + flow 아카이브 파이프라인(DDB Streams → transform Lambda → Firehose Parquet → S3 + Glue/Athena) |
 | Onboarding 스택 | `infra/lib/nfm-onboarding-stack.ts` | `NfmDash-Onboarding`: NFM 모니터 온보딩 리소스 |

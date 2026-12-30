@@ -9,7 +9,7 @@
 ### 1. Overview
 Runtime infrastructure for the dashboard: a Next.js container image (linux/arm64) runs on ECS Fargate behind an ALB, fronted by CloudFront with Cognito Hosted UI auth, plus CloudWatch operational alarms. Live at https://dv4r4bnlhlpcx.cloudfront.net (account `<ACCOUNT_ID>`, `ap-northeast-2`).
 
-Production runs on ECS. An EKS target (CloudFront, VPC origin, internal ALB, two pods on `icn-eks-01`) is prepared and not deployed; see [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md) and the [cutover runbook](../runbooks/eks-cutover.md).
+Production runs on ECS. An EKS target (CloudFront, VPC origin, internal ALB, two pods on `icn-eks-01`) is deployed next to it and gets no user traffic yet; see [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md) and the [cutover runbook](../runbooks/eks-cutover.md).
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -19,8 +19,8 @@ Production runs on ECS. An EKS target (CloudFront, VPC origin, internal ALB, two
 | Ops alarms stack | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: CloudWatch alarms on the ALB / target group from AppStack |
 | Image build script | `scripts/build-push.sh` | Builds and pushes the app image to ECR (tag = git sha) |
 | Smoke test | `scripts/smoke.sh`, `e2e/smoke.spec.ts` | Playwright e2e smoke against the live CloudFront URL |
-| EKS stack (not deployed) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: internal ALB in `icn-vpc-01`, CloudFront VPC origin, pod role |
-| Kubernetes manifest (not applied) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding and PodDisruptionBudget; see `k8s/CLAUDE.md` |
+| EKS stack (no user traffic yet) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: internal ALB in `icn-vpc-01`, CloudFront VPC origin, pod role |
+| Kubernetes manifest (no user traffic yet) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding and PodDisruptionBudget; see `k8s/CLAUDE.md` |
 | EKS scripts | `scripts/deploy-eks.sh`, `scripts/verify-origin.sh` | Apply the manifest; check a dashboard address |
 
 ### 3. Key Decisions
@@ -45,7 +45,7 @@ Production runs on ECS. An EKS target (CloudFront, VPC origin, internal ALB, two
 ### 1. 개요
 대시보드 런타임 인프라: Next.js 컨테이너 이미지(linux/arm64)가 ALB 뒤 ECS Fargate에서 실행되고, CloudFront + Cognito Hosted UI 인증으로 프론팅되며, CloudWatch 운영 알람이 붙는다. 라이브: https://dv4r4bnlhlpcx.cloudfront.net (계정 `<ACCOUNT_ID>`, `ap-northeast-2`).
 
-운영은 ECS에서 동작한다. EKS 구성(CloudFront, VPC Origin, 내부 ALB, `icn-eks-01`의 Pod 2개)은 준비만 됐고 배포하지 않았다. [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md)와 [전환 런북](../runbooks/eks-cutover.md) 참조.
+운영은 ECS에서 동작한다. EKS 구성(CloudFront, VPC Origin, 내부 ALB, `icn-eks-01`의 Pod 2개)은 ECS와 나란히 배포됐고 사용자 요청은 아직 받지 않는다. [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md)와 [전환 런북](../runbooks/eks-cutover.md) 참조.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
@@ -55,8 +55,8 @@ Production runs on ECS. An EKS target (CloudFront, VPC origin, internal ALB, two
 | Ops 알람 스택 | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: AppStack의 ALB/타깃그룹에 대한 CloudWatch 알람 |
 | 이미지 빌드 스크립트 | `scripts/build-push.sh` | 앱 이미지를 ECR에 빌드/푸시 (태그 = git sha) |
 | 스모크 테스트 | `scripts/smoke.sh`, `e2e/smoke.spec.ts` | 라이브 CloudFront URL 대상 Playwright e2e 스모크 |
-| EKS 스택(미배포) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: `icn-vpc-01`의 내부 ALB, CloudFront VPC Origin, Pod 역할 |
-| Kubernetes 매니페스트(미적용) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding, PodDisruptionBudget. `k8s/CLAUDE.md` 참조 |
+| EKS 스택(사용자 요청은 아직 받지 않음) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: `icn-vpc-01`의 내부 ALB, CloudFront VPC Origin, Pod 역할 |
+| Kubernetes 매니페스트(사용자 요청은 아직 받지 않음) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding, PodDisruptionBudget. `k8s/CLAUDE.md` 참조 |
 | EKS 스크립트 | `scripts/deploy-eks.sh`, `scripts/verify-origin.sh` | 매니페스트 적용, 대시보드 주소 확인 |
 
 ### 3. 주요 결정

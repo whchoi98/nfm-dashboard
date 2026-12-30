@@ -19,8 +19,8 @@ Live: https://dv4r4bnlhlpcx.cloudfront.net (Cognito login). AWS account `<ACCOUN
 ```
 app/          - Next.js 16 dashboard (src/app pages incl. /history (+ history-sort.ts col sniffing) & /topology force graph (+ focus-param.ts ?focus= deep-link) & /network (+ ns-param.ts ?ns= deep-link), src/app/api incl. history/, src/lib incl. athena.ts + use-sortable.ts (sortable tables) + graph-focus.ts/graph-layout.ts (topology ego-network + deterministic layout) + analytics/composite-conditions.ts (G5 multi-signal breaches) + analytics/port-mix.ts (G1 port labels for the network `port` scope), src/components incl. layout/ left Sidebar+Topbar nav, SortableHeader.tsx, PageIntro.tsx (per-page 개요/기능 intro box on all 17 pages), analytics/AnomalyDetailPanel.tsx (row-select slide-over) & topology/NetworkGraph.tsx; insights/tabs/DnsTab.tsx ResolverCompare (G3 CoreDNS vs Route53 Resolver))
 collector/    - NFM data-collector Lambda (5-min cycle → dist/handler.mjs) + archive-transform.ts (DDB Stream → Firehose, → dist/archive-transform.mjs)
-infra/        - CDK stacks: NfmDash-Data (incl. flow-archive pipeline: DDB Stream → Firehose → S3 Parquet → Glue/Athena) / Onboarding / AgentCore / App / Ops / Dns / Eks (prepared, not deployed)
-k8s/          - dashboard manifests for icn-eks-01 (prepared, not applied; production runs on ECS, cutover: docs/runbooks/eks-cutover.md)
+infra/        - CDK stacks: NfmDash-Data (incl. flow-archive pipeline: DDB Stream → Firehose → S3 Parquet → Glue/Athena) / Onboarding / AgentCore / App / Ops / Dns / Eks (deployed next to ECS, no user traffic yet)
+k8s/          - dashboard manifests for icn-eks-01 (applied, no user traffic yet; production runs on ECS, cutover: docs/runbooks/eks-cutover.md)
 scripts/      - build-push.sh (ECR image), smoke.sh (e2e), setup-gateway.sh
 tools/        - AgentCore MCP tool Lambdas (Python: nfm_mcp, ddb_mcp, network_mcp) + create_gateway.py
 onboarding/   - NFM / CoreDNS onboarding scripts (Python)

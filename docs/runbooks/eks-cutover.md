@@ -12,7 +12,7 @@
 ## Overview
 Moves production from ECS Fargate to pods on `icn-eks-01`, keeping the same CloudFront distribution and domain.
 
-**Production runs on ECS now. Nothing below has been deployed. Every step changes AWS or the cluster and needs its own approval.**
+**Production runs on ECS now. Steps 1 to 3 were done on 2026-12-30: the pods run next to ECS and get no user traffic. Every step changes AWS or the cluster and needs its own approval.**
 
 For each step: tell the approver what changes and how to undo it, get approval, create the change set, inspect it, execute it, verify, report the result. Background: [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md), [design](../superpowers/specs/2026-12-30-eks-migration-design.md), [implementation plan](../superpowers/plans/2026-12-30-eks-migration.md). Scripts: [scripts/CLAUDE.md](../../scripts/CLAUDE.md), manifests: [k8s/CLAUDE.md](../../k8s/CLAUDE.md).
 
@@ -422,15 +422,17 @@ bash scripts/verify-origin.sh https://nfm.whchoi.net     # today's numbers on EC
 bash scripts/verify-origin.sh "$TEST_URL"                # the pods
 ```
 
-**Expected:** all checks pass. Record the 7-day time of the pods next to production. Baseline, measured once on 2026-12-30 on ECS with `scripts/verify-origin.sh`:
+**Expected:** all checks pass. Record the 7-day time of the pods next to production. Measured on 2026-12-30 with `scripts/verify-origin.sh`, one run each, so small differences mean nothing (chat times depend on the model):
 
-| Request | Time |
-|---|---|
-| scorecard | 0.20 s |
-| 7-day cost | 22.54 s |
-| history | 1.73 s |
-| chat, first chunk | 7.54 s |
-| chat, total | 9.40 s |
+| Request | ECS, before step 1 | ECS, step 3 | Pods, step 3 |
+|---|---|---|---|
+| scorecard | 0.20 s | 0.05 s | 1.54 s (first request) |
+| 7-day cost | 22.54 s | 28.28 s | 22.78 s |
+| history | 1.73 s | 1.72 s | 1.73 s |
+| chat, first chunk | 7.54 s | 3.72 s | 6.92 s |
+| chat, total | 9.40 s | 5.45 s | 8.47 s |
+
+The read APIs (23 addresses) answered with the same status and size as production, and all pages loaded without an error. The pod role has every permission of the ECS task role except the DynamoDB writes, which the app does not use.
 
 `verify-origin.sh` fails when the chat answers without a tool. A tool that fails after it was called is not detected.
 
@@ -446,7 +448,7 @@ kubectl --context icn-eks-01 -n nfm-dashboard delete pod <one-pod-name>
 kubectl --context icn-eks-01 -n nfm-dashboard rollout status deployment/nfm-dashboard   # then repeat with the other original pod
 ```
 
-**Expected:** `60 200` both times.
+**Expected:** `60 200` both times. Observed on 2026-12-30: `60 200` both times, also for 60 reads with a login each time; the replacement was ready after 20 s and 41 s.
 
 **Chat while the pods are replaced**
 
@@ -461,12 +463,12 @@ kubectl --context icn-eks-01 -n nfm-dashboard rollout restart deployment/nfm-das
 kubectl --context icn-eks-01 -n nfm-dashboard rollout status deployment/nfm-dashboard
 ```
 
-**Expected:** the stream ends with `event: done` and has no `event: error`. An answer that ends within the 20 s of `preStop` does not test the shutdown; ask for a longer one. If the stream is cut, raise `preStop` to 305 s in `k8s/nfm-dashboard.yaml` and the expected value in `infra/test/k8s-manifest.test.ts`, run `deploy-eks.sh` and test again.
+**Expected:** the stream ends with `event: done` and has no `event: error`. An answer that ends within the 20 s of `preStop` does not test the shutdown; ask for a longer one. If the stream is cut, raise `preStop` to 305 s in `k8s/nfm-dashboard.yaml` and the expected value in `infra/test/k8s-manifest.test.ts`, run `deploy-eks.sh` and test again. Observed on 2026-12-30 with two answers at once: both ended with `event: done`, and one went on for about 40 s after its pod began to terminate, 20 s longer than `preStop`. `preStop` stays at 20 s.
 
 **Delete the temporary stack (this is also the rollback):**
 
 ```bash
-(cd infra && npx cdk destroy NfmDash-EksTest --exclusively -c testDistribution=true -c imageTag=unused)
+(cd infra && npx cdk destroy NfmDash-EksTest --exclusively --force -c testDistribution=true -c imageTag=unused)
 rm -f e2e/.auth.json
 rm -f e2e/test-results/*/error-context.md
 ```
@@ -836,7 +838,7 @@ Only if `/login` still returns 403 after the wait, CloudFront holds the new valu
 ## 개요
 CloudFront 배포판과 도메인은 그대로 두고 운영을 ECS Fargate에서 `icn-eks-01`의 Pod로 옮깁니다.
 
-**지금 운영은 ECS에서 동작합니다. 아래 작업은 하나도 배포하지 않았습니다. 모든 단계는 AWS나 클러스터를 변경하므로 단계마다 따로 승인을 받습니다.**
+**지금 운영은 ECS에서 동작합니다. 1~3단계는 2026-12-30에 마쳤습니다. Pod는 ECS와 나란히 동작하며 사용자 요청을 받지 않습니다. 모든 단계는 AWS나 클러스터를 변경하므로 단계마다 따로 승인을 받습니다.**
 
 단계마다 바꿀 대상과 되돌리는 방법을 알리고 승인을 받은 뒤, 변경 세트를 만들어 확인하고 실행한 다음 결과를 점검해 보고합니다. 배경은 [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md), [설계 문서](../superpowers/specs/2026-12-30-eks-migration-design.md), [구현 계획](../superpowers/plans/2026-12-30-eks-migration.md)에 있습니다. 스크립트는 [scripts/CLAUDE.md](../../scripts/CLAUDE.md), 매니페스트는 [k8s/CLAUDE.md](../../k8s/CLAUDE.md)를 봅니다.
 
@@ -1246,15 +1248,17 @@ bash scripts/verify-origin.sh https://nfm.whchoi.net     # today's numbers on EC
 bash scripts/verify-origin.sh "$TEST_URL"                # the pods
 ```
 
-**기대 결과:** 모두 통과합니다. Pod의 7일 조회 시간을 운영 값과 함께 기록합니다. 아래는 2026-12-30에 ECS를 대상으로 `scripts/verify-origin.sh`를 한 번 실행해 측정한 기준값입니다.
+**기대 결과:** 모두 통과합니다. Pod의 7일 조회 시간을 운영 값과 함께 기록합니다. 아래는 2026-12-30에 `scripts/verify-origin.sh`를 한 번씩 실행해 측정한 값입니다. 한 번씩만 측정했으므로 작은 차이에는 의미가 없고, 채팅 시간은 모델 응답에 따라 달라집니다.
 
-| 요청 | 시간 |
-|---|---|
-| scorecard | 0.20 s |
-| 7일 cost | 22.54 s |
-| history | 1.73 s |
-| 채팅 첫 chunk | 7.54 s |
-| 채팅 전체 | 9.40 s |
+| 요청 | ECS, 1단계 전 | ECS, 3단계 | Pod, 3단계 |
+|---|---|---|---|
+| scorecard | 0.20 s | 0.05 s | 1.54 s (첫 요청) |
+| 7일 cost | 22.54 s | 28.28 s | 22.78 s |
+| history | 1.73 s | 1.72 s | 1.73 s |
+| 채팅 첫 chunk | 7.54 s | 3.72 s | 6.92 s |
+| 채팅 전체 | 9.40 s | 5.45 s | 8.47 s |
+
+조회 API(주소 23개)는 운영과 같은 상태 코드와 크기로 응답했고, 모든 화면이 오류 없이 열렸습니다. Pod 역할에는 앱이 쓰지 않는 DynamoDB 쓰기를 뺀 ECS 태스크 역할의 모든 권한이 있습니다.
 
 `verify-origin.sh`는 채팅이 도구 없이 답하면 실패합니다. 호출한 뒤 실패한 도구는 찾아내지 못합니다.
 
@@ -1270,7 +1274,7 @@ kubectl --context icn-eks-01 -n nfm-dashboard delete pod <one-pod-name>
 kubectl --context icn-eks-01 -n nfm-dashboard rollout status deployment/nfm-dashboard   # then repeat with the other original pod
 ```
 
-**기대 결과:** 두 번 모두 `60 200`입니다.
+**기대 결과:** 두 번 모두 `60 200`입니다. 2026-12-30에는 두 번 모두 `60 200`이었고 로그인한 조회 60건씩도 모두 200이었습니다. 새 Pod는 20초와 41초 만에 준비됐습니다.
 
 **Pod 교체 중 채팅**
 
@@ -1285,12 +1289,12 @@ kubectl --context icn-eks-01 -n nfm-dashboard rollout restart deployment/nfm-das
 kubectl --context icn-eks-01 -n nfm-dashboard rollout status deployment/nfm-dashboard
 ```
 
-**기대 결과:** 응답이 `event: done`으로 끝나고 `event: error`가 없습니다. `preStop` 20초 안에 끝난 응답은 종료 동작을 시험하지 못하므로 더 긴 답을 요청합니다. 응답이 끊기면 `k8s/nfm-dashboard.yaml`의 `preStop`을 305초로 늘리고 `infra/test/k8s-manifest.test.ts`의 기대값도 바꾼 뒤 `deploy-eks.sh`를 실행해 다시 시험합니다.
+**기대 결과:** 응답이 `event: done`으로 끝나고 `event: error`가 없습니다. `preStop` 20초 안에 끝난 응답은 종료 동작을 시험하지 못하므로 더 긴 답을 요청합니다. 응답이 끊기면 `k8s/nfm-dashboard.yaml`의 `preStop`을 305초로 늘리고 `infra/test/k8s-manifest.test.ts`의 기대값도 바꾼 뒤 `deploy-eks.sh`를 실행해 다시 시험합니다. 2026-12-30에는 답변 두 개를 동시에 받았고 둘 다 `event: done`으로 끝났습니다. 그중 하나는 Pod 종료가 시작된 뒤 약 40초 동안 이어져 `preStop`보다 20초 길었습니다. `preStop`은 20초로 유지합니다.
 
 **임시 스택 삭제(되돌리기도 같음):**
 
 ```bash
-(cd infra && npx cdk destroy NfmDash-EksTest --exclusively -c testDistribution=true -c imageTag=unused)
+(cd infra && npx cdk destroy NfmDash-EksTest --exclusively --force -c testDistribution=true -c imageTag=unused)
 rm -f e2e/.auth.json
 rm -f e2e/test-results/*/error-context.md
 ```
