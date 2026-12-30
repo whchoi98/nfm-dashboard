@@ -79,17 +79,50 @@ export function hourlyToFiveMinuteMean(series: Record<string, NfmSeries>): Recor
     [key, s.metric === 'DataTransferred' ? { ...s, values: s.values.map((v) => v / 12) } : s]));
 }
 
+/** How long one answer serves the pollers that ask for the same window. */
+const KEEP_MS = 30_000;
+type Kept = { p: Promise<Record<string, NfmSeries>>; until: number };
+/** Requests in flight (until: Infinity) and recent answers, shared by every route. */
+const kept = new Map<string, Kept>();
+
+/** For tests: forget every kept answer. */
+export function resetNfmMetricsCache(): void {
+  kept.clear();
+}
+
 /**
  * Time series for every AWS/NetworkFlowMonitor metric over the last `minutes`,
  * keyed by `<MetricName>:<monitorName>`. Returns {} when no metrics exist.
  * At 3600 s the start is moved back to the hour, so the result is whole hours
  * plus the one in progress.
+ * Calls for the same minutes, period and 5-minute grid of `now` share one request
+ * and its answer for 30 s; failures are not kept. Each caller gets its own copy.
  */
 export async function getNfmMetrics(
   minutes = 60,
   opts: { periodSeconds?: 300 | 3600; now?: number } = {},
 ): Promise<Record<string, NfmSeries>> {
   const { periodSeconds = 300, now = Date.now() } = opts;
+  for (const [k, v] of kept) if (v.until <= Date.now()) kept.delete(k);
+  const key = `${minutes}|${periodSeconds}|${Math.floor(now / 300_000)}`;
+  let entry = kept.get(key);
+  if (!entry) {
+    const fresh: Kept = { p: readNfmMetrics(minutes, periodSeconds, now), until: Infinity };
+    kept.set(key, fresh);
+    fresh.p.then(
+      () => { fresh.until = Date.now() + KEEP_MS; },
+      () => { if (kept.get(key) === fresh) kept.delete(key); },
+    );
+    entry = fresh;
+  }
+  return structuredClone(await entry.p);
+}
+
+async function readNfmMetrics(
+  minutes: number,
+  periodSeconds: 300 | 3600,
+  now: number,
+): Promise<Record<string, NfmSeries>> {
   const metrics = await listNfmMetrics();
   if (metrics.length === 0) return {};
   const end = new Date(now);

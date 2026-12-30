@@ -1,11 +1,11 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
 import { CloudWatchClient, ListMetricsCommand, GetMetricDataCommand } from '@aws-sdk/client-cloudwatch';
-import { getNfmMetrics, hourlyToFiveMinuteMean, type NfmSeries } from './cw-metrics';
+import { getNfmMetrics, hourlyToFiveMinuteMean, resetNfmMetricsCache, type NfmSeries } from './cw-metrics';
 
 const cwMock = mockClient(CloudWatchClient);
 
-beforeEach(() => { cwMock.reset(); });
+beforeEach(() => { cwMock.reset(); resetNfmMetricsCache(); });
 
 const ARN = 'arn:aws:networkflowmonitor:ap-northeast-2:123456789012:monitor/nfm-vpc-all';
 
@@ -56,6 +56,7 @@ describe('getNfmMetrics period and window', () => {
   const now = Date.parse('2026-12-30T12:07:00Z');
   const request = async (...args: Parameters<typeof getNfmMetrics>) => {
     cwMock.reset();
+    resetNfmMetricsCache();
     cwMock.on(ListMetricsCommand).resolves({ Metrics: [{ Namespace: 'AWS/NetworkFlowMonitor',
       MetricName: 'DataTransferred', Dimensions: [{ Name: 'MonitorId', Value: ARN }] }] });
     cwMock.on(GetMetricDataCommand).resolves({ MetricDataResults: [] });
@@ -101,5 +102,51 @@ describe('hourlyToFiveMinuteMean', () => {
     expect(out['Timeouts:a'].values).toEqual([24]);
     expect(out['RoundTripTime:a'].values).toEqual([500]);
     expect(input['DataTransferred:a'].values).toEqual([1200, 2400]); // input untouched
+  });
+});
+
+describe('getNfmMetrics sharing', () => {
+  const now = Date.parse('2026-12-30T12:05:10Z');
+  const t = new Date('2026-12-30T12:00:00Z');
+  beforeEach(() => {
+    cwMock.on(ListMetricsCommand).resolves({ Metrics: [{ Namespace: 'AWS/NetworkFlowMonitor',
+      MetricName: 'DataTransferred', Dimensions: [{ Name: 'MonitorId', Value: ARN }] }] });
+    cwMock.on(GetMetricDataCommand).resolves(
+      { MetricDataResults: [{ Id: 'm0', Timestamps: [t], Values: [1024] }] });
+    vi.useFakeTimers({ toFake: ['Date'], now });
+  });
+  afterEach(() => vi.useRealTimers());
+  const reads = () => cwMock.commandCalls(GetMetricDataCommand).length;
+
+  it('shares a request in flight and keeps its result for 30 s', async () => {
+    await Promise.all([getNfmMetrics(), getNfmMetrics()]);
+    expect(reads()).toBe(1);
+    vi.setSystemTime(now + 29_000);
+    await getNfmMetrics();
+    expect(reads()).toBe(1);
+    vi.setSystemTime(now + 31_000);
+    await getNfmMetrics();
+    expect(reads()).toBe(2);
+  });
+
+  it('asks again for another window, period or 5-minute grid', async () => {
+    await getNfmMetrics(60);
+    await getNfmMetrics(180);
+    await getNfmMetrics(60, { periodSeconds: 3600 });
+    await getNfmMetrics(60, { now: now + 300_000 });
+    expect(reads()).toBe(4);
+  });
+
+  it('does not keep a failure', async () => {
+    cwMock.on(GetMetricDataCommand).rejectsOnce(new Error('throttled')).resolves({ MetricDataResults: [] });
+    await expect(getNfmMetrics()).rejects.toThrow('throttled');
+    await expect(getNfmMetrics()).resolves.toEqual({});
+    expect(reads()).toBe(2);
+  });
+
+  it('gives each caller its own copy', async () => {
+    const first = await getNfmMetrics();
+    first['DataTransferred:nfm-vpc-all'].values.push(1);
+    expect((await getNfmMetrics())['DataTransferred:nfm-vpc-all'].values).toEqual([1024]);
   });
 });
