@@ -16,7 +16,13 @@ const syncHtmlLang = (l: Lang) => {
 function savedLang(): Lang | null {
   const cookie = document.cookie.split('; ').find((c) => c.startsWith(`${LANG_COOKIE}=`))?.split('=')[1];
   if (cookie === 'ko' || cookie === 'en') return cookie;
-  const stored = localStorage.getItem(LANG_COOKIE);
+  // Storage access throws when the browser blocks site data; that counts as nothing saved.
+  let stored: string | null = null;
+  try {
+    stored = localStorage.getItem(LANG_COOKIE);
+  } catch {
+    return null;
+  }
   if (stored !== 'ko' && stored !== 'en') return null;
   document.cookie = langCookie(stored);
   return stored;
@@ -37,7 +43,11 @@ export function LanguageProvider({ children, initialLang = 'ko' }: {
     setLangState(l);
     document.cookie = langCookie(l);
     // Also kept in localStorage so a rollback to the previous version keeps the choice.
-    localStorage.setItem(LANG_COOKIE, l);
+    try {
+      localStorage.setItem(LANG_COOKIE, l);
+    } catch {
+      // Blocked storage: the cookie alone carries the choice.
+    }
     syncHtmlLang(l);
   };
   const t = (k: string, p?: Record<string, string | number>) => {

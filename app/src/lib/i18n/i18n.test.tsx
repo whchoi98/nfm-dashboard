@@ -1,5 +1,5 @@
 // app/src/lib/i18n/i18n.test.tsx
-import { it, expect, beforeEach, afterEach } from 'vitest';
+import { it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { LanguageProvider, useLanguage } from './LanguageContext';
 import type { Lang } from './lang';
@@ -10,7 +10,10 @@ beforeEach(() => {
   localStorage.clear();
   document.cookie = 'nfm-lang=; Max-Age=0; Path=/';
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function renderLanguage(initialLang?: Lang) {
   const renders: string[] = [];
@@ -74,6 +77,30 @@ it('does not persist a language the user never chose', () => {
   expect(result.current.lang).toBe('en');
   expect(document.cookie).not.toContain('nfm-lang');
   expect(document.documentElement.lang).toBe('en');
+});
+
+/** What a browser with site data blocked does on any storage access. */
+function blockStorage() {
+  const blocked = () => { throw new DOMException('blocked', 'SecurityError'); };
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+}
+
+it('with storage blocked, falls back to initialLang and still switches', () => {
+  blockStorage();
+  const { result } = renderLanguage('en');
+  expect(result.current.lang).toBe('en');
+  act(() => result.current.setLang('ko'));
+  expect(result.current.lang).toBe('ko');
+  expect(document.cookie).toContain('nfm-lang=ko');
+  expect(document.documentElement.lang).toBe('ko');
+});
+
+it('with storage blocked, still reads the cookie', () => {
+  blockStorage();
+  document.cookie = 'nfm-lang=en; Path=/';
+  const { result } = renderLanguage('ko');
+  expect(result.current.lang).toBe('en');
 });
 
 it('ko and en have the same keys and the same {placeholders}', () => {

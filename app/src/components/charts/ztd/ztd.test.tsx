@@ -80,16 +80,17 @@ describe('ZtdSparkline', () => {
 
 describe('ChangeDumbbell', () => {
   const rows = [
+    // Deliberately unsorted by either value, so a chart that sorts would fail.
+    { label: 'search', prior: 40, current: 5 },
     { label: 'checkout', prior: 10, current: 30 },
     { label: 'payments', prior: 0, current: 12 },
-    { label: 'search', prior: 40, current: 5 },
   ];
   const format = (v: number) => `${v} req`;
 
   it('renders every label in the given order, including a row whose prior is 0', () => {
     const { container } = wrap(<ChangeDumbbell rows={rows} format={format} />);
     const labels = drawnText(container).filter((s) => rows.some((r) => r.label === s));
-    expect(labels).toEqual(['checkout', 'payments', 'search']);
+    expect(labels).toEqual(['search', 'checkout', 'payments']);
     expect(drawnText(container)).toContain('12 req');
   });
 
@@ -97,7 +98,7 @@ describe('ChangeDumbbell', () => {
     const onSelect = vi.fn();
     const { container } = wrap(<ChangeDumbbell rows={rows} format={format} onSelect={onSelect} />);
     fireEvent.click(container.querySelectorAll('.ztd-mark')[1]);
-    expect(onSelect).toHaveBeenCalledWith('payments');
+    expect(onSelect).toHaveBeenCalledWith('checkout');
   });
 
   it('renders an empty notice for no rows', () => {
