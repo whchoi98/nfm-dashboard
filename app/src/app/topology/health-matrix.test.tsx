@@ -8,15 +8,15 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock('@/components/topology/NetworkGraph', () => ({ default: () => null }));
 vi.mock('@/components/topology/AdjacencyMatrix', () => ({
   default: ({ flows }: { flows?: unknown[] }) => <p data-testid="matrix-flows">{flows?.length}</p>,
 }));
 let flows: { flows: unknown[] } | null;
 const topology = { nodes: [], edges: [], generatedAt: '2026-12-30T12:00:00Z' };
 vi.mock('@/lib/use-polling', () => ({
-  usePolling: (url: string) => ({
-    data: url.startsWith('/api/flows') ? flows : topology, error: null, loading: false,
+  // The map, which the page opens with, has no answer here.
+  usePolling: (url: string | null) => ({
+    data: url?.startsWith('/api/flows') ? flows : url === '/api/topology' ? topology : null, error: null, loading: false,
   }),
 }));
 

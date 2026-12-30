@@ -13,7 +13,7 @@ import { nameLines, textWidth, TITLE_H, type layoutMap, type Rect } from '@/lib/
 import { linkWidth, type JudgedLink, type MapMetric, type MapStatus } from '@/lib/topology-map/view';
 import { boxName, cardName, linkSummary, memberText, metricName, metricText, problemText } from './labels';
 import { freeSpot, linkPath } from './link-path';
-import MapBoxNode, { type BoxData } from './MapBoxNode';
+import { MapBoxNode, MapTitleNode, TITLE_AT, type BoxData, type TitleData } from './MapBoxNode';
 import MapCardNode, { type CardData } from './MapCardNode';
 import MapLinkEdge, { type LinkData } from './MapLinkEdge';
 import { firstView, MAX_ZOOM, MIN_ZOOM, reveal } from './viewport';
@@ -35,9 +35,9 @@ interface Props {
   legend?: ReactNode;
 }
 
-const NODE_TYPES = { box: MapBoxNode, card: MapCardNode };
+const NODE_TYPES = { box: MapBoxNode, title: MapTitleNode, card: MapCardNode };
 const EDGE_TYPES = { link: MapLinkEdge };
-/** Lines lie on the boxes and behind the cards; dots and values lie on top (MapLinkEdge). */
+/** Lines lie on the boxes and behind their titles and the cards; dots and values lie on top (MapLinkEdge). */
 const LAYER = { box: 0, link: 1, card: 2 };
 const RANK: Record<MapStatus, number> = { ok: 0, warn: 1, danger: 2 };
 const STILL = { draggable: false, selectable: false, focusable: false, connectable: false };
@@ -45,6 +45,8 @@ const STILL = { draggable: false, selectable: false, focusable: false, connectab
 /** Text of 12px; textWidth estimates 13px. */
 const smallText = (text: string) => textWidth(text) * (12 / 13);
 const LABEL_H = 18;
+/** The dot at the end of a line (MapLinkEdge). */
+const DOT = 8;
 
 /** Below this width the page has one column (`lg`). */
 const WIDE = 1024;
@@ -95,14 +97,16 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
 
   const first = useMemo(() => firstView(layout, room), [layout, room]);
   const moved = useRef(false);
-  const placed = useRef(layout);
+  // The boxes stay the same object while cards only change their ID (use-map-layout.ts).
+  const { boxes } = layout;
+  const placed = useRef(boxes);
   // Before paint, so that no frame shows the map at another place.
   useLayoutEffect(() => {
     if (!viewportInitialized) return;
-    if (placed.current !== layout) moved.current = false;
-    placed.current = layout;
+    if (placed.current !== boxes) moved.current = false;
+    placed.current = boxes;
     if (!moved.current) setViewport(first);
-  }, [first, layout, setViewport, viewportInitialized]);
+  }, [first, boxes, setViewport, viewportInitialized]);
 
   const ends = useMemo(() => {
     if (!selected) return null;
@@ -129,7 +133,7 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
     setViewport(view);
     // Only a new selection or new places move the view, not a resize.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus, layout, viewportInitialized]);
+  }, [focus, boxes, viewportInitialized]);
 
   useEffect(() => {
     if (!selected) return;
@@ -148,11 +152,13 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
 
   const nodes = useMemo(() => {
     const linked = ends ?? new Set(links.flatMap((l) => [l.a, l.b]));
-    const boxes: Node<BoxData>[] = layout.boxes.map((box, i) => ({
+    const boxes = layout.boxes.flatMap((box, i): [Node<BoxData>, Node<TitleData>] => [{
       ...STILL, id: `box-${i}`, type: 'box', zIndex: LAYER.box, position: { x: box.x, y: box.y },
-      width: box.w, height: box.h,
-      data: { title: [boxName(t, box), box.cluster].filter(Boolean).join(', '), w: box.w, h: box.h, theme },
-    }));
+      width: box.w, height: box.h, data: { w: box.w, h: box.h, theme },
+    }, {
+      ...STILL, id: `title-${i}`, type: 'title', zIndex: LAYER.card, position: { x: box.x + TITLE_AT.x, y: box.y + TITLE_AT.y },
+      data: { title: [boxName(t, box), box.cluster].filter(Boolean).join(', '), w: box.w, theme },
+    }]);
     // In the order of the places, which the Tab key follows.
     const buttons = [...layout.cards].flatMap(([id, { x, y, w, h }]): Node<CardData>[] => {
       const card = cards.get(id);
@@ -203,11 +209,18 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
         x: box.x, y: box.y, w: Math.min(box.w, smallText([boxName(t, box), box.cluster].join(', ')) + 24), h: TITLE_H,
       })),
     ];
+    for (const { path, active } of drawn) {
+      if (active !== false) taken.push(...[path.start, path.end].map(({ x, y }) => ({ x: x - DOT / 2, y: y - DOT / 2, w: DOT, h: DOT })));
+    }
     const labels = new Map<string, LinkData['label']>();
     const place = ({ link, path }: (typeof drawn)[number]) => {
       const text = link.status === 'ok' ? metricText(t, metric, link.metrics[metric]) : problemText(t, link);
-      const size = { w: smallText(text) + 16, h: LABEL_H };
-      const spot = freeSpot(path, taken, size);
+      const size = { w: smallText(text) + 14, h: LABEL_H };
+      // The lines of one card run side by side at first, so their values go to the other ends. A
+      // normal one that has no room there is left out: the detail lists all of them.
+      const peer = selected?.kind !== 'card' ? null : link.a === selected.id ? 'end' : 'start';
+      const spot = (peer && freeSpot(path, taken, size, peer))
+        ?? (peer && link.status === 'ok' ? null : freeSpot(path, taken, size));
       if (!spot) return;
       taken.push({ x: spot.x - size.w / 2, y: spot.y - size.h / 2, ...size });
       labels.set(link.id, { ...spot, text });
@@ -287,7 +300,8 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-black/10 px-3 py-1.5 dark:border-white/10">
         {legend}
-        <div className="ml-auto flex items-center">
+        {/* On a phone the chat button lies over the right end. */}
+        <div className="flex items-center max-sm:-ml-2 sm:ml-auto">
           <button type="button" aria-label={t('topology.map.zoomOut')} title={t('topology.map.zoomOut')} onClick={zoom(zoomOut)} className={buttonCls}>
             <Minus size={16} strokeWidth={1.5} aria-hidden />
           </button>

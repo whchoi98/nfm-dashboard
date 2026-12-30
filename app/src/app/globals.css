@@ -83,6 +83,16 @@ body {
   outline-offset: 1px;
 }
 
+/* The credit that React Flow asks for: legible in both themes, without its own ground. */
+.react-flow .react-flow__attribution {
+  background: transparent;
+  font-size: 0.6875rem;
+}
+.react-flow .react-flow__attribution a {
+  color: inherit;
+  opacity: 0.6;
+}
+
 /* Thin token-colored scrollbars for dense scroll containers (tables, maps). */
 * {
   scrollbar-width: thin;

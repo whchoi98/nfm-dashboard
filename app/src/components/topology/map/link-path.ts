@@ -40,14 +40,28 @@ export function linkPath(a: Rect, b: Rect, bow: 'left' | 'right' = 'right'): Lin
 const overlap = (a: Rect, b: Rect) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** The place nearest to the middle of the line where a label of `size` covers nothing; null when there is none. */
-export function freeSpot(path: Pick<LinkPath, 'at'>, obstacles: Rect[], size: { w: number; h: number }): Point | null {
-  for (let step = 0; step <= 46; step++) {
-    // 0.5, then alternately a little further to each end.
-    const t = 0.5 + (step % 2 ? 1 : -1) * Math.ceil(step / 2) * 0.02;
-    const { x, y } = path.at(t);
-    const place = { x: x - size.w / 2, y: y - size.h / 2, ...size };
-    if (!obstacles.some((o) => overlap(place, o))) return { x, y };
+/** How far the line may pass beside the middle of its label, in parts of the width: it still runs through it. */
+const ASIDE = [0, 0.2, -0.2, 0.4, -0.4];
+
+/** 0.5, then alternately a little further to each end. */
+const FROM_MIDDLE = Array.from({ length: 47 }, (_, i) => 0.5 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.02);
+/** Away from the end of the line, as far as a value still belongs to the card there. */
+const FROM_END = Array.from({ length: 16 }, (_, i) => 0.98 - i * 0.02);
+
+/**
+ * The first place on the line where a label of `size` covers nothing, from the middle outwards or
+ * from one of its ends inwards; null when there is none.
+ */
+export function freeSpot(
+  path: Pick<LinkPath, 'at'>, obstacles: Rect[], size: { w: number; h: number }, from: 'middle' | 'start' | 'end' = 'middle',
+): Point | null {
+  for (const t of from === 'middle' ? FROM_MIDDLE : FROM_END) {
+    const { x, y } = path.at(from === 'start' ? 1 - t : t);
+    for (const aside of ASIDE) {
+      const center = x + aside * size.w;
+      const place = { x: center - size.w / 2, y: y - size.h / 2, ...size };
+      if (!obstacles.some((o) => overlap(place, o))) return { x: center, y };
+    }
   }
   return null;
 }

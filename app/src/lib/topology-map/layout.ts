@@ -20,8 +20,8 @@ const ROW_GAP = 8;
 const BOX_GAP = 10;
 const BOX_W = CARD_W + 2 * PAD;
 const COLUMN_GAP = 12;
-/** Between the outside, namespace and node areas, where most lines run. */
-const AREA_GAP = 24;
+/** Between the outside, namespace and node areas, where most lines run: room for a value on a line. */
+const AREA_GAP = 54;
 /** A namespace box with more cards than this has two columns of cards. */
 const ONE_COLUMN_MAX = 4;
 /** With more cards than this in namespaces the middle area has three columns. */

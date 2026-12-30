@@ -104,7 +104,8 @@ describe('layoutMap', () => {
   it('keeps the live sizes within one screen', () => {
     expect(live).toHaveLength(35);
     const { width, height } = layoutMap(live);
-    expect(width).toBeLessThanOrEqual(820);
+    // The map is 832px wide in a 1440px window and starts at 92% (viewport.ts).
+    expect(width).toBeLessThanOrEqual((832 - 26) / 0.92);
     expect(height).toBeLessThanOrEqual(780);
   });
 });

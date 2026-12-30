@@ -98,6 +98,12 @@ describe('the cards', () => {
     expect(cardOf(api).getAttribute('aria-label')).toBe('api, checkout, Pods 4, Retransmissions 13, Warning');
   });
 
+  it('have room for the value: no decimals from 100 on', () => {
+    draw({ map: { ...map, cards: [ns('checkout', 'api', { metrics: m(273.2e6) }), ns('checkout', 'web', { metrics: m(27.3e6) })], links: [] } });
+    expect(cardOf(api).textContent).toContain('Pod 4, 273 MB');
+    expect(cardOf(web).textContent).toContain('Pod 4, 27.3 MB');
+  });
+
   it('keep a long name whole for the tooltip and assistive technology', () => {
     draw();
     expect(cardOf(longName).title).toBe(longName.name);
@@ -195,10 +201,11 @@ describe('the lines', () => {
   });
 
   it('drop the value where it would cover a card', () => {
-    // api and web are neighbours: between them there is no room for a label.
-    draw();
-    expect(labelOf(warning)).toBeNull();
-    expect(linkOf(warning)).toBeTruthy();
+    // Two neighbours, and cards of another box beside them: nowhere on the line is room for a label.
+    const near = link(api, cache, m(1e9, 0, 6));
+    draw({ map: { ...map, links: [near] } });
+    expect(labelOf(near)).toBeNull();
+    expect(linkOf(near)).toBeTruthy();
   });
 
   it('show the value of a normal line under the pointer or on the selected card', () => {
@@ -213,9 +220,29 @@ describe('the lines', () => {
     expect(labelOf(critical)).toBeNull();
   });
 
+  it('show the values of a selected card at its peers, where they do not stack up', () => {
+    const at = (l: MapLink) => {
+      const [, x] = labelOf(l)!.getAttribute('style')!.match(/%\) translate\(([\d.]+)px/)!;
+      return Number(x);
+    };
+    draw({ layout: roomy });
+    const middle = at(critical);
+    cleanup();
+    draw({ selected: { kind: 'card', id: api.id }, layout: roomy });
+    expect(at(critical)).toBeGreaterThan(middle);
+  });
+
   it('end in a dot at both cards, except the dimmed ones', () => {
     draw({ selected: { kind: 'card', id: s3.id } });
     expect(document.querySelectorAll('[data-dot]')).toHaveLength(2);
+  });
+
+  it('run under the titles of the boxes as under the cards', () => {
+    draw();
+    const layer = (el: Element | null) => Number(el!.closest<HTMLElement>('[style*="z-index"]')!.style.zIndex);
+    const title = screen.getByText('checkout');
+    const lines = document.querySelector('.react-flow__edges')!;
+    expect(layer(title)).toBeGreaterThan(layer(lines));
   });
 
   it('do not move and have no arrowhead', () => {

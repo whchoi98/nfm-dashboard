@@ -68,8 +68,10 @@ export function linksToDraw(map: TopologyMap, opts: {
   const { filter, metric, thresholds, selected } = opts;
   const all = judged(map, thresholds);
   if (filter === 'all') return all;
+  // Without events a link is not among the largest, however few there are.
   const main = new Set(filter === 'main'
-    ? [...all].sort((a, b) => b.metrics[metric] - a.metrics[metric]).slice(0, MAIN_LINKS).map((l) => l.id)
+    ? all.filter((l) => l.metrics[metric] > 0).sort((a, b) => b.metrics[metric] - a.metrics[metric])
+      .slice(0, MAIN_LINKS).map((l) => l.id)
     : []);
   const isSelected = (l: JudgedLink) => (selected?.kind === 'card'
     ? l.a === selected.id || l.b === selected.id

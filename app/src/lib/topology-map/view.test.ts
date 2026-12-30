@@ -82,6 +82,11 @@ describe('linksToDraw', () => {
     expect(draw({}, map).map((l) => l.id)).not.toContain('s0|db');
   });
 
+  it('fills the top 20 with no link that has none of the chosen metric', () => {
+    const map = mapOf([...big, link('cart', 'mail', m(2e9, 3))]);
+    expect(draw({ metric: 'retransmissions' }, map).map((l) => l.id)).toEqual(['cart|mail']);
+  });
+
   it('draws only problems, or everything', () => {
     expect(draw({ filter: 'problems' }).map((l) => l.id)).toEqual([bad.id, worse.id]);
     expect(draw({ filter: 'all' })).toHaveLength(32);

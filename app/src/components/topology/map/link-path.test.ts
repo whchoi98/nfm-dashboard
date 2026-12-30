@@ -53,6 +53,27 @@ describe('freeSpot', () => {
     expect(covers({ x: spot.x - 24, y: spot.y - 9, ...size }, obstacle)).toBe(false);
   });
 
+  it('moves aside in a gap between two columns, but stays on the line', () => {
+    // A curve close to its own column: a label in its middle would cover the cards.
+    const column = [card(0, 0), card(0, 60), card(0, 120), card(202, 60)];
+    const line = linkPath(column[0], column[2]);
+    const wide = { w: 64, h: 18 };
+    const spot = freeSpot(line, column, wide)!;
+    const place = { x: spot.x - wide.w / 2, y: spot.y - wide.h / 2, ...wide };
+    expect(column.some((o) => covers(place, o))).toBe(false);
+    expect(line.mid.x).toBeGreaterThan(place.x);
+    expect(line.mid.x).toBeLessThan(place.x + place.w);
+  });
+
+  it('can start at one end and stay near it', () => {
+    const far = freeSpot(path, [], size, 'end')!;
+    expect(path.end.x - far.x).toBeLessThan(80);
+    const near = freeSpot(path, [], size, 'start')!;
+    expect(near.x - path.start.x).toBeLessThan(80);
+    // The whole near half is covered: the other half does not count.
+    expect(freeSpot(path, [{ x: 300, y: 0, w: 400, h: 400 }], size, 'end')).toBeNull();
+  });
+
   it('gives no place when all of the line is covered', () => {
     expect(freeSpot(path, [{ x: 0, y: 0, w: 700, h: 400 }], size)).toBeNull();
   });

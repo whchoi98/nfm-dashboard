@@ -31,8 +31,9 @@ export const memberKind = (card: Pick<MapCard, 'box'>) => MEMBER[card.box.kind];
 export const memberText = (t: T, card: MapCard) =>
   card.memberCount ? t(`topology.map.count.${memberKind(card)}`, { n: formatCount(card.memberCount) }) : null;
 
+/** For a card or a line, where the room is short: no decimals from 100 on. The detail has them. */
 export const metricText = (t: T, metric: MapMetric, value: number) =>
-  metric === 'bytes' ? formatBytes(value) : t('topology.map.events', { n: formatCount(value) });
+  metric === 'bytes' ? formatBytes(value).replace(/^(\d{3})\.\d/, '$1') : t('topology.map.events', { n: formatCount(value) });
 
 /** The short value on a line: the rate, or the number of events where there is no rate. */
 export function problemText(t: T, link: Judgement & { metrics: MapCard['metrics'] }): string {
