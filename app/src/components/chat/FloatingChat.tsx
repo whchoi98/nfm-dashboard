@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { ExternalLink, MessageCircle, X } from 'lucide-react';
-import ChatPanel from './ChatPanel';
+import ChatPanel, { type ChatDraft } from './ChatPanel';
+import { CHAT_ASK_EVENT } from '@/lib/chat-launcher';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { chatOpenMode } from '@/lib/ua';
 
@@ -12,7 +13,8 @@ import { chatOpenMode } from '@/lib/ua';
  * Firefox gets a real window.open popup (immediate iframe fallback if blocked),
  * Chrome and other desktop browsers get an overlay modal with an /chat-popup
  * iframe, mobile keeps the inline full-screen sheet. ESC closes; Tab focus is
- * trapped inside the open dialog and restored to the FAB on close.
+ * trapped inside the open dialog and restored on close to the FAB, or to the
+ * element that called askInChat (see lib/chat-launcher.ts).
  */
 
 const FOCUSABLE_SELECTOR = [
@@ -32,13 +34,13 @@ const FOCUSABLE_SELECTOR = [
 /**
  * Minimal dialog focus management (no dependency): while `active`, move focus
  * into the container, close on Escape, wrap Tab/Shift+Tab at the edges, and
- * restore focus to `restoreRef` (the FAB) on close/unmount.
+ * call `restoreFocus` on close/unmount.
  */
 function useDialogFocus(
   active: boolean,
   containerRef: RefObject<HTMLDivElement | null>,
   onClose: () => void,
-  restoreRef: RefObject<HTMLElement | null>,
+  restoreFocus: () => void,
 ) {
   useEffect(() => {
     if (!active) return;
@@ -46,8 +48,9 @@ function useDialogFocus(
     if (!container) return;
 
     // Move focus into the dialog (container has tabIndex=-1 so it can hold
-    // focus without hijacking the tab order).
-    container.focus();
+    // focus without hijacking the tab order). A child that focused one of its
+    // own controls ran its effect first and keeps the focus.
+    if (!container.contains(document.activeElement)) container.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -82,9 +85,9 @@ function useDialogFocus(
       document.removeEventListener('keydown', onKeyDown);
       // By cleanup time React has already committed the next tree, so the FAB
       // is back in the DOM when the dialog closes.
-      restoreRef.current?.focus();
+      restoreFocus();
     };
-  }, [active, containerRef, onClose, restoreRef]);
+  }, [active, containerRef, onClose, restoreFocus]);
 }
 
 export default function FloatingChat() {
@@ -93,7 +96,10 @@ export default function FloatingChat() {
   const [iframeOpen, setIframeOpen] = useState(false);
   // Two-phase mount → slide-in: start off-canvas, translate to 0 next frame.
   const [entered, setEntered] = useState(false);
+  const [draft, setDraft] = useState<ChatDraft>();
 
+  const draftIdRef = useRef(0);
+  const callerRef = useRef<HTMLElement | null>(null);
   const fabRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const iframeModalRef = useRef<HTMLDivElement | null>(null);
@@ -101,12 +107,36 @@ export default function FloatingChat() {
   const closeDrawer = useCallback(() => setOpen(false), []);
   const closeIframe = useCallback(() => setIframeOpen(false), []);
 
-  useDialogFocus(open, drawerRef, closeDrawer, fabRef);
-  useDialogFocus(iframeOpen, iframeModalRef, closeIframe, fabRef);
+  const focusFab = useCallback(() => fabRef.current?.focus(), []);
+  const focusCallerOrFab = useCallback(() => {
+    const caller = callerRef.current;
+    if (caller?.isConnected) caller.focus();
+    else focusFab();
+  }, [focusFab]);
+
+  useDialogFocus(open, drawerRef, closeDrawer, focusCallerOrFab);
+  useDialogFocus(iframeOpen, iframeModalRef, closeIframe, focusFab);
+
+  useEffect(() => {
+    const onAsk = (e: Event) => {
+      const text = (e as CustomEvent<string>).detail;
+      const focused = document.activeElement;
+      // A call made while the drawer holds focus keeps the earlier caller.
+      if (!drawerRef.current?.contains(focused)) {
+        callerRef.current =
+          focused instanceof HTMLElement && focused !== document.body ? focused : null;
+      }
+      if (text.trim()) setDraft({ id: ++draftIdRef.current, text });
+      setOpen(true);
+    };
+    window.addEventListener(CHAT_ASK_EVENT, onAsk);
+    return () => window.removeEventListener(CHAT_ASK_EVENT, onAsk);
+  }, []);
 
   useEffect(() => {
     if (!open) {
       setEntered(false);
+      setDraft(undefined);
       return;
     }
     const raf = requestAnimationFrame(() => setEntered(true));
@@ -169,7 +199,10 @@ export default function FloatingChat() {
           type="button"
           ref={fabRef}
           data-testid="floating-chat-fab"
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            callerRef.current = null;
+            setOpen(true);
+          }}
           aria-label={t('chat.title')}
           className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-white shadow-lg transition-transform hover:scale-105 dark:bg-white dark:text-ink lg:bottom-6 lg:right-6"
         >
@@ -200,7 +233,7 @@ export default function FloatingChat() {
           >
             {header}
             <div className="min-h-0 flex-1">
-              <ChatPanel compact />
+              <ChatPanel compact draft={draft} />
             </div>
           </div>
         </>

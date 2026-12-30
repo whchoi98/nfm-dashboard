@@ -452,6 +452,7 @@
   "chat.suggested.5": "파드 간 왕복 지연(RTT)이 가장 느린 경로는 어디인가요?",
   "chat.errAuth": "세션이 만료되었습니다. 다시 로그인해 주세요.",
   "chat.errGeneric": "응답을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+  "chat.draftKept": "작성 중인 내용이 있어 질문을 채우지 않았습니다",
   "diagnose.title": "AI 네트워크 진단",
   "diagnose.hint": "현재 토폴로지·수집 상태·이상 징후를 AI가 분석합니다.",
   "diagnose.run": "진단 실행",

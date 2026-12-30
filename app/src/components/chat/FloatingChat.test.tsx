@@ -5,9 +5,11 @@
 // Full focus-trap behavior is not exercised (jsdom has no real tab order);
 // we assert the dialog holds focus and contains focusable controls.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
+import { askInChat } from '@/lib/chat-launcher';
+import { sendSse, type SseHandlers } from '@/lib/use-sse';
 import FloatingChat from './FloatingChat';
 
 // ChatPanel is rendered inside the drawer — keep its SSE client inert.
@@ -20,6 +22,7 @@ function stubUserAgent(ua: string) {
 }
 
 beforeEach(() => {
+  vi.mocked(sendSse).mockReset();
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -106,5 +109,179 @@ describe('FloatingChat', () => {
     fireEvent.click(screen.getByTestId('chat-open-popup'));
     expect(screen.getByTestId('chat-iframe-modal')).toBeTruthy();
     expect(screen.queryByTestId('chat-drawer')).toBeNull();
+  });
+});
+
+const QUESTION = 'Why did retransmissions rise?';
+const ask = (question = QUESTION) => act(() => askInChat(question));
+const chatInput = () => screen.getByTestId('chat-input') as HTMLTextAreaElement;
+const type = (value: string) => fireEvent.change(chatInput(), { target: { value } });
+const pressEscape = () => fireEvent.keyDown(document, { key: 'Escape' });
+
+/** A page button outside FloatingChat, holding focus like the caller of askInChat. */
+function focusedCaller() {
+  const button = document.body.appendChild(document.createElement('button'));
+  button.focus();
+  return button;
+}
+
+describe('FloatingChat askInChat', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('askInChat opens the drawer, fills chat-input and sends nothing', () => {
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(60);
+    renderChat();
+    ask();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(chatInput().value).toBe(QUESTION);
+    expect(chatInput().style.height).toBe('60px');
+    expect(document.activeElement).toBe(chatInput());
+    expect(screen.queryByText(ko['chat.draftKept'])).toBeNull();
+    expect(sendSse).not.toHaveBeenCalled();
+  });
+
+  it('keeps the text the user was writing and shows chat.draftKept', () => {
+    renderChat();
+    openDrawer();
+    type('my own words');
+    ask();
+    expect(chatInput().value).toBe('my own words');
+    expect(screen.getByRole('status').textContent).toBe(ko['chat.draftKept']);
+    expect(sendSse).not.toHaveBeenCalled();
+  });
+
+  it.each([['white space', '  \n '], ['the same question', QUESTION]])(
+    'fills without a notice when the input holds only %s',
+    (_name, value) => {
+      renderChat();
+      openDrawer();
+      type(value);
+      ask();
+      expect(chatInput().value).toBe(QUESTION);
+      expect(document.activeElement).toBe(chatInput());
+      expect(screen.queryByText(ko['chat.draftKept'])).toBeNull();
+    },
+  );
+
+  it('removes the notice when the input becomes empty, and does not bring it back', () => {
+    renderChat();
+    openDrawer();
+    type('mine');
+    ask();
+    type('');
+    expect(screen.queryByText(ko['chat.draftKept'])).toBeNull();
+    type('again');
+    expect(screen.queryByText(ko['chat.draftKept'])).toBeNull();
+  });
+
+  it('removes the notice when the user sends', () => {
+    renderChat();
+    openDrawer();
+    type('mine');
+    ask();
+    fireEvent.keyDown(chatInput(), { key: 'Enter' });
+    expect(screen.queryByText(ko['chat.draftKept'])).toBeNull();
+  });
+
+  it('removes the notice when a later question is filled in', () => {
+    renderChat();
+    openDrawer();
+    type('mine');
+    ask();
+    type(QUESTION);
+    ask();
+    expect(screen.queryByText(ko['chat.draftKept'])).toBeNull();
+  });
+
+  it('does not touch the input while an answer is streaming, nor after it ends', () => {
+    let handlers: SseHandlers | undefined;
+    vi.mocked(sendSse).mockImplementation((_url, _body, h) => {
+      handlers = h;
+      return { done: Promise.resolve(), abort: vi.fn() };
+    });
+    renderChat();
+    openDrawer();
+    type('first');
+    fireEvent.keyDown(chatInput(), { key: 'Enter' });
+    ask();
+    expect(chatInput().value).toBe('');
+    expect(screen.queryByText(ko['chat.draftKept'])).toBeNull();
+
+    act(() => handlers?.onDone?.({ content: 'answer', usedTools: [], elapsedMs: 1, model: 'm' }));
+    expect(chatInput().value).toBe('');
+    expect(sendSse).toHaveBeenCalledTimes(1);
+  });
+
+  it('asking the same question twice fills the input again after it was cleared', () => {
+    renderChat();
+    ask();
+    type('');
+    ask();
+    expect(chatInput().value).toBe(QUESTION);
+    expect(sendSse).not.toHaveBeenCalled();
+  });
+
+  it('a draft belongs to one opening: the FAB then opens an empty input', () => {
+    renderChat();
+    ask();
+    pressEscape();
+    openDrawer();
+    expect(chatInput().value).toBe('');
+  });
+
+  it.each(['', '  \n '])('an empty question (%j) only opens the drawer', (question) => {
+    renderChat();
+    ask();
+    pressEscape();
+    ask(question);
+    expect(chatInput().value).toBe('');
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+  });
+
+  it('closing returns focus to the caller of askInChat', () => {
+    renderChat();
+    const caller = focusedCaller();
+    ask();
+    pressEscape();
+    expect(document.activeElement).toBe(caller);
+
+    // The next opening by the FAB returns to the FAB again.
+    openDrawer();
+    pressEscape();
+    expect(document.activeElement).toBe(screen.getByTestId('floating-chat-fab'));
+  });
+
+  it('a second question while open keeps the first caller', () => {
+    renderChat();
+    const caller = focusedCaller();
+    ask();
+    ask();
+    pressEscape();
+    expect(document.activeElement).toBe(caller);
+  });
+
+  it('falls back to the FAB when the caller left the document or nothing had focus', () => {
+    renderChat();
+    const caller = focusedCaller();
+    ask();
+    caller.remove();
+    pressEscape();
+    expect(document.activeElement).toBe(screen.getByTestId('floating-chat-fab'));
+
+    (document.activeElement as HTMLElement).blur();
+    ask();
+    pressEscape();
+    expect(document.activeElement).toBe(screen.getByTestId('floating-chat-fab'));
+  });
+
+  it('does nothing after FloatingChat unmounted', () => {
+    const remove = vi.spyOn(window, 'removeEventListener');
+    const { unmount } = renderChat();
+    unmount();
+    expect(remove).toHaveBeenCalledWith('nfm:chat-ask', expect.any(Function));
+    ask();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

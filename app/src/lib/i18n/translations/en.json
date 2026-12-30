@@ -452,6 +452,7 @@
   "chat.suggested.5": "Which pod-to-pod paths have the slowest round-trip time?",
   "chat.errAuth": "Your session has expired. Please sign in again.",
   "chat.errGeneric": "Failed to get a response. Please try again.",
+  "chat.draftKept": "Your draft was kept, so the question was not filled in",
   "diagnose.title": "AI Network Diagnosis",
   "diagnose.hint": "AI analyzes the current topology, collection status and anomalies.",
   "diagnose.run": "Run diagnosis",

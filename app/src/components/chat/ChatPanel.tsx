@@ -21,6 +21,12 @@ const SUGGESTION_KEYS = [
   'chat.suggested.5',
 ] as const;
 
+/** A question to put into the input without sending it; a new `id` applies it again. */
+export interface ChatDraft {
+  id: number;
+  text: string;
+}
+
 function loadHistory(): ChatMessage[] {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
@@ -38,7 +44,13 @@ function loadHistory(): ChatMessage[] {
  * request finishes (done / stop / error) — so completed bubbles keep stable
  * references and skip re-parsing on every chunk (see ChatMessages).
  */
-export default function ChatPanel({ compact = false }: { compact?: boolean }) {
+export default function ChatPanel({
+  compact = false,
+  draft,
+}: {
+  compact?: boolean;
+  draft?: ChatDraft;
+}) {
   const { t, lang } = useLanguage();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -48,6 +60,7 @@ export default function ChatPanel({ compact = false }: { compact?: boolean }) {
   const [followups, setFollowups] = useState<string[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
+  const [draftKept, setDraftKept] = useState(false);
 
   // Mirrors for values read inside SSE callbacks / compound handlers, where
   // state from the closure could be one render behind.
@@ -60,6 +73,7 @@ export default function ChatPanel({ compact = false }: { compact?: boolean }) {
   const reqRef = useRef<SseRequest | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const appliedDraftRef = useRef<number | null>(null);
 
   const setHistory = (next: ChatMessage[]) => {
     messagesRef.current = next;
@@ -86,6 +100,29 @@ export default function ChatPanel({ compact = false }: { compact?: boolean }) {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, streamText, stage, followups, errorMsg]);
+
+  const autoGrow = (el: HTMLTextAreaElement) => {
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, INPUT_MAX_PX)}px`;
+  };
+
+  useEffect(() => {
+    if (!draft || appliedDraftRef.current === draft.id) return;
+    // Marked even when skipped, so it is not filled in later.
+    appliedDraftRef.current = draft.id;
+    const el = inputRef.current;
+    if (!el || streamingRef.current) return;
+    const written = el.value.trim();
+    const keep = written !== '' && written !== draft.text.trim();
+    setDraftKept(keep);
+    if (!keep) {
+      // Set on the element as well: the height is measured before the re-render.
+      el.value = draft.text;
+      setInput(draft.text);
+      autoGrow(el);
+    }
+    el.focus({ preventScroll: true });
+  }, [draft]);
 
   const onScroll = () => {
     const el = scrollRef.current;
@@ -129,6 +166,7 @@ export default function ChatPanel({ compact = false }: { compact?: boolean }) {
     const text = raw.trim();
     if (!text || streamingRef.current) return;
     setInput('');
+    setDraftKept(false);
     if (inputRef.current) inputRef.current.style.height = '';
     setErrorMsg(null);
     setFollowups([]);
@@ -209,11 +247,6 @@ export default function ChatPanel({ compact = false }: { compact?: boolean }) {
     setHistory(next);
     setErrorMsg(null);
     send(text);
-  };
-
-  const autoGrow = (el: HTMLTextAreaElement) => {
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, INPUT_MAX_PX)}px`;
   };
 
   const stageLabel =
@@ -322,8 +355,19 @@ export default function ChatPanel({ compact = false }: { compact?: boolean }) {
         ) : null}
       </div>
 
+      {/* Always mounted, so screen readers announce text added to it. */}
+      <div role="status">
+        {draftKept ? (
+          <p
+            className={`border-t border-black/5 pt-2 text-xs text-ink/60 dark:border-white/10 dark:text-white/60 ${compact ? 'px-3' : 'px-4'}`}
+          >
+            {t('chat.draftKept')}
+          </p>
+        ) : null}
+      </div>
+
       <form
-        className={`flex shrink-0 items-end gap-2 border-t border-black/5 dark:border-white/10 ${compact ? 'p-3' : 'p-4'}`}
+        className={`flex shrink-0 items-end gap-2 ${draftKept ? '' : 'border-t border-black/5 dark:border-white/10'} ${compact ? 'p-3' : 'p-4'}`}
         onSubmit={(e) => {
           e.preventDefault();
           send(input);
@@ -337,6 +381,7 @@ export default function ChatPanel({ compact = false }: { compact?: boolean }) {
           disabled={streaming}
           onChange={(e) => {
             setInput(e.target.value);
+            if (!e.target.value.trim()) setDraftKept(false);
             autoGrow(e.currentTarget);
           }}
           onKeyDown={(e) => {

@@ -6,7 +6,7 @@ Presentational React components for the dashboard: chart primitives, topology gr
 ## Key Files
 - `charts/` — recharts + custom SVG charts (TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, …) and `ChartTooltip.tsx`
 - `topology/` — reactflow-rendered + d3-force-laid-out pod/service topology view (`NetworkGraph.tsx`): node grouping (namespace/AZ/cluster) with collapse/expand + aggregate edges, click-to-isolate ego-network, min-traffic threshold slider, `ResourceIcon` kind icons (shape-only channel), cross-AZ / high-retransmit corner badges, deterministic pinned layout + localStorage persistence, and a live `MiniMap`; `GraphLegend` (interactive health legend), `AdjacencyMatrix`, `TierFlowMap`, `TopEdgesPanel`, `TagFilterPanel`
-- `chat/` — `FloatingChat.tsx`, `ChatPanel.tsx`, `ChatMessages.tsx` (AI chatbot UI)
+- `chat/` — `FloatingChat.tsx`, `ChatPanel.tsx`, `ChatMessages.tsx` (AI chatbot UI); `askInChat` (`lib/chat-launcher.ts`) opens the drawer with a question typed in, not sent
 - `layout/` — `AppShell.tsx`, `Sidebar.tsx`, `Topbar.tsx`, `MobileTabs.tsx`, `nav.ts`
 - `cards/`, `analytics/`, `monitors/` — page-level widgets
 - `analytics/AnomalyDetailPanel.tsx` — /anomalies row-select right slide-over (`role=dialog`/`aria-modal`, Escape/backdrop close, focus-on-open) with topology (`?focus=`) / network (`?ns=`) deep-link buttons

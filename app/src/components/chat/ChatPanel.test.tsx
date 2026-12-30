@@ -2,6 +2,7 @@
 // state, mocked SSE stream → live bubble + follow-up chips, Stop keeps the
 // partial answer, localized error + retry. sendSse is mocked so every test
 // drives the stream deterministically (no network, no timers).
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
@@ -159,4 +160,27 @@ describe('ChatPanel', () => {
     expect(screen.getByText(ko['chat.errGeneric'])).toBeTruthy();
     expect(screen.getByTestId('chat-retry')).toBeTruthy();
   });
+
+  it('applies each draft id once, under StrictMode effects and re-renders', () => {
+    const panel = (id: number) => (
+      <StrictMode>
+        <LanguageProvider>
+          <ChatPanel draft={{ id, text: 'why?' }} />
+        </LanguageProvider>
+      </StrictMode>
+    );
+    const { rerender } = render(panel(1));
+    const input = screen.getByTestId('chat-input') as HTMLTextAreaElement;
+    expect(input.value).toBe('why?');
+    expect(screen.queryByText(ko['chat.draftKept'])).toBeNull();
+
+    fireEvent.change(input, { target: { value: '' } });
+    rerender(panel(1));
+    expect(input.value).toBe('');
+
+    rerender(panel(2));
+    expect(input.value).toBe('why?');
+    expect(sendSseMock).not.toHaveBeenCalled();
+  });
+
 });
