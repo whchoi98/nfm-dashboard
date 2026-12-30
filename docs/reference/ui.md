@@ -14,7 +14,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 |---|---|---|
 | Chart primitives | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, … + `ChartTooltip.tsx` |
 | Topology graph | `app/src/components/topology/` | reactflow-based pod/service topology view |
-| Chat UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages` |
+| Chat UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle` (size kept per browser), `save-chat` (answer or whole chat as MD or HTML) |
 | App shell | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar` (collection time and delay warning, quick jump, refresh, language, theme), `MobileTabs`, `QuickJump` (Ctrl/Cmd+K), `nav.ts` |
 | ztd-charts wrappers | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeDumbbell`; the only importer of the library (ADR-011) |
 | Status pill | `app/src/components/cards/StatusPill.tsx` | Status as icon and word on its STATUS color, used by stat tiles, summary cards and the attention list |
@@ -54,7 +54,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 |---|---|---|
 | 차트 프리미티브 | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap 등 + `ChartTooltip.tsx` |
 | 토폴로지 그래프 | `app/src/components/topology/` | reactflow 기반 pod/서비스 토폴로지 뷰 |
-| 채팅 UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages` |
+| 채팅 UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle`(크기를 브라우저에 기억), `save-chat`(답변 하나 또는 대화 전체를 MD나 HTML로 저장) |
 | 앱 셸 | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar`(수집 시각과 지연 알림, 빠른 이동, 새로고침, 언어, 테마), `MobileTabs`, `QuickJump`(Ctrl/Cmd+K), `nav.ts` |
 | ztd-charts 래퍼 | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeDumbbell`. 라이브러리를 import하는 유일한 위치(ADR-011) |
 | 상태 표시 | `app/src/components/cards/StatusPill.tsx` | STATUS 색 바탕에 아이콘과 글자로 상태 표시. 지표 타일, 요약 카드, 확인할 것 목록이 사용 |

@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   try {
     const { buckets, namespace, category } = parseLensParams(req);
-    const flows = applyFlowFilters(await getFlowsWindow(buckets), { namespace, category });
+    const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false }), { namespace, category });
     let byMonitor: Record<string, Series> = {};
     try {
       byMonitor = healthByMonitor(await getNfmMetrics());

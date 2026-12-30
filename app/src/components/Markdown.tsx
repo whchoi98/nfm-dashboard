@@ -1,10 +1,13 @@
 'use client';
 
 import { memo } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Options } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import CodeBlock from './CodeBlock';
+
+/** GFM without ~single~ strikethrough: "1~2시간과 3~4시간" are ranges. */
+export const MARKDOWN_PLUGINS: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }]];
 
 // Unified markdown renderer for AI answers (ChatPanel bubbles, /diagnose).
 // Element styles live in globals.css under `.chat-markdown` (SnowUI tokens,
@@ -18,7 +21,7 @@ function Markdown({ children }: { children: string }) {
   return (
     <div className="chat-markdown">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={MARKDOWN_PLUGINS}
         rehypePlugins={[rehypeHighlight]}
         components={{
           // `node` (hast) must not leak onto the DOM element.

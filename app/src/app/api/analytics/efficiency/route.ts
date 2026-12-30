@@ -8,7 +8,7 @@ export async function GET(req: Request) {
   try {
     const { buckets, namespace, category } = parseLensParams(req);
     const data = await cachedLens(lensCacheKey('analytics/efficiency', req.url), async () => {
-      const flows = applyFlowFilters(await getFlowsWindow(buckets), { namespace, category });
+      const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false }), { namespace, category });
       // Each bucket covers 5 minutes — the run-rate scales this window to 30 days.
       return efficiencyLens(flows, { windowSeconds: windowPlan(buckets).windowSeconds });
     });

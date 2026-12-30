@@ -16,7 +16,7 @@ export async function GET(req: Request) {
     const accept = new URL(req.url).searchParams.get('named') === '1' ? namedOnly(namespace) : undefined;
     const data = await cachedLens(lensCacheKey('analytics/movers', req.url), async () => {
       // Two adjacent windows of `buckets` each; namespace/category apply to BOTH.
-      const { current, prior } = await getFlowsWindowPair(buckets);
+      const { current, prior } = await getFlowsWindowPair(buckets, { paths: false });
       // Partial windows report fake spikes and silences: serve the honest empty state.
       if (!comparable({ current, prior }, buckets)) {
         return { ...moversLens([], []), insufficientPrior: true as const };

@@ -184,13 +184,62 @@ export async function mapPool<T, R>(
 // requests. This caps the fan-out regardless of window size.
 const BUCKET_QUERY_CONCURRENCY = 40;
 
-async function fetchParts(parts: WindowPart[]): Promise<FlowEdge[][]> {
-  const monitors = await monitorNames();
-  return mapPool(parts, BUCKET_QUERY_CONCURRENCY, (p) => queryPart(p, monitors));
+// Decoding a page of rows takes far more CPU than waiting for it, so a long
+// window is CPU-bound. More queries in flight do not finish it sooner: they
+// only let more pages arrive in one turn of the event loop, and every other
+// request of the pod waits for that turn (7 days with 200 in flight held up
+// /login for 8.7 s). Measured on 7 days: 10 in flight 3.8 s and up to 480 ms
+// for 20 turns, 4 in flight 4.4 s and 70 ms, 2 in flight 7.3 s. One limit for
+// ALL windows over GRAIN_SWITCH_BUCKETS together; shorter windows do not queue
+// behind them.
+const LONG_WINDOW_QUERIES = 4;
+const longWindowSlot = limiter(LONG_WINDOW_QUERIES);
+
+/** Runs at most `limit` tasks at once; the rest wait in order. */
+function limiter(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async (task) => {
+    if (running < limit) running++;
+    else await new Promise<void>((resolve) => { waiting.push(resolve); });
+    try {
+      return await task();
+    } finally {
+      const next = waiting.shift(); // hands its slot over, so `running` stays
+      if (next) next();
+      else running--;
+    }
+  };
 }
 
-async function fetchFlowsWindow(n: number): Promise<FlowEdge[]> {
-  return (await fetchParts(windowPlan(n).parts)).flat();
+export interface WindowOptions {
+  /**
+   * false: over GRAIN_SWITCH_BUCKETS the rows come without `traversedConstructs`,
+   * more than half of a row's size. Shorter windows are always read whole, so
+   * that every route shares them.
+   */
+  paths?: boolean;
+}
+
+// Every field but traversedConstructs; the type makes a new FlowEdge field fail here.
+const FIELDS_WITHOUT_PATHS: Record<Exclude<keyof FlowEdge, 'traversedConstructs'>, true> = {
+  edgeHash: true, monitor: true, metric: true, category: true, bucket: true, value: true, unit: true,
+  a: true, b: true, snatIp: true, dnatIp: true, targetPort: true };
+const fieldNames = Object.keys(FIELDS_WITHOUT_PATHS);
+const PROJECTION_WITHOUT_PATHS = { // aliases: some of the names are reserved words
+  ProjectionExpression: fieldNames.map((_, i) => `#f${i}`).join(','),
+  ExpressionAttributeNames: Object.fromEntries(fieldNames.map((name, i) => [`#f${i}`, name])) };
+
+interface PartRead { long: boolean; paths: boolean }
+function partRead(n: number, { paths = true }: WindowOptions = {}): PartRead {
+  const long = n > GRAIN_SWITCH_BUCKETS;
+  return { long, paths: paths || !long };
+}
+const cacheSuffix = (read: PartRead) => (read.paths ? '' : ':nopaths');
+
+async function fetchParts(parts: WindowPart[], read: PartRead): Promise<FlowEdge[][]> {
+  const monitors = await monitorNames();
+  return mapPool(parts, BUCKET_QUERY_CONCURRENCY, (p) => queryPart(p, monitors, read));
 }
 
 // ── Flows cache versioning ────────────────────────────────────────────────
@@ -310,8 +359,10 @@ export function lensCacheKey(route: string, url: string): string {
 }
 
 /** All flows across the n most-recent 5-min buckets (all monitors), concatenated. */
-export async function getFlowsWindow(n = 12): Promise<FlowEdge[]> {
-  return cachedFetch(`w:${n}`, () => fetchFlowsWindow(n));
+export async function getFlowsWindow(n = 12, options?: WindowOptions): Promise<FlowEdge[]> {
+  const read = partRead(n, options);
+  return cachedFetch(`w:${n}${cacheSuffix(read)}`,
+    async () => (await fetchParts(windowPlan(n).parts, read)).flat());
 }
 
 /**
@@ -327,10 +378,12 @@ export async function getFlowsWindow(n = 12): Promise<FlowEdge[]> {
  */
 export async function getFlowsWindowPair(
   n: number,
+  options?: WindowOptions,
 ): Promise<{ current: FlowEdge[]; prior: FlowEdge[] }> {
-  return cachedFetch(`p:${n}`, async () => {
+  const read = partRead(n, options);
+  return cachedFetch(`p:${n}${cacheSuffix(read)}`, async () => {
     const plan = windowPairPlan(n);
-    const perPart = await fetchParts([...plan.current, ...plan.prior]);
+    const perPart = await fetchParts([...plan.current, ...plan.prior], read);
     return { current: perPart.slice(0, plan.current.length).flat(),
       prior: perPart.slice(plan.current.length).flat() };
   });
@@ -361,12 +414,16 @@ async function monitorNames(): Promise<string[]> {
   return names;
 }
 
-async function queryPart(part: WindowPart, monitors: string[]): Promise<FlowEdge[]> {
+async function queryPart(part: WindowPart, monitors: string[],
+    read: PartRead = { long: false, paths: true }): Promise<FlowEdge[]> {
   const prefix = part.grain === 'hourly' ? 'HFLOW' : 'FLOW';
-  const results = await Promise.all(monitors.map(m => queryAll({
+  const query = (m: string) => queryAll({
     TableName: TABLE_FLOWS,
     KeyConditionExpression: 'pk = :pk',
-    ExpressionAttributeValues: { ':pk': `${prefix}#${part.bucket}#${m}` } })));
+    ExpressionAttributeValues: { ':pk': `${prefix}#${part.bucket}#${m}` },
+    ...(read.paths ? {} : PROJECTION_WITHOUT_PATHS) });
+  const results = await Promise.all(monitors.map(m =>
+    (read.long ? longWindowSlot(() => query(m)) : query(m))));
   return results.flat();
 }
 

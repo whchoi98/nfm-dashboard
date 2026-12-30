@@ -772,3 +772,82 @@ describe('grain-aware window fetch', () => {
     expect(maxInFlight).toBeGreaterThan(1); // sanity: the pool did overlap work
   });
 });
+
+describe('windows over 3 hours', () => {
+  const prevMonitors = process.env.MONITORS;
+  beforeEach(() => { process.env.MONITORS = 'm1,m2,m3,m4,m5'; vi.useFakeTimers(); });
+  afterEach(() => {
+    if (prevMonitors === undefined) delete process.env.MONITORS;
+    else process.env.MONITORS = prevMonitors;
+  });
+  const inputs = () => ddbMock.commandCalls(QueryCommand).map((c) => c.args[0].input);
+
+  it('share at most 4 queries in flight, however many of them run at once', async () => {
+    vi.setSystemTime(new Date('2026-07-11T01:07:00.000Z'));
+    let inFlight = 0;
+    let maxInFlight = 0;
+    ddbMock.on(QueryCommand).callsFake(async () => {
+      maxInFlight = Math.max(maxInFlight, ++inFlight);
+      await new Promise<void>((resolve) => { queueMicrotask(resolve); });
+      inFlight--;
+      return { Items: [] };
+    });
+    await Promise.all([getFlowsWindow(288), getFlowsWindow(288, { paths: false }), getFlowsWindowPair(288)]);
+    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength((37 + 37 + 48) * 5);
+    expect(maxInFlight).toBe(4);
+  });
+
+  it('do not hold up a short window', async () => {
+    vi.setSystemTime(new Date('2026-07-11T02:07:00.000Z'));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    ddbMock.on(QueryCommand).callsFake(async (input) => {
+      if (String(input.ExpressionAttributeValues?.[':pk']).startsWith('HFLOW#')) await gate;
+      return { Items: [] };
+    });
+    const week = getFlowsWindowPair(2016); // closed hours only: every query waits
+    await expect(getFlowsWindow(12)).resolves.toEqual([]);
+    release();
+    await week;
+  });
+
+  it('free the place of a failed query', async () => {
+    vi.setSystemTime(new Date('2026-07-11T03:07:00.000Z'));
+    ddbMock.on(QueryCommand).rejects(new Error('boom'));
+    for (let i = 0; i < 3; i++) await expect(getFlowsWindow(288)).rejects.toThrow('boom');
+    ddbMock.on(QueryCommand).resolves({ Items: [] });
+    await expect(getFlowsWindow(288)).resolves.toEqual([]);
+  });
+
+  it('leave out the traversed components and the key attributes when the caller does not need paths', async () => {
+    vi.setSystemTime(new Date('2026-07-11T04:07:00.000Z'));
+    ddbMock.on(QueryCommand).resolves({ Items: [] });
+    await getFlowsWindow(288, { paths: false });
+    await getFlowsWindowPair(288, { paths: false });
+    for (const input of inputs()) {
+      const read = input.ProjectionExpression!.split(',').map((p) => input.ExpressionAttributeNames![p.trim()]);
+      expect(read.sort()).toEqual(['a', 'b', 'bucket', 'category', 'dnatIp', 'edgeHash', 'metric', 'monitor',
+        'snatIp', 'targetPort', 'unit', 'value']);
+    }
+  });
+
+  it('are kept apart by what was read, and read everything by default', async () => {
+    vi.setSystemTime(new Date('2026-07-11T05:07:00.000Z'));
+    ddbMock.on(QueryCommand).resolves({ Items: [] });
+    await getFlowsWindow(288, { paths: false });
+    const before = inputs().length;
+    await getFlowsWindow(288); // must not get the rows without paths
+    expect(inputs().length).toBe(2 * before);
+    expect(inputs().slice(before).every((i) => i.ProjectionExpression === undefined)).toBe(true);
+    await getFlowsWindow(288, { paths: false });
+    expect(inputs().length).toBe(2 * before);
+  });
+
+  it('a window up to 3 hours is read whole and shared, with or without paths', async () => {
+    vi.setSystemTime(new Date('2026-07-11T06:07:00.000Z'));
+    ddbMock.on(QueryCommand).resolves({ Items: [] });
+    await Promise.all([getFlowsWindow(36), getFlowsWindow(36, { paths: false })]);
+    expect(inputs()).toHaveLength(36 * 5);
+    expect(inputs().every((i) => i.ProjectionExpression === undefined)).toBe(true);
+  });
+});

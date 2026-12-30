@@ -4,7 +4,7 @@
 Next.js route handlers — the dashboard's entire API surface. All routes are protected by `app/src/middleware.ts` (Cognito session cookie + CloudFront origin-verify) except `/api/health` and `/api/auth/*`. The session-cookie half can be temporarily disabled via `AUTH_DISABLED=1` (infra `authDisabled` context, ADR-005); origin-verify always applies.
 
 ## Endpoints
-- `ai/route.ts` — AI chat: SSE stream, Bedrock Converse loop with AgentCore MCP tools (`maxDuration = 300`)
+- `ai/route.ts` — AI chat: SSE stream, Bedrock Converse loop with AgentCore MCP tools (`maxDuration = 300`). Every tool result is followed by a short extra turn (`AFTER_TOOLS`): without it Bedrock sends the whole answer at once. The history must keep every turn unchanged, or Bedrock refuses the reasoning blocks and the route falls back to the older model
 - `auth/{login,callback,logout}/route.ts` — Cognito Hosted UI + PKCE session flow
 - `flows`, `topology`, `paths`, `workload` — DynamoDB-backed dashboard data (via `app/src/lib/ddb.ts`)
 - `kpis/route.ts` — `KpisPayload` for the selected range (`?buckets=`): CloudWatch KPIs, NHI, DataTransferred trend per monitor, collection status and coverage; over 36 buckets it reads hourly points (bytes as a 5-min mean) plus a 1 h 5-min call for the NHI; `metricsAvailable` is false when a CloudWatch call failed; reads no flows, never cached

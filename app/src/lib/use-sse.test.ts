@@ -179,3 +179,20 @@ it('abort() cancels without calling onError', async () => {
   await req.done;
   expect(onError).not.toHaveBeenCalled();
 });
+
+it('reports a stream that ends without a done or error event', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => sseResponse(['event: chunk\ndata: {"delta":"a"}\n\n'])));
+  const onChunk = vi.fn();
+  const onError = vi.fn();
+  await sendSse('/api/ai', {}, { onChunk, onError }).done;
+  expect(onChunk).toHaveBeenCalledTimes(1);
+  expect(onError).toHaveBeenCalledTimes(1);
+  expect(onError).toHaveBeenCalledWith({ message: 'stream ended' });
+});
+
+it('reports one error only when the server sent an error event', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => sseResponse(['event: error\ndata: {"message":"boom"}\n\n'])));
+  const onError = vi.fn();
+  await sendSse('/api/ai', {}, { onError }).done;
+  expect(onError.mock.calls).toEqual([[{ message: 'boom' }]]);
+});

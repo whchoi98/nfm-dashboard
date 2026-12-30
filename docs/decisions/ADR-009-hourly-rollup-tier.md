@@ -32,6 +32,7 @@ Alternatives considered: a separate rollup table (rejected — doubles the write
 ## Consequences
 
 - 24h and 7d cold loads drop to roughly 180 and 840 DynamoDB queries respectively (from ~1,440 and ~10,000+), landing at ~1–2 s cold; warm reads are unaffected (still served by the ADR-007 in-process cache).
+  - Correction, 2026-12-30: 7d was never that fast. The ~840 queries return about 185,000 rows (350 MB), and decoding them took 12 s on two CPUs and held up every other request of the pod. Since v0.12.1 windows over 3 h run at most 4 queries at a time per pod and leave out `traversedConstructs` (57% of a row) unless the caller needs it (`{ paths: false }`): 7d takes about 6 s cold and other requests wait 0.2 s at most.
 - `7d` returns to `TIME_RANGES` on the interactive lens pages (v0.11.0); the target-group `unhealthyThresholdCount: 5` health-check tolerance from ADR-008 stays in place as defense in depth.
 - Accuracy contract: counter sums are exact over the stored (already top-100-truncated) 5-min inputs, with the hourly top-200 cap adding a second, bounded truncation of the merged tail — rates are unaffected in practice, but totals can undercount long tails, the same kind of approximation today's 5-min top-100 truncation already carries. RTT at hour grain is a mean, not a distribution — no p95 across hourly windows; latency-percentile widgets over hourly ranges are treated as approximations.
 - Storage cost is negligible: rollup rows are capped at 200 per (hour, monitor, metric, category) and TTL out after 15 days — an order of magnitude smaller footprint than the raw 5-min feed they summarize. The archive pipeline is untouched, so it stays raw-only.
@@ -67,6 +68,7 @@ ADR-008은 lens 아키텍처가 조회 시점에 원시 5분 행을 집계하기
 ## Consequences
 
 - 24h/7d 콜드 로드가 DynamoDB 쿼리 약 180회/840회로 감소(기존 ~1,440회/~10,000회+)하여 콜드 ~1–2초에 도달; warm 읽기는 영향 없음(여전히 ADR-007 인프로세스 캐시가 서빙).
+  - 정정, 2026-12-30: 7d는 이 속도에 도달한 적이 없다. 약 840회의 쿼리가 185,000행(350MB)을 반환하고, 이를 해석하는 데 CPU 2개에서 12초가 걸리며 그동안 같은 Pod의 다른 요청이 모두 지연됐다. v0.12.1부터 3시간을 넘는 윈도우는 Pod마다 쿼리를 최대 4개씩 실행하고, 필요하다고 하지 않으면(`{ paths: false }`) `traversedConstructs`(행의 57%)를 읽지 않는다. 그 결과 7d는 콜드 약 6초이고 다른 요청은 최대 0.2초를 기다린다.
 - 인터랙티브 lens 페이지의 `TIME_RANGES`에 `7d`가 복원됨(v0.11.0); ADR-008의 타깃 그룹 `unhealthyThresholdCount: 5` 헬스체크 유예는 심층 방어로 그대로 유지됩니다.
 - 정확도 계약: 카운터 합산은 저장된(이미 top-100으로 절단된) 5분 입력에 대해 정확하며, 시간 단위 top-200 상한이 병합된 tail에 두 번째의 유계(bounded) 절단을 추가합니다 — rate는 실질적으로 영향받지 않지만 total은 롱테일을 과소 집계할 수 있으며, 이는 오늘의 5분 top-100 절단이 이미 가질 수 있는 것과 같은 종류의 근사입니다. 시간 그레인의 RTT는 분포가 아닌 평균입니다 — 시간 단위 윈도우 전체의 p95는 없으며, 시간 단위 범위의 지연 백분위 위젯은 근사치로 취급됩니다.
 - 저장 비용은 무시할 수준: rollup row는 (시간, 모니터, 메트릭, 카테고리)당 200개로 상한되고 15일 후 TTL로 소멸하여, 이를 요약하는 원시 5분 피드보다 자릿수 단위로 작은 용량입니다. 아카이브 파이프라인은 영향받지 않으므로 raw-only로 유지됩니다.

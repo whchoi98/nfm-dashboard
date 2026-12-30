@@ -16,7 +16,8 @@ export interface TraversedComponent { componentId?: string; componentType?: stri
 export interface FlowEdge { edgeHash: string; monitor: string; metric: MetricName;
   category: DestCategory; bucket: string; value: number; unit: string;
   a: EndpointInfo; b: EndpointInfo; snatIp?: string; dnatIp?: string; targetPort?: number;
-  traversedConstructs: TraversedComponent[]; }
+  /** Missing when the window was read without paths (`WindowOptions` in ddb.ts). */
+  traversedConstructs?: TraversedComponent[]; }
 
 export interface TopoNode { id: string; kind: 'pod' | 'node' | 'vpc' | 'external'; label: string;
   namespace?: string; cluster?: string; az?: string; vpcId?: string; }
