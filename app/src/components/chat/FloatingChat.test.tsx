@@ -118,20 +118,27 @@ const chatInput = () => screen.getByTestId('chat-input') as HTMLTextAreaElement;
 const type = (value: string) => fireEvent.change(chatInput(), { target: { value } });
 const pressEscape = () => fireEvent.keyDown(document, { key: 'Escape' });
 
+const callers: HTMLButtonElement[] = [];
+
 /** A page button outside FloatingChat, holding focus like the caller of askInChat. */
 function focusedCaller() {
   const button = document.body.appendChild(document.createElement('button'));
+  callers.push(button);
   button.focus();
   return button;
 }
 
 describe('FloatingChat askInChat', () => {
+  // Only what a test added: the rendered tree is removed by cleanup().
   afterEach(() => {
-    document.body.innerHTML = '';
+    callers.splice(0).forEach((button) => button.remove());
   });
 
   it('askInChat opens the drawer, fills chat-input and sends nothing', () => {
-    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(60);
+    // Depends on the value, so the height is 60 only when it was measured with the question in.
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return (this as HTMLTextAreaElement).value ? 60 : 20;
+    });
     renderChat();
     ask();
     expect(screen.getByRole('dialog')).toBeTruthy();
@@ -140,6 +147,18 @@ describe('FloatingChat askInChat', () => {
     expect(document.activeElement).toBe(chatInput());
     expect(screen.queryByText(ko['chat.draftKept'])).toBeNull();
     expect(sendSse).not.toHaveBeenCalled();
+  });
+
+  it('sends a question filled into an open drawer when the user presses Enter', () => {
+    vi.mocked(sendSse).mockReturnValue({ done: Promise.resolve(), abort: vi.fn() });
+    renderChat();
+    openDrawer();
+    ask();
+    fireEvent.keyDown(chatInput(), { key: 'Enter' });
+    expect(sendSse).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sendSse).mock.calls[0][1]).toMatchObject({
+      messages: [{ role: 'user', content: QUESTION }],
+    });
   });
 
   it('keeps the text the user was writing and shows chat.draftKept', () => {
@@ -276,11 +295,23 @@ describe('FloatingChat askInChat', () => {
     expect(document.activeElement).toBe(screen.getByTestId('floating-chat-fab'));
   });
 
+  it('falls back to the FAB when the caller cannot take the focus', () => {
+    renderChat();
+    const caller = focusedCaller();
+    ask();
+    caller.disabled = true;
+    pressEscape();
+    expect(document.activeElement).toBe(screen.getByTestId('floating-chat-fab'));
+  });
+
   it('does nothing after FloatingChat unmounted', () => {
+    const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');
     const { unmount } = renderChat();
+    const added = add.mock.calls.find(([type]) => type === 'nfm:chat-ask')?.[1];
+    expect(added).toBeTypeOf('function');
     unmount();
-    expect(remove).toHaveBeenCalledWith('nfm:chat-ask', expect.any(Function));
+    expect(remove).toHaveBeenCalledWith('nfm:chat-ask', added);
     ask();
     expect(screen.queryByRole('dialog')).toBeNull();
   });

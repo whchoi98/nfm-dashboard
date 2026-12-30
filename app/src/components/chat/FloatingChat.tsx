@@ -111,7 +111,8 @@ export default function FloatingChat() {
   const focusCallerOrFab = useCallback(() => {
     const caller = callerRef.current;
     if (caller?.isConnected) caller.focus();
-    else focusFab();
+    // A disabled or hidden caller ignores focus() without an error.
+    if (!caller || document.activeElement !== caller) focusFab();
   }, [focusFab]);
 
   useDialogFocus(open, drawerRef, closeDrawer, focusCallerOrFab);
