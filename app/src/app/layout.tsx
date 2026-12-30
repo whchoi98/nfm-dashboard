@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
+import { cookies, headers } from 'next/headers';
 import AppShell from '@/components/layout/AppShell';
 import RumProvider from '@/components/RumProvider';
+import { LANG_COOKIE, resolveLang } from '@/lib/i18n/lang';
 import './globals.css';
 
 const inter = Inter({
@@ -23,16 +25,21 @@ export const viewport: Viewport = {
 // Applies the persisted theme before hydration to avoid a flash of wrong theme.
 const themeInitScript = `try{if(localStorage.getItem('nfm-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const lang = resolveLang(
+    (await cookies()).get(LANG_COOKIE)?.value,
+    (await headers()).get('accept-language'),
+  );
+
   return (
-    <html lang="ko" suppressHydrationWarning className={`${inter.variable} antialiased`}>
+    <html lang={lang} suppressHydrationWarning className={`${inter.variable} antialiased`}>
       <body className="min-h-screen bg-white text-ink dark:bg-ink dark:text-white">
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-        <AppShell>{children}</AppShell>
+        <AppShell initialLang={lang}>{children}</AppShell>
         <RumProvider />
       </body>
     </html>

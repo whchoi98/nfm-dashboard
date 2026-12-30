@@ -1,16 +1,79 @@
 // app/src/lib/i18n/i18n.test.tsx
-import { it, expect } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { it, expect, beforeEach, afterEach } from 'vitest';
+import { renderHook, act, cleanup } from '@testing-library/react';
 import { LanguageProvider, useLanguage } from './LanguageContext';
+import type { Lang } from './lang';
+import ko from './translations/ko.json';
+import en from './translations/en.json';
+
+beforeEach(() => {
+  localStorage.clear();
+  document.cookie = 'nfm-lang=; Max-Age=0; Path=/';
+});
+afterEach(cleanup);
+
+function renderLanguage(initialLang?: Lang) {
+  const renders: string[] = [];
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    <LanguageProvider initialLang={initialLang}>{children}</LanguageProvider>;
+  const hook = renderHook(() => {
+    const value = useLanguage();
+    renders.push(value.t('common.refresh'));
+    return value;
+  }, { wrapper });
+  return { ...hook, renders };
+}
 
 it('t() resolves ko/en with params and falls back to key', () => {
-  const wrapper = ({ children }: { children: React.ReactNode }) =>
-    <LanguageProvider>{children}</LanguageProvider>;
-  const { result } = renderHook(() => useLanguage(), { wrapper });
+  const { result } = renderLanguage();
   act(() => result.current.setLang('en'));
   expect(result.current.t('nav.overview')).toBe('Overview');
   act(() => result.current.setLang('ko'));
   expect(result.current.t('nav.overview')).toBe('개요');
   expect(result.current.t('common.updatedAgo', { min: 5 })).toContain('5');
   expect(result.current.t('no.such.key')).toBe('no.such.key');
+});
+
+it('renders initialLang on the first render', () => {
+  const { renders } = renderLanguage('en');
+  expect(renders[0]).toBe(en['common.refresh']);
+});
+
+it('setLang writes both the cookie and localStorage', () => {
+  const { result } = renderLanguage();
+  act(() => result.current.setLang('en'));
+  expect(document.cookie).toContain('nfm-lang=en');
+  expect(localStorage.getItem('nfm-lang')).toBe('en');
+  expect(document.documentElement.lang).toBe('en');
+});
+
+it('migrates localStorage to the cookie when the cookie is missing', () => {
+  localStorage.setItem('nfm-lang', 'en');
+  const { result } = renderLanguage('ko');
+  expect(result.current.lang).toBe('en');
+  expect(document.cookie).toContain('nfm-lang=en');
+  expect(document.documentElement.lang).toBe('en');
+});
+
+it('ignores localStorage when the cookie exists', () => {
+  document.cookie = 'nfm-lang=ko; Path=/';
+  localStorage.setItem('nfm-lang', 'en');
+  const { result } = renderLanguage('ko');
+  expect(result.current.lang).toBe('ko');
+});
+
+it('does not persist a language the user never chose', () => {
+  const { result } = renderLanguage('en');
+  expect(result.current.lang).toBe('en');
+  expect(document.cookie).not.toContain('nfm-lang');
+  expect(document.documentElement.lang).toBe('en');
+});
+
+it('ko and en have the same keys and the same {placeholders}', () => {
+  expect(Object.keys(ko).sort()).toEqual(Object.keys(en).sort());
+  const placeholders = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+  const enDict: Record<string, string> = en;
+  for (const [key, value] of Object.entries(ko)) {
+    expect(placeholders(enDict[key]), key).toEqual(placeholders(value));
+  }
 });

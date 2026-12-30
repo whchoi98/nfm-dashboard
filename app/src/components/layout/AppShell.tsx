@@ -2,22 +2,26 @@
 
 import { usePathname } from 'next/navigation';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
+import type { Lang } from '@/lib/i18n/lang';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import MobileTabs from './MobileTabs';
 import FloatingChat from '@/components/chat/FloatingChat';
 
-export default function AppShell({ children }: { children: React.ReactNode }) {
+export default function AppShell({ children, initialLang }: {
+  children: React.ReactNode;
+  initialLang: Lang;
+}) {
   const pathname = usePathname();
 
   // /chat-popup is a standalone window (popup / iframe): no shell chrome and
   // no FloatingChat (it would recurse into itself).
   if (pathname === '/chat-popup') {
-    return <LanguageProvider>{children}</LanguageProvider>;
+    return <LanguageProvider initialLang={initialLang}>{children}</LanguageProvider>;
   }
 
   return (
-    <LanguageProvider>
+    <LanguageProvider initialLang={initialLang}>
       <div className="flex min-h-screen">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
