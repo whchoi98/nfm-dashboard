@@ -26,20 +26,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Quick jump (`Ctrl+K` or `Cmd+K`, or the button in the top bar) finds menus and network entities from any page.
 - The top bar shows when data was last collected and warns after 15 minutes without a new cycle.
 - AZ-to-AZ traffic heatmap on the home, and a prior-to-current change chart per service on the home and the Insights movers tab (`ztd-charts` 0.14.0).
-- New read APIs: `/api/kpis`, `/api/home`, `/api/attention`, `/api/status`. `/api/alerts` now names the CloudWatch sources it could not read (`unavailable`).
+- New read APIs: `/api/kpis`, `/api/home`, `/api/attention`, `/api/status`. `/api/alerts` now names the CloudWatch sources it could not read (`unavailable`) and whether composite conditions were compared (`compositeCompared`), and `/alerts` shows both.
 
 ### Changed
 - Range, namespace and category are kept across the home, Insights, Network, Cost and Anomalies, with a button to reset them. The filter bar stays at the top while scrolling on tablet and desktop widths only.
 - The server renders the chosen language (cookie `nfm-lang`), so English users no longer see Korean first. A first visit follows the browser language, and the OS theme applies until you pick one.
 - Warning and critical states in stat tiles and summary cards show an icon and a word, not color alone.
-- Anomalies and the Insights movers tab say when the prior period has too little data to compare.
+- Two periods are compared only when both hold at least 80% of their parts, at every range. Otherwise the home list and Anomalies keep the threshold signals (Anomalies over 3 hours shows nothing), and Anomalies, the Insights movers tab and the composite list on `/alerts` say that there is not enough data.
+- "Nothing to check" on the home appears only after everything was read: not when the last collection's queries failed, the current hour is empty, or the hours could not be compared. The list names failed queries, alarms still loading and a category filter that does not apply to it.
+- A monitor without an availability value is not counted as healthy, and the reliability card shows no score without one.
+- The transfer KPI says that it is a 5-minute average, the KPI row and traffic trend that they cover all namespaces, the breach count its thresholds, and the DNS cards the age of their aggregate.
+- A page shows only the data of its current filters and shows loading until they are answered.
+- NFM CloudWatch reads are shared between pollers and kept for 30 seconds.
 - Move the AI chat, diagnosis and follow-up questions to Claude Sonnet 5.6 with an explicit effort (`medium`, follow-ups `low`), and the fallback model to Claude Sonnet 5.5. The chat tool loop now sends reasoning blocks back with the tool results.
 
 ### Removed
 - The overview page with its six summary cards, and `GET /api/overview`. Scripts that called it should use `/api/kpis` and `/api/home`.
 
 ### Fixed
-- The refresh button in the top bar now fetches the data of the open page again.
+- The refresh button in the top bar now reloads the pages that poll. History and Search read again only when you submit their own form.
 - The counters on `/anomalies` show warning when no anomaly of that kind is critical.
 - A pod chosen from search results now filters the Flows page.
 - Follow-up questions no longer send `temperature`, which Sonnet 5.x rejects. An answer without text (for example a refusal) is now reported as an error instead of an empty message.
@@ -239,20 +244,25 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 - 빠른 이동(`Ctrl+K`, `Cmd+K` 또는 상단 버튼) 추가. 어느 화면에서나 메뉴와 네트워크 대상을 검색.
 - 상단 막대에 마지막 수집 시각을 표시하고 15분 넘게 새 수집이 없으면 지연을 알림.
 - 홈에 AZ 간 전송량 히트맵, 홈과 Insights 증감 탭에 서비스별 직전 값과 현재 값을 비교하는 차트 추가(`ztd-charts` 0.14.0).
-- 조회 API 추가: `/api/kpis`, `/api/home`, `/api/attention`, `/api/status`. `/api/alerts`는 읽지 못한 CloudWatch 소스를 `unavailable`로 알림.
+- 조회 API 추가: `/api/kpis`, `/api/home`, `/api/attention`, `/api/status`. `/api/alerts`는 읽지 못한 CloudWatch 소스를 `unavailable`로, 복합 조건 비교 여부를 `compositeCompared`로 알리고 `/alerts`가 둘 다 표시.
 
 ### Changed
 - 기간, 네임스페이스, 범주 선택이 운영 홈, Insights, 네트워크, 비용, 이상 징후 사이에서 유지되며 초기화 버튼을 제공. 필터 막대는 태블릿과 데스크톱 폭에서만 스크롤 중 위에 고정.
 - 서버가 선택한 언어(쿠키 `nfm-lang`)로 첫 화면을 그려 영어 사용자에게 한글이 먼저 보이지 않음. 첫 방문은 브라우저 언어를 따르고 테마를 고르기 전에는 OS 테마를 따름.
 - 지표 타일과 요약 카드의 주의, 심각 상태를 색과 함께 아이콘과 글자로 표시.
-- 비교할 직전 기간의 데이터가 부족하면 이상 징후 화면과 Insights 증감 탭이 그 사실을 표시.
+- 모든 기간에서 두 창 모두 구간의 80% 이상이 있을 때만 비교. 그렇지 않으면 홈 목록과 이상 징후 화면은 임곗값 신호만 남기고(3시간을 넘는 이상 징후는 표시하지 않음), 이상 징후 화면, Insights 증감 탭, `/alerts`의 복합 조건 목록은 데이터가 부족하다고 표시.
+- 홈의 "확인할 항목이 없습니다"는 모두 읽었을 때만 표시. 마지막 수집의 쿼리가 실패했거나 최근 1시간이 비었거나 두 시간을 비교하지 못하면 표시하지 않음. 실패한 쿼리, 아직 읽는 중인 경보, 목록에 적용되지 않는 범주 필터를 알림.
+- 가용성 값이 없는 모니터는 정상으로 세지 않고, 값이 없으면 신뢰성 점수를 표시하지 않음.
+- 전송량 KPI에 5분 평균, 핵심 지표와 전송량 추이에 전체 네임스페이스 기준, 임계값 초과 수에 기준, DNS 카드에 집계 시각을 표시.
+- 화면은 현재 필터의 데이터만 표시하고 응답 전에는 불러오는 중으로 표시.
+- NFM CloudWatch 조회를 화면 사이에 공유하고 30초 동안 보관.
 - AI 채팅, 진단, 후속 질문의 모델을 Claude Sonnet 5.6으로 변경하고 effort를 명시(`medium`, 후속 질문은 `low`), 폴백 모델은 Claude Sonnet 5.5로 변경. 채팅 툴 루프가 추론 블록을 툴 결과와 함께 되돌려 보냄.
 
 ### Removed
 - 요약 카드 6개가 있던 개요 화면과 `GET /api/overview` 삭제. 이 API를 호출하던 스크립트는 `/api/kpis`와 `/api/home`을 사용.
 
 ### Fixed
-- 상단 새로고침 버튼이 열린 화면의 데이터를 다시 조회하도록 수정.
+- 상단 새로고침 버튼이 주기적으로 조회하는 화면을 다시 조회하도록 수정. History와 Search는 각 화면의 입력으로만 다시 조회.
 - `/anomalies`의 건수 타일이 심각 항목이 없는 종류는 주의로 표시하도록 수정.
 - 검색 결과에서 Pod를 고르면 Flows 화면에 그 Pod 필터가 적용되도록 수정.
 - 후속 질문 요청에서 Sonnet 5.x가 거부하는 `temperature` 제거. 본문 없는 응답(예: 거절)은 빈 메시지 대신 오류로 표시.

@@ -66,7 +66,7 @@ NFM onboarding (NfmDash-Onboarding):
 - **AI chatbot with 27 MCP tools** — Agent loop over Bedrock ConverseStream calling the `nfm-gateway` AgentCore Gateway (MCP, SigV4) with token-level SSE streaming, available as a floating chat or a standalone popup window.
 - **LLM diagnosis** — Streams a diagnosis built from the latest topology plus anomalous flows (top retransmissions/timeouts) as injected context, with a Regenerate button.
 - **Left-sidebar navigation** — A grouped left sidebar (`Sidebar.tsx`, 6 groups: Overview / Network / Analysis / Operations / Business / Tools) exposes all 17 pages, paired with a slim top bar (`Topbar.tsx` — collection time, quick jump with `Ctrl+K`/`Cmd+K`, refresh, language, theme) and full-width content (no max-width cap); mobile keeps the tab bar (`MobileTabs.tsx`). `nav.ts` exports `NAV_GROUPS` (source) plus `NAV_ITEMS` (flatMap).
-- **Operations home** — `/` answers what to check now: a "needs attention now" list (the last hour against the hour before, CloudWatch alarms, degraded monitors) and four CloudWatch KPIs that follow the range, then summaries and rankings for the chosen role (infrastructure, network or Kubernetes). Fed by `/api/kpis`, `/api/home`, `/api/attention` and `/api/alerts`.
+- **Operations home** — `/` answers what to check now: a "needs attention now" list (the last hour against the hour before, CloudWatch alarms, degraded monitors) and four CloudWatch KPIs that follow the range, then summaries and rankings for the chosen role (infrastructure, network or Kubernetes). Fed by `/api/kpis`, `/api/home`, `/api/attention`, `/api/alerts`, `/api/analytics/scorecard`, `/api/analytics/dns` and `/api/analytics/movers`.
 - **Filters kept across pages** — Range, namespace and category stay selected across the home, Insights, Network, Cost and Anomalies.
 - **15m–7d interactive analytics on hourly rollups, cached to the collector cycle** — Interactive lens ranges cover 15m–7d (server-side clamp, `MAX_BUCKETS` 2016): requests over 3h read closed-hour rollup rows the collector writes each hour (`HFLOW#<hour>#<monitor>`) plus a live 5-minute tail instead of a raw fan-out (ADR-009), and responses serve from a version-aligned in-process cache that stays valid until the collector writes a new cycle (ADR-007); beyond 7 days, the Athena-backed History page queries the S3 Parquet archive.
 - **Topology visibility** — The `/topology` force-directed graph adds node grouping (by namespace / AZ / cluster) with collapse/expand and aggregate edges, click-to-isolate ego-networks (1/2-hop) with a canvas search + pan-to, a min-traffic threshold slider paired with an interactive health legend, and node-kind icons (`ResourceIcon`) plus cross-AZ / high-retransmit badges (color stays reserved for health — extra signals ride on shape/icon/badge). Layout is deterministic (id-hash seed + `fx`/`fy` pinning) with `localStorage` position persistence (working-set eviction) and a live MiniMap. Helpers: `graph-focus.ts` (neighbors/ego) and `graph-layout.ts` (deterministic seed + `graphSignature`).
@@ -164,7 +164,7 @@ bash scripts/smoke.sh
 3. **AI chat**: Click the floating button at the bottom right and type a question. The agent calls the gateway's 27 MCP tools (NFM queries, stored data, VPC/TGW/reachability) with token-level SSE streaming. The popup icon detaches the chat into a separate window/sheet.
 4. **LLM diagnosis**: `/diagnose` — streams a diagnosis using the latest topology plus anomalous flows (top retransmissions/timeouts) as context; the **Regenerate** button reruns it.
 5. **Language/theme**: Toggle Korean/English in the top bar (stored in the `nfm-lang` cookie, bilingual including SSE status messages) and light/dark theme. Responsive on iPhone web (Safari).
-6. **Refresh and manual collection**: the refresh button in the top bar fetches the data of the open page again. It does not start a collection; `POST /api/nfm/refresh` runs the Collector immediately.
+6. **Refresh and manual collection**: the refresh button in the top bar reloads the pages that poll; History and Search read again only when you submit their own form. It does not start a collection; `POST /api/nfm/refresh` runs the Collector immediately.
 
 ## Configuration
 
@@ -373,7 +373,7 @@ NFM onboarding (NfmDash-Onboarding):
 - **27개 MCP 도구 AI 챗봇** — Bedrock ConverseStream 기반 에이전트 루프가 `nfm-gateway` AgentCore Gateway(MCP, SigV4)를 호출하며 토큰 단위 SSE 스트리밍을 제공하고, 플로팅 챗 또는 독립 팝업 창으로 사용할 수 있습니다.
 - **LLM 진단** — 최신 토폴로지와 이상 플로우(상위 재전송/타임아웃)를 주입 컨텍스트로 삼아 진단을 스트리밍하며, 재생성(Regenerate) 버튼을 제공합니다.
 - **좌측 사이드바 내비게이션** — 그룹화된 좌측 사이드바(`Sidebar.tsx`, 6개 그룹: Overview / Network / Analysis / Operations / Business / Tools)가 17개 페이지를 모두 노출하며, 슬림한 상단 바(`Topbar.tsx` — 수집 시각, `Ctrl+K`/`Cmd+K` 빠른 이동, 새로고침, 언어, 테마)와 전체 폭 콘텐츠(max-width 제한 없음)를 함께 제공합니다. 모바일은 탭 바(`MobileTabs.tsx`)를 유지합니다. `nav.ts`는 `NAV_GROUPS`(소스)와 `NAV_ITEMS`(flatMap)를 내보냅니다.
-- **운영 홈** — `/`에서 지금 확인할 것(최근 1시간과 직전 1시간 비교, CloudWatch 경보, 상태가 나빠진 모니터)과 기간을 따르는 CloudWatch 핵심 지표 네 개를 보여 주고 그 아래에 고른 관점(인프라, 네트워크, 쿠버네티스)의 요약과 순위를 표시합니다. `/api/kpis`, `/api/home`, `/api/attention`, `/api/alerts`를 사용합니다.
+- **운영 홈** — `/`에서 지금 확인할 것(최근 1시간과 직전 1시간 비교, CloudWatch 경보, 상태가 나빠진 모니터)과 기간을 따르는 CloudWatch 핵심 지표 네 개를 보여 주고 그 아래에 고른 관점(인프라, 네트워크, 쿠버네티스)의 요약과 순위를 표시합니다. `/api/kpis`, `/api/home`, `/api/attention`, `/api/alerts`, `/api/analytics/scorecard`, `/api/analytics/dns`, `/api/analytics/movers`를 사용합니다.
 - **화면 사이에 유지되는 필터** — 기간, 네임스페이스, 범주 선택이 운영 홈, Insights, 네트워크, 비용, 이상 징후에서 유지됩니다.
 - **시간별 rollup 기반 15m–7d 인터랙티브 분석, 수집 주기에 정렬된 캐시** — 인터랙티브 lens 범위는 15m–7d(서버측 클램프, `MAX_BUCKETS` 2016)이며, 3시간 초과 조회는 원시 fan-out 대신 수집기가 매 시간 기록하는 마감된 시간 rollup row(`HFLOW#<hour>#<monitor>`) + 실시간 5분 tail을 읽습니다(ADR-009), 응답은 수집기가 새 사이클을 기록할 때까지 유효한 버전 정렬 인프로세스 캐시에서 제공합니다(ADR-007); 7일을 넘는 분석은 S3 Parquet 아카이브 위의 Athena 기반 History 페이지가 담당합니다.
 - **토폴로지 가시성** — `/topology` force-directed 그래프에 노드 그룹화(namespace / AZ / cluster 기준, 접기/펼치기 + 집계 엣지), 클릭 시 ego-network 격리(1/2-hop) + 캔버스 검색·pan-to, 최소 트래픽 임계값 슬라이더 + 대화형 상태(health) 범례, 노드 종류 아이콘(`ResourceIcon`)과 cross-AZ / 높은 재전송 배지가 추가되었습니다(색상은 상태 전용으로 유지하고 추가 신호는 모양/아이콘/배지로 표현). 레이아웃은 결정적(id-hash 시드 + `fx`/`fy` 고정)이며 `localStorage` 위치 영속화(작업 집합 초과 시 제거)와 실시간 MiniMap을 제공합니다. 헬퍼: `graph-focus.ts`(neighbors/ego), `graph-layout.ts`(결정적 시드 + `graphSignature`).
@@ -471,7 +471,7 @@ bash scripts/smoke.sh
 3. **AI 챗**: 우측 하단 플로팅 버튼을 클릭하고 질문을 입력합니다. 에이전트가 게이트웨이의 27개 MCP 도구(NFM 쿼리, 저장 데이터, VPC/TGW/도달성)를 토큰 단위 SSE 스트리밍으로 호출합니다. 팝업 아이콘은 챗을 별도 창/시트로 분리합니다.
 4. **LLM 진단**: `/diagnose` — 최신 토폴로지와 이상 플로우(상위 재전송/타임아웃)를 컨텍스트로 진단을 스트리밍하며, **Regenerate** 버튼으로 다시 실행합니다.
 5. **언어/테마**: 상단 바에서 한국어/영어(쿠키 `nfm-lang`에 저장, SSE 상태 메시지 포함 이중 언어)와 라이트/다크 테마를 전환합니다. iPhone 웹(Safari) 반응형.
-6. **새로고침과 수동 수집**: 상단 바의 새로고침 버튼은 열린 화면의 데이터를 다시 조회하며 수집을 시작하지는 않습니다. Collector를 즉시 실행하려면 `POST /api/nfm/refresh`를 호출합니다.
+6. **새로고침과 수동 수집**: 상단 바의 새로고침 버튼은 주기적으로 조회하는 화면을 다시 조회합니다. History와 Search는 각 화면의 입력으로만 다시 조회합니다. 버튼은 수집을 시작하지 않습니다. Collector를 즉시 실행하려면 `POST /api/nfm/refresh`를 호출합니다.
 
 ## 구성
 

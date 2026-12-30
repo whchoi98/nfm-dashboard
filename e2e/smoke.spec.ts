@@ -28,7 +28,7 @@ const filterSelects = (page: Page) => inMain(page, 'filter-bar').locator('select
 // Serial: the login spec must succeed first (it writes the storageState);
 // on its failure the dependent specs are skipped instead of failing noisily.
 test.describe.serial('NFM Dashboard smoke', () => {
-  test('login (auth on) / direct entry (auth off) → overview KPI renders', async ({ page }) => {
+  test('login (auth on) / direct entry (auth off) → home KPI renders', async ({ page }) => {
     await page.goto('/');
     if (authDisabled) {
       // AUTH_DISABLED deploy: '/' must render the overview directly — no /login redirect.

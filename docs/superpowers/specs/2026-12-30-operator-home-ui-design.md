@@ -138,7 +138,7 @@
 
 | 신호 | 동작 |
 |---|---|
-| 흐름에서 찾은 신호 | 홈에서 상세 패널을 연다. `AnomalyDetailPanel`의 모양을 따르고 한 대상의 신호를 모두 표시한다. 토폴로지와 네트워크 링크에는 `range=1h`를 붙인다 |
+| 흐름에서 찾은 신호 | 홈에서 상세 패널을 연다. `AnomalyDetailPanel`의 모양을 따르고 한 대상의 신호를 모두 표시한다. 네트워크 링크에는 `category=all`과 `range=1h`를 붙인다. 토폴로지 화면은 최신 상태만 보여 주므로 토폴로지 링크에는 기간을 붙이지 않는다 |
 | CloudWatch 경보 | `/alerts`로 이동 |
 | 모니터 상태 저하 | `/monitors/<이름>`으로 이동 |
 
@@ -188,13 +188,13 @@
 |---|---|---|---|
 | `GET /api/kpis?buckets=` | 신규 | 핵심 지표, RTT p50과 p95, NHI, 모니터별 전송량 추이, 수집 상태, 에이전트 적용 범위. CloudWatch와 메타 테이블만 조회 | 감싸지 않음 |
 | `GET /api/home?view=&buckets=&namespace=&category=` | 신규 | 흐름에서 계산한 관점별 요약과 순위, 오류율 추이 | `cachedLens` |
-| `GET /api/attention?retrans=&timeout=&sigma=` | 신규 | 흐름에서 찾은 신호 전체와 서비스별 증감. 네임스페이스 필터는 화면에서 적용 | `cachedLens` |
+| `GET /api/attention?retrans=&timeout=&sigma=` | 신규 | 흐름에서 찾은 신호 전체(`items`, `observed`, `compared`). 네임스페이스 필터는 화면에서 적용 | `cachedLens` |
 | `GET /api/status` | 신규 | 마지막 수집 시각과 수집 통계 | 감싸지 않음 |
 | `GET /api/alerts` | 필드 추가 | 조회하지 못한 항목을 `unavailable: string[]`로 알린다. 기존 필드는 그대로 둔다 | 감싸지 않음 |
 | `GET /api/analytics/scorecard?buckets=12`, `/api/analytics/dns` | 그대로 사용 | 변경 없음 | 기존과 같음 |
 | `GET /api/overview` | 삭제 | 개요 화면만 쓰고 있어 위 API로 대체한다. 계산 함수(`overview-metrics.ts`)는 재사용한다 | 해당 없음 |
 
-- 서비스별 증감에는 네임스페이스와 범주 필터가 필요하므로, `/api/attention`은 필터에 필요한 네임스페이스를 항목마다 반환한다. 범주 필터를 선택하면 서비스별 증감은 `/api/analytics/movers?buckets=12`로 조회한다.
+- `/api/attention`은 네임스페이스 필터에 필요한 네임스페이스를 항목마다 반환한다. 범주 필터는 이 목록에 적용하지 않는다. 서비스별 증감은 `/api/attention`이 반환하지 않고 `/api/analytics/movers?buckets=12&named=1`로 조회한다.
 - 계산은 `app/src/lib/analytics/`의 순수 함수로 작성한다. 새 파일은 `attention.ts`와 `entity-ranking.ts`다.
 - `/api/home`의 `view`가 잘못된 값이면 `network`로 처리한다(기존 라우트의 관례와 같다).
 - 카드마다 따로 조회하고 따로 실패한다. 한 API가 실패해도 나머지는 표시한다.

@@ -31,14 +31,15 @@ Approach 2. The overview at `/` became the operations home.
 
 - The role tabs (`?view=infra|network|kubernetes`, remembered in `localStorage`, default `network`) change the summary cards and rankings only. "Needs attention now" and the KPIs are the same in every role, so that a role cannot hide a serious problem.
 - "Needs attention now" always compares the last hour with the hour before, whatever range is selected.
-- KPIs come from CloudWatch only and therefore do not wait for flow data. Rankings come from the flow window through `/api/home` and are cached per collector cycle (`cachedLens`, ADR-007). `/api/kpis` mixes in CloudWatch and is not cached.
+- Changes (spikes, composite conditions, traffic no longer observed) are reported only when both hours hold at least 80% of their 5-minute parts; otherwise only the threshold signals are listed. The list says "nothing to check" only when it actually looked: not when the last collection's queries failed, the current hour is empty, the hours could not be compared, or a source could not be read.
+- KPIs come from CloudWatch only and therefore do not wait for flow data. Most rankings come from the flow window through `/api/home` and are cached per collector cycle (`cachedLens`, ADR-007). `/api/kpis` mixes in CloudWatch and is not cached. The home also reads `/api/analytics/scorecard` (monitor health and the reliability score), `/api/analytics/dns` (DNS cards and failures) and `/api/analytics/movers?named=1` (changes per service).
 - The home reads flows through `getFlowsWindow` and `getFlowsWindowPair` only, and only for the selected view.
 - The 17 menus and their URLs stay (ADR-003).
 
 ## Consequences
 
 - `GET /api/overview` was removed. `/api/kpis`, `/api/home`, `/api/attention` and `/api/status` replace it.
-- KPI totals and ranking totals do not match: KPIs are monitor-wide CloudWatch values, rankings are sums of NFM top contributors. A value that does not follow the filters says so on its card.
+- KPI totals and ranking totals do not match: KPIs are monitor-wide CloudWatch values, rankings are sums of NFM top contributors. A traffic, health or DNS value that does not follow the filters names its basis; the collection status and agent coverage cards describe the collector itself.
 - A flow counts for both of its ends, so the rows of a ranking can add up to more than the total.
 - A failure of one API empties its own cards and leaves the others.
 
@@ -70,13 +71,14 @@ Approach 2. The overview at `/` became the operations home.
 
 - 관점 탭(`?view=infra|network|kubernetes`, `localStorage`에 저장, 기본값 `network`)은 요약 카드와 순위만 바꾼다. "지금 확인할 것"과 핵심 지표는 모든 관점에서 같다. 관점 때문에 심각한 문제가 가려지지 않게 하기 위해서다.
 - "지금 확인할 것"은 선택한 기간과 무관하게 최근 1시간을 직전 1시간과 비교한다.
-- 핵심 지표는 CloudWatch에서만 가져오므로 흐름 데이터를 기다리지 않는다. 순위는 `/api/home`이 흐름 데이터로 계산하고 수집 주기 단위로 캐시한다(`cachedLens`, ADR-007). CloudWatch 값이 섞인 `/api/kpis`는 캐시하지 않는다.
+- 증감(급증, 복합 조건, 전송량 미관측)은 두 시간 모두 5분 구간의 80% 이상이 있을 때만 알리고, 그렇지 않으면 임곗값 신호만 표시한다. 마지막 수집의 쿼리가 실패했거나 최근 1시간이 비었거나 두 시간을 비교하지 못했거나 읽지 못한 소스가 있으면 "확인할 항목이 없습니다"라고 하지 않는다.
+- 핵심 지표는 CloudWatch에서만 가져오므로 흐름 데이터를 기다리지 않는다. 순위 대부분은 `/api/home`이 흐름 데이터로 계산하고 수집 주기 단위로 캐시한다(`cachedLens`, ADR-007). CloudWatch 값이 섞인 `/api/kpis`는 캐시하지 않는다. 홈은 `/api/analytics/scorecard`(모니터 상태와 신뢰성 점수), `/api/analytics/dns`(DNS 카드와 실패 순위), `/api/analytics/movers?named=1`(서비스별 증감)도 조회한다.
 - 홈의 흐름 조회는 `getFlowsWindow`와 `getFlowsWindowPair`만 쓰고 선택한 관점의 데이터만 조회한다.
 - 메뉴 17개와 URL은 그대로 둔다(ADR-003).
 
 ## Consequences
 
 - `GET /api/overview`를 삭제하고 `/api/kpis`, `/api/home`, `/api/attention`, `/api/status`로 대체했다.
-- 핵심 지표와 순위의 합계는 일치하지 않는다. 핵심 지표는 모니터 전체의 CloudWatch 값이고 순위는 NFM 상위 기여자의 합이다. 필터를 따르지 않는 값은 카드에 기준을 적는다.
+- 핵심 지표와 순위의 합계는 일치하지 않는다. 핵심 지표는 모니터 전체의 CloudWatch 값이고 순위는 NFM 상위 기여자의 합이다. 필터를 따르지 않는 전송량, 상태, DNS 값은 기준을 적는다. 수집 상태와 에이전트 적용 범위 카드는 수집기 자체에 관한 값이다.
 - 흐름 한 건의 값은 양쪽 끝에 모두 더하므로 순위의 합이 전체보다 클 수 있다.
 - API 하나가 실패하면 그 API를 쓰는 카드만 비고 나머지는 표시한다.
