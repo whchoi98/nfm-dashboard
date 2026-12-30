@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { ExternalLink, MessageCircle, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { ExternalLink, Maximize2, MessageCircle, Minimize2, X } from 'lucide-react';
 import ChatPanel, { type ChatDraft } from './ChatPanel';
+import ResizeHandle from './ResizeHandle';
+import { shownSize, useChatSize } from './use-chat-size';
 import { CHAT_ASK_EVENT } from '@/lib/chat-launcher';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { chatOpenMode } from '@/lib/ua';
@@ -12,7 +14,8 @@ import { chatOpenMode } from '@/lib/ua';
  * sheet on mobile. "Open in new window" branches on the browser (see lib/ua.ts):
  * Firefox gets a real window.open popup (immediate iframe fallback if blocked),
  * Chrome and other desktop browsers get an overlay modal with an /chat-popup
- * iframe, mobile keeps the inline full-screen sheet. ESC closes; Tab focus is
+ * iframe, mobile keeps the inline full-screen sheet. The drawer and the iframe
+ * modal can be resized and enlarged (use-chat-size.ts). ESC closes; Tab focus is
  * trapped inside the open dialog and restored on close to the FAB, or to the
  * element that called askInChat (see lib/chat-launcher.ts).
  */
@@ -97,6 +100,8 @@ export default function FloatingChat() {
   // Two-phase mount → slide-in: start off-canvas, translate to 0 next frame.
   const [entered, setEntered] = useState(false);
   const [draft, setDraft] = useState<ChatDraft>();
+  const drawerSize = useChatSize('drawer');
+  const modalSize = useChatSize('modal');
 
   const draftIdRef = useRef(0);
   const callerRef = useRef<HTMLElement | null>(null);
@@ -167,6 +172,18 @@ export default function FloatingChat() {
   const iconBtnCls =
     'flex h-8 w-8 items-center justify-center rounded-lg text-ink/50 hover:bg-surface hover:text-ink dark:text-white/50 dark:hover:bg-white/10 dark:hover:text-white';
 
+  const sizeButton = ({ size, toggleLarge }: ReturnType<typeof useChatSize>, className = '') => {
+    const label = t(size.large ? 'chat.shrink' : 'chat.enlarge');
+    const Icon = size.large ? Minimize2 : Maximize2;
+    return (
+      <button type="button" onClick={toggleLarge} aria-label={label} title={label} className={`${iconBtnCls} ${className}`}>
+        <Icon size={15} aria-hidden />
+      </button>
+    );
+  };
+
+  const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
+
   const header = (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b border-black/5 px-4 py-3 dark:border-white/10">
       <h2 className="text-sm font-semibold">{t('chat.title')}</h2>
@@ -181,6 +198,8 @@ export default function FloatingChat() {
         >
           <ExternalLink size={15} aria-hidden />
         </button>
+        {/* Below lg the drawer is a full-screen sheet. */}
+        {sizeButton(drawerSize, 'max-lg:hidden')}
         <button
           type="button"
           onClick={closeDrawer}
@@ -228,11 +247,14 @@ export default function FloatingChat() {
             ref={drawerRef}
             tabIndex={-1}
             data-testid="chat-drawer"
-            className={`fixed inset-0 z-[60] flex flex-col bg-white pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] outline-none transition-transform duration-300 ease-out dark:bg-ink lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[26rem] lg:max-w-[90vw] lg:rounded-l-card lg:border-l lg:border-black/5 lg:pb-0 lg:pt-0 lg:shadow-xl lg:dark:border-white/10 ${
+            className={`fixed inset-0 z-[60] flex flex-col bg-white pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] outline-none transition-transform duration-300 ease-out dark:bg-ink lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[var(--chat-w)] lg:max-w-[90vw] lg:rounded-l-card lg:border-l lg:border-black/5 lg:pb-0 lg:pt-0 lg:shadow-xl lg:dark:border-white/10 ${
               entered ? 'translate-x-0' : 'translate-x-full'
             }`}
+            style={{ '--chat-w': `${shownSize('drawer', drawerSize.size, viewport()).width}px` } as CSSProperties}
           >
             {header}
+            {/* Hidden below lg, so it must not be the first or last stop of the Tab trap. */}
+            <ResizeHandle surface="drawer" size={drawerSize.size} onResize={drawerSize.resize} onReset={drawerSize.reset} />
             <div className="min-h-0 flex-1">
               <ChatPanel compact draft={draft} />
             </div>
@@ -252,20 +274,25 @@ export default function FloatingChat() {
             ref={iframeModalRef}
             tabIndex={-1}
             data-testid="chat-iframe-modal"
-            className="relative flex h-[640px] max-h-[90vh] w-[420px] max-w-full flex-col overflow-hidden rounded-card bg-white shadow-xl outline-none dark:bg-ink"
+            className="relative flex max-h-[90vh] max-w-full flex-col overflow-hidden rounded-card bg-white shadow-xl outline-none dark:bg-ink"
+            style={shownSize('modal', modalSize.size, viewport())}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex shrink-0 items-center justify-between border-b border-black/5 px-4 py-3 dark:border-white/10">
               <h2 className="text-sm font-semibold">{t('chat.title')}</h2>
-              <button
-                type="button"
-                onClick={closeIframe}
-                aria-label={t('common.close')}
-                className={iconBtnCls}
-              >
-                <X size={16} aria-hidden />
-              </button>
+              <div className="flex items-center gap-1">
+                {sizeButton(modalSize)}
+                <button
+                  type="button"
+                  onClick={closeIframe}
+                  aria-label={t('common.close')}
+                  className={iconBtnCls}
+                >
+                  <X size={16} aria-hidden />
+                </button>
+              </div>
             </div>
+            <ResizeHandle surface="modal" size={modalSize.size} onResize={modalSize.resize} onReset={modalSize.reset} />
             <iframe src="/chat-popup" title={t('chat.title')} className="h-full w-full flex-1" />
           </div>
         </div>

@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, Loader2, RotateCcw, Send, Square } from 'lucide-react';
-import ChatMessages, { type ChatMessage } from './ChatMessages';
+import ChatMessages, { SaveButtons, type ChatMessage } from './ChatMessages';
+import { saveChat } from './save-chat';
+import type { ChatExportFormat } from '@/lib/chat-export';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { sendSse, sseErrorKey, type SseRequest } from '@/lib/use-sse';
 
@@ -25,6 +27,18 @@ const SUGGESTION_KEYS = [
 export interface ChatDraft {
   id: number;
   text: string;
+}
+
+/** Seconds since it was mounted, shown from the third on. */
+function Elapsed() {
+  const { t } = useLanguage();
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(() => setSeconds(Math.round((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return seconds < 3 ? null : <span className="tabular-nums">{t('chat.elapsed', { s: seconds })}</span>;
 }
 
 function loadHistory(): ChatMessage[] {
@@ -249,10 +263,19 @@ export default function ChatPanel({
     send(text);
   };
 
+  const saveAnswer = useCallback(
+    (format: ChatExportFormat, index: number) => {
+      const all = messagesRef.current;
+      const from = all[index - 1]?.role === 'user' ? index - 1 : index;
+      saveChat(all.slice(from, index + 1), 'answer', format, { t, lang });
+    },
+    [t, lang],
+  );
+
   const stageLabel =
     stage === null ? null : stage.startsWith('tool:')
       ? t('chat.tool', { name: stage.slice(5) })
-      : t('chat.thinking');
+      : t(stage === 'analyzing' ? 'chat.analyzing' : 'chat.thinking');
 
   const showFollowups =
     !streaming &&
@@ -263,6 +286,18 @@ export default function ChatPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {messages.length > 0 ? (
+        <div
+          data-testid="chat-save"
+          className={`flex shrink-0 justify-end border-b border-black/5 py-1.5 dark:border-white/10 ${compact ? 'px-3' : 'px-4'}`}
+        >
+          <SaveButtons
+            kind="chat"
+            disabled={streaming}
+            onSave={(format) => saveChat(messagesRef.current, 'chat', format, { t, lang })}
+          />
+        </div>
+      ) : null}
       <div className="relative min-h-0 flex-1">
         <div
           ref={scrollRef}
@@ -289,7 +324,7 @@ export default function ChatPanel({
             </div>
           ) : null}
 
-          <ChatMessages messages={messages} streamText={streaming ? streamText : null} />
+          <ChatMessages messages={messages} streamText={streaming ? streamText : null} onSave={saveAnswer} />
 
           {stageLabel ? (
             <div className="flex justify-start">
@@ -299,6 +334,7 @@ export default function ChatPanel({
               >
                 <Loader2 size={12} className="animate-spin" aria-hidden />
                 {stageLabel}
+                <Elapsed />
               </span>
             </div>
           ) : null}

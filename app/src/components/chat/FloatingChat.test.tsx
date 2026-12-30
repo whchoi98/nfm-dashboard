@@ -324,3 +324,86 @@ describe('FloatingChat askInChat', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+describe('chat window size', () => {
+  const drawerWidth = () => screen.getByTestId('chat-drawer').style.getPropertyValue('--chat-w');
+  // The jsdom window is 1024 px wide, so the drawer can be up to 921 px.
+  beforeEach(() => {
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.hasPointerCapture = vi.fn(() => true);
+  });
+
+  it('the header button enlarges the drawer and shrinks it again', () => {
+    renderChat();
+    openDrawer();
+    expect(drawerWidth()).toBe('416px');
+    fireEvent.click(screen.getByRole('button', { name: ko['chat.enlarge'] }));
+    expect(drawerWidth()).toBe('921px');
+    fireEvent.click(screen.getByRole('button', { name: ko['chat.shrink'] }));
+    expect(drawerWidth()).toBe('416px');
+  });
+
+  it('dragging the left edge to the left makes the drawer wider, and the width is kept', () => {
+    renderChat();
+    openDrawer();
+    const edge = screen.getByRole('separator', { name: ko['chat.resizeWidth'] });
+    fireEvent.pointerDown(edge, { pointerId: 1, button: 0, clientX: 600, clientY: 10 });
+    fireEvent.pointerMove(edge, { pointerId: 1, clientX: 500, clientY: 10 });
+    expect(drawerWidth()).toBe('516px');
+    fireEvent.pointerUp(edge, { pointerId: 1, clientX: 500, clientY: 10 });
+    fireEvent.pointerMove(edge, { pointerId: 1, clientX: 300, clientY: 10 });
+    expect(drawerWidth()).toBe('516px');
+    expect(edge.getAttribute('aria-valuenow')).toBe('516');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    openDrawer();
+    expect(drawerWidth()).toBe('516px');
+  });
+
+  it('the edge works with the keyboard and stops at the limits', () => {
+    renderChat();
+    openDrawer();
+    const edge = screen.getByRole('separator', { name: ko['chat.resizeWidth'] });
+    fireEvent.keyDown(edge, { key: 'ArrowLeft' });
+    expect(drawerWidth()).toBe('448px');
+    fireEvent.keyDown(edge, { key: 'ArrowRight' });
+    expect(drawerWidth()).toBe('416px');
+    fireEvent.keyDown(edge, { key: 'Home' });
+    expect(drawerWidth()).toBe('360px');
+    fireEvent.keyDown(edge, { key: 'ArrowRight' });
+    expect(drawerWidth()).toBe('360px');
+    fireEvent.keyDown(edge, { key: 'End' });
+    expect(drawerWidth()).toBe('921px');
+    fireEvent.doubleClick(edge);
+    expect(drawerWidth()).toBe('416px');
+  });
+
+  it('the iframe window can be enlarged and resized in both directions', () => {
+    renderChat();
+    openDrawer();
+    fireEvent.click(screen.getByTestId('chat-open-popup'));
+    const modal = screen.getByTestId('chat-iframe-modal');
+    expect([modal.style.width, modal.style.height]).toEqual(['420px', '640px']);
+
+    const corner = screen.getByRole('button', { name: ko['chat.resizeBoth'] });
+    // The window is centered: each edge moves half of the growth.
+    fireEvent.pointerDown(corner, { pointerId: 1, button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(corner, { pointerId: 1, clientX: 50, clientY: 20 });
+    expect([modal.style.width, modal.style.height]).toEqual(['520px', '680px']);
+    fireEvent.pointerUp(corner, { pointerId: 1 });
+    fireEvent.keyDown(corner, { key: 'ArrowUp' });
+    fireEvent.keyDown(corner, { key: 'ArrowRight' });
+    expect([modal.style.width, modal.style.height]).toEqual(['552px', '648px']);
+
+    fireEvent.click(screen.getByRole('button', { name: ko['chat.enlarge'] }));
+    expect([modal.style.width, modal.style.height]).toEqual(['992px', '691px']);
+    expect(screen.getByRole('button', { name: ko['chat.shrink'] })).toBeTruthy();
+  });
+
+  it('the parts that small screens hide are neither the first nor the last stop of the Tab trap', () => {
+    renderChat();
+    const dialog = openDrawer();
+    const stops = [...dialog.querySelectorAll<HTMLElement>('button, textarea, [tabindex="0"]')];
+    for (const el of [stops[0], stops[stops.length - 1]]) expect(el.className).not.toContain('lg:');
+  });
+});

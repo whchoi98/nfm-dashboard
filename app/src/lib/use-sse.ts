@@ -33,16 +33,19 @@ export interface SseRequest {
 }
 
 /**
- * Map the stable error tokens sendSse emits ('unauthorized', 'HTTP <n>' or a
- * raw fetch/server message) to a translation key. Every SSE surface (chat,
+ * Map the stable error tokens sendSse emits ('unauthorized', 'HTTP <n>',
+ * 'stream ended' or a raw fetch/server message) to a translation key. Every SSE surface (chat,
  * diagnose) localizes through this so the tokens never leak into the UI.
  */
 export function sseErrorKey(message: string): 'chat.errAuth' | 'chat.errGeneric' {
   return message === 'unauthorized' ? 'chat.errAuth' : 'chat.errGeneric';
 }
 
-/** Parse one `event:`/`data:` frame and dispatch it to the matching handler. */
-function dispatchFrame(frame: string, handlers: SseHandlers): void {
+/**
+ * Parse one `event:`/`data:` frame and dispatch it to the matching handler.
+ * Returns whether the frame closes the request (`done` or `error`).
+ */
+function dispatchFrame(frame: string, handlers: SseHandlers): boolean {
   let event = 'message';
   const dataLines: string[] = [];
   for (const line of frame.split('\n')) {
@@ -50,12 +53,12 @@ function dispatchFrame(frame: string, handlers: SseHandlers): void {
     else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
     // comment lines (`:` keepalives) and unknown fields are ignored per SSE spec
   }
-  if (dataLines.length === 0) return;
+  if (dataLines.length === 0) return false;
   let data: unknown;
   try {
     data = JSON.parse(dataLines.join('\n'));
   } catch {
-    return; // malformed frame — skip rather than kill the stream
+    return false; // malformed frame — skip rather than kill the stream
   }
   switch (event) {
     case 'status': handlers.onStatus?.(data as SseStatus); break;
@@ -68,9 +71,10 @@ function dispatchFrame(frame: string, handlers: SseHandlers): void {
       }
       break;
     }
-    case 'done': handlers.onDone?.(data as SseDone); break;
-    case 'error': handlers.onError?.(data as SseError); break;
+    case 'done': handlers.onDone?.(data as SseDone); return true;
+    case 'error': handlers.onError?.(data as SseError); return true;
   }
+  return false;
 }
 
 /**
@@ -103,6 +107,7 @@ export function sendSse(url: string, body: unknown, handlers: SseHandlers): SseR
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let closed = false;
       try {
         for (;;) {
           if (controller.signal.aborted) break;
@@ -116,12 +121,15 @@ export function sendSse(url: string, body: unknown, handlers: SseHandlers): SseR
           while (!controller.signal.aborted && (sep = buffer.indexOf('\n\n')) !== -1) {
             const frame = buffer.slice(0, sep);
             buffer = buffer.slice(sep + 2);
-            if (frame.trim()) dispatchFrame(frame, handlers);
+            if (frame.trim() && dispatchFrame(frame, handlers)) closed = true;
           }
         }
         if (!controller.signal.aborted && buffer.trim()) {
-          dispatchFrame(buffer, handlers); // stream ended mid-frame
+          if (dispatchFrame(buffer, handlers)) closed = true; // stream ended mid-frame
         }
+        // A pod restart or a proxy timeout can end the stream without an event;
+        // the caller would otherwise wait for an answer that never comes.
+        if (!controller.signal.aborted && !closed) handlers.onError?.({ message: 'stream ended' });
       } finally {
         // A throwing handler (or abort mid-read) must not leave the reader
         // locked and the connection lingering — always release it.

@@ -11,6 +11,18 @@ export const maxDuration = 300;
 
 interface ChatMessage { role: 'user' | 'assistant'; content: string }
 
+/**
+ * Follows every tool result. When a request ends with a toolResult, Bedrock
+ * holds the answer back until it is complete and then sends all of it at once
+ * (Sonnet 5.6 and 5.5, measured 2026-12-30: first text after 8.5 s, or 4 s with
+ * this turn). It stays in the history: a reasoning block is only accepted with
+ * the conversation it was made in.
+ */
+const AFTER_TOOLS: Message[] = [
+  { role: 'assistant', content: [{ text: 'I have the tool results.' }] },
+  { role: 'user', content: [{ text: 'Continue with my question. Call more tools if you need them.' }] },
+];
+
 export async function POST(req: NextRequest) {
   let body: { messages?: ChatMessage[]; lang?: 'ko' | 'en' };
   try {
@@ -92,8 +104,10 @@ export async function POST(req: NextRequest) {
             } else if (ev.contentBlockDelta?.delta?.text) {
               const idx = ev.contentBlockDelta.contentBlockIndex ?? 0;
               echoByIndex.set(idx, { text: (echoByIndex.get(idx)?.text ?? '') + ev.contentBlockDelta.delta.text });
-              text += ev.contentBlockDelta.delta.text;
-              send('chunk', { delta: ev.contentBlockDelta.delta.text });
+              // The text of a new turn is a new paragraph of the answer.
+              const delta = (full && !text ? '\n\n' : '') + ev.contentBlockDelta.delta.text;
+              text += delta;
+              send('chunk', { delta });
             } else if (ev.contentBlockDelta?.delta?.reasoningContent) {
               const idx = ev.contentBlockDelta.contentBlockIndex ?? 0;
               const rd = ev.contentBlockDelta.delta.reasoningContent;
@@ -144,7 +158,8 @@ export async function POST(req: NextRequest) {
           convo.push({ role: 'assistant', content: [...echoByIndex.entries()]
             .sort(([a], [b]) => a - b)
             .map(([, blk]) => blk) });
-          convo.push({ role: 'user', content: results });
+          convo.push({ role: 'user', content: results }, ...AFTER_TOOLS);
+          send('status', { stage: 'analyzing' });
         }
         // Refusal or a turn without text: report it as an error — an empty
         // assistant message in the chat history would make the next request fail.

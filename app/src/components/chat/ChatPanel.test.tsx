@@ -184,3 +184,96 @@ describe('ChatPanel', () => {
   });
 
 });
+
+describe('progress while waiting', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('shows the step and, after 3 seconds, how long it has been', () => {
+    vi.useFakeTimers();
+    renderPanel();
+    typeAndSend('q');
+    act(() => handlers.onStatus?.({ stage: 'tool:nfm' }));
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(screen.getByTestId('chat-status').textContent).toBe(ko['chat.tool'].replace('{name}', 'nfm'));
+    act(() => handlers.onStatus?.({ stage: 'analyzing' }));
+    act(() => { vi.advanceTimersByTime(10_000); });
+    const status = screen.getByTestId('chat-status').textContent!;
+    expect(status).toContain(ko['chat.analyzing']);
+    expect(status).toContain(ko['chat.elapsed'].replace('{s}', '12'));
+    act(() => handlers.onChunk?.({ delta: 'a' }));
+    expect(screen.queryByTestId('chat-status')).toBeNull();
+  });
+
+  it('counts each question from its own start', () => {
+    vi.useFakeTimers();
+    renderPanel();
+    typeAndSend('q1');
+    act(() => { vi.advanceTimersByTime(20_000); });
+    act(() => handlers.onDone?.({ content: 'a', elapsedMs: 1, model: 'm' }));
+    typeAndSend('q2');
+    act(() => { vi.advanceTimersByTime(4000); });
+    expect(screen.getByTestId('chat-status').textContent).toContain(ko['chat.elapsed'].replace('{s}', '4'));
+  });
+});
+
+describe('saving the chat', () => {
+  const saved: { name: string; type: string; text: Promise<string> }[] = [];
+  beforeEach(() => {
+    saved.length = 0;
+    let blob: Blob;
+    URL.createObjectURL = vi.fn((b: Blob | MediaSource) => { blob = b as Blob; return 'blob:x'; });
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push({ name: this.download, type: blob.type, text: blob.text() });
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const ask = (question: string, answer: string) => {
+    typeAndSend(question);
+    act(() => handlers.onDone?.({ content: answer, elapsedMs: 1, model: 'm' }));
+  };
+  const button = (key: 'chat.export.chatAs' | 'chat.export.answerAs', format: string) =>
+    screen.getAllByRole('button', { name: ko[key].replace('{format}', format) });
+
+  it('saves one answer with its question as Markdown', async () => {
+    renderPanel();
+    ask('q1', 'answer **1**');
+    ask('q2', 'answer **2**');
+    fireEvent.click(button('chat.export.answerAs', 'MD')[1]);
+    expect(saved).toHaveLength(1);
+    expect(saved[0].name).toMatch(/^nfm-answer-\d{8}-\d{4}\.md$/);
+    expect(saved[0].type).toBe('text/markdown;charset=utf-8');
+    const text = await saved[0].text;
+    expect(text).toContain('> q2');
+    expect(text).toContain('answer **2**');
+    expect(text).not.toContain('q1');
+  });
+
+  it('saves the whole chat as a page: the Markdown is rendered and raw HTML stays text', async () => {
+    renderPanel();
+    ask('q1', '| pod | GB |\n|---|---|\n| a | 1 |');
+    ask('q2', 'see <img src=x onerror=alert(1)> and [x](javascript:alert(1))');
+    fireEvent.click(button('chat.export.chatAs', 'HTML')[0]);
+    expect(saved[0].name).toMatch(/^nfm-chat-\d{8}-\d{4}\.html$/);
+    expect(saved[0].type).toBe('text/html;charset=utf-8');
+    const doc = new DOMParser().parseFromString(await saved[0].text, 'text/html');
+    expect(doc.title).toBe(ko['chat.export.chatTitle']);
+    expect(doc.documentElement.lang).toBe('ko');
+    expect([...doc.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['a', '1']);
+    expect([...doc.querySelectorAll('blockquote')].map((q) => q.textContent?.trim())).toEqual(['q1', 'q2']);
+    expect(doc.querySelector('img, script')).toBeNull();
+    expect(doc.querySelector('a')?.getAttribute('href') ?? '').not.toContain('javascript');
+    expect(doc.querySelector('button')).toBeNull();
+  });
+
+  it('offers nothing to save before the first message or while an answer streams', () => {
+    renderPanel();
+    expect(screen.queryByTestId('chat-save')).toBeNull();
+    typeAndSend('q');
+    act(() => handlers.onChunk?.({ delta: 'par' }));
+    for (const b of screen.queryAllByRole('button', { name: /MD|HTML/ })) {
+      expect((b as HTMLButtonElement).disabled).toBe(true);
+    }
+  });
+});

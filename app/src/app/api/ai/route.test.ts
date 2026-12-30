@@ -69,11 +69,47 @@ describe('POST /api/ai', () => {
         { toolUse: { toolUseId: 't1', name: 'nfm', input: { a: 1 } } },
       ] },
       { role: 'user', content: [{ toolResult: { toolUseId: 't1', content: [{ text: 'tool output' }] } }] },
+      { role: 'assistant', content: [{ text: expect.any(String) }] },
+      { role: 'user', content: [{ text: expect.any(String) }] },
     ]);
     expect(callTool).toHaveBeenCalledWith('https://gateway.example', 'nfm', { a: 1 });
     // Reasoning never reaches the answer text.
-    expect(sse).toContain('"content":"Checking. Answer."');
+    // A new turn starts a new paragraph: "Checking. ## Result" would not be a heading.
+    expect(sse).toContain('"content":"Checking. \\n\\nAnswer."');
+    expect(sse).toContain('{"delta":"\\n\\nAnswer."}');
     expect(sse).not.toContain('think');
+  });
+
+  const toolTurn = (id: string) => [
+    { contentBlockStart: { contentBlockIndex: 0, start: { toolUse: { toolUseId: id, name: 'nfm' } } } },
+    { messageStop: { stopReason: 'tool_use' } },
+  ];
+  const answer = [delta(0, { text: 'Answer.' }), { messageStop: { stopReason: 'end_turn' } }];
+
+  it('ends every request after a tool call with user text, so Bedrock streams the answer', async () => {
+    const requests = mockTurns(toolTurn('t1'), toolTurn('t2'), answer);
+    await ask();
+    const shape = requests.map((r) => r.messages!.map((m) => `${m.role}:${m.content!.map((b) => Object.keys(b)[0])}`));
+    const tail = ['assistant:text', 'user:text'];
+    const second = ['user:text', 'assistant:toolUse', 'user:toolResult', ...tail];
+    expect(shape).toEqual([
+      ['user:text'],
+      second,
+      [...second, 'assistant:toolUse', 'user:toolResult', ...tail],
+    ]);
+    // Bedrock refuses a reasoning block whose conversation changed before it.
+    for (let i = 1; i < requests.length; i++) {
+      const before = requests[i - 1].messages!;
+      expect(requests[i].messages!.slice(0, before.length)).toEqual(before);
+    }
+  });
+
+  it('tells the page when the tools are done and the model works on the results', async () => {
+    mockTurns(toolTurn('t1'), answer);
+    const sse = await ask();
+    const order = ['"tool:nfm"', '"analyzing"', '"delta":"Answer."'].map((part) => sse.indexOf(part));
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    expect(order[0]).toBeGreaterThan(-1);
   });
 
   it('sends an explicit effort and no sampling params', async () => {
