@@ -1,15 +1,10 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import AppShell from '@/components/layout/AppShell';
 import RumProvider from '@/components/RumProvider';
 import { LANG_COOKIE, resolveLang } from '@/lib/i18n/lang';
+import { nanumSquare } from './fonts';
 import './globals.css';
-
-const inter = Inter({
-  variable: '--font-inter',
-  subsets: ['latin'],
-});
 
 export const metadata: Metadata = {
   title: 'NFM Dashboard',
@@ -37,7 +32,7 @@ export default async function RootLayout({
   );
 
   return (
-    <html lang={lang} suppressHydrationWarning className={`${inter.variable} antialiased`}>
+    <html lang={lang} suppressHydrationWarning className={`${nanumSquare.variable} antialiased`}>
       <body className="min-h-screen bg-white text-ink dark:bg-ink dark:text-white">
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <AppShell initialLang={lang}>{children}</AppShell>
