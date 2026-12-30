@@ -31,6 +31,8 @@ test.describe.serial('NFM Dashboard smoke', () => {
       await page.waitForURL(/amazoncognito\.com/, { timeout: 30_000 });
       // Classic Hosted UI renders duplicate desktop/mobile forms — target the visible one.
       await page.locator('input[name="username"]:visible').fill(process.env.E2E_EMAIL!);
+      // a failed fill prints its value: wait for the field first, so that a missing one fails without it
+      await expect(page.locator('input[name="password"]:visible')).toBeEditable();
       await page.locator('input[name="password"]:visible').fill(process.env.E2E_PASSWORD!);
       await page
         .locator('input[name="signInSubmitButton"]:visible, button[type="submit"]:visible')
