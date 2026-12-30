@@ -92,7 +92,7 @@ export default function AttentionPanel({
 
         <div className="mt-auto flex flex-col gap-2">
           <Link
-            href={onTopology ? topologyHref(item.name, '1h') : searchHref(item.name)}
+            href={onTopology ? topologyHref(item.name) : searchHref(item.name)}
             className={primaryCls}
           >
             {t(onTopology ? 'anomalies.detail.openTopology' : 'home.attention.openSearch')}

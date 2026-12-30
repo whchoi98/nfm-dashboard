@@ -196,7 +196,7 @@ describe('attention list', () => {
     expect(shape(critical)).not.toBe(shape(row('shop/gone')));
   });
 
-  it('원인 보기 opens the panel for a flow item; links carry range=1h and Escape returns focus', async () => {
+  it('원인 보기 opens the panel for a flow item; the network link has range=1h and Escape returns focus', async () => {
     replies['/api/attention'] = {
       items: [cart, item('i-0abc', { key: 'instance:i-0abc', kind: 'instance', namespace: null })],
     };
@@ -209,7 +209,8 @@ describe('attention list', () => {
     expect(panel.textContent).toContain('급증');
     expect(within(panel).queryByRole('button', { name: 'AI에 질문' })).toBeNull();
     const hrefs = () => within(screen.getByRole('dialog')).getAllByRole('link').map((a) => a.getAttribute('href'));
-    expect(hrefs()).toEqual(['/topology?focus=shop%2Fcart&range=1h', '/network?namespace=shop&range=1h']);
+    // The topology page shows the latest snapshot, so a range would mean nothing there.
+    expect(hrefs()).toEqual(['/topology?focus=shop%2Fcart', '/network?namespace=shop&range=1h']);
     expect(document.activeElement).toBe(button(panel, '상세 패널 닫기'));
 
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -405,7 +406,7 @@ describe('independent failures and first collection', () => {
     expect(tile('kpi-dataTransferred').textContent).toContain('5 GB');
   });
 
-  it('shows the collecting card only when nothing was ever collected', async () => {
+  it('shows the collecting card, and no delay notice, only when nothing was ever collected', async () => {
     const hint = /에이전트 설치 후 약 20분/;
     await renderHome();
     expect(screen.queryByText(hint)).toBeNull();
@@ -417,5 +418,7 @@ describe('independent failures and first collection', () => {
     replies['/api/status'] = { cycleTs: null, stats: null, ageSeconds: null };
     await renderHome();
     await waitFor(() => expect(screen.getByText(hint)).toBeTruthy());
+    expect(within(card()).getByText('수집 중')).toBeTruthy();
+    expect(card().textContent).not.toContain('수집이 지연되어');
   });
 });

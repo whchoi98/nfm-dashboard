@@ -104,3 +104,22 @@ describe('AnomaliesPage shared filters', () => {
     expect(screen.getByTestId('filter-bar')).toBeTruthy();
   });
 });
+
+describe('AnomaliesPage count tiles', () => {
+  const tile = (kind: string) => screen.getByTestId(`anomalies-count-${kind}`).textContent!;
+
+  it('takes each tile status from the most severe anomaly of its kind', () => {
+    pollData = {
+      anomalies: [
+        { ...anomalies[0], severity: 'warn' },
+        { ...anomalies[0], key: 'a', label: 'a', kind: 'timeout', metric: 'TIMEOUTS', severity: 'warn' },
+        { ...anomalies[0], key: 'b', label: 'b', kind: 'timeout', metric: 'TIMEOUTS', severity: 'critical' },
+      ],
+    };
+    renderPage();
+    expect(tile('retrans')).toContain(ko['anomalies.severity.warn']);
+    expect(tile('retrans')).not.toContain(ko['anomalies.severity.critical']);
+    expect(tile('timeout')).toContain(ko['anomalies.severity.critical']);
+    expect(tile('spike')).toContain(`(${ko['status.healthy']})`);
+  });
+});

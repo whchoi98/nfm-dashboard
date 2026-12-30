@@ -75,6 +75,12 @@ export default function AttentionCard({
 
   const rows = expanded ? view.items : view.items.slice(0, COLLAPSED_ROWS);
   const cycleTs = status.data?.cycleTs;
+  // Before the first cycle the data is not late, there is none yet.
+  const neverCollected = !status.error && status.data !== null && status.data.cycleTs === null;
+  const noticeKey =
+    view.notice === 'loading' ? 'common.loading'
+    : view.notice === 'stale' && neverCollected ? 'common.collecting'
+    : `home.attention.${view.notice}`;
   const collectedAt = cycleTs
     ? new Date(cycleTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
     : null;
@@ -91,7 +97,7 @@ export default function AttentionCard({
       <div className="flex flex-col gap-2">
         {view.notice ? (
           <p className="text-sm text-ink/70 dark:text-white/70">
-            {t(view.notice === 'loading' ? 'common.loading' : `home.attention.${view.notice}`)}
+            {t(noticeKey)}
             {view.notice === 'empty' && collectedAt ? (
               <span className="ml-2 text-xs text-ink/60 dark:text-white/60">
                 {t('common.collectedAt', { time: collectedAt })}

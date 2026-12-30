@@ -120,6 +120,10 @@ function AnomaliesPageInner() {
 
   const counts: Record<AnomalyKind, number> = { retrans: 0, timeout: 0, spike: 0 };
   for (const a of anomalies) counts[a.kind] += 1;
+  const tileStatus = (kind: AnomalyKind) => {
+    if (counts[kind] === 0) return 'ok';
+    return anomalies.some((a) => a.kind === kind && a.severity === 'critical') ? 'danger' : 'warn';
+  };
 
   return (
     <div data-testid="anomalies-page" className="flex flex-col gap-4">
@@ -156,7 +160,7 @@ function AnomaliesPageInner() {
             testId={`anomalies-count-${kind}`}
             label={t(`anomalies.kind.${kind}`)}
             value={firstLoad ? '…' : notCompared ? '—' : formatCount(counts[kind])}
-            status={firstLoad || notCompared ? undefined : counts[kind] > 0 ? 'danger' : 'ok'}
+            status={firstLoad || notCompared ? undefined : tileStatus(kind)}
           />
         ))}
       </div>
