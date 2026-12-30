@@ -449,7 +449,8 @@ describe('empty and period states', () => {
     replies['/api/analytics/scorecard'] = { ...scorecard, overall: { availabilityPct: null, score: 82 } };
     await renderHome('/?view=network');
     expect(text('summary-card-reliability')).toContain('82/100');
-    expect(text('summary-card-reliability')).toContain('—');
+    // The label stays, so that it is clear which figure is missing.
+    expect(text('summary-card-reliability')).toContain('가용성 —%');
   });
 
   it('says that the billed amounts cover the selected range', async () => {
@@ -463,7 +464,9 @@ describe('empty and period states', () => {
       retransmissions: [], timeouts: [], silent: [],
     };
     await renderHome('/?view=kubernetes');
-    for (const mark of card('service-changes').querySelectorAll('.ztd-mark')) fireEvent.click(mark);
+    const marks = card('service-changes').querySelectorAll('.ztd-mark');
+    expect(marks.length).toBeGreaterThan(0);
+    for (const mark of marks) fireEvent.click(mark);
     expect(push).not.toHaveBeenCalled();
     expect(href('service-changes', 'shop/cart')).toBe('/topology?focus=shop%2Fcart');
   });

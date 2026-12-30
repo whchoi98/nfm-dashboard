@@ -34,9 +34,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           sub={
             !overall
               ? undefined
-              : availability != null
-                ? t('overview.summary.availability', { p: availability.toFixed(1) })
-                : '—'
+              : t('overview.summary.availability', { p: availability?.toFixed(1) ?? '—' })
           }
           status={overall ? scoreStatus(overall.score) : undefined}
           basis={t('home.basis.fleetHour')}

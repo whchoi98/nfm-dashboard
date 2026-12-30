@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import * as path from 'node:path';
 
-// Auth session captured by spec 1, reused by specs 2-3 (gitignored).
+// Auth session captured by spec 1, reused by the later specs (gitignored).
 const authFile = path.join(__dirname, '.auth.json');
 
 // Explicit flag from scripts/smoke.sh (mirrors the deployed `authDisabled` CDK
@@ -48,7 +48,7 @@ test.describe.serial('NFM Dashboard smoke', () => {
     }
     // KPI card must render (an empty/collecting value still renders the card).
     await expect(kpi(page)).toBeVisible({ timeout: 30_000 });
-    // Always write the storageState — specs 2-3 consume it in both modes
+    // Always write the storageState — the later specs consume it in both modes
     // (an anonymous state is fine when auth is disabled).
     await page.context().storageState({ path: authFile });
   });
@@ -111,6 +111,8 @@ test.describe.serial('NFM Dashboard smoke', () => {
 
     test('the refresh button calls /api/kpis again', async ({ page }) => {
       const isKpis = (url: string) => new URL(url).pathname === '/api/kpis';
+      // A controllable clock, so that the 30 s poll can be stopped below.
+      await page.clock.install();
       const first = page.waitForResponse((res) => isKpis(res.url()));
       await page.goto('/');
       await first;
@@ -118,7 +120,8 @@ test.describe.serial('NFM Dashboard smoke', () => {
       // The only button with a busy state in the top bar.
       const refresh = page.getByTestId('topbar').locator('button[aria-busy]');
       await expect(refresh).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
-      // Far shorter than the 30 s poll interval, so a poll is unlikely to stand in for the click.
+      // With the page's timers frozen no poll can run: only the click can cause a request.
+      await page.clock.pauseAt(Date.now() + 1_000);
       const again = page.waitForRequest((req) => isKpis(req.url()), { timeout: 3_000 });
       await refresh.click();
       await again;

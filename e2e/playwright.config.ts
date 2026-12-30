@@ -19,7 +19,7 @@ export default defineConfig({
   timeout: 120_000, // chat SSE can take a while on a cold Bedrock path
   expect: { timeout: 15_000 },
   fullyParallel: false,
-  workers: 1, // spec 1 logs in (or enters directly when auth is off) and saves storageState for specs 2-3
+  workers: 1, // spec 1 logs in (or enters directly when auth is off) and saves storageState for the later specs
   retries: 0,
   reporter: [['list']],
   use: {
