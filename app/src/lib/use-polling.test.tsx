@@ -173,3 +173,45 @@ it('names the url of the held data and keeps it until the next response arrives'
   rerender({ url: null });
   expect(result.current).toMatchObject({ data: null, dataUrl: null });
 });
+
+const fail = () => Promise.resolve(Response.json({ error: 'boom' }, { status: 500 }));
+const poll = (initial: string) => renderHook(({ url }) => usePolling<{ n: number }>(url), {
+  initialProps: { url: initial },
+});
+
+it('does not report the error of the previous url while the new one loads', async () => {
+  let release!: (r: Response) => void;
+  fetchMock.mockImplementation((url) =>
+    url === '/a' ? fail() : new Promise<Response>((r) => { release = r; }));
+  const { result, rerender } = poll('/a');
+  await waitFor(() => expect(result.current.error).toBe('boom'));
+
+  rerender({ url: '/b' });
+  expect(result.current.error).toBeNull();
+  await act(async () => release(Response.json({ n: 2 })));
+  expect(result.current).toMatchObject({ data: { n: 2 }, error: null });
+});
+
+it('forgets the error of another url on the way back', async () => {
+  fetchMock.mockImplementation((url) => (url === '/a' ? ok() : fail()));
+  const { result, rerender } = poll('/a');
+  await waitFor(() => expect(result.current.data).toEqual({ n: 1 }));
+  rerender({ url: '/b' });
+  await waitFor(() => expect(result.current.error).toBe('boom'));
+
+  fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+  rerender({ url: '/a' });
+  expect(result.current.error).toBeNull();
+  // Nor does /b show its old error while it is being asked again.
+  rerender({ url: '/b' });
+  expect(result.current.error).toBeNull();
+});
+
+it('keeps showing a repeated failure of the same url while it is polled again', async () => {
+  fetchMock.mockImplementation(fail);
+  const { result } = poll('/a');
+  await waitFor(() => expect(result.current.error).toBe('boom'));
+  fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+  await act(async () => requestRefresh());
+  expect(result.current.error).toBe('boom');
+});

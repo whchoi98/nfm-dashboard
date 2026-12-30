@@ -682,5 +682,8 @@
   "home.col.usd": "예상 비용",
   "home.col.failures": "실패 수",
   "home.change.prior": "직전 1시간 {v}",
-  "home.change.current": "최근 1시간 {v}"
+  "home.change.current": "최근 1시간 {v}",
+  "home.basis.rangeCost": "선택한 기간의 비용",
+  "home.empty.dnsFailures": "DNS 실패가 없습니다",
+  "home.empty.retrans": "재전송이 없습니다"
 }

@@ -96,11 +96,12 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
             empty={changes.length === 0}
             emptyLabel={t(moversData?.insufficientPrior ? 'common.insufficientPrior' : 'insights.movers.empty')}
           >
+            {/* The chart has no per-row switch: no mark is clickable if one would do nothing. */}
             <ServiceChanges
               movers={changes}
-              onSelect={(key) => {
-                if (moverFocus(key)) router.push(topologyHref(key));
-              }}
+              onSelect={
+                changes.every((m) => moverFocus(m.key)) ? (key) => router.push(topologyHref(key)) : undefined
+              }
             />
           </LensState>
         </Widget>
@@ -122,6 +123,8 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
             auxHeader={t('insights.dns.failRate')}
             formatTotal={formatCount}
             hrefOf={failureHref}
+            // No source at all means no query was read.
+            emptyLabel={dns.data?.failures.length ? t('home.empty.dnsFailures') : undefined}
           />
         )}
       </div>

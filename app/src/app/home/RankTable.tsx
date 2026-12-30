@@ -22,6 +22,7 @@ export default function RankTable({
   formatAux = defaultAux,
   hrefOf,
   footnote,
+  emptyLabel,
   testId,
 }: {
   rows: RankRow[];
@@ -31,6 +32,8 @@ export default function RankTable({
   formatAux?: (row: RankRow) => string;
   hrefOf: (row: RankRow) => string | null;
   footnote?: string;
+  /** Says what an empty ranking means; the default is "no data yet". */
+  emptyLabel?: string;
   testId: string;
 }) {
   const { t } = useLanguage();
@@ -41,7 +44,7 @@ export default function RankTable({
     <div data-testid={testId}>
       {rows.length === 0 ? (
         <p className="ui-empty flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
-          {t('chart.empty')}
+          {emptyLabel ?? t('chart.empty')}
         </p>
       ) : (
         <table className="w-full text-sm">
@@ -51,7 +54,7 @@ export default function RankTable({
               <th className={`${headCls} whitespace-nowrap pl-3 text-right`}>{totalHeader}</th>
               <th className={`${headCls} whitespace-nowrap pl-3 text-right`}>{auxHeader}</th>
               {showTrend ? (
-                <th className={`${headCls} hidden pl-3 text-right sm:table-cell`}>{t('home.col.trend')}</th>
+                <th aria-hidden className={`${headCls} hidden pl-3 text-right sm:table-cell`}>{t('home.col.trend')}</th>
               ) : null}
             </tr>
           </thead>
@@ -76,7 +79,7 @@ export default function RankTable({
                   <td className="whitespace-nowrap py-1.5 pl-3 text-right tabular-nums">{formatTotal(row.total)}</td>
                   <td className="whitespace-nowrap py-1.5 pl-3 text-right tabular-nums">{formatAux(row)}</td>
                   {showTrend ? (
-                    <td className="hidden py-1.5 pl-3 sm:table-cell">
+                    <td aria-hidden className="hidden py-1.5 pl-3 sm:table-cell">
                       <ZtdSparkline
                         values={row.spark}
                         color={i === 0 ? SERIES_COLORS[0] : ZTD_OVERRIDES[theme].neutral}

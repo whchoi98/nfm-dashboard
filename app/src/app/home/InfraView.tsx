@@ -104,6 +104,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
         <RankCard
           testId="rank-billed"
           title={t('home.rank.billed')}
+          basis={t('home.basis.rangeCost')}
           rows={billed}
           error={error}
           totalHeader={t('home.col.usd')}

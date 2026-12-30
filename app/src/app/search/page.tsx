@@ -58,9 +58,18 @@ function Heading() {
 
 function Search() {
   const { t } = useLanguage();
-  const linked = useSearchParams().get('q') ?? '';
-  const [query, setQuery] = useState(linked);
-  const [debounced, setDebounced] = useState(linked.trim());
+  const linked = useSearchParams().get('q');
+  const [query, setQuery] = useState(linked ?? '');
+  const [debounced, setDebounced] = useState((linked ?? '').trim());
+  // A link to another query can arrive while the page is open (quick jump).
+  const [seenLinked, setSeenLinked] = useState(linked);
+  if (linked !== seenLinked) {
+    setSeenLinked(linked);
+    if (linked !== null) {
+      setQuery(linked);
+      setDebounced(linked.trim());
+    }
+  }
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

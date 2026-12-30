@@ -6,6 +6,7 @@ export interface Polling<T> {
   data: T | null;
   /** The url `data` came from; null while there is none. */
   dataUrl: string | null;
+  /** Why the last request for the current url failed. */
   error: string | null;
   loading: boolean;
   refresh: () => void;
@@ -27,7 +28,7 @@ export interface Polling<T> {
 export function usePolling<T>(url: string | null, ms = 30000, enabled = true): Polling<T> {
   // One state, so that data and its url never disagree.
   const [held, setHeld] = useState<{ data: T | null; dataUrl: string | null }>({ data: null, dataUrl: null });
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ error: string | null; url: string | null }>({ error: null, url: null });
   const [loading, setLoading] = useState(true);
   // Bumping this restarts the polling effect (used by refresh()).
   const [tick, setTick] = useState(0);
@@ -35,7 +36,7 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
   useEffect(() => {
     if (url === null) {
       setHeld({ data: null, dataUrl: null });
-      setError(null);
+      setFailure({ error: null, url: null });
       setLoading(true);
       return;
     }
@@ -43,6 +44,8 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
       setLoading(false);
       return;
     }
+    // Another url's failure is over; a new poll of the same url keeps showing its own.
+    setFailure((f) => (f.url === url ? f : { error: null, url }));
     let cancelled = false;
     const ctrl = new AbortController();
     // Requests of this run still counted as pending; cleanup releases them.
@@ -56,13 +59,13 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
         const body = (await res.json()) as T & { error?: string };
         if (cancelled) return;
         if (!res.ok) {
-          setError(body?.error ?? `HTTP ${res.status}`);
+          setFailure({ error: body?.error ?? `HTTP ${res.status}`, url });
         } else {
           setHeld({ data: body, dataUrl: url });
-          setError(null);
+          setFailure({ error: null, url });
         }
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'fetch failed');
+        if (!cancelled) setFailure({ error: e instanceof Error ? e.message : 'fetch failed', url });
       } finally {
         done();
         inFlight.delete(done);
@@ -87,5 +90,6 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
 
   // The effect clears after paint; mask here so that no render shows the old target.
   if (url === null) return { data: null, dataUrl: null, error: null, loading, refresh };
-  return { ...held, error, loading, refresh };
+  // Compared here too: the effect runs only after the first render with a new url.
+  return { ...held, error: failure.url === url ? failure.error : null, loading, refresh };
 }

@@ -395,11 +395,65 @@ describe('view contents', () => {
     await renderHome('/?view=kubernetes');
     const table = within(card('rank-namespaces')).getByRole('table');
     expect(within(table).getByRole('link', { name: 'shop' }).getAttribute('title')).toBe('shop');
-    expect(within(table).getByRole('columnheader', { name: '추세' }).className).toMatch(/hidden .*sm:table-cell/);
+    expect(within(table).getByText('추세').className).toMatch(/hidden .*sm:table-cell/);
+    // The trend is decoration: neither its header nor its cells reach assistive technology.
+    expect(within(table).queryByRole('columnheader', { name: '추세' })).toBeNull();
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(3);
+    for (const tr of within(table).getAllByRole('row').slice(1)) {
+      expect(within(tr).getAllByRole('cell')).toHaveLength(3);
+    }
     const accents = [...table.querySelectorAll<HTMLElement>('.ztd-root')]
       .map((el) => el.style.getPropertyValue('--ztd-accent'));
     expect(accents).toHaveLength(2);
     expect(accents[0]).not.toBe(accents[1]);
+  });
+});
+
+describe('empty and period states', () => {
+  const noFailures = (failures: unknown[]) => ({ ...dnsOn, failures });
+  const clean = { key: 'shop', label: 'shop', nxdomain: 0, servfail: 0, total: 9, failRate: 0 };
+
+  it('names an empty DNS failure ranking when queries were read', async () => {
+    replies['/api/analytics/dns'] = noFailures([clean]);
+    await renderHome('/?view=kubernetes');
+    expect(text('rank-dns-failures')).toContain('DNS 실패가 없습니다');
+    cleanup();
+    replies['/api/analytics/dns'] = noFailures([]);
+    await renderHome('/?view=kubernetes');
+    expect(text('rank-dns-failures')).toContain('아직 데이터가 없습니다');
+  });
+
+  it('names an empty retransmission ranking when the window has traffic', async () => {
+    replies['/api/home'] = { ...network(), retransPaths: ranking([], 0) };
+    await renderHome('/?view=network');
+    expect(text('rank-retrans-paths')).toContain('재전송이 없습니다');
+    cleanup();
+    replies['/api/home'] = { ...network(), retransPaths: ranking([], null) };
+    await renderHome('/?view=network');
+    expect(text('rank-retrans-paths')).toContain('아직 데이터가 없습니다');
+  });
+
+  it('shows — for an availability that could not be read', async () => {
+    replies['/api/analytics/scorecard'] = { ...scorecard, overall: { availabilityPct: null, score: 82 } };
+    await renderHome('/?view=network');
+    expect(text('summary-card-reliability')).toContain('82/100');
+    expect(text('summary-card-reliability')).toContain('—');
+  });
+
+  it('says that the billed amounts cover the selected range', async () => {
+    await renderHome('/?view=infra');
+    expect(text('rank-billed')).toContain('선택한 기간의 비용');
+  });
+
+  it('makes the dumbbell clickable only when every row leads somewhere', async () => {
+    replies['/api/analytics/movers'] = {
+      dataTransferred: [mover('shop/cart'), mover('shop/10.0.1.5')],
+      retransmissions: [], timeouts: [], silent: [],
+    };
+    await renderHome('/?view=kubernetes');
+    for (const mark of card('service-changes').querySelectorAll('.ztd-mark')) fireEvent.click(mark);
+    expect(push).not.toHaveBeenCalled();
+    expect(href('service-changes', 'shop/cart')).toBe('/topology?focus=shop%2Fcart');
   });
 });
 

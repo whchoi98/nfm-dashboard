@@ -682,5 +682,8 @@
   "home.col.usd": "Est. cost",
   "home.col.failures": "Failures",
   "home.change.prior": "Hour before {v}",
-  "home.change.current": "Last hour {v}"
+  "home.change.current": "Last hour {v}",
+  "home.basis.rangeCost": "Cost in the selected range",
+  "home.empty.dnsFailures": "No DNS failures",
+  "home.empty.retrans": "No retransmissions"
 }

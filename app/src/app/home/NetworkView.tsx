@@ -31,7 +31,13 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           href="/insights?tab=scorecard"
           label={t('overview.summary.reliability')}
           value={overall ? `${Math.round(overall.score)}/100` : scorecard.data || scorecard.error ? '—' : '…'}
-          sub={availability != null ? t('overview.summary.availability', { p: availability.toFixed(1) }) : undefined}
+          sub={
+            !overall
+              ? undefined
+              : availability != null
+                ? t('overview.summary.availability', { p: availability.toFixed(1) })
+                : '—'
+          }
           status={overall ? scoreStatus(overall.score) : undefined}
           basis={t('home.basis.fleetHour')}
           error={scorecard.error !== null}
@@ -61,6 +67,8 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           totalHeader={t('home.col.retrans')}
           auxHeader={t('home.col.perGb')}
           formatTotal={formatCount}
+          // A null share means the window held no traffic at all.
+          emptyLabel={data?.retransPaths.excludedShare != null ? t('home.empty.retrans') : undefined}
           hrefOf={(row) => (row.focus ? topologyHref(row.focus) : null)}
         />
         <RankCard
