@@ -44,18 +44,18 @@ export function buildDiagnoseContext(
   const edges = topology?.edges ?? [];
   const lines: string[] = [];
 
-  lines.push('## 토폴로지 요약 / Topology Summary');
+  lines.push('## 토폴로지 요약 (Topology summary)');
   lines.push(`- nodes: ${nodes.length}, edges: ${edges.length}`);
   const clusters = [...new Set(nodes.map((nd) => nd.cluster).filter(Boolean))];
   if (clusters.length) lines.push(`- clusters: ${clusters.join(', ')}`);
   if (topology?.generatedAt) lines.push(`- generatedAt: ${topology.generatedAt}`);
   if (edges.length === 0) {
-    lines.push('- 주의: 토폴로지에 플로우 엣지가 없습니다 — 수집 준비 중 (collecting). '
+    lines.push('- 주의: 토폴로지에 플로우 엣지가 없습니다. 수집 준비 중 (collecting)입니다. '
       + 'NFM 플로우 데이터가 아직 준비되지 않았으므로, 데이터가 준비되지 않았다고 안내하십시오.');
   }
 
   lines.push('');
-  lines.push('## 수집 상태 / Collection Status');
+  lines.push('## 수집 상태 (Collection status)');
   if (status) {
     lines.push(`- last cycle: ${status.cycleTs}`);
     const s = status.stats;
@@ -66,13 +66,13 @@ export function buildDiagnoseContext(
   }
 
   lines.push('');
-  lines.push('## 상위 이상 징후 / Top Anomalies '
+  lines.push('## 상위 이상 징후 (Top anomalies) '
     + `(RETRANSMISSIONS+TIMEOUTS 내림차순, ${anomalies.length}건)`);
   if (anomalies.length === 0) {
-    lines.push('- 재전송/타임아웃 이상 엣지 없음 (no anomalous edges)');
+    lines.push('- 재전송이나 타임아웃이 있는 엣지 없음 (no anomalous edges)');
   } else {
     anomalies.forEach((a, i) => lines.push(
-      `${i + 1}. ${a.source} → ${a.target} [${a.category}] `
+      `${i + 1}. from ${a.source} to ${a.target} [${a.category}] `
       + `retransmissions=${a.retransmissions}, timeouts=${a.timeouts} (edge=${a.edgeId})`));
   }
   return lines.join('\n');

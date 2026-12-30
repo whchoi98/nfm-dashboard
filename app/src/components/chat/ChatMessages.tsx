@@ -121,7 +121,7 @@ const Bubble = memo(function Bubble({
             ) : null}
             {m.stages?.length ? (
               <p className="mt-1 font-mono text-[10px] text-ink/40 dark:text-white/40">
-                {m.stages.join(' → ')}
+                {m.stages.join(', ')}
               </p>
             ) : null}
           </details>

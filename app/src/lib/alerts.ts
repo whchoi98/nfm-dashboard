@@ -4,9 +4,8 @@
 // cycle failures/throttling, and window-over-window retrans/timeout spikes.
 // Consumed by /api/alerts — the route exposes the events as JSON verbatim.
 //
-// i18n contract: `title` is a translation KEY (alerts.event.*) the page
-// resolves via t(); `detail` is data (entity labels, rates, counts) rendered
-// verbatim, so no locale-dependent prose is baked in server-side.
+// i18n contract: `title` and `measured.key` are translation KEYS (alerts.event.*,
+// alerts.detail.*) the page resolves via t(); `label` and `measured.params` are data.
 
 export type AlertSeverity = 'critical' | 'warn' | 'info';
 export type AlertKind = 'nhi' | 'breach' | 'collection' | 'spike';
@@ -17,8 +16,10 @@ export interface AlertEvent {
   kind: AlertKind;
   /** i18n key (alerts.event.*) — the page renders t(title). */
   title: string;
-  /** Data payload (labels/rates/counts), rendered verbatim. */
-  detail: string;
+  /** The monitor or entity the event is about; a collection cycle has none. */
+  label?: string;
+  /** What was measured: the page renders t(measured.key, measured.params). */
+  measured?: { key: string; params: Record<string, string | number> };
   /** ISO timestamp: the cycle's own ts for collection events, `now` otherwise. */
   ts: string;
   href?: string;
@@ -62,7 +63,7 @@ export function deriveEvents(input: AlertsInput): AlertEvent[] {
       severity: 'critical',
       kind: 'nhi',
       title: 'alerts.event.nhi',
-      detail: m.monitor,
+      label: m.monitor,
       ts: now,
       href: `/monitors/${encodeURIComponent(m.monitor)}`,
     });
@@ -74,7 +75,8 @@ export function deriveEvents(input: AlertsInput): AlertEvent[] {
       severity: 'warn',
       kind: 'breach',
       title: 'alerts.event.breach',
-      detail: `${b.label} · retrans ${b.retransRate.toFixed(1)}/GB · timeout ${b.timeoutRate.toFixed(1)}/GB`,
+      label: b.label,
+      measured: { key: 'alerts.detail.breach', params: { retrans: b.retransRate.toFixed(1), timeout: b.timeoutRate.toFixed(1) } },
       ts: now,
       href: '/insights?tab=reliability',
     });
@@ -89,7 +91,9 @@ export function deriveEvents(input: AlertsInput): AlertEvent[] {
       severity: hasFailures ? 'warn' : 'info',
       kind: 'collection',
       title: hasFailures ? 'alerts.event.collection' : 'alerts.event.collectionThrottled',
-      detail: `${hasFailures ? c.failed : throttled}/${c.started} · ${c.cycleTs}`,
+      measured: hasFailures
+        ? { key: 'alerts.detail.collectionFailed', params: { n: c.failed, total: c.started } }
+        : { key: 'alerts.detail.collectionThrottled', params: { n: throttled, total: c.started } },
       ts: c.cycleTs,
       href: '/agents',
     });
@@ -103,7 +107,8 @@ export function deriveEvents(input: AlertsInput): AlertEvent[] {
       severity: 'warn',
       kind: 'spike',
       title: m.metric === 'RETRANSMISSIONS' ? 'alerts.event.spikeRetrans' : 'alerts.event.spikeTimeout',
-      detail: `${m.label} · +${Math.round(m.deltaPct)}%`,
+      label: m.label,
+      measured: { key: 'alerts.detail.spike', params: { pct: Math.round(m.deltaPct) } },
       ts: now,
       href: '/insights?tab=movers',
     });

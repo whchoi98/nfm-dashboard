@@ -67,8 +67,8 @@ describe('TagFilterPanel', () => {
     fireEvent.change(screen.getByLabelText(ko['graph.searchTag']), { target: { value: 'gra' } });
     expect(screen.getByRole('checkbox', { name: /grafana$/ })).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: /db$/ })).toBeNull();
-    // footer still counts the full draft: Total 3 / Selected 3
-    expect(screen.getByText(/Total 3.*Selected 3/)).toBeTruthy();
+    // the footer still counts the full draft
+    expect(screen.getByText('전체 3개, 선택 3개')).toBeTruthy();
   });
 
   it('shows the header count and testid', () => {

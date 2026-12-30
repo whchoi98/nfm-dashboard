@@ -25,8 +25,8 @@ function wrap(ui: React.ReactElement) {
 
 describe('StatDelta', () => {
   it('puts further figures in the label line, so that the trend keeps its room beside the value', () => {
-    wrap(<StatDelta label="RTT" value="23 µs" detail="p50 25 µs · p95 33 µs" />);
-    expect(screen.getByText('p50 25 µs · p95 33 µs').parentElement!.textContent).toContain('RTT');
+    wrap(<StatDelta label="RTT" value="23 µs" detail="p50 25 µs, p95 33 µs" />);
+    expect(screen.getByText('p50 25 µs, p95 33 µs').parentElement!.textContent).toContain('RTT');
   });
 
   it('renders value, delta badge and sparkline', () => {
@@ -106,7 +106,9 @@ describe('StreamGraph', () => {
         keys={['INTRA_AZ', 'INTER_AZ']}
       />,
     );
-    expect(screen.getByTestId('chart-stream')).toBeTruthy();
+    const root = screen.getByTestId('chart-stream');
+    expect(within(root).getByText(ko['category.INTER_AZ'])).toBeTruthy();
+    expect(root.textContent).not.toContain('INTER_AZ');
   });
 
   it('shows empty state without data', () => {
@@ -181,6 +183,7 @@ describe('Gauge', () => {
     const root = screen.getByTestId('chart-gauge');
     expect(within(root).getByText('75')).toBeTruthy();
     expect(within(root).getByText('Health')).toBeTruthy();
+    expect(root.textContent).toContain(`(${ko['anomalies.severity.warn']})`);
   });
 
   it('shows empty state when max is zero', () => {

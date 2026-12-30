@@ -21,7 +21,7 @@ describe('CompositeConditions', () => {
     const rows: CompositeRow[] = [
       {
         label: 'ecommerce/cart-svc',
-        conditions: ['retrans 25.0/GB', 'volume -80%'],
+        conditions: ['retrans', 'volumeDrop'],
         severity: 'critical',
         retransRate: 25,
         volumeDeltaPct: -80,
@@ -31,33 +31,32 @@ describe('CompositeConditions', () => {
     const list = screen.getByTestId('alerts-composite-list');
     expect(list).toBeTruthy();
     expect(screen.getByText('ecommerce/cart-svc')).toBeTruthy();
-    // Both condition chips render verbatim (data payload, not translated).
-    expect(screen.getByText('retrans 25.0/GB')).toBeTruthy();
-    expect(screen.getByText('volume -80%')).toBeTruthy();
+    expect(screen.getByText('재전송 25.0/GB')).toBeTruthy();
+    expect(screen.getByText('전송량 80% 감소')).toBeTruthy();
     // Severity is dual-encoded: an always-visible text label accompanies the
     // color dot (ko default locale — alerts.severity.critical).
-    expect(screen.getByText('심각')).toBeTruthy();
+    expect(screen.getByText('위험')).toBeTruthy();
   });
 
   it('renders a warn-severity row with its own text label', () => {
     const rows: CompositeRow[] = [
-      { label: 'ns/svc', conditions: ['retrans 12.0/GB', 'volume -55%'], severity: 'warn',
+      { label: 'ns/svc', conditions: ['retrans', 'volumeDrop'], severity: 'warn',
         retransRate: 12, volumeDeltaPct: -55 },
     ];
     wrap(rows);
-    expect(screen.getByText('경고')).toBeTruthy(); // alerts.severity.warn (ko)
+    expect(screen.getByText('주의')).toBeTruthy(); // alerts.severity.warn (ko)
   });
 
   it('says that nothing was compared instead of "none"', () => {
     wrap([], false);
     expect(screen.getByText('비교할 데이터가 부족합니다')).toBeTruthy();
-    expect(screen.queryByText('복합 조건을 충족하는 엔터티가 없습니다')).toBeNull();
+    expect(screen.queryByText('복합 조건에 해당하는 대상이 없습니다')).toBeNull();
   });
 
   it('renders the empty-state when rows is empty', () => {
     wrap([]);
     expect(screen.getByTestId('alerts-composite-empty')).toBeTruthy();
-    expect(screen.getByText('복합 조건을 충족하는 엔터티가 없습니다')).toBeTruthy();
+    expect(screen.getByText('복합 조건에 해당하는 대상이 없습니다')).toBeTruthy();
     expect(screen.queryByTestId('alerts-composite-list')).toBeNull();
   });
 });

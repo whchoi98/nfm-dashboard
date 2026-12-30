@@ -56,13 +56,22 @@ export interface Anomaly {
   /** Threshold kinds: the configured threshold; spike: prior-window total. */
   baseline: number;
   severity: AnomalySeverity;
-  /** Data payload (rates/factors), rendered verbatim — no locale-bound prose. */
-  detail: string;
 }
 
 /** Threshold kinds carry events/GB rates; spikes carry raw metric totals. */
-export function formatAnomalyValue(a: Anomaly, v: number): string {
+export function formatAnomalyValue(a: Pick<Anomaly, 'kind' | 'metric'>, v: number): string {
   return a.kind === 'spike' ? formatMetricValue(a.metric, v) : `${v.toFixed(1)}/GB`;
+}
+
+/** What was measured, in the reader's language. */
+export function anomalyText(
+  a: Pick<Anomaly, 'kind' | 'metric' | 'value' | 'baseline'>,
+  t: (key: string, params?: Record<string, string | number>) => string,
+): string {
+  const metric = t(`metric.${a.metric}`);
+  return a.kind === 'spike'
+    ? t('anomalies.text.spike', { metric, factor: (a.value / a.baseline).toFixed(1) })
+    : t('anomalies.text.rate', { metric, value: formatAnomalyValue(a, a.value), threshold: formatAnomalyValue(a, a.baseline) });
 }
 
 export interface AnomalyOpts {
@@ -118,7 +127,6 @@ export function detectAnomalies(
         key: row.key, label: row.label, kind: 'retrans', metric: 'RETRANSMISSIONS',
         value: row.retransRate, baseline: opts.retransThreshold,
         severity: severityFor(row.retransRate, opts.retransThreshold),
-        detail: `retrans ${row.retransRate.toFixed(1)}/GB > ${opts.retransThreshold}/GB`,
       });
     }
     if (row.timeoutRate > opts.timeoutThreshold) {
@@ -126,7 +134,6 @@ export function detectAnomalies(
         key: row.key, label: row.label, kind: 'timeout', metric: 'TIMEOUTS',
         value: row.timeoutRate, baseline: opts.timeoutThreshold,
         severity: severityFor(row.timeoutRate, opts.timeoutThreshold),
-        detail: `timeout ${row.timeoutRate.toFixed(1)}/GB > ${opts.timeoutThreshold}/GB`,
       });
     }
   }
@@ -143,7 +150,6 @@ export function detectAnomalies(
         key, label: key, kind: 'spike', metric,
         value, baseline,
         severity: severityFor(value, opts.sigma * baseline),
-        detail: `${metric} ×${(value / baseline).toFixed(1)} vs prior window`,
       });
     }
   }

@@ -172,11 +172,11 @@ export default function DnsTab() {
       topNxdomainSources(data?.failures).map((r) => ({
         label: r.label,
         value: r.nxdomain,
-        // failRate is 0–1; show the source's overall fail % + its total queries.
-        sub: `${formatPct(r.failRate)} · ${formatCount(r.total)}`,
+        // Over all queries of the source, not only the NXDOMAIN ones.
+        sub: t('insights.dns.failShare', { rate: formatPct(r.failRate), n: formatCount(r.total) }),
         status: 'warn' as const,
       })),
-    [data],
+    [data, t],
   );
 
   const rcode = useMemo(() => rcodeBreakdown(data?.failures), [data]);

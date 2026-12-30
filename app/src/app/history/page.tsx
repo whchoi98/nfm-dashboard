@@ -200,8 +200,8 @@ export default function HistoryPage() {
           <>
             <p className="mb-3 text-xs text-ink/50 dark:text-white/50">
               {t('history.rowsCount', { n: result.rows.length, bytes: formatBytes(result.scannedBytes) })}
-              {' · '}
-              {queriedRange.from} → {queriedRange.to}
+              {', '}
+              {t('common.range', { from: queriedRange.from, to: queriedRange.to })}
             </p>
             <div className="overflow-x-auto">
               <table className="ui-table-dense w-full min-w-max border-collapse text-xs">

@@ -178,7 +178,7 @@ export default function AgentsPage() {
               <CycleSpark values={cycleRows} />
               <p className="mt-3 text-[11px] text-ink/50 dark:text-white/50">
                 {t('agents.cyclesWindow', { count: history.length })}
-                {` · ${t('status.rows')}: ${formatCount(lastCycle.stats.rows)}`}
+                {`, ${t('status.rows')}: ${formatCount(lastCycle.stats.rows)}`}
               </p>
             </>
           )}

@@ -209,8 +209,8 @@ const flowItem = (name: string, namespace: string | null, over: Partial<Attentio
   signals: [{ kind: 'retrans', metric: 'RETRANSMISSIONS', severity: 'warn', value: 20, baseline: 10, changePct: null }],
   ...over,
 });
-const event = (kind: AlertEvent['kind'], detail: string): AlertEvent =>
-  ({ id: `${kind}:${detail}`, severity: 'critical', kind, title: 't', detail, ts: 'now' });
+const event = (kind: AlertEvent['kind'], label: string): AlertEvent =>
+  ({ id: `${kind}:${label}`, severity: 'critical', kind, title: 't', label, ts: 'now' });
 const payload = (over: Partial<AlertsPayload> = {}): AlertsPayload =>
   ({ alarms: [], events: [], unavailable: [], ...over });
 const alarming = payload({ alarms: [{ name: 'nfm-dashboard-x', stateValue: 'ALARM' }] });

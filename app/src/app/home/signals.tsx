@@ -22,7 +22,7 @@ function formatValue(s: AttentionSignal, v: number): string {
   if (s.kind === 'missing') return formatBytes(v);
   // Composite values are retransmission rates, formatted like a retrans signal.
   const kind = s.kind === 'spike' ? 'spike' : 'retrans';
-  return formatAnomalyValue({ kind, metric: s.metric } as Anomaly, v);
+  return formatAnomalyValue({ kind, metric: s.metric } as Pick<Anomaly, 'kind' | 'metric'>, v);
 }
 
 /** The signal's numbers as display strings; null where the signal has none. */

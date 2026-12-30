@@ -91,7 +91,7 @@ export function slowestByTail(flows: FlowEdge[], n = 20): TailPath[] {
   const byEdge = new Map<string, { label: string; vals: number[] }>();
   for (const f of flows) {
     if (f.metric !== 'ROUND_TRIP_TIME') continue;
-    const e = byEdge.get(f.edgeHash) ?? { label: `${f.a.serviceName || f.a.ip || '?'} → ${f.b.serviceName || f.b.ip || '?'}`, vals: [] };
+    const e = byEdge.get(f.edgeHash) ?? { label: pathLabel(f), vals: [] };
     e.vals.push(f.value);
     byEdge.set(f.edgeHash, e);
   }

@@ -3,7 +3,8 @@
 // timestamp) so the same input always yields the same Markdown.
 // ReportData is produced by /api/reports; buildReportMarkdown runs client-side
 // with the page's t() so the document follows the UI language (ko/en).
-import { formatBytes, formatCount, formatMicros } from './format';
+import { entityLabel, formatBytes, formatCount, formatMicros } from './format';
+import { anomalyText, type Anomaly } from './analytics/anomalies';
 import { formatUsd } from '@/app/insights/tabs/shared';
 import type { DestCategory } from './types';
 
@@ -26,12 +27,7 @@ export interface ReportTalker {
   usd: number;
 }
 
-export interface ReportAnomaly {
-  label: string;
-  kind: string;
-  severity: string;
-  detail: string;
-}
+export type ReportAnomaly = Omit<Anomaly, 'key'>;
 
 export interface ReportCostCategory {
   category: DestCategory;
@@ -84,26 +80,26 @@ export function buildReportMarkdown(data: ReportData, generatedAt: string, t: Re
     `- ${t('report.kpi.dataTransferred')}: ${fmt(kpis.dataTransferred, formatBytes)}`,
     `- ${t('report.kpi.retransmissions')}: ${fmt(kpis.retransmissions, formatCount)}`,
     `- ${t('report.kpi.timeouts')}: ${fmt(kpis.timeouts, formatCount)}`,
-    `- ${t('report.kpi.rtt')}: ${fmt(kpis.rtt, formatMicros)} (p50 ${fmt(kpis.rttP50, formatMicros)} · p95 ${fmt(kpis.rttP95, formatMicros)})`,
+    `- ${t('report.kpi.rtt')}: ${fmt(kpis.rtt, formatMicros)} (p50 ${fmt(kpis.rttP50, formatMicros)}, p95 ${fmt(kpis.rttP95, formatMicros)})`,
     `- ${t('report.kpi.nhi')}: ${kpis.nhi == null ? DASH : formatCount(kpis.nhi)}`,
     '',
     `## ${t('report.topTalkers')}`,
     '',
   ];
   if (topTalkers.length === 0) lines.push(t('report.none'));
-  else topTalkers.forEach((tk, i) => lines.push(`${i + 1}. ${tk.label} — ${formatBytes(tk.bytes)} (${formatUsd(tk.usd)})`));
+  else topTalkers.forEach((tk, i) => lines.push(`${i + 1}. ${entityLabel(tk.label, t)}: ${formatBytes(tk.bytes)} (${formatUsd(tk.usd)})`));
   lines.push(
     '',
     `## ${t('report.anomalies')}`,
     '',
-    `${t('report.breaches')}: ${formatCount(data.breachCount)} · ${t('report.anomaliesCount', { count: anomalies.length })}`,
+    `${t('report.breaches')}: ${formatCount(data.breachCount)}, ${t('report.anomaliesCount', { count: anomalies.length })}`,
   );
   if (data.insufficientPrior) lines.push('', t('common.insufficientPrior'));
   if (anomalies.length === 0) {
     if (!data.insufficientPrior) lines.push('', t('report.none'));
   } else {
     lines.push('');
-    for (const a of anomalies) lines.push(`- [${a.severity}] ${a.label} — ${a.detail}`);
+    for (const a of anomalies) lines.push(`- ${t(`anomalies.severity.${a.severity}`)}, ${entityLabel(a.label, t)}: ${anomalyText(a, t)}`);
   }
   const { cost } = data;
   lines.push(
@@ -119,7 +115,7 @@ export function buildReportMarkdown(data: ReportData, generatedAt: string, t: Re
   );
   if (cost.byCategory.length > 0) {
     for (const c of cost.byCategory) {
-      lines.push(`- ${c.category}: ${formatBytes(c.bytes)} (${formatUsd(c.usd)})`);
+      lines.push(`- ${t(`category.${c.category}`)}: ${formatBytes(c.bytes)} (${formatUsd(c.usd)})`);
     }
     lines.push('');
   }

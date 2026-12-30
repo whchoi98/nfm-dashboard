@@ -74,7 +74,7 @@ export default function MoversTab({ filters }: TabProps) {
         label: m.label,
         value: m.prior,
         display: (m.metric === 'DATA_TRANSFERRED' ? formatBytes : formatCount)(m.prior),
-        sub: `${t(`metric.${m.metric}`)} · ${t('insights.movers.priorValue')}`,
+        sub: `${t(`metric.${m.metric}`)}, ${t('insights.movers.priorValue')}`,
         status: 'danger' as const,
       })),
     [data, t],

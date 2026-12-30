@@ -97,7 +97,7 @@ export default function GraphLegend({
         title={`${t('graph.legendHealthTitle', {
           warn: healthWarnThreshold,
           danger: healthDangerThreshold,
-        })} — ${t('topology.legendFilterHint')}`}
+        })}. ${t('topology.legendFilterHint')}`}
       >
         <span className="font-medium">{t('graph.legendHealth')}</span>
         {HEALTH_LEVELS.map((h) => {

@@ -28,7 +28,8 @@ describe('deriveEvents', () => {
       ts: NOW,
       href: '/monitors/eks-cluster',
     });
-    expect(events[0].detail).toContain('eks-cluster');
+    expect(events[0]).toMatchObject({ label: 'eks-cluster' });
+    expect(events[0].measured).toBeUndefined();
   });
 
   it('each reliability breach → warn breach event with rates in the detail', () => {
@@ -46,9 +47,8 @@ describe('deriveEvents', () => {
       ts: NOW,
       href: '/insights?tab=reliability',
     });
-    expect(events[0].detail).toContain('ns/api');
-    expect(events[0].detail).toContain('15.3');
-    expect(events[0].detail).toContain('0.5');
+    expect(events[0].label).toBe('ns/api');
+    expect(events[0].measured).toEqual({ key: 'alerts.detail.breach', params: { retrans: '15.3', timeout: '0.5' } });
   });
 
   it('collection cycle: failed>0 → warn; throttled-only → info; clean → nothing; ts = cycleTs', () => {
@@ -66,12 +66,14 @@ describe('deriveEvents', () => {
       kind: 'collection',
       severity: 'warn',
       title: 'alerts.event.collection',
+      measured: { key: 'alerts.detail.collectionFailed', params: { n: 2, total: 10 } },
       ts: '2026-07-11T10:00:00Z',
     });
     expect(events.find((e) => e.id === 'collection:2026-07-11T10:05:00Z')).toMatchObject({
       kind: 'collection',
       severity: 'info',
       title: 'alerts.event.collectionThrottled',
+      measured: { key: 'alerts.detail.collectionThrottled', params: { n: 3, total: 10 } },
       ts: '2026-07-11T10:05:00Z',
     });
   });
@@ -100,7 +102,7 @@ describe('deriveEvents', () => {
     expect(events.every((e) => e.kind === 'spike' && e.severity === 'warn')).toBe(true);
     const api = events.find((e) => e.id === 'spike:RETRANSMISSIONS:ns/api');
     expect(api?.title).toBe('alerts.event.spikeRetrans');
-    expect(api?.detail).toContain('250');
+    expect(api).toMatchObject({ label: 'ns/api', measured: { key: 'alerts.detail.spike', params: { pct: 250 } } });
     expect(api?.href).toBe('/insights?tab=movers');
     expect(events.find((e) => e.id === 'spike:TIMEOUTS:ns/db')?.title).toBe('alerts.event.spikeTimeout');
   });

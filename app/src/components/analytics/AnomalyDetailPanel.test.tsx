@@ -11,7 +11,6 @@ afterEach(cleanup);
 const retrans: Anomaly = {
   key: 'ecommerce/cart-svc', label: 'ecommerce/cart-svc', kind: 'retrans',
   metric: 'RETRANSMISSIONS', value: 12.3, baseline: 10, severity: 'critical',
-  detail: 'retrans 12.3/GB > 10/GB',
 };
 
 const renderPanel = (anomaly: Anomaly, onClose = vi.fn()) => {
@@ -24,7 +23,7 @@ const renderPanel = (anomaly: Anomaly, onClose = vi.fn()) => {
 };
 
 describe('AnomalyDetailPanel', () => {
-  it('renders the entity, metric, current-vs-baseline, overshoot and detail', () => {
+  it('renders the entity, metric, current-vs-baseline and overshoot', () => {
     renderPanel(retrans);
     expect(screen.getByTestId('anomaly-detail')).toBeTruthy();
     // Focus management: opening the dialog moves focus to the close button
@@ -38,7 +37,6 @@ describe('AnomalyDetailPanel', () => {
     expect(screen.getByText('12.3/GB')).toBeTruthy(); // current
     expect(screen.getByText('10.0/GB')).toBeTruthy(); // baseline
     expect(screen.getByText('×1.2')).toBeTruthy();    // overshoot value/baseline
-    expect(screen.getByText('retrans 12.3/GB > 10/GB')).toBeTruthy();
   });
 
   it('sits above the mobile tab bar (z-50)', () => {

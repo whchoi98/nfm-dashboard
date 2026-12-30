@@ -20,7 +20,7 @@ describe('compositeConditions', () => {
     const rows = compositeConditions(current, prior);
     const svc = rows.find((r) => r.label.includes('svc'));
     expect(svc).toBeTruthy();
-    expect(svc!.conditions.length).toBeGreaterThanOrEqual(2);
+    expect(svc!.conditions).toEqual(['retrans', 'volumeDrop']);
   });
   it('does not flag an entity breaching only one condition', () => {
     const current = [edge('quiet', 'DATA_TRANSFERRED', 1e9)];
@@ -50,7 +50,7 @@ describe('compositeConditions', () => {
     const rows = compositeConditions(current, prior);
     const small = rows.find((r) => r.label.includes('small1'));
     expect(small).toBeTruthy();
-    expect(small!.conditions.length).toBeGreaterThanOrEqual(2);
+    expect(small!.conditions).toEqual(['retrans', 'volumeDrop']);
   });
 
   it('does not flag an entity with high retrans but flat/rising volume (only 1 condition)', () => {

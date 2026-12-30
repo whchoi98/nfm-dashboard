@@ -92,7 +92,7 @@ export default function Swimlane({ lanes }: { lanes: SwimlaneLane[] }) {
                       width: `${Math.max(right - left, 0.5)}%`,
                       backgroundColor: p.healthy ? STATUS.ok : STATUS.danger,
                     }}
-                    title={`${lane.monitor} · ${timeLabel(p.ms)} · ${status}`}
+                    title={`${lane.monitor}, ${timeLabel(p.ms)}, ${status}`}
                   >
                     <span className="sr-only">{status}</span>
                   </span>

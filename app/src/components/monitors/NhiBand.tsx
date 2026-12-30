@@ -52,7 +52,7 @@ export default function NhiBand({ points }: { points: { t: string; v: number }[]
           return (
             <span
               key={`${p.t}-${i}`}
-              title={`${timeLabel(p.t)} · ${isDegraded ? degraded : healthy}`}
+              title={`${timeLabel(p.t)}, ${isDegraded ? degraded : healthy}`}
               className="h-full min-w-0 flex-1"
               style={{ backgroundImage: hatch(isDegraded ? TOKENS.chartViolet : STATUS.ok) }}
             />
@@ -65,7 +65,7 @@ export default function NhiBand({ points }: { points: { t: string; v: number }[]
           <LegendSwatch color={TOKENS.chartViolet} label={degraded} />
         </div>
         <span className="text-[10px] tabular-nums text-ink/40 dark:text-white/40">
-          {timeLabel(points[0].t)} – {timeLabel(points[points.length - 1].t)}
+          {t('common.range', { from: timeLabel(points[0].t), to: timeLabel(points[points.length - 1].t) })}
         </span>
       </div>
     </div>

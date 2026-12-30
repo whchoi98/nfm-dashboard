@@ -1,6 +1,7 @@
 'use client';
 
 import { PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer } from 'recharts';
+import { STATUS_WORD } from '@/components/cards/StatusPill';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
 
@@ -68,7 +69,7 @@ export default function Gauge({
         <p className="text-2xl font-semibold tracking-tight tabular-nums">{valueFormatter(value)}</p>
         <p className="text-xs font-medium text-ink/60 dark:text-white/60">
           {label}
-          {status ? <span className="sr-only">({status})</span> : null}
+          {status ? <span className="sr-only">({t(STATUS_WORD[status])})</span> : null}
         </p>
       </div>
     </div>

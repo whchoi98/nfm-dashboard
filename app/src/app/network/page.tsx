@@ -220,14 +220,13 @@ function NetworkPageInner() {
           title={t('network.tableTitle')}
           action={
             data ? (
-              <span className="text-xs tabular-nums text-ink/50 dark:text-white/50">
-                {t('network.pairs', { n: pairs.length })} · {formatBytes(data.totalBytes)}
-                {' · '}
+              <span className="flex flex-wrap gap-x-4 text-xs tabular-nums text-ink/50 dark:text-white/50">
+                <span>{t('network.pairs', { n: pairs.length })}</span>
+                <span>{formatBytes(data.totalBytes)}</span>
                 <span data-testid="network-total-retrans">
                   {t('network.retransTotal', { n: data.totalRetrans.toLocaleString() })}
                 </span>
-                {' · '}
-                {t('network.retransRate', { r: data.retransRateOverall.toFixed(1) })}
+                <span>{t('network.retransRate', { r: data.retransRateOverall.toFixed(1) })}</span>
               </span>
             ) : undefined
           }

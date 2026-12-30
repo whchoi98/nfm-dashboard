@@ -547,7 +547,7 @@ function TopologyPageInner() {
               <div className="flex flex-col gap-1 text-[11px] font-medium text-ink/60 dark:text-white/60">
                 <label htmlFor="topology-min-traffic-input">
                   {t('topology.minTraffic')}: {formatMetricValue(metric, minEdgeValue)}
-                  {hiddenEdgeCount > 0 ? ` · ${t('topology.hiddenEdges', { n: hiddenEdgeCount })}` : ''}
+                  {hiddenEdgeCount > 0 ? `, ${t('topology.hiddenEdges', { n: hiddenEdgeCount })}` : ''}
                 </label>
                 <input
                   id="topology-min-traffic-input"

@@ -130,6 +130,12 @@ describe('AzHeatmap', () => {
     expect(container.querySelector('table')!.textContent).toContain('3 MB');
   });
 
+  it('names the two zones in the tooltip without a middle dot', () => {
+    const { container } = wrap(<AzHeatmap cells={cells} />);
+    fireEvent.keyDown(container.querySelector('.ztd-root')!, { key: 'ArrowRight' });
+    expect(screen.getByTestId('az-heatmap-tip').textContent).toBe('apne2-az1, apne2-az12 KB');
+  });
+
   it('reports a click on a cell', () => {
     const onSelect = vi.fn();
     const { container } = wrap(<AzHeatmap cells={cells} onSelect={onSelect} />);

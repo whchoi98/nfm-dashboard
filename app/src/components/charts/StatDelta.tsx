@@ -93,7 +93,7 @@ export default function StatDelta({
           </p>
           {deltaPct != null ? (
             <span className="mt-1 flex items-center gap-1 text-xs font-medium text-ink/70 dark:text-white/70">
-              <TrendIcon size={14} strokeWidth={1.5} aria-label={effectiveTrend} />
+              <TrendIcon size={14} strokeWidth={1.5} aria-hidden />
               <span className="tabular-nums">
                 {deltaPct > 0 ? '+' : ''}
                 {deltaPct.toFixed(1)}%

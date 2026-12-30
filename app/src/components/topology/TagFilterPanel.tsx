@@ -103,7 +103,7 @@ export default function TagFilterPanel({
       </ul>
       <div className="flex items-center justify-between gap-2 border-t border-black/5 pt-3 dark:border-white/10">
         <span className="text-[11px] tabular-nums text-ink/60 dark:text-white/60">
-          {t('graph.total', { n: nodes.length })} / {t('graph.selected', { n: draft.size })}
+          {t('graph.total', { n: nodes.length })}, {t('graph.selected', { n: draft.size })}
         </span>
         <div className="flex items-center gap-1.5">
           <button

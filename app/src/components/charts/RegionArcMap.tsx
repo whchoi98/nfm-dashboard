@@ -82,7 +82,7 @@ export default function RegionArcMap({ arcs }: { arcs: RegionArc[] }) {
           const x1 = xOf(a.from);
           const x2 = xOf(a.to);
           const color = SERIES_COLORS[i % SERIES_COLORS.length];
-          const title = `${a.from} → ${a.to} · ${formatBytes(a.bytes)} · $${a.usd.toFixed(2)}`;
+          const title = `${a.from} → ${a.to}: ${formatBytes(a.bytes)}, $${a.usd.toFixed(2)}`;
           const d =
             a.from === a.to
               ? // self transfer: small loop above the node

@@ -16,7 +16,7 @@ import { lensQuery } from '@/lib/analytics/filters';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
 import FilterBar from '@/components/analytics/FilterBar';
-import { formatAnomalyValue, type Anomaly, type AnomalyKind, type AnomalySeverity } from '@/lib/analytics/anomalies';
+import { anomalyText, formatAnomalyValue, type Anomaly, type AnomalyKind, type AnomalySeverity } from '@/lib/analytics/anomalies';
 import { STATUS } from '@/lib/chart-tokens';
 import { entityLabel, formatCount } from '@/lib/format';
 import StatDelta from '@/components/charts/StatDelta';
@@ -82,7 +82,7 @@ function AnomalyRow({
               {t(`anomalies.severity.${anomaly.severity}`)}
             </span>
           </div>
-          <p className="truncate text-xs text-ink/60 dark:text-white/60" title={anomaly.detail}>{anomaly.detail}</p>
+          <p className="text-xs tabular-nums text-ink/60 dark:text-white/60">{anomalyText(anomaly, t)}</p>
         </div>
         <div className="shrink-0 text-right">
           <p className="text-sm font-semibold tabular-nums">{formatAnomalyValue(anomaly, anomaly.value)}</p>
@@ -134,7 +134,7 @@ function AnomaliesPageInner() {
           href="/settings"
           className="text-xs font-medium text-ink/60 hover:text-ink hover:underline dark:text-white/60 dark:hover:text-white"
         >
-          {t('nav.settings')} →
+          {t('nav.settings')}
         </Link>
       </div>
       <PageIntro page="anomalies" />

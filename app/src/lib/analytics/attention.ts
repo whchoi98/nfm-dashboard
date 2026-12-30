@@ -207,7 +207,7 @@ export function buildAttentionView(input: {
   const alarms = (alerts.data?.alarms ?? [])
     .filter((a) => a.stateValue === 'ALARM').map((a) => alertItem('alarm', a.name));
   const monitors = (alerts.data?.events ?? [])
-    .filter((e) => e.kind === 'nhi').map((e) => alertItem('monitor', e.detail));
+    .filter((e) => e.kind === 'nhi').map((e) => alertItem('monitor', e.label ?? ''));
   const items = [...alarms, ...monitors, ...shown].sort(byUrgency);
   const alertsFailed = alerts.state === 'failed' || (alerts.data?.unavailable.length ?? 0) > 0;
 

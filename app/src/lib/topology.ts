@@ -51,7 +51,7 @@ function endpointHop(e: EndpointInfo): Hop {
     ? (e.podNamespace ? `${e.podNamespace}/${e.podName}` : e.podName ?? '')
     : kind === 'instance' ? e.instanceId ?? ''
     : e.ip ?? e.subnetId ?? '';
-  const context = [e.az, e.region, e.vpcId].filter(Boolean).join(' · ') || undefined;
+  const context = [e.az, e.region, e.vpcId].filter(Boolean).join(', ') || undefined;
   return { kind, label, id: e.instanceId ?? e.podName, context };
 }
 

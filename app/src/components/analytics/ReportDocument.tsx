@@ -2,7 +2,8 @@
 
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { STATUS } from '@/lib/chart-tokens';
-import { formatBytes, formatCount, formatMicros } from '@/lib/format';
+import { anomalyText } from '@/lib/analytics/anomalies';
+import { entityLabel, formatBytes, formatCount, formatMicros } from '@/lib/format';
 import { formatUsd } from '@/app/insights/tabs/shared';
 import type { ReportData } from '@/lib/report';
 
@@ -34,8 +35,9 @@ export default function ReportDocument({
       {/* Cover header */}
       <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-black/10 pb-4 dark:border-white/15">
         <h2 className="font-serif text-2xl font-semibold tracking-tight">{t('report.title')}</h2>
-        <p className="font-mono text-xs text-ink/50 dark:text-white/50">
-          {generatedAt} · {t('report.cost.window')} {Math.round(cost.windowSeconds / 60)}m
+        <p className="flex flex-wrap gap-x-4 text-xs tabular-nums text-ink/50 dark:text-white/50">
+          <span>{t('report.generatedAt')}: {generatedAt}</span>
+          <span>{t('report.cost.window')}: {t('report.cost.lastMinutes', { n: Math.round(cost.windowSeconds / 60) })}</span>
         </p>
       </header>
 
@@ -62,7 +64,7 @@ export default function ReportDocument({
           <Tile label={t('report.kpi.dataTransferred')} value={fmt(kpis.dataTransferred, formatBytes)} />
           <Tile label={t('report.kpi.retransmissions')} value={fmt(kpis.retransmissions, formatCount)} />
           <Tile label={t('report.kpi.timeouts')} value={fmt(kpis.timeouts, formatCount)} />
-          <Tile label={t('report.kpi.rtt')} value={`${fmt(kpis.rtt, formatMicros)} · p95 ${fmt(kpis.rttP95, formatMicros)}`} />
+          <Tile label={t('report.kpi.rtt')} value={`${fmt(kpis.rtt, formatMicros)}, p95 ${fmt(kpis.rttP95, formatMicros)}`} />
           <Tile label={t('report.kpi.nhi')} value={fmt(kpis.nhi, formatCount)} />
         </div>
       </section>
@@ -108,7 +110,7 @@ export default function ReportDocument({
           <ul className="flex flex-col gap-1.5">
             {topTalkers.map((tk, i) => (
               <li key={tk.label} className="flex items-center gap-3 text-xs">
-                <span className="w-56 shrink-0 truncate" title={tk.label}>{tk.label}</span>
+                <span className="w-56 shrink-0 truncate" title={tk.label}>{entityLabel(tk.label, t)}</span>
                 <span className="relative h-3 flex-1 overflow-hidden rounded bg-black/5 dark:bg-white/10">
                   <span
                     data-testid={`report-talker-bar-${i}`}
@@ -116,9 +118,8 @@ export default function ReportDocument({
                     style={{ width: `${(tk.bytes / maxBytes) * 100}%`, backgroundColor: STATUS.ok }}
                   />
                 </span>
-                <span className="w-32 shrink-0 text-right tabular-nums">
-                  {formatBytes(tk.bytes)} · {formatUsd(tk.usd)}
-                </span>
+                <span className="w-20 shrink-0 text-right tabular-nums">{formatBytes(tk.bytes)}</span>
+                <span className="w-16 shrink-0 text-right tabular-nums">{formatUsd(tk.usd)}</span>
               </li>
             ))}
           </ul>
@@ -127,9 +128,10 @@ export default function ReportDocument({
 
       {/* Anomalies */}
       <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">
-          {t('report.anomalies')} · {t('report.breaches')}: {formatCount(data.breachCount)} · {t('report.anomaliesCount', { count: anomalies.length })}
-        </h3>
+        <h3 className="text-sm font-semibold">{t('report.anomalies')}</h3>
+        <p className="text-xs text-ink/60 dark:text-white/60">
+          {t('report.breaches')}: {formatCount(data.breachCount)}, {t('report.anomaliesCount', { count: anomalies.length })}
+        </p>
         {data.insufficientPrior && anomalies.length > 0 ? (
           <p className="text-xs text-ink/50 dark:text-white/50">{t('common.insufficientPrior')}</p>
         ) : null}
@@ -147,10 +149,8 @@ export default function ReportDocument({
                 >
                   {t(`anomalies.severity.${a.severity}`)}
                 </span>
-                <span className="font-medium">{a.label}</span>
-                <span className="text-ink/60 dark:text-white/60">
-                  — <span>{a.detail}</span>
-                </span>
+                <span className="font-medium">{entityLabel(a.label, t)}</span>
+                <span className="tabular-nums text-ink/60 dark:text-white/60">{anomalyText(a, t)}</span>
               </li>
             ))}
           </ul>

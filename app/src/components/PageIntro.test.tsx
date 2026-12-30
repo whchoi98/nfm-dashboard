@@ -16,37 +16,16 @@ const PAGES = [
 ];
 
 describe('PageIntro', () => {
-  it('renders the box with the 개요 / 기능 labels and the page key', () => {
+  it('says in one plain sentence what the page shows', () => {
     wrap(<PageIntro page="network" />);
-    const box = screen.getByTestId('page-intro');
-    expect(box).toBeTruthy();
-    expect(box.getAttribute('data-page')).toBe('network');
-    // Row labels come from the common pageintro.* keys (default locale = ko).
-    expect(screen.getByText('개요')).toBeTruthy();
-    expect(screen.getByText('기능')).toBeTruthy();
-    // Two definition-value cells (what / features) are present.
-    expect(box.querySelectorAll('dd').length).toBe(2);
-  });
-});
-
-describe('PageIntro i18n coverage', () => {
-  const koRec = ko as Record<string, string>;
-  const enRec = en as Record<string, string>;
-
-  it('has the common 개요/기능 labels in both locales', () => {
-    for (const rec of [koRec, enRec]) {
-      expect(rec['pageintro.overview']).toBeTruthy();
-      expect(rec['pageintro.features']).toBeTruthy();
-    }
+    const intro = screen.getByTestId('page-intro');
+    expect(intro.tagName).toBe('P');
+    expect(intro.getAttribute('data-page')).toBe('network');
+    expect(intro.textContent).toBe(ko['pageintro.network']);
   });
 
-  it('every one of the 18 pages has .what + .features in BOTH ko and en', () => {
-    for (const page of PAGES) {
-      for (const suffix of ['what', 'features'] as const) {
-        const key = `pageintro.${page}.${suffix}`;
-        expect(koRec[key], `missing ko: ${key}`).toBeTruthy();
-        expect(enRec[key], `missing en: ${key}`).toBeTruthy();
-      }
-    }
+  it.each([['ko', ko], ['en', en]] as const)('has a sentence for every page in %s', (_, texts) => {
+    const record = texts as Record<string, string>;
+    expect(PAGES.filter((page) => !record[`pageintro.${page}`])).toEqual([]);
   });
 });

@@ -110,7 +110,7 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
       id: `quick-jump-${r.type}-${r.label}`,
       href: r.href,
       label: r.label,
-      detail: [t(`search.type.${r.type}`), r.sublabel].filter(Boolean).join(' · '),
+      detail: [t(`search.type.${r.type}`), r.sublabel].filter(Boolean).join(', '),
       icon: TYPE_ICON[r.type],
     })),
   ];

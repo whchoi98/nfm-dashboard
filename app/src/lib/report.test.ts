@@ -23,7 +23,7 @@ const full: ReportData = {
   ],
   breachCount: 2,
   anomalies: [
-    { label: 'default/api', kind: 'retrans', severity: 'critical', detail: 'retrans 25.0/GB > 10/GB' },
+    { label: 'default/api', kind: 'retrans', severity: 'critical', metric: 'RETRANSMISSIONS', value: 25, baseline: 10 },
   ],
   cost: {
     totalUsd: 0.005,
@@ -81,8 +81,9 @@ describe('buildReportMarkdown', () => {
     expect(md).toContain('1. default/api ↔ default/web');
     expect(md).toContain('2. kube-system/dns');
     expect(md).toContain('report.anomaliesCount(1)');
-    expect(md).toContain('[critical] default/api — retrans 25.0/GB > 10/GB');
+    expect(md).toContain('- anomalies.severity.critical, default/api: anomalies.text.rate');
     expect(md).toContain('report.breaches: 2');
+    expect(md).toContain('- category.INTER_AZ: ');
   });
 
   it('handles empty data: placeholder dashes and "none" markers, no crash', () => {
@@ -99,7 +100,7 @@ describe('buildReportMarkdown', () => {
     expect(section({ ...empty, insufficientPrior: true })).toContain('common.insufficientPrior');
     expect(section({ ...empty, insufficientPrior: true })).not.toContain('report.none');
     expect(section({ ...full, insufficientPrior: true })).toContain('common.insufficientPrior');
-    expect(section({ ...full, insufficientPrior: true })).toContain('- [critical]');
+    expect(section({ ...full, insufficientPrior: true })).toContain('- anomalies.severity.critical');
     expect(section(full)).not.toContain('common.insufficientPrior');
   });
 

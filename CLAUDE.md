@@ -1,7 +1,7 @@
 # Project Context
 
 ## Overview
-**NFM Dashboard** (v0.13.0, pre-1.0) — Pod-to-Pod network observability dashboard for AWS CloudWatch Network Flow Monitor (NFM), plus a Bedrock AgentCore AI chatbot.
+**NFM Dashboard** (v0.13.1, pre-1.0) — Pod-to-Pod network observability dashboard for AWS CloudWatch Network Flow Monitor (NFM), plus a Bedrock AgentCore AI chatbot.
 Live: https://dv4r4bnlhlpcx.cloudfront.net (Cognito login). AWS account `<ACCOUNT_ID>`, region `ap-northeast-2`.
 
 > The global `~/.claude/CLAUDE.md` (Korean-first responses) and the spec-driven workflow in `docs/superpowers/` take precedence for language and process. This file only adds project-specific context — keep it complementary and concise.
@@ -17,7 +17,7 @@ Live: https://dv4r4bnlhlpcx.cloudfront.net (Cognito login). AWS account `<ACCOUN
 
 ## Project Structure
 ```
-app/          - Next.js 16 dashboard (src/app pages incl. / operations home (+ home/ parts) & /system map & /history (+ history-sort.ts col sniffing) & /topology force graph (+ focus-param.ts ?focus= deep-link) & /network (?ns= deep-link), src/app/api incl. history/, src/lib incl. athena.ts + use-sortable.ts (sortable tables) + graph-focus.ts/graph-layout.ts (topology ego-network + deterministic layout) + analytics/composite-conditions.ts (G5 multi-signal breaches) + analytics/port-mix.ts (G1 port labels for the network `port` scope), src/components incl. layout/ left Sidebar+Topbar nav, SortableHeader.tsx, PageIntro.tsx (per-page 개요/기능 intro box on all 18 pages), analytics/AnomalyDetailPanel.tsx (row-select slide-over) & topology/NetworkGraph.tsx; insights/tabs/DnsTab.tsx ResolverCompare (G3 CoreDNS vs Route53 Resolver))
+app/          - Next.js 16 dashboard (src/app pages incl. / operations home (+ home/ parts) & /system map & /history (+ history-sort.ts col sniffing) & /topology force graph (+ focus-param.ts ?focus= deep-link) & /network (?ns= deep-link), src/app/api incl. history/, src/lib incl. athena.ts + use-sortable.ts (sortable tables) + graph-focus.ts/graph-layout.ts (topology ego-network + deterministic layout) + analytics/composite-conditions.ts (G5 multi-signal breaches) + analytics/port-mix.ts (G1 port labels for the network `port` scope), src/components incl. layout/ left Sidebar+Topbar nav, SortableHeader.tsx, PageIntro.tsx (one sentence under the title of all 18 pages), analytics/AnomalyDetailPanel.tsx (row-select slide-over) & topology/NetworkGraph.tsx; insights/tabs/DnsTab.tsx ResolverCompare (G3 CoreDNS vs Route53 Resolver))
 collector/    - NFM data-collector Lambda (5-min cycle → dist/handler.mjs) + archive-transform.ts (DDB Stream → Firehose, → dist/archive-transform.mjs)
 infra/        - CDK stacks: NfmDash-Data (incl. flow-archive pipeline: DDB Stream → Firehose → S3 Parquet → Glue/Athena) / Onboarding / AgentCore / App / Ops / Dns / Eks (production pods: internal ALB, VPC origin, pod role)
 k8s/          - dashboard manifests for icn-eks-01 (production since 2026-12-30; ECS still runs without user traffic, remaining steps: docs/runbooks/eks-cutover.md)
@@ -31,7 +31,7 @@ docs/         - decisions/ (ADRs), reference/ (layer docs), runbooks/, superpowe
 ## Conventions
 - TypeScript everywhere; vitest tests co-located (`*.test.ts` / `*.test.tsx` next to source).
 - Tailwind v4 + SnowUI design tokens; chart colors ONLY from `app/src/lib/chart-tokens.ts` (keep in sync with `app/tailwind.config.ts`).
-- i18n ko/en: ALL UI strings go through `t()` (`app/src/lib/i18n`, `translations/{ko,en}.json`) — no hardcoded UI strings.
+- i18n ko/en: ALL UI strings go through `t()` (`app/src/lib/i18n`, `translations/{ko,en}.json`) — no hardcoded UI strings. Texts contain no middle dots, dashes, arrows or emoji (`app/src/lib/i18n/text-style.test.ts`), and APIs return keys and values, never finished sentences.
 - Left-sidebar nav is data-driven from `app/src/components/layout/nav.ts` (`NAV_GROUPS` = source of truth, `NAV_ITEMS` = flatMap); add menus there.
 - Operations home `/` (ADR-010): role tabs change summaries and rankings only; "needs attention now" (last 1h vs the hour before) and the CloudWatch KPIs are the same for every role. Range/namespace/category come from `useAnalyticsFilters` (home, insights, network, cost, anomalies).
 - System map `/system` (ADR-013): structure is data in `app/src/lib/system-map/map.ts`, states come only from what was recorded or measured (`state.ts`), and an unknown value never looks normal. A change of the deployed structure must be entered in `map.ts`.

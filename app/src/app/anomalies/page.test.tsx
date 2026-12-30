@@ -27,8 +27,7 @@ vi.mock('next/navigation', () => ({
 
 const anomalies: Anomaly[] = [
   { key: 'ecommerce/cart-svc', label: 'ecommerce/cart-svc', kind: 'retrans',
-    metric: 'RETRANSMISSIONS', value: 12.3, baseline: 10, severity: 'critical',
-    detail: 'retrans 12.3/GB > 10/GB' },
+    metric: 'RETRANSMISSIONS', value: 12.3, baseline: 10, severity: 'critical' },
 ];
 
 // usePolling is the page's only data source — stub it to read a mutable

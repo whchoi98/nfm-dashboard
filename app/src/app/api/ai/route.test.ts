@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { sendConverseStream } from '@/lib/bedrock';
 import { callTool, listTools } from '@/lib/mcp-client';
 import { generateFollowups } from '@/lib/followups';
+import { answerStyle } from '@/lib/ai-style';
 import { POST } from './route';
 
 vi.mock('@/lib/bedrock', () => ({ MODEL_ID: 'test-model', sendConverseStream: vi.fn() }));
@@ -68,6 +69,7 @@ describe('POST /api/ai', () => {
     const sse = await ask();
 
     expect(requests).toHaveLength(2);
+    expect(requests[0].system![0].text).toContain(answerStyle('en'));
     expect(requests[1].messages!.slice(1)).toEqual([
       { role: 'assistant', content: [
         { reasoningContent: { reasoningText: { text: 'thinking', signature: 'sig-0' } } },

@@ -12,7 +12,7 @@ import {
   type DependenciesLensResult,
 } from '@/lib/analytics/dependencies';
 import { CATEGORY_ORDER, type DestCategory } from '@/lib/chart-tokens';
-import { formatBytes, formatCount } from '@/lib/format';
+import { entityLabel, formatBytes, formatCount } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import StatDelta from '@/components/charts/StatDelta';
@@ -56,8 +56,18 @@ export default function DependenciesTab({ filters }: TabProps) {
     () =>
       (data?.namespaces ?? [])
         .filter((r) => r.bytes > 0)
-        .map((r) => ({ name: r.key, value: r.bytes })),
-    [data],
+        .map((r) => ({ name: entityLabel(r.key, t), value: r.bytes })),
+    [data, t],
+  );
+
+  // Links point to nodes by index, so a node can be renamed for the screen.
+  const sankey: SankeyInput = useMemo(
+    () => (data ? { ...data.sankey, nodes: data.sankey.nodes.map((n) => ({ ...n, name: entityLabel(n.name, t) })) } : EMPTY_SANKEY),
+    [data, t],
+  );
+  const pareto = useMemo(
+    () => (data?.pareto ?? []).map((r) => ({ ...r, label: entityLabel(r.label, t) })),
+    [data, t],
   );
 
   // CategoryDonut takes a full Record<DestCategory, number>; absent → null (built-in empty).
@@ -82,7 +92,7 @@ export default function DependenciesTab({ filters }: TabProps) {
         className="md:col-span-2"
       >
         <LensState loading={firstLoad} error={error}>
-          <Sankey data={data?.sankey ?? EMPTY_SANKEY} valueFormatter={formatBytes} height={320} />
+          <Sankey data={sankey} valueFormatter={formatBytes} height={320} />
           {data?.sankeyTruncated ? (
             <CapNote text={t('insights.capFlows', { n: SANKEY_MAX_LINKS })} />
           ) : null}
@@ -116,7 +126,7 @@ export default function DependenciesTab({ filters }: TabProps) {
 
       <Widget title={t('insights.deps.pareto')} testId="widget-deps-pareto">
         <LensState loading={firstLoad} error={error}>
-          <Pareto rows={data?.pareto ?? []} valueFormatter={formatBytes} height={240} />
+          <Pareto rows={pareto} valueFormatter={formatBytes} height={240} />
         </LensState>
       </Widget>
 

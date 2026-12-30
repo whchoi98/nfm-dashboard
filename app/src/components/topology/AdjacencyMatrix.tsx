@@ -113,7 +113,7 @@ export default function AdjacencyMatrix({
                     </div>
                   );
                 }
-                const title = `${r} × ${c}: ${t(`graph.status.${cell.status}`)} — `
+                const title = `${r} × ${c}: ${t(`graph.status.${cell.status}`)}, `
                   + `${t('metric.RETRANSMISSIONS')} ${fmtRate(cell.retransRate)}/GB, `
                   + `${t('metric.TIMEOUTS')} ${fmtRate(cell.timeoutRate)}/GB, ${formatBytes(cell.bytes)}`;
                 return (

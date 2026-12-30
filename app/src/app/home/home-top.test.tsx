@@ -219,11 +219,11 @@ describe('attention list', () => {
     await renderHome();
     expect(within(card()).getByText('최근 1시간과 직전 1시간, 전송량 10 MB 이상')).toBeTruthy();
     const critical = row('shop/cart');
-    expect(critical.textContent).toContain('심각');
+    expect(critical.textContent).toContain('위험');
     expect(critical.textContent).toContain('재전송 12.3/GB, 기준 10.0/GB');
-    expect(critical.textContent).toContain('급증 (데이터 전송량) 3 GB, 기준 1 GB, 직전 대비 +200%');
-    expect(row('shop/gone').textContent).toContain('경고');
-    expect(row('shop/gone').textContent).toContain('전송량이 관측되지 않음 0 B, 기준 60 MB, 직전 대비 -100%');
+    expect(critical.textContent).toContain('급증 (데이터 전송량) 3 GB, 기준 1 GB, 직전 1시간 대비 +200%');
+    expect(row('shop/gone').textContent).toContain('주의');
+    expect(row('shop/gone').textContent).toContain('전송량이 관측되지 않음 0 B, 기준 60 MB, 직전 1시간 대비 -100%');
     expect(row('shop/both').textContent).toContain('복합 조건 (재전송) 4.0/GB, 기준 1.0/GB, 전송량 -60%');
     const shape = (r: HTMLElement) => r.querySelector('svg')!.innerHTML;
     expect(shape(critical)).not.toBe(shape(row('shop/gone')));
@@ -290,7 +290,7 @@ describe('attention list', () => {
     replies['/api/attention'] = attention([]);
     replies['/api/alerts'] = {
       alarms: [{ name: 'high-retrans', stateValue: 'ALARM' }],
-      events: [{ kind: 'nhi', detail: 'a b' }],
+      events: [{ kind: 'nhi', label: 'a b' }],
       unavailable: [],
     };
     await renderHome();
@@ -312,7 +312,7 @@ describe('attention list', () => {
     window.removeEventListener(CHAT_ASK_EVENT, listen);
     expect(asked).toEqual([
       'shop/cart에서 확인된 신호의 원인을 분석해 주세요. 신호: 재전송 12.3/GB, 기준 10.0/GB; '
-      + '급증 (데이터 전송량) 3 GB, 기준 1 GB, 직전 대비 +200%. 비교 기간: 최근 1시간과 직전 1시간.',
+      + '급증 (데이터 전송량) 3 GB, 기준 1 GB, 직전 1시간 대비 +200%. 비교 기간: 최근 1시간과 직전 1시간.',
     ]);
   });
 
@@ -426,7 +426,7 @@ describe('attention list: what was not checked', () => {
     await renderHome();
     expect(card().textContent).not.toContain(note);
     await act(async () =>
-      fireEvent.change(screen.getByLabelText('카테고리'), { target: { value: 'INTER_AZ' } }));
+      fireEvent.change(screen.getByLabelText('범주'), { target: { value: 'INTER_AZ' } }));
     expect(card().textContent).toContain(note);
     expect(rows()).toHaveLength(1);
   });
@@ -444,8 +444,8 @@ describe('KPI row', () => {
     // "Healthy" alone would read as a verdict on the critical tiles below it.
     expect(tile('nhi-badge').parentElement!.textContent).toBe('네트워크 상태 지표(NHI)정상');
     expect(tile('kpi-dataTransferred').textContent).toContain('5 GB');
-    expect(tile('kpi-retransmissions').textContent).toContain('심각');
-    expect(tile('kpi-timeouts').textContent).toContain('경고');
+    expect(tile('kpi-retransmissions').textContent).toContain('위험');
+    expect(tile('kpi-timeouts').textContent).toContain('주의');
   });
 
   it('follows the range and never shows the previous values as the new range', async () => {
@@ -461,7 +461,7 @@ describe('KPI row', () => {
     // 20 000 retransmissions are critical for one hour and ordinary for seven days.
     await act(async () => release(kpis(2016)));
     expect(tile('kpi-dataTransferred').textContent).toContain('5 GB');
-    expect(tile('kpi-retransmissions').textContent).not.toContain('심각');
+    expect(tile('kpi-retransmissions').textContent).not.toContain('위험');
   });
 
   it('shows "—", not 0, and says that CloudWatch values are missing', async () => {
@@ -498,7 +498,7 @@ describe('KPI row', () => {
   it('shows 전체 기준 when only a category is selected', async () => {
     await renderHome();
     await act(async () =>
-      fireEvent.change(screen.getByLabelText('카테고리'), { target: { value: 'INTER_AZ' } }));
+      fireEvent.change(screen.getByLabelText('범주'), { target: { value: 'INTER_AZ' } }));
     expect(screen.getAllByText('전체 기준')).toHaveLength(4);
   });
 

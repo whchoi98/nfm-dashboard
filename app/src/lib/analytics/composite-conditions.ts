@@ -7,9 +7,12 @@ import { ratePer } from './reliability';
 import { RETRANS_RATE_DANGER } from './aggregate';
 import { moversLens } from './movers';
 
+/** A rate over the danger threshold, or half of the traffic gone. The page words them. */
+export type CompositeCondition = 'retrans' | 'volumeDrop';
+
 export interface CompositeRow {
   label: string;
-  conditions: string[];
+  conditions: CompositeCondition[];
   severity: 'critical' | 'warn';
   retransRate: number;
   volumeDeltaPct: number;
@@ -55,10 +58,10 @@ export function compositeConditions(current: FlowEdge[], prior: FlowEdge[]): Com
   const labels = new Set<string>([...retrans.keys(), ...drop.keys()]);
   const rows: CompositeRow[] = [];
   for (const label of labels) {
-    const conditions: string[] = [];
+    const conditions: CompositeCondition[] = [];
     const rr = retrans.get(label) ?? 0;
-    if (rr > RETRANS_RATE_DANGER) conditions.push(`retrans ${rr.toFixed(1)}/GB`);
-    if (drop.has(label)) conditions.push(`volume ${drop.get(label)!.toFixed(0)}%`);
+    if (rr > RETRANS_RATE_DANGER) conditions.push('retrans');
+    if (drop.has(label)) conditions.push('volumeDrop');
     if (conditions.length >= 2) {
       rows.push({ label, conditions, severity: rr > 2 * RETRANS_RATE_DANGER ? 'critical' : 'warn',
         retransRate: rr, volumeDeltaPct: drop.get(label) ?? 0 });

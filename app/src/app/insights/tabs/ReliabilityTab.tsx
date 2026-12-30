@@ -79,9 +79,9 @@ export default function ReliabilityTab({ filters }: TabProps) {
         x: p.retransmissions,
         y: p.rtt,
         // Scatter has no size channel — bytes ride along in the tooltip label.
-        label: `${p.label} · ${formatBytes(p.bytes)}`,
+        label: `${entityLabel(p.label, t)}, ${formatBytes(p.bytes)}`,
       })),
-    [data],
+    [data, t],
   );
 
   const rate = (v: number) => `${v.toFixed(1)}/GB`;
@@ -223,7 +223,7 @@ export default function ReliabilityTab({ filters }: TabProps) {
                     style={{ backgroundColor: Math.abs(corr.r) >= 0.7 ? STATUS.warn : STATUS.ok }}
                     aria-hidden
                   />
-                  {t('insights.reliability.correlation', { r: corr.r.toFixed(2) })} ·{' '}
+                  {t('insights.reliability.correlation', { r: corr.r.toFixed(2) })},{' '}
                   {t(corrStrengthKey)}
                 </>
               )}

@@ -102,10 +102,6 @@ export default function AnomalyDetailPanel({
           <dd className="text-right font-semibold tabular-nums">×{overshoot.toFixed(1)}</dd>
         </dl>
 
-        <p className="rounded-lg bg-black/5 px-3 py-2 text-xs text-ink/70 dark:bg-white/5 dark:text-white/70">
-          {anomaly.detail}
-        </p>
-
         <div className="mt-auto flex flex-col gap-2">
           <Link
             href={namespace ? `/topology?focus=${encodeURIComponent(anomaly.label)}` : '/topology'}

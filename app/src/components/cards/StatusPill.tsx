@@ -5,6 +5,13 @@ import { STATUS } from '@/lib/chart-tokens';
 
 const ICONS = { ok: CircleCheck, warn: TriangleAlert, danger: OctagonAlert };
 
+/** Translation key of each status in words. */
+export const STATUS_WORD = {
+  ok: 'status.healthy',
+  warn: 'anomalies.severity.warn',
+  danger: 'anomalies.severity.critical',
+};
+
 /**
  * A status as icon and word on its STATUS color. The colors are pastels, which
  * disappear as an icon tint on a light card, so they fill the pill and the icon

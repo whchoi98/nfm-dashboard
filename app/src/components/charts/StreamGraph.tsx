@@ -55,6 +55,8 @@ export default function StreamGraph({
     CATEGORY_COLORS[key as DestCategory] ??
     SERIES_COLORS[i % SERIES_COLORS.length];
 
+  const nameOf = (key: string) => (key in CATEGORY_COLORS ? t(`category.${key}`) : key);
+
   return (
     <div data-testid="chart-stream" className="text-ink dark:text-white">
       {keys.length >= 2 ? (
@@ -66,7 +68,7 @@ export default function StreamGraph({
                 style={{ backgroundColor: colorOf(k, i) }}
                 aria-hidden
               />
-              {k}
+              {nameOf(k)}
             </span>
           ))}
         </div>
@@ -103,6 +105,7 @@ export default function StreamGraph({
               key={k}
               type="monotone"
               dataKey={k}
+              name={nameOf(k)}
               stackId="stream"
               stroke={colorOf(k, i)}
               fill={colorOf(k, i)}

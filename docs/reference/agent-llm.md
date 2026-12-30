@@ -19,6 +19,7 @@ The AI chatbot streams Bedrock Converse responses over SSE and lets the model ca
 | MCP tool Lambdas | `tools/nfm_mcp.py`, `tools/ddb_mcp.py`, `tools/network_mcp.py` | Gateway targets querying NFM, DynamoDB, and network resources |
 | Gateway setup | `scripts/setup-gateway.sh`, `tools/create_gateway.py` | Creates the gateway + targets; URL stored in SSM `/nfm-dashboard/gateway-url` (read via `app/src/lib/ssm.ts`) |
 | Follow-ups | `app/src/lib/followups.ts` | Suggested follow-up question generation after each answer |
+| Writing rules | `app/src/lib/ai-style.ts` | `answerStyle(lang)`: rules for plain answers (result first, no filler, no emoji, no middle dots or arrows in sentences), added to the system prompts of the chat and the diagnosis |
 
 ### 3. Key Decisions
 <!-- TODO: list 3-5 decisions or link to docs/decisions/ADR-*.md -->
@@ -54,6 +55,7 @@ AI 챗봇은 Bedrock Converse 응답을 SSE로 스트리밍하며, 모델이 Bed
 | MCP 툴 Lambda | `tools/nfm_mcp.py`, `tools/ddb_mcp.py`, `tools/network_mcp.py` | NFM·DynamoDB·네트워크 리소스를 조회하는 게이트웨이 타깃 |
 | 게이트웨이 셋업 | `scripts/setup-gateway.sh`, `tools/create_gateway.py` | 게이트웨이 + 타깃 생성; URL은 SSM `/nfm-dashboard/gateway-url`에 저장(`app/src/lib/ssm.ts`로 조회) |
 | 후속 질문 | `app/src/lib/followups.ts` | 답변 후 후속 질문 제안 생성 |
+| 문장 규칙 | `app/src/lib/ai-style.ts` | `answerStyle(lang)`: 결과를 먼저 쓰고 군더더기, 이모지, 문장 속 가운뎃점과 화살표를 쓰지 않게 하는 규칙. 챗봇과 진단의 시스템 프롬프트에 추가 |
 
 ### 3. 주요 결정
 <!-- TODO: 3-5개 결정 나열 또는 docs/decisions/ADR-*.md 링크 -->

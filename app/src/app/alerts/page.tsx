@@ -19,7 +19,7 @@ import type { AlarmState } from '@/lib/cw-alarms';
 import type { AlertEvent, AlertKind, AlertSeverity } from '@/lib/alerts';
 import type { CompositeRow } from '@/lib/analytics/composite-conditions';
 import { STATUS, TOKENS } from '@/lib/chart-tokens';
-import { timeAgo } from '@/lib/format';
+import { entityLabel, timeAgo } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import { LensState } from '@/app/insights/tabs/shared';
 import PageIntro from '@/components/PageIntro';
@@ -78,6 +78,7 @@ function AlarmChip({ state }: { state: AlarmState['stateValue'] }) {
 function EventRow({ event }: { event: AlertEvent }) {
   const { t } = useLanguage();
   const Icon = KIND_ICON[event.kind];
+  const measured = event.measured && t(event.measured.key, event.measured.params);
   return (
     <li className="flex items-start gap-3 rounded-lg bg-black/5 px-3 py-2 dark:bg-white/5">
       <span
@@ -93,9 +94,12 @@ function EventRow({ event }: { event: AlertEvent }) {
             {t(`alerts.severity.${event.severity}`)}
           </span>
         </div>
-        <p className="truncate text-xs text-ink/60 dark:text-white/60" title={event.detail}>
-          {event.detail}
-        </p>
+        {event.label ? (
+          <p className="truncate text-xs text-ink/80 dark:text-white/80" title={event.label}>
+            {entityLabel(event.label, t)}
+          </p>
+        ) : null}
+        {measured ? <p className="text-xs tabular-nums text-ink/60 dark:text-white/60">{measured}</p> : null}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-0.5">
         <span className="text-[11px] tabular-nums text-ink/50 dark:text-white/50">
@@ -116,8 +120,7 @@ function EventRow({ event }: { event: AlertEvent }) {
  * (high retransmission rate AND a large window-over-window volume drop).
  * A dashboard signal, NOT a CloudWatch alarm. Severity is dual-encoded — the
  * SEVERITY_COLOR dot is always paired with the always-visible severity text,
- * never color alone (chart-tokens.ts STATUS contract). Condition strings are
- * a data payload (rates/percentages), rendered verbatim like AlertEvent.detail.
+ * never color alone (chart-tokens.ts STATUS contract).
  */
 export function CompositeConditions({
   rows,
@@ -153,7 +156,7 @@ export function CompositeConditions({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <p className="truncate text-sm font-medium" title={r.label}>
-                {r.label}
+                {entityLabel(r.label, t)}
               </p>
               <span className="text-[10px] font-semibold uppercase tracking-wide text-ink/50 dark:text-white/50">
                 {t(`alerts.severity.${r.severity}`)}
@@ -165,7 +168,9 @@ export function CompositeConditions({
                   key={c}
                   className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-ink/70 dark:bg-white/10 dark:text-white/70"
                 >
-                  {c}
+                  {c === 'retrans'
+                    ? t('alerts.condition.retrans', { rate: r.retransRate.toFixed(1) })
+                    : t('alerts.condition.volumeDrop', { pct: Math.abs(r.volumeDeltaPct).toFixed(0) })}
                 </span>
               ))}
             </div>
@@ -217,7 +222,7 @@ export default function AlertsPage() {
                     <p className="truncate text-[11px] text-ink/50 dark:text-white/50">
                       {[a.metricName, a.updatedAt ? timeAgo(a.updatedAt, t) : null]
                         .filter(Boolean)
-                        .join(' · ')}
+                        .join(', ')}
                     </p>
                   </div>
                   <AlarmChip state={a.stateValue} />

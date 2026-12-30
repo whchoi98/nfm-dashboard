@@ -33,9 +33,9 @@ export async function generateFollowups(
       ' monitoring EKS/EC2 network traffic (flows, pods, paths, retransmissions, timeouts,',
       ' latency, AWS network resources). Given the previous answer and the last user',
       ' question, suggest EXACTLY 3 short, distinct follow-up questions the user is likely',
-      ' to ask next. Output one question per line — no numbering, no bullets, no headers,',
-      ' no extra text.',
-      ` Write the questions in ${lang === 'ko' ? 'Korean' : 'English'}.`,
+      ' to ask next. Output one question per line, with no numbering, no bullets, no headers',
+      ' and no extra text.',
+      ` Write the questions in ${lang === 'ko' ? 'Korean' : 'English'}, as plain sentences without middle dots, dashes, arrows or emoji.`,
     ].join('') }];
     const { response } = await converseOnce({
       system,

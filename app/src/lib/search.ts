@@ -61,7 +61,7 @@ export function searchEntities(
       add({
         type: 'node',
         label: node.label,
-        sublabel: [node.kind, node.namespace ?? node.cluster].filter(Boolean).join(' · '),
+        sublabel: [node.kind, node.namespace ?? node.cluster].filter(Boolean).join(', '),
         href: '/topology',
       });
     }
@@ -84,13 +84,13 @@ export function searchEntities(
       add({ type: 'ip', label: e.ip, sublabel: e.podName || e.instanceId, href: '/flows' });
     }
     if (e.subnetId != null && hit(e.subnetId)) {
-      add({ type: 'subnet', label: e.subnetId, sublabel: [e.az, e.vpcId].filter(Boolean).join(' · '), href: '/topology' });
+      add({ type: 'subnet', label: e.subnetId, sublabel: [e.az, e.vpcId].filter(Boolean).join(', '), href: '/topology' });
     }
     if (e.instanceId != null && hit(e.instanceId)) {
       add({
         type: 'node',
         label: e.instanceId,
-        sublabel: [e.ip, e.az].filter(Boolean).join(' · '),
+        sublabel: [e.ip, e.az].filter(Boolean).join(', '),
         href: '/topology',
       });
     }

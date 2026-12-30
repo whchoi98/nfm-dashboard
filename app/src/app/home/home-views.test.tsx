@@ -189,7 +189,7 @@ describe('which payload is shown', () => {
 });
 
 describe('a response answers only its own filters', () => {
-  const FILTERS = [['namespace', '네임스페이스', 'shop'], ['category', '카테고리', 'INTER_AZ']] as const;
+  const FILTERS = [['namespace', '네임스페이스', 'shop'], ['category', '범주', 'INTER_AZ']] as const;
   const loading = (id: string) => within(card(id)).queryByRole('status');
   /** Replies at once without the filter; with it, `filtered` decides. */
   const onFilter = (path: string, key: string, filtered: () => unknown) => {
@@ -249,7 +249,7 @@ describe('view contents', () => {
     expect(text('summary-card-billed')).toContain('42%');
     expect(card('summary-card-billed').getAttribute('href')).toBe('/insights?tab=efficiency');
     expect(text('summary-card-monitors')).toContain('2/3');
-    expect(text('summary-card-monitors')).toContain('경고');
+    expect(text('summary-card-monitors')).toContain('주의');
     expect(card('summary-card-monitors').getAttribute('href')).toBe('/monitors');
     expect(text('rank-instances')).toContain('i-0abc');
     expect(text('rank-instances')).toContain('apne2-az1');
@@ -258,7 +258,7 @@ describe('view contents', () => {
     expect(card('rank-az').querySelector('svg')).toBeTruthy();
     expect(text('rank-billed')).toContain('$1.50');
     expect(text('rank-billed')).toContain('7 GB');
-    expect(text('rank-billed')).toContain('동일 AZ 배치 검토');
+    expect(text('rank-billed')).toContain('같은 AZ에 두는 방안 검토');
     expect(text('rank-billed')).not.toContain('costHint.');
   });
 
@@ -266,12 +266,12 @@ describe('view contents', () => {
     await renderHome('/?view=network');
     expect(text('summary-card-reliability')).toContain('82/100');
     expect(text('summary-card-reliability')).toContain('가용성 99.5%');
-    expect(text('summary-card-reliability')).toContain('경고');
+    expect(text('summary-card-reliability')).toContain('주의');
     expect(card('summary-card-reliability').getAttribute('href')).toBe('/insights?tab=scorecard');
     expect(text('summary-card-concentration')).toContain('37%');
     expect(card('summary-card-concentration').getAttribute('href')).toBe('/insights?tab=dependencies');
     expect(text('summary-card-breaches')).toContain('2');
-    expect(text('summary-card-breaches')).toContain('경고');
+    expect(text('summary-card-breaches')).toContain('주의');
     expect(card('summary-card-breaches').getAttribute('href')).toBe('/insights?tab=reliability');
     expect(text('rank-retrans-paths')).toContain('40');
     expect(text('rank-retrans-paths')).toContain('12.3');
@@ -282,7 +282,7 @@ describe('view contents', () => {
   it('kubernetes: DNS failure rate and p95, namespaces, service changes, DNS failures', async () => {
     await renderHome('/?view=kubernetes');
     expect(text('summary-card-dns')).toContain('6.0%');
-    expect(text('summary-card-dns')).toContain('심각');
+    expect(text('summary-card-dns')).toContain('위험');
     expect(card('summary-card-dns').getAttribute('href')).toBe('/insights?tab=dns');
     expect(text('summary-card-dns-p95')).toContain('42ms');
     expect(text('rank-namespaces')).toContain('shop');
@@ -321,7 +321,7 @@ describe('view contents', () => {
     replies['/api/analytics/dns'] = { enabled: false, failures: [], latency: { p95: 0, count: 0 } };
     await renderHome('/?view=kubernetes');
     for (const id of ['summary-card-dns', 'summary-card-dns-p95', 'rank-dns-failures']) {
-      expect(text(id)).toContain('DNS 미수집');
+      expect(text(id)).toContain('DNS 수집 안 함');
       expect(text(id)).not.toContain('0%');
       expect(text(id)).not.toContain('0ms');
     }
@@ -405,7 +405,7 @@ describe('view contents', () => {
     expect(href('rank-categories', 'AZ 간')).toBe(azHref);
 
     await tab('쿠버네티스');
-    await select('카테고리', 'all');
+    await select('범주', 'all');
     expect(href('rank-namespaces', 'shop')).toBe('/network?namespace=shop&range=24h');
     fireEvent.click(card('service-changes').querySelector('.ztd-mark')!);
     expect(push).toHaveBeenLastCalledWith('/topology?focus=shop%2Fcart');
@@ -489,13 +489,13 @@ describe('empty and period states', () => {
     const card_ = await monitorCard([monitor('a', 'ok'), monitor('b', 'ok', null), monitor('c', 'ok', null)]);
     expect(card_).toContain('1/3');
     expect(card_).toContain('가용성을 확인하지 못한 모니터 2개');
-    for (const word of ['정상', '경고', '심각']) expect(card_).not.toContain(word);
+    for (const word of ['정상', '주의', '위험']) expect(card_).not.toContain(word);
   });
 
   it('keeps the status of a monitor that is not ok beside unconfirmed ones', async () => {
     const card_ = await monitorCard([monitor('a', 'ok'), monitor('b', 'warn'), monitor('c', 'ok', null)]);
     expect(card_).toContain('1/3');
-    expect(card_).toContain('경고');
+    expect(card_).toContain('주의');
   });
 
   it('shows no reliability score or status without an availability', async () => {

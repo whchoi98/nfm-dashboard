@@ -12,7 +12,7 @@ Presentational React components for the dashboard: chart primitives, topology gr
 - `layout/` — `AppShell.tsx`, `Sidebar.tsx`, `Topbar.tsx` (collection time and delay warning, refresh, language, theme), `MobileTabs.tsx`, `QuickJump.tsx` (Ctrl/Cmd+K dialog over `NAV_ITEMS` and `/api/search`), `nav.ts`
 - `cards/`, `analytics/`, `monitors/` — page-level widgets; `cards/StatusPill.tsx` is the status as icon and word on its STATUS color
 - `analytics/AnomalyDetailPanel.tsx` — /anomalies row-select right slide-over (`role=dialog`/`aria-modal`, Escape/backdrop close, focus-on-open) with topology (`?focus=`) / network (`?ns=`) deep-link buttons
-- `PageIntro.tsx` — per-page 개요/기능 intro box rendered under each of the 18 page titles; `{ page }` prop → `t('pageintro.overview')`/`t('pageintro.features')` labels + `t(\`pageintro.${page}.what\`)`/`.features` copy (bilingual), tinted token box, `data-testid="page-intro"` + `data-page`
+- `PageIntro.tsx` — one sentence under each of the 18 page titles; `{ page }` prop → `t(\`pageintro.${page}\`)`, a plain paragraph with `data-testid="page-intro"` + `data-page`
 - `ui/Controls.tsx` — shared controls (`Card`, `PrimaryButton`, …); `ui/TabList.tsx` — accessible tabs, arrow keys wrap around
 - Root: `FlowTable.tsx`, `HopPath.tsx`, `Markdown.tsx`, `CodeBlock.tsx`, `SortableHeader.tsx`, `PageIntro.tsx`
 

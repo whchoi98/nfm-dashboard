@@ -57,7 +57,7 @@ export async function GET() {
       breachCount: reliabilityLens(current).breaches.length,
       anomalies: anomalies
         .slice(0, MAX_ANOMALIES)
-        .map(({ label, kind, severity, detail }) => ({ label, kind, severity, detail })),
+        .map(({ label, kind, severity, metric, value, baseline }) => ({ label, kind, severity, metric, value, baseline })),
       ...(compared ? {} : { insufficientPrior: true as const }),
       cost: {
         totalUsd: cost.totalUsd,

@@ -45,7 +45,7 @@ function ToplistSortButton({
 }) {
   const { t } = useLanguage();
   const ariaLabel = active
-    ? `${label} — ${t(dir === 'asc' ? 'common.sortAscending' : 'common.sortDescending')}`
+    ? `${label}, ${t(dir === 'asc' ? 'common.sortAscending' : 'common.sortDescending')}`
     : label;
   return (
     <button

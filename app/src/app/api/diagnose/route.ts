@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { sendConverseStream, MODEL_ID } from '@/lib/bedrock';
 import { getTopology, getCollectionStatus } from '@/lib/ddb';
 import { buildDiagnoseContext, topAnomalies } from '@/lib/diagnose-context';
+import { answerStyle } from '@/lib/ai-style';
 import { generateFollowups } from '@/lib/followups';
 import { sseEvent } from '@/lib/sse';
 
@@ -48,8 +49,9 @@ export async function POST(req: NextRequest) {
           ' If the context says data is still collecting (수집 준비 중), say the data is not ready',
           ' yet and do not invent findings.',
           ` Answer in ${lang === 'ko' ? 'Korean' : 'English'}.`,
+          answerStyle(lang),
           regenerate
-            ? ' This is a regeneration request: 이전 진단과 다른 관점으로 분석하십시오 — take a'
+            ? ' This is a regeneration request: 이전 진단과 다른 관점으로 분석하십시오. Take a'
               + ' different analytical angle than a previous pass over the same data (different'
               + ' anomalies, hypotheses, or checks to emphasize).'
             : '',
@@ -57,7 +59,7 @@ export async function POST(req: NextRequest) {
         ].join('') }];
 
         const userText = focus
-          ? `${context}\n\n## 진단 포커스 / Focus\n${focus}`
+          ? `${context}\n\n## 진단 포커스\n${focus}`
           : context;
         const { response: res, modelId } = await sendConverseStream({
           system,

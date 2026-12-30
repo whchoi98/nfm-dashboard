@@ -17,6 +17,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-30
+
+### Fixed
+- Endpoints without a service name were blank or shown as "-/-" in the network page (views by service and namespace), in "Needs attention now", alerts, anomalies, insights and reports. The collector stores a missing name as an empty text, which the app took for a name. They now carry the name of their pod, or "Unknown" where no name was recorded.
+- Alerts and anomalies wrote their numbers as finished English text, also on the Korean pages and in Korean reports. The pages word them in the chosen language.
+- Category codes such as `INTER_AZ` in the traffic trends, "unknown" on the dependencies tab and the status of the availability gauge are shown in the chosen language.
+- The settings page says which settings change other pages. It called the default time range a display preference although it already applies to the pages with a range filter.
+
+### Changed
+- All texts of the app were revised in Korean and English: one term per thing, no middle dots, dashes, arrows or emoji inside texts, no slogans. The menu "플로우" is now "흐름", as in the AWS console, "카테고리" is "범주", severity is "위험" and "주의", and page titles match their menu entries.
+- The introduction of a page is one sentence instead of two labelled rows.
+- The chat, the diagnosis and the follow-up questions follow the same writing rules: the result first, no filler, no decoration.
+- A test keeps the texts of both languages in this style and checks that keys and placeholders match.
+
 ## [0.13.0] - 2026-12-30
 
 ### Added
@@ -251,7 +265,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.0...v0.12.1
@@ -283,6 +298,20 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다 — 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.13.1] - 2026-12-30
+
+### Fixed
+- 서비스 이름이 없는 통신 상대가 네트워크 화면(서비스와 네임스페이스 단위), "지금 확인할 것", 알림, 이상 징후, 인사이트, 리포트에서 빈칸이나 "-/-"로 표시되던 문제를 고쳤습니다. 수집기는 없는 이름을 빈 문자열로 저장하는데 앱이 이를 이름으로 취급했습니다. 이제 Pod 이름을 표시하고 기록된 이름이 없으면 "알 수 없음"으로 표시합니다.
+- 알림과 이상 징후의 수치가 한국어 화면과 한국어 리포트에서도 영어 문장으로 표시되던 문제를 고쳤습니다. 화면이 선택한 언어로 문장을 만듭니다.
+- 전송량 추이의 `INTER_AZ` 같은 범주 코드, 의존성 탭의 "unknown", 가용성 게이지의 상태를 선택한 언어로 표시합니다.
+- 설정 화면이 어떤 설정이 다른 화면에 반영되는지 정확히 설명합니다. 기본 조회 기간은 이미 기간을 선택하는 화면에 적용되는데도 화면 표시용이라고 안내했습니다.
+
+### Changed
+- 앱의 모든 문구를 한국어와 영어로 다시 다듬었습니다. 같은 대상은 한 가지 말로 부르고 문구 안에 가운뎃점, 줄표, 화살표, 이모지와 광고 문구를 쓰지 않습니다. 메뉴 "플로우"는 AWS 콘솔과 같은 "흐름"으로, "카테고리"는 "범주"로, 심각도는 "위험"과 "주의"로 바꿨고 화면 제목은 메뉴 이름과 같습니다.
+- 화면 소개는 두 줄짜리 상자 대신 한 문장으로 표시합니다.
+- 챗봇, 진단, 후속 질문이 같은 문장 규칙을 따릅니다. 결과를 먼저 쓰고 군더더기와 장식을 쓰지 않습니다.
+- 두 언어의 문구가 이 규칙을 지키는지, 키와 자리표시자가 같은지 테스트로 확인합니다.
 
 ## [0.13.0] - 2026-12-30
 
@@ -518,7 +547,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...HEAD
+[0.13.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.0...v0.12.1

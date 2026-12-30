@@ -16,7 +16,7 @@ const data: ReportData = {
     { label: 'kube-system/dns', bytes: 500_000, usd: 0 },
   ],
   breachCount: 2,
-  anomalies: [{ label: 'default/api', kind: 'retrans', severity: 'critical', detail: 'retrans 25.0/GB > 10/GB' }],
+  anomalies: [{ label: 'default/api', kind: 'retrans', severity: 'critical', metric: 'RETRANSMISSIONS', value: 25, baseline: 10 }],
   cost: {
     totalUsd: 0.025, monthlyRunRate: 18, windowSeconds: 3600, ratePerGbPerDirection: 0.01,
     billedCategories: ['INTER_AZ', 'INTER_VPC', 'INTER_REGION'],
@@ -28,6 +28,11 @@ const renderDoc = (d: ReportData = data) =>
   render(<LanguageProvider><ReportDocument data={d} generatedAt="2026-07-14T00:00:00.000Z" /></LanguageProvider>);
 
 describe('ReportDocument', () => {
+  it('names the period in words', () => {
+    renderDoc();
+    expect(screen.getByTestId('report-doc').textContent).toContain('기간: 최근 60분');
+  });
+
   it('renders the cost-estimation basis block with the rate and billed categories', () => {
     renderDoc();
     expect(screen.getByTestId('report-cost-basis')).toBeTruthy();
@@ -49,7 +54,7 @@ describe('ReportDocument', () => {
     renderDoc();
     expect(screen.getByText('default/api ↔ default/web')).toBeTruthy();
     expect(screen.getByTestId('report-talker-bar-0')).toBeTruthy(); // widest bar
-    expect(screen.getByText('retrans 25.0/GB > 10/GB')).toBeTruthy();
+    expect(screen.getByText('재전송 25.0/GB, 기준 10.0/GB')).toBeTruthy();
   });
 
   it('shows the empty-state when there are no anomalies', () => {
@@ -64,7 +69,7 @@ describe('ReportDocument', () => {
 
   it('keeps the threshold rows and adds that note when the hours were not compared', () => {
     renderDoc({ ...data, insufficientPrior: true });
-    expect(screen.getByText('retrans 25.0/GB > 10/GB')).toBeTruthy();
+    expect(screen.getByText('재전송 25.0/GB, 기준 10.0/GB')).toBeTruthy();
     expect(screen.getByText(ko['common.insufficientPrior'])).toBeTruthy();
   });
 });

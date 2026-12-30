@@ -31,7 +31,7 @@ export default function CollectionStatusCard({ status }: { status: CollectionSta
           </dl>
           <p className="mt-3 text-[11px] text-ink/60 dark:text-white/60">
             {t('overview.lastCycle')}: {new Date(status.cycleTs).toLocaleString()}
-            {stats?.rows != null ? ` · ${t('status.rows')}: ${formatCount(stats.rows)}` : ''}
+            {stats?.rows != null ? `, ${t('status.rows')}: ${formatCount(stats.rows)}` : ''}
           </p>
         </>
       ) : (

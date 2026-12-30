@@ -2,15 +2,9 @@
 // One headline number of a role view; the whole card links to the page that explains it.
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import StatusPill from '@/components/cards/StatusPill';
+import StatusPill, { STATUS_WORD } from '@/components/cards/StatusPill';
 import type { StatStatus } from '@/components/charts/StatDelta';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-
-const STATUS_WORD = {
-  ok: 'status.healthy',
-  warn: 'anomalies.severity.warn',
-  danger: 'anomalies.severity.critical',
-};
 
 export function statusFor(
   v: number | null | undefined,

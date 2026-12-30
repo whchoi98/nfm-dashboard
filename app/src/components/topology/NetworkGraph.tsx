@@ -116,7 +116,7 @@ function CircleNodeView({ data }: NodeProps<CircleNodeData>) {
     <div
       className="relative cursor-pointer"
       style={{ width: size, height: size, opacity: data.muted ? 0.25 : 1 }}
-      title={isGroup && data.membersLabel ? `${data.label} · ${data.membersLabel}` : data.label}
+      title={isGroup && data.membersLabel ? `${data.label}, ${data.membersLabel}` : data.label}
     >
       <Handle type="target" position={Position.Top} style={centerHandle} />
       <Handle type="source" position={Position.Bottom} style={centerHandle} />

@@ -219,7 +219,7 @@ function NotFound({ name }: { name: string }) {
   return (
     <div className="flex flex-col items-start gap-3 rounded-card bg-surface p-6 dark:bg-white/5">
       <p className="text-sm text-ink/70 dark:text-white/70">
-        {t('monitors.notFound')} — <span className="font-mono">{name}</span>
+        {t('monitors.notFound')}: <span className="font-mono">{name}</span>
       </p>
       <Link
         href="/monitors"
