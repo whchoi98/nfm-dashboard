@@ -108,6 +108,8 @@ function rank(
         slot = { ...target, total: 0, bytes: 0, spark: new Array<number>(axis.length).fill(0) };
         slots.set(target.key, slot);
       }
+      // Not every flow of an endpoint carries its AZ.
+      slot.sub ??= target.sub;
       if (isBytes) slot.bytes += f.value;
       if (counted) {
         slot.total += f.value;
@@ -137,7 +139,7 @@ const plain = (key: string, sub: string | null = null, namespace: string | null 
 function ends(f: FlowEdge, targetOf: (e: EndpointInfo) => Target | null): Target[] {
   const a = targetOf(f.a);
   const b = targetOf(f.b);
-  if (a && b) return a.key === b.key ? [a] : [a, b];
+  if (a && b) return a.key === b.key ? [{ ...a, sub: a.sub ?? b.sub }] : [a, b];
   return a ? [a] : b ? [b] : [];
 }
 

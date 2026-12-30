@@ -7,7 +7,7 @@
 ## English
 
 ### 1. Overview
-The API layer is a set of Next.js App Router route handlers under `app/src/app/api/` — 32 `route.ts` files serving dashboard data, analytics, auth, health, the SSE AI chat, and the Athena-backed flow archive query. All routes except `/api/health` and `/api/auth/*` are gated by `app/src/middleware.ts`.
+The API layer is a set of Next.js App Router route handlers under `app/src/app/api/` — 33 `route.ts` files serving dashboard data, analytics, auth, health, the SSE AI chat, and the Athena-backed flow archive query. All routes except `/api/health` and `/api/auth/*` are gated by `app/src/middleware.ts`.
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -43,7 +43,7 @@ The API layer is a set of Next.js App Router route handlers under `app/src/app/a
 ## 한국어
 
 ### 1. 개요
-API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음이다 — 32개의 `route.ts`가 대시보드 데이터, 분석, 인증, 헬스체크, SSE AI 채팅, Athena 기반 flow 아카이브 조회를 제공한다. `/api/health`와 `/api/auth/*`를 제외한 모든 라우트는 `app/src/middleware.ts`가 보호한다.
+API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음이다 — 33개의 `route.ts`가 대시보드 데이터, 분석, 인증, 헬스체크, SSE AI 채팅, Athena 기반 flow 아카이브 조회를 제공한다. `/api/health`와 `/api/auth/*`를 제외한 모든 라우트는 `app/src/middleware.ts`가 보호한다.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |

@@ -86,6 +86,19 @@ describe('rankings', () => {
     expect(r.excludedShare).toBe(0);
   });
 
+  it('takes the AZ of an instance from a later flow when the first one lacks it', () => {
+    const flows = [
+      flow({ value: 1, a: { instanceId: 'i-1' } }),
+      flow({ value: 1, a: { instanceId: 'i-1', az: 'az2' } }),
+    ];
+    expect(rankInstances(flows, axisOf(flows)).rows.map((r) => r.sub)).toEqual(['az2']);
+  });
+
+  it('takes the AZ from the other end when both ends are one instance', () => {
+    const flows = [flow({ value: 1, a: { instanceId: 'i-1' }, b: { instanceId: 'i-1', az: 'az3' } })];
+    expect(rankInstances(flows, axisOf(flows)).rows.map((r) => r.sub)).toEqual(['az3']);
+  });
+
   it('ranks at most 8 rows and breaks ties by name', () => {
     const flows = 'jihgfedcba'.split('').map((n) => flow({ value: 10, a: { instanceId: `i-${n}` } }));
     const rows = rankInstances(flows, axisOf(flows)).rows;
@@ -222,6 +235,17 @@ describe('homeLens', () => {
     expect(network).toMatchObject({ topShare: 1, breachCount: 2 });
     const k8s = homeLens(flows, { ...opts, view: 'kubernetes' });
     expect(Object.keys(k8s).sort()).toEqual(['buckets', 'errorRates', 'namespaces', 'view']);
+  });
+
+  it('gives no NaN or Infinity for an empty window in any view', () => {
+    const numbers = (v: unknown): number[] =>
+      typeof v === 'number' ? [v]
+      : v && typeof v === 'object' ? Object.values(v).flatMap(numbers) : [];
+    for (const view of HOME_VIEWS) {
+      const found = numbers(homeLens([], { ...opts, view }));
+      expect(found.length).toBeGreaterThan(0);
+      expect(found.every(Number.isFinite)).toBe(true);
+    }
   });
 
   it('groups the error-rate series by hour above 3 h and drops the hour in progress', () => {
