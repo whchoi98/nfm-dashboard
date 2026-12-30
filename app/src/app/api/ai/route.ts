@@ -57,7 +57,8 @@ export async function POST(req: NextRequest) {
         try { controller.enqueue(encoder.encode(sseEvent(e, d))); } catch { closed = true; }
       };
       const ka = setInterval(() => send('status', { stage: 'keepalive' }), 15000);
-      stopped.addEventListener('abort', () => clearInterval(ka));
+      const endKeepalive = () => clearInterval(ka);
+      stopped.addEventListener('abort', endKeepalive);
       const t0 = Date.now();
       const usedTools: string[] = [];
       let modelUsed = MODEL_ID;
@@ -211,7 +212,8 @@ export async function POST(req: NextRequest) {
         console.error('[api/ai]', e);
         send('error', { message: (e as Error).message });
       } finally {
-        clearInterval(ka);
+        endKeepalive();
+        stopped.removeEventListener('abort', endKeepalive); // it would keep the conversation in memory
         if (!closed) { try { controller.close(); } catch { /* already closed */ } }
       }
     },

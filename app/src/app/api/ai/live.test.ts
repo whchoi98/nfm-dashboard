@@ -1,5 +1,6 @@
 // @vitest-environment node
 // The AI question with everything of ours in place: only the AWS clients and fetch are replaced.
+import { getEventListeners } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
@@ -189,4 +190,11 @@ it('a question that is read to its end aborts nothing', async () => {
   for (const [, options] of [...bedrock.stream.mock.calls, ...bedrock.once.mock.calls]) {
     expect(options?.abortSignal?.aborted).toBe(false);
   }
+});
+
+it('a finished question leaves no listener behind, which would keep its conversation in memory', async () => {
+  turns(answers);
+  expect((await events(await ask())).at(-1)!.event).toBe('done');
+  const signal = bedrock.stream.mock.calls[0][1]!.abortSignal!;
+  expect(getEventListeners(signal, 'abort')).toHaveLength(0);
 });
