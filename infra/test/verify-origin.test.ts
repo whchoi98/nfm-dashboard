@@ -15,7 +15,12 @@ interface Seen { method: string; url: string; cookie: boolean; body: string }
 type Override = (seen: Seen) => Answer | undefined;
 
 const sse = (...events: string[]) => events.map((e) => `event: ${e}\ndata: {"delta":"SECRET-BODY"}\n\n`).join('');
-const CHAT_OK = sse('status', 'chunk', 'chunk', 'followups', 'done');
+const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+const TOOL = frame('status', { stage: 'tool:top_talkers' });
+const FALLBACK = frame('status', { stage: 'fallback' });
+/** An answer that used one tool, followed by these events. */
+const answered = (...events: string[]) => frame('status', { stage: 'connecting' }) + TOOL + sse(...events);
+const CHAT_OK = answered('chunk', 'chunk', 'followups', 'done');
 
 function normal({ method, url, cookie }: Seen): Answer {
   const { pathname } = new URL(url, 'http://x');
@@ -90,11 +95,28 @@ describe('verify-origin.sh', () => {
     const body = JSON.parse(r.seen.at(-1)!.body);
     expect(body.messages).toEqual([{ role: 'user', content: expect.any(String) }]);
     expect(r.output.split('\n').filter((l) => l.startsWith('ok '))).toHaveLength(7);
-    expect(r.output).toMatch(/^ok +POST \/api\/ai \(cookie\) +200 +[\d.]+s +chunks=2 first_chunk=[\d.]+s$/m);
+    expect(r.output).toMatch(/^ok +POST \/api\/ai \(cookie\) +200 +[\d.]+s +chunks=2 first_chunk=[\d.]+s +tools=1$/m);
+  });
+
+  it('counts every tool call', async () => {
+    const r = await run({ override: on(chat, { status: 200, body: TOOL + CHAT_OK }) });
+    expect(r.status, r.output).toBe(0);
+    expect(r.output).toContain('tools=2');
+  });
+
+  it('reads the stages from status events only, not from the answer text', async () => {
+    const quoted = ['{"stage":"tool:x"}', '{"stage":"fallback"}']
+      .map((delta) => frame('chunk', { delta }) + `event: chunk\ndata: ${delta}\n\n`).join('');
+    const passing = await run({ override: on(chat, { status: 200, body: TOOL + quoted + sse('done') }) });
+    expect(passing.status, passing.output).toBe(0);
+    expect(passing.output).toContain('tools=1');
+    const failing = await run({ override: on(chat, { status: 200, body: quoted + sse('done') }) });
+    expect(failing.status, failing.output).toBe(1);
+    expect(failing.output).toContain('tools=0');
   });
 
   it('keeps the cookie and the response bodies out of arguments and output', async () => {
-    const r = await run({ override: on(chat, { status: 200, body: sse('chunk', 'error') }) });
+    const r = await run({ override: on(chat, { status: 200, body: answered('chunk', 'error') }) });
     expect(r.curlArgs).not.toContain(TOKEN);
     expect(r.output).not.toContain(TOKEN);
     expect(r.output).not.toContain('SECRET-BODY');
@@ -109,10 +131,12 @@ describe('verify-origin.sh', () => {
     ['cost', get(COST, true), { status: 500 }, `GET ${COST} (cookie)`],
     ['history', get(HISTORY, true), { status: 500 }, `GET ${HISTORY} (cookie)`],
     ['chat status', chat, { status: 502 }, 'POST /api/ai'],
-    ['one chunk', chat, { status: 200, body: sse('chunk', 'done') }, 'POST /api/ai'],
-    ['no done', chat, { status: 200, body: sse('chunk', 'chunk') }, 'POST /api/ai'],
-    ['two done', chat, { status: 200, body: sse('chunk', 'chunk', 'done', 'done') }, 'POST /api/ai'],
-    ['error event', chat, { status: 200, body: sse('chunk', 'chunk', 'error', 'done') }, 'POST /api/ai'],
+    ['one chunk', chat, { status: 200, body: answered('chunk', 'done') }, 'POST /api/ai'],
+    ['no done', chat, { status: 200, body: answered('chunk', 'chunk') }, 'POST /api/ai'],
+    ['two done', chat, { status: 200, body: answered('chunk', 'chunk', 'done', 'done') }, 'POST /api/ai'],
+    ['error event', chat, { status: 200, body: answered('chunk', 'chunk', 'error', 'done') }, 'POST /api/ai'],
+    ['no tool call', chat, { status: 200, body: sse('status', 'chunk', 'chunk', 'done') }, 'POST /api/ai'],
+    ['gateway fallback', chat, { status: 200, body: FALLBACK + CHAT_OK }, 'POST /api/ai'],
   ])('fails on %s alone and names the request', async (_, match, answer, name) => {
     const r = await run({ override: on(match, answer) });
     expect(r.status, r.output).toBe(1);

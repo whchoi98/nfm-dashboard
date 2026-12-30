@@ -53,9 +53,19 @@ check() { # <path> <cookie|no cookie> <expected status>
 check_chat() {
   local body='{"messages":[{"role":"user","content":"Which pod is the top talker right now? Answer in one sentence."}],"lang":"en"}'
   local line chunks=0 finished=0 errors=0 status=000 seconds=0 rc=1 first=- passed=0
-  local started=$EPOCHREALTIME
+  local started=$EPOCHREALTIME event= tools=0 fallbacks=0
   while IFS= read -r line || [[ -n $line ]]; do
-    case ${line%$'\r'} in
+    line=${line%$'\r'}
+    # Stages count only in status events: answer text may hold the same characters.
+    case $event$line in
+      'event: statusdata: {"stage":"tool:'*) tools=$((tools + 1)) ;;
+      'event: statusdata: {"stage":"fallback"}') fallbacks=$((fallbacks + 1)) ;;
+    esac
+    case $line in
+      'event: '*) event=$line ;;
+      '') event= ;;
+    esac
+    case $line in
       'event: chunk')
         chunks=$((chunks + 1))
         if [[ $first == - ]]; then
@@ -68,9 +78,12 @@ check_chat() {
   done < <(cookie_config | curl "${curl_args[@]}" -N --max-time 310 -K - \
     -H 'Content-Type: application/json' --data "$body" \
     -w '\ncurl-result %{http_code} %{time_total} %{exitcode}\n' "$base/api/ai")
-  if ((rc == 0 && status == 200 && chunks >= 2 && finished == 1 && errors == 0)); then passed=1; fi
-  report "$passed" 'POST /api/ai (cookie)' "$status" "$seconds" "chunks=$chunks first_chunk=$first" \
-    "200, at least 2 chunk events (got $chunks), 1 done (got $finished), 0 error (got $errors) within 310s"
+  # A fallback means the gateway was unreachable and the model answered without tools.
+  if ((rc == 0 && status == 200 && chunks >= 2 && finished == 1 && errors == 0 && tools >= 1 && fallbacks == 0)); then
+    passed=1
+  fi
+  report "$passed" 'POST /api/ai (cookie)' "$status" "$seconds" "chunks=$chunks first_chunk=$first  tools=$tools" \
+    "200, at least 2 chunk events (got $chunks), 1 done (got $finished), 0 error (got $errors), at least 1 tool: status (got $tools), no fallback status (got $fallbacks) within 310s"
 }
 
 today="$(date -u +%F)"
