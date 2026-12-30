@@ -507,6 +507,7 @@
   "quickjump.placeholder": "Search menus, pods, services, IPs, domains",
   "quickjump.menu": "Menu",
   "quickjump.searchFailed": "Search failed. Showing menus only",
+  "quickjump.searchFailedNoMatch": "Search failed",
   "search.title": "Search",
   "search.query": "Query",
   "search.placeholder": "Pod, service, subnet, IP, node, domain…",

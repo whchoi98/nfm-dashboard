@@ -507,6 +507,7 @@
   "quickjump.placeholder": "메뉴, Pod, 서비스, IP, 도메인 검색",
   "quickjump.menu": "메뉴",
   "quickjump.searchFailed": "검색하지 못했습니다. 메뉴만 표시합니다",
+  "quickjump.searchFailedNoMatch": "검색하지 못했습니다",
   "search.title": "검색",
   "search.query": "검색어",
   "search.placeholder": "Pod, 서비스, 서브넷, IP, 노드, 도메인…",

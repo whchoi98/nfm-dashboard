@@ -204,3 +204,37 @@ it('a slow response for an older query never replaces the newer one', async () =
   expect(options().some((o) => o.includes('new-pod'))).toBe(true);
   expect(options().some((o) => o.includes('old-pod'))).toBe(false);
 });
+
+it('takes Ctrl+K from the browser also while a syllable is being composed', () => {
+  renderJump();
+  openJump();
+  expect(key('ㅏ', { code: 'KeyK', ctrlKey: true, isComposing: true })).toBe(false);
+  expect(screen.getByRole('dialog')).toBeTruthy();
+});
+
+it('sends focus that lands on the dialog itself back to the input', () => {
+  renderJump();
+  openJump();
+  // A click on an empty area or on the status line focuses the dialog element.
+  act(() => screen.getByRole('dialog').focus());
+  expect(document.activeElement).toBe(box());
+});
+
+it('reports the list as expanded only while it has options', () => {
+  renderJump();
+  openJump();
+  expect(box().getAttribute('aria-expanded')).toBe('true');
+  type('zzzz');
+  expect(box().getAttribute('aria-expanded')).toBe('false');
+});
+
+it('a failed search with no matching menu does not claim to show menus', async () => {
+  vi.useFakeTimers();
+  fetchMock.mockImplementation(async () => Response.json({ error: 'internal error' }, { status: 500 }));
+  renderJump('en');
+  openJump();
+  type('zzzz');
+  await wait(300);
+  expect(screen.getByRole('status').textContent).toBe(en['quickjump.searchFailedNoMatch']);
+  expect(screen.queryByText(en['quickjump.searchFailed'])).toBeNull();
+});

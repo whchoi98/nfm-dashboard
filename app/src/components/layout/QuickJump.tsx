@@ -135,11 +135,14 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   const onKeyDown = (e: KeyboardEvent) => {
-    // Keys of an IME composition belong to the input method, not to the dialog.
-    if (e.isComposing || e.keyCode === 229) return;
+    // Before the composition check: the browser would open its own search mid-syllable.
     if (isShortcut(e)) {
       e.preventDefault();
-    } else if (e.key === 'Escape') {
+      return;
+    }
+    // Other keys of an IME composition belong to the input method, not to the dialog.
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
     } else if (e.key === 'Tab') {
@@ -178,7 +181,7 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   const note = failed
-    ? t('quickjump.searchFailed')
+    ? t(options.length > 0 ? 'quickjump.searchFailed' : 'quickjump.searchFailedNoMatch')
     : loading
       ? t('common.loading')
       : options.length === 0 ? t('search.noResults') : null;
@@ -196,15 +199,19 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-label={t('quickjump.title')}
-        // Focusable, so a click on an empty area keeps the focus (and the keys) inside.
+        // Focusable, so a click on an empty area keeps the focus (and the keys) inside;
+        // the focus then goes back to the input, which handles arrows, Enter and typing.
         tabIndex={-1}
+        onFocus={(e) => {
+          if (e.target === e.currentTarget) inputRef.current?.focus();
+        }}
         className="flex max-h-[70dvh] w-full max-w-xl flex-col overflow-hidden rounded-card border border-black/10 bg-white shadow-xl outline-none dark:border-white/15 dark:bg-ink"
       >
         <div className="flex items-center gap-1 border-b border-black/5 p-2 dark:border-white/10">
           <input
             ref={inputRef}
             role="combobox"
-            aria-expanded="true"
+            aria-expanded={options.length > 0}
             aria-controls="quick-jump-list"
             aria-activedescendant={activeId}
             aria-autocomplete="list"
