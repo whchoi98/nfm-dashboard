@@ -277,6 +277,8 @@ aws cloudformation execute-change-set --stack-name <Stack> --change-set-name <na
 
 **바뀌는 것:** `NfmDash-App`의 배포판, Cognito 클라이언트, ECS 작업 정의와 서비스. ECS 작업이 한 번 교체된다.
 
+> 전체 검토 뒤 이 작업은 두 번의 배포(1a, 1b)로 나눴다. 한 번에 배포하다 롤백되면 별칭과 인증서가 지워진다. 순서는 `docs/runbooks/eks-cutover.md` 1단계를 따른다.
+
 - [ ] **Step 1: 배포판을 다시 비교한다.** 템플릿과 다른 항목이 별칭과 인증서뿐이어야 한다. 다른 항목이 있으면 CDK에 먼저 추가한다.
 - [ ] **Step 2: 변경 세트 `eks-stage1`을 확인한다.** 배포판과 Cognito 클라이언트는 `Modify`에 교체 없음, 작업 정의는 교체, 서비스는 `Modify`여야 한다. 다른 리소스가 있으면 멈춘다.
 - [ ] **Step 3: 실행하고 확인한다.** 두 주소의 `/api/health`가 200이다. `bash scripts/smoke.sh`가 `nfm.whchoi.net`에서 통과한다. `APP_URL=https://dv4r4bnlhlpcx.cloudfront.net bash scripts/smoke.sh -g login`이 통과하고 마지막 주소가 `nfm.whchoi.net`이다. 나머지 테스트는 쿠키가 새 주소에만 있어 `cloudfront.net`으로 실행하지 않는다.
