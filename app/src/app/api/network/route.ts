@@ -23,7 +23,7 @@ export async function GET(req: Request) {
     const metric = parseMetric(url.searchParams.get('metric'));
     const data = await cachedLens(lensCacheKey('network', req.url), async () => {
       const plan = windowPlan(buckets);
-      const flows = applyFlowFilters(await getFlowsWindow(buckets), { namespace, category });
+      const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false }), { namespace, category });
       return networkAnalyticsLens(flows, {
         sourceScope,
         destScope,

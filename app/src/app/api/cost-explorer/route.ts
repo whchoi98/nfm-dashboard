@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   try {
     const { buckets, namespace, category } = parseLensParams(req);
     const data = await cachedLens(lensCacheKey('cost-explorer', req.url), async () => {
-      const flows = applyFlowFilters(await getFlowsWindow(buckets), { namespace, category });
+      const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false }), { namespace, category });
       // MONITORS env ("name=cluster,...") overrides the name-derived cluster;
       // unmapped monitors still fall back to the default deriver.
       const clusters = parseMonitorsEnv(process.env.MONITORS);

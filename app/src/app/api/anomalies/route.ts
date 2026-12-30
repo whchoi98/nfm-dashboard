@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     };
     const body = await cachedLens(lensCacheKey('anomalies', req.url), async () => {
       // Two adjacent windows of `buckets` each; namespace/category apply to BOTH.
-      const { current, prior } = await getFlowsWindowPair(buckets);
+      const { current, prior } = await getFlowsWindowPair(buckets, { paths: false });
       const compared = comparable({ current, prior }, buckets);
       // Over 3h a partial window means a retention hole: nothing is checked.
       if (!compared && buckets > GRAIN_SWITCH_BUCKETS) {

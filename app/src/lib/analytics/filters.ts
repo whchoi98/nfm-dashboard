@@ -2,9 +2,8 @@
 // Every hub widget consumes AnalyticsFilters; 'all' is the no-filter sentinel.
 import type { FlowEdge, MetricName } from '../types';
 
-// 7d is served by hour-grain HFLOW rollups + a live 5-min tail (~840 queries,
-// no event-loop-blocking compute) — see docs/superpowers/specs/
-// 2026-07-15-hourly-rollups-design.md; ADR-008's 24h cap is superseded.
+// 7d is served by hour-grain HFLOW rollups + a live 5-min tail (ADR-009), a few
+// queries at a time because decoding the rows is what takes the CPU (ddb.ts).
 export type TimeRange = '15m' | '1h' | '3h' | '24h' | '7d';
 
 export interface AnalyticsFilters {

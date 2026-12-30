@@ -8,7 +8,7 @@ export async function GET(req: Request) {
   try {
     const { buckets, namespace, category } = parseLensParams(req);
     const data = await cachedLens(lensCacheKey('analytics/cost', req.url), async () => {
-      const flows = applyFlowFilters(await getFlowsWindow(buckets), { namespace, category });
+      const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false }), { namespace, category });
       return costLens(flows);
     });
     return Response.json(data);
