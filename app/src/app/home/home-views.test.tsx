@@ -1,0 +1,390 @@
+// The lower half of the operations home: per-role summaries and rankings.
+// The real hooks run; only fetch and the router are replaced.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import ZtdProvider from '@/components/charts/ztd/ZtdProvider';
+import type { HomePayload, RankRow, Ranking } from '@/lib/analytics/entity-ranking';
+import type { Mover } from '@/lib/analytics/movers';
+import { DEFAULT_FILTERS } from '@/lib/analytics/filters';
+import { LanguageProvider } from '@/lib/i18n/LanguageContext';
+import HomePage from '../page';
+import ViewContent from './ViewContent';
+
+const push = vi.fn();
+vi.mock('next/navigation', async () => {
+  const { useSyncExternalStore } = await import('react');
+  const subscribe = (cb: () => void) => {
+    window.addEventListener('popstate', cb);
+    return () => window.removeEventListener('popstate', cb);
+  };
+  return {
+    useRouter: () => ({ push }),
+    useSearchParams: () =>
+      new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+  };
+});
+
+const row = (name: string, over: Partial<RankRow> = {}): RankRow => ({
+  key: name, name, sub: null, namespace: null, total: 3e9,
+  aux: { kind: 'share', value: 0.5 }, spark: [1, 2, 3], focus: null, ...over,
+});
+const ranking = (rows: RankRow[], excludedShare: number | null = 0): Ranking => ({ rows, excludedShare });
+const mover = (key: string, over: Partial<Mover> = {}): Mover => ({
+  key, label: key, metric: 'DATA_TRANSFERRED', current: 2e9, prior: 1e9,
+  deltaPct: 100, direction: 'up', wentSilent: false, ...over,
+});
+
+type View = HomePayload['view'];
+const infra = (buckets = 12): HomePayload => ({
+  view: 'infra', buckets, errorRates: [], monthlyUsd: 123.45, billedRatio: 0.42,
+  instances: ranking([row('i-0abc', { sub: 'apne2-az1' })]),
+  az: { cells: [{ a: 'apne2-az1', b: 'apne2-az2', bytes: 5e6 }], sameAzShare: 0, unknownShare: 0 },
+  billed: [{ key: 'p', name: 'shop/cart ↔ shop/db', usd: 1.5, bytes: 7e9,
+    hint: 'costHint.colocate', focus: 'shop/cart' }],
+});
+const network = (buckets = 12): HomePayload => ({
+  view: 'network', buckets, errorRates: [], topShare: 0.37, breachCount: 2,
+  retransPaths: ranking([row('shop/cart ↔ shop/db',
+    { total: 40, aux: { kind: 'perGb', value: 12.34 }, focus: 'shop/cart' })]),
+  components: ranking([row('nat-1', { sub: 'AWS::EC2::NatGateway' })]),
+  categories: ranking([row('INTER_AZ')]),
+});
+const kubernetes = (buckets = 12, namespaces = ranking([row('shop', { namespace: 'shop' })], 0.74)): HomePayload =>
+  ({ view: 'kubernetes', buckets, errorRates: [], namespaces });
+
+const dnsOn = {
+  enabled: true,
+  latency: { p50: 1, p90: 2, p95: 41.6, max: 60, count: 10 },
+  failures: [
+    { key: 'shop', label: 'shop', nxdomain: 6, servfail: 0, total: 100, failRate: 0.06 },
+    { key: '10.0.1.5', label: '10.0.1.5', nxdomain: 3, servfail: 1, total: 50, failRate: 0.08 },
+    { key: 'fd00::12', label: 'fd00::12', nxdomain: 1, servfail: 1, total: 50, failRate: 0.04 },
+  ],
+};
+const scorecard = {
+  monitors: [{ monitor: 'a', status: 'ok' }, { monitor: 'b', status: 'warn' }, { monitor: 'c', status: 'ok' }],
+  overall: { availabilityPct: 99.5, score: 82.4 },
+};
+
+type Reply = unknown | ((url: string) => unknown);
+let replies: Record<string, Reply>;
+const failed = () => Response.json({ error: 'boom' }, { status: 500 });
+const fetchMock = vi.fn(async (url: string) => {
+  const path = url.split('?')[0];
+  const reply = replies[path];
+  const body = typeof reply === 'function' ? await reply(url) : reply;
+  if (body === undefined) return failed();
+  return body instanceof Response ? body : Response.json(body);
+});
+const requested = (path: string) =>
+  fetchMock.mock.calls.map(([u]) => u).filter((u) => u.split('?')[0] === path);
+const param = (url: string, key: string) => new URL(url, 'http://x').searchParams.get(key);
+const payloadFor = (url: string) => {
+  const buckets = Number(param(url, 'buckets'));
+  const view = param(url, 'view') as View;
+  return { infra, network, kubernetes: (b: number) => kubernetes(b) }[view](buckets);
+};
+const never = () => new Promise(() => {});
+
+beforeEach(() => {
+  push.mockClear();
+  replies = {
+    '/api/home': payloadFor,
+    '/api/attention': { items: [] },
+    '/api/alerts': { alarms: [], events: [], unavailable: [] },
+    '/api/kpis': (url: string) => ({
+      kpis: Object.fromEntries(['dataTransferred', 'retransmissions', 'timeouts', 'rtt']
+        .map((k) => [k, { value: 1, deltaPct: null, spark: [] }])),
+      rttP50: null, rttP95: null, nhi: 0, buckets: Number(param(url, 'buckets')), traffic: [],
+      status: null, coverage: null, metricsAvailable: true,
+    }),
+    '/api/status': { cycleTs: '2026-12-30T03:05:00Z', stats: null, ageSeconds: 60 },
+    '/api/topology': { nodes: [{ namespace: 'shop' }] },
+    '/api/analytics/scorecard': scorecard,
+    '/api/analytics/dns': dnsOn,
+    '/api/analytics/movers': {
+      dataTransferred: [mover('shop/cart'), mover('shop/new', { prior: 0, deltaPct: null }),
+        mover('shop/old', { current: 0, deltaPct: -100, direction: 'down' })],
+      retransmissions: [], timeouts: [], silent: [],
+    },
+  };
+  fetchMock.mockClear();
+  vi.stubGlobal('fetch', fetchMock);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
+
+const at = (url: string) => window.history.replaceState(null, '', url);
+const renderHome = async (url = '/') => {
+  at(url);
+  const result = render(<LanguageProvider><ZtdProvider><HomePage /></ZtdProvider></LanguageProvider>);
+  await act(async () => {});
+  return result;
+};
+const panel = () => screen.getByRole('tabpanel');
+const card = (id: string) => screen.getByTestId(id);
+const text = (id: string) => card(id).textContent!;
+const link = (id: string, name: string | RegExp) => within(card(id)).getByRole('link', { name });
+const href = (id: string, name: string | RegExp) => link(id, name).getAttribute('href');
+const select = (label: string, value: string) =>
+  act(async () => fireEvent.change(screen.getByLabelText(label), { target: { value } }));
+const tab = (name: string) => act(async () => fireEvent.click(screen.getByRole('tab', { name })));
+
+describe('which payload is shown', () => {
+  it('switching from infra to kubernetes while the old payload is still held shows loading, not a crash', async () => {
+    replies['/api/home'] = (url: string) => (param(url, 'view') === 'infra' ? payloadFor(url) : never());
+    await renderHome('/?view=infra');
+    expect(text('summary-card-cost')).toContain('$123.45');
+    await tab('쿠버네티스');
+    expect(within(card('rank-namespaces')).getByRole('status').textContent).toContain('불러오는 중');
+    expect(within(panel()).queryByText('i-0abc')).toBeNull();
+  });
+
+  it('switching 1h to 7d shows loading until buckets matches', async () => {
+    let release!: (v: unknown) => void;
+    replies['/api/home'] = (url: string) =>
+      param(url, 'buckets') === '12' ? payloadFor(url) : new Promise((r) => { release = r; });
+    await renderHome('/?view=network&range=1h');
+    expect(text('summary-card-concentration')).toContain('37%');
+    await select('기간', '7d');
+    expect(within(card('rank-retrans-paths')).getByRole('status')).toBeTruthy();
+    expect(text('summary-card-concentration')).not.toContain('37%');
+    await act(async () => release(network(2016)));
+    expect(text('summary-card-concentration')).toContain('37%');
+    expect(within(card('rank-retrans-paths')).queryByRole('status')).toBeNull();
+  });
+
+  it('requests only the selected view; view=null requests nothing', async () => {
+    render(
+      <LanguageProvider>
+        <ViewContent view={null} filters={DEFAULT_FILTERS} ready current={null} kpisFailed={false} />
+      </LanguageProvider>,
+    );
+    await act(async () => {});
+    expect(fetchMock).not.toHaveBeenCalled();
+    cleanup();
+
+    await renderHome('/?view=network&range=24h&namespace=shop&category=INTER_AZ');
+    expect(requested('/api/home')).toEqual([
+      '/api/home?view=network&buckets=288&namespace=shop&category=INTER_AZ']);
+    expect(requested('/api/analytics/scorecard')).toEqual(['/api/analytics/scorecard?buckets=12']);
+    expect(requested('/api/analytics/movers')).toEqual([]);
+    expect(requested('/api/analytics/dns')).toEqual([]);
+    cleanup();
+    fetchMock.mockClear();
+
+    await renderHome('/?view=kubernetes&range=24h&namespace=shop&category=INTER_AZ');
+    expect(requested('/api/analytics/movers')).toEqual([
+      '/api/analytics/movers?buckets=12&namespace=shop&category=INTER_AZ&named=1']);
+    expect(requested('/api/analytics/dns')).toEqual(['/api/analytics/dns']);
+    expect(requested('/api/analytics/scorecard')).toEqual([]);
+  });
+});
+
+describe('view contents', () => {
+  it('infra: monthly cost, billed ratio, healthy monitors x/y, instances, AZ heatmap, billed paths with a translated hint', async () => {
+    await renderHome('/?view=infra');
+    expect(text('summary-card-cost')).toContain('$123.45');
+    expect(card('summary-card-cost').getAttribute('href')).toBe('/cost');
+    expect(text('summary-card-billed')).toContain('42%');
+    expect(card('summary-card-billed').getAttribute('href')).toBe('/insights?tab=efficiency');
+    expect(text('summary-card-monitors')).toContain('2/3');
+    expect(text('summary-card-monitors')).toContain('경고');
+    expect(card('summary-card-monitors').getAttribute('href')).toBe('/monitors');
+    expect(text('rank-instances')).toContain('i-0abc');
+    expect(text('rank-instances')).toContain('apne2-az1');
+    expect(text('rank-instances')).toContain('3 GB');
+    expect(text('rank-instances')).toContain('50.0%');
+    expect(card('rank-az').querySelector('svg')).toBeTruthy();
+    expect(text('rank-billed')).toContain('$1.50');
+    expect(text('rank-billed')).toContain('7 GB');
+    expect(text('rank-billed')).toContain('동일 AZ 배치 검토');
+    expect(text('rank-billed')).not.toContain('costHint.');
+  });
+
+  it('network: score and availability, concentration, breach count, retrans paths, components, categories', async () => {
+    await renderHome('/?view=network');
+    expect(text('summary-card-reliability')).toContain('82/100');
+    expect(text('summary-card-reliability')).toContain('가용성 99.5%');
+    expect(text('summary-card-reliability')).toContain('경고');
+    expect(card('summary-card-reliability').getAttribute('href')).toBe('/insights?tab=scorecard');
+    expect(text('summary-card-concentration')).toContain('37%');
+    expect(card('summary-card-concentration').getAttribute('href')).toBe('/insights?tab=dependencies');
+    expect(text('summary-card-breaches')).toContain('2');
+    expect(text('summary-card-breaches')).toContain('경고');
+    expect(card('summary-card-breaches').getAttribute('href')).toBe('/insights?tab=reliability');
+    expect(text('rank-retrans-paths')).toContain('40');
+    expect(text('rank-retrans-paths')).toContain('12.3');
+    expect(text('rank-components')).toContain('nat-1');
+    expect(text('rank-categories')).toContain('AZ 간');
+  });
+
+  it('kubernetes: DNS failure rate and p95, namespaces, service changes, DNS failures', async () => {
+    await renderHome('/?view=kubernetes');
+    expect(text('summary-card-dns')).toContain('6.0%');
+    expect(text('summary-card-dns')).toContain('심각');
+    expect(card('summary-card-dns').getAttribute('href')).toBe('/insights?tab=dns');
+    expect(text('summary-card-dns-p95')).toContain('42ms');
+    expect(text('rank-namespaces')).toContain('shop');
+    const changes = card('service-changes');
+    expect(changes.querySelector('svg')).toBeTruthy();
+    const items = within(changes).getAllByRole('listitem').map((li) => li.textContent!);
+    expect(items).toHaveLength(3);
+    expect(items[0]).toContain('1 GB');
+    expect(items[0]).toContain('2 GB');
+    expect(items[0]).toContain('100.0% 증가');
+    expect(items[1]).toContain('신규');
+    expect(items[2]).toContain('100.0% 감소');
+    expect(href('service-changes', 'shop/cart')).toBe('/topology?focus=shop%2Fcart');
+    const failures = within(card('rank-dns-failures')).getAllByRole('row').slice(1);
+    expect(failures.map((r) => r.textContent!.includes('shop'))).toEqual([true, false, false]);
+  });
+
+  it('shows the text without a link for a mover /topology cannot find', async () => {
+    replies['/api/analytics/movers'] = {
+      dataTransferred: [mover('shop/10.0.1.5'), mover('unknown/api')],
+      retransmissions: [], timeouts: [], silent: [],
+    };
+    await renderHome('/?view=kubernetes');
+    expect(within(card('service-changes')).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(card('service-changes')).queryByRole('link')).toBeNull();
+  });
+
+  it('says that the prior hour cannot be compared instead of showing no change', async () => {
+    replies['/api/analytics/movers'] = {
+      dataTransferred: [], retransmissions: [], timeouts: [], silent: [], insufficientPrior: true };
+    await renderHome('/?view=kubernetes');
+    expect(text('rank-changes')).toContain('비교할 이전 기간의 데이터가 부족합니다');
+  });
+
+  it('DNS off shows overview.summary.dnsOff, not 0%', async () => {
+    replies['/api/analytics/dns'] = { enabled: false, failures: [], latency: { p95: 0, count: 0 } };
+    await renderHome('/?view=kubernetes');
+    for (const id of ['summary-card-dns', 'summary-card-dns-p95', 'rank-dns-failures']) {
+      expect(text(id)).toContain('DNS 미수집');
+      expect(text(id)).not.toContain('0%');
+      expect(text(id)).not.toContain('0ms');
+    }
+  });
+
+  it('DNS rows mark client IPs and namespaces differently, including an IPv6 client', async () => {
+    await renderHome('/?view=kubernetes');
+    const rowOf = (name: string) =>
+      within(card('rank-dns-failures')).getAllByRole('row').find((r) => r.textContent!.includes(name))!;
+    expect(rowOf('shop').textContent).toContain('네임스페이스');
+    for (const ip of ['10.0.1.5', 'fd00::12']) {
+      expect(rowOf(ip).textContent).toContain('클라이언트 IP');
+      expect(rowOf(ip).textContent).not.toContain('네임스페이스');
+    }
+    expect(href('rank-dns-failures', '10.0.1.5')).toBe('/search?q=10.0.1.5');
+    expect(href('rank-dns-failures', 'fd00::12')).toBe('/search?q=fd00%3A%3A12');
+    expect(href('rank-dns-failures', 'shop')).toBe('/network?namespace=shop&range=1h');
+  });
+
+  it('cards show their basis: 전체, 최근 1시간 / 최근 1시간과 직전 1시간 / 전체, 최신 집계', async () => {
+    await renderHome('/?view=infra');
+    expect(text('summary-card-monitors')).toContain('전체, 최근 1시간');
+    expect(text('summary-card-cost')).not.toContain('전체, 최근 1시간');
+    await tab('네트워크');
+    expect(text('summary-card-reliability')).toContain('전체, 최근 1시간');
+    await tab('쿠버네티스');
+    expect(text('rank-changes')).toContain('최근 1시간과 직전 1시간');
+    for (const id of ['summary-card-dns', 'summary-card-dns-p95', 'rank-dns-failures']) {
+      expect(text(id)).toContain('전체, 최신 집계');
+    }
+    expect(text('rank-namespaces')).not.toContain('전체');
+  });
+
+  it('row links: namespace → /network?namespace=…&range=…, instance → /search?q=…, path → /topology?focus=…, component and AZ → /network', async () => {
+    await renderHome('/?view=infra&range=24h&namespace=shop&category=INTER_AZ');
+    expect(href('rank-instances', 'i-0abc')).toBe('/search?q=i-0abc');
+    expect(href('rank-billed', 'shop/cart ↔ shop/db')).toBe('/topology?focus=shop%2Fcart');
+    const azHref = '/network?namespace=shop&category=INTER_AZ&range=24h';
+    expect(href('rank-az', /네트워크/)).toBe(azHref);
+    fireEvent.click(card('rank-az').querySelector('.ztd-mark')!);
+    expect(push).toHaveBeenLastCalledWith(azHref);
+
+    await tab('네트워크');
+    expect(href('rank-retrans-paths', 'shop/cart ↔ shop/db')).toBe('/topology?focus=shop%2Fcart');
+    expect(href('rank-components', 'nat-1')).toBe(azHref);
+    expect(href('rank-categories', 'AZ 간')).toBe(azHref);
+
+    await tab('쿠버네티스');
+    await select('카테고리', 'all');
+    expect(href('rank-namespaces', 'shop')).toBe('/network?namespace=shop&range=24h');
+    fireEvent.click(card('service-changes').querySelector('.ztd-mark')!);
+    expect(push).toHaveBeenLastCalledWith('/topology?focus=shop%2Fcart');
+  });
+
+  it('the k8s footnote shows 74%, and no footnote when excludedShare is null', async () => {
+    await renderHome('/?view=kubernetes');
+    expect(text('rank-namespaces')).toContain('쿠버네티스 이름이 없는 전송량 74%');
+    cleanup();
+    replies['/api/home'] = kubernetes(12, ranking([row('shop')], null));
+    await renderHome('/?view=kubernetes');
+    expect(text('rank-namespaces')).not.toContain('쿠버네티스 이름이 없는');
+  });
+
+  it('an all-excluded ranking shows the empty text together with the footnote', async () => {
+    replies['/api/home'] = kubernetes(12, ranking([], 1));
+    await renderHome('/?view=kubernetes');
+    expect(text('rank-namespaces')).toContain('아직 데이터가 없습니다');
+    expect(text('rank-namespaces')).toContain('쿠버네티스 이름이 없는 전송량 100%');
+  });
+
+  it('keeps the full name in title, hides the trend column on narrow screens and accents only the first', async () => {
+    replies['/api/home'] = kubernetes(12, ranking([row('shop'), row('pay')]));
+    await renderHome('/?view=kubernetes');
+    const table = within(card('rank-namespaces')).getByRole('table');
+    expect(within(table).getByRole('link', { name: 'shop' }).getAttribute('title')).toBe('shop');
+    expect(within(table).getByRole('columnheader', { name: '추세' }).className).toMatch(/hidden .*sm:table-cell/);
+    const accents = [...table.querySelectorAll<HTMLElement>('.ztd-root')]
+      .map((el) => el.style.getPropertyValue('--ztd-accent'));
+    expect(accents).toHaveLength(2);
+    expect(accents[0]).not.toBe(accents[1]);
+  });
+});
+
+describe('failures', () => {
+  it('an extra API that fails affects its own cards only', async () => {
+    delete replies['/api/analytics/scorecard'];
+    await renderHome('/?view=infra');
+    expect(text('summary-card-monitors')).toContain('—');
+    expect(text('summary-card-monitors')).toContain('오류가 발생했습니다');
+    expect(text('summary-card-cost')).toContain('$123.45');
+    expect(text('rank-instances')).toContain('i-0abc');
+  });
+
+  it('a failing /api/home shows the error in the cards and leaves the rest', async () => {
+    delete replies['/api/home'];
+    await renderHome('/?view=network');
+    for (const id of ['rank-retrans-paths', 'rank-components', 'rank-categories', 'widget-overview-golden']) {
+      expect(text(id)).toContain('오류가 발생했습니다');
+    }
+    expect(text('summary-card-concentration')).toContain('—');
+    expect(text('summary-card-reliability')).toContain('82/100');
+  });
+
+  it('shows — rather than a score when no monitor was read', async () => {
+    replies['/api/analytics/scorecard'] = { monitors: [], overall: { availabilityPct: null, score: 0 } };
+    await renderHome('/?view=network');
+    expect(text('summary-card-reliability')).toContain('—');
+    expect(text('summary-card-reliability')).not.toContain('0/100');
+  });
+
+  it('keeps the collection and coverage cards below every view', async () => {
+    replies['/api/kpis'] = (url: string) => ({
+      kpis: {}, buckets: Number(param(url, 'buckets')), traffic: [], nhi: null, metricsAvailable: true,
+      status: null, coverage: { eksNodeCount: 7, standalone: [{ tagged: true, policyAttached: false }] },
+    });
+    await renderHome('/?view=infra');
+    expect(text('coverage-card')).toContain('7');
+    expect(text('coverage-card')).toContain('1/1');
+    expect(screen.getByText('수집 상태')).toBeTruthy();
+  });
+});

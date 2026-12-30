@@ -14,6 +14,7 @@ import type { Mover, MoversResult } from '@/lib/analytics/movers';
 import { formatBytes, formatCount } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
+import ChangeDumbbell from '@/components/charts/ztd/ChangeDumbbell';
 import { LensState, type TabProps } from './shared';
 
 interface SectionDef {
@@ -84,7 +85,7 @@ export default function MoversTab({ filters }: TabProps) {
       data-testid="insights-movers-panel"
       className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
     >
-      {SECTIONS.map(({ metric, format, testId }, i) => (
+      {SECTIONS.map(({ metric, field, format, testId }, i) => (
         <Widget key={metric} title={t(`metric.${metric}`)} testId={`widget-movers-${testId}`}>
           <LensState
             loading={firstLoad}
@@ -95,6 +96,10 @@ export default function MoversTab({ filters }: TabProps) {
             <p className="mb-2 text-[11px] text-ink/40 dark:text-white/40">
               {t('insights.movers.vsPrior')}
             </p>
+            <ChangeDumbbell
+              rows={(data?.[field] ?? []).map((m) => ({ label: m.label, prior: m.prior, current: m.current }))}
+              format={format}
+            />
             <Toplist
               rows={rowsBySection[i]}
               valueFormatter={format}

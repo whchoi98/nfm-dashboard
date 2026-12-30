@@ -1,0 +1,59 @@
+'use client';
+// Traffic change per service: the dumbbell, then the same rows as text with links.
+import Link from 'next/link';
+import ChangeDumbbell from '@/components/charts/ztd/ChangeDumbbell';
+import type { Mover } from '@/lib/analytics/movers';
+import { formatBytes } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { isIpAddress } from '@/lib/overview-metrics';
+import { topologyHref } from './links';
+
+/** `namespace/name` as /topology can find it; null for an unknown namespace or a bare address. */
+export function moverFocus(key: string): string | null {
+  const [namespace, name] = key.split('/');
+  return name && namespace !== 'unknown' && !isIpAddress(name) ? key : null;
+}
+
+export default function ServiceChanges({
+  movers,
+  onSelect,
+}: {
+  movers: Mover[];
+  onSelect?: (label: string) => void;
+}) {
+  const { t } = useLanguage();
+  const change = (m: Mover) => {
+    if (m.deltaPct == null) return t('insights.movers.new');
+    if (m.direction === 'flat') return t('insights.movers.flat');
+    const key = m.direction === 'up' ? 'insights.movers.up' : 'insights.movers.down';
+    return t(key, { pct: Math.abs(m.deltaPct).toFixed(1) });
+  };
+
+  return (
+    <div data-testid="service-changes">
+      <ChangeDumbbell
+        rows={movers.map((m) => ({ label: m.key, prior: m.prior, current: m.current }))}
+        format={formatBytes}
+        onSelect={onSelect}
+      />
+      <ul className="mt-2 flex flex-col text-sm">
+        {movers.map((m) => (
+          <li key={m.key} className="border-t border-black/5 py-1.5 dark:border-white/10">
+            {moverFocus(m.key) ? (
+              <Link href={topologyHref(m.key)} title={m.label} className="block truncate font-medium underline-offset-2 hover:underline">
+                {m.label}
+              </Link>
+            ) : (
+              <span title={m.label} className="block truncate font-medium">{m.label}</span>
+            )}
+            <span className="flex flex-wrap gap-x-3 text-xs tabular-nums text-ink/60 dark:text-white/60">
+              <span>{t('home.change.prior', { v: formatBytes(m.prior) })}</span>
+              <span>{t('home.change.current', { v: formatBytes(m.current) })}</span>
+              <span>{change(m)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

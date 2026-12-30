@@ -16,6 +16,7 @@ vi.mock('next/navigation', async () => {
     return () => window.removeEventListener('popstate', cb);
   };
   return {
+    useRouter: () => ({ push: vi.fn() }),
     useSearchParams: () =>
       new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
   };
@@ -45,10 +46,11 @@ const kpis = (buckets: number, over: Record<string, unknown> = {}) => ({
   rttP50: null, rttP95: null, nhi: 0, buckets, traffic: [], status: null, coverage: null,
   metricsAvailable: true, ...over,
 });
-const overview = {
-  ...kpis(12), topTalkers: [], breachCount: 0, errorRates: [], series: {},
-};
-
+const infraHome = (buckets: number) => ({
+  view: 'infra', buckets, errorRates: [], monthlyUsd: 12, billedRatio: 0.5,
+  instances: { rows: [], excludedShare: null }, billed: [],
+  az: { cells: [], sameAzShare: null, unknownShare: null },
+});
 type Reply = unknown | ((url: string) => unknown);
 let replies: Record<string, Reply>;
 const failed = () => Response.json({ error: 'boom' }, { status: 500 });
@@ -74,8 +76,10 @@ beforeEach(() => {
     '/api/kpis': (url: string) => kpis(Number(new URL(url, 'http://x').searchParams.get('buckets'))),
     '/api/status': { cycleTs: CYCLE, stats: null, ageSeconds: 60 },
     '/api/topology': { nodes: [{ namespace: 'shop' }, { namespace: 'pay' }] },
-    '/api/overview': overview,
-    '/api/anomalies': { anomalies: [] },
+    '/api/home': (url: string) => {
+      const q = new URL(url, 'http://x').searchParams;
+      return q.get('view') === 'infra' ? infraHome(Number(q.get('buckets'))) : undefined;
+    },
   };
   fetchMock.mockClear();
   vi.stubGlobal('fetch', fetchMock);
@@ -132,7 +136,7 @@ describe('role tabs', () => {
     expect(window.location.search).toBe('?range=24h&namespace=shop&view=infra');
     const panel = screen.getByRole('tabpanel');
     expect(panel.getAttribute('aria-labelledby')).toBe(tab('인프라').id);
-    expect(within(panel).getByTestId('overview-summary')).toBeTruthy();
+    expect(within(panel).getByTestId('summary-card-cost').textContent).toContain('$12.00');
   });
 
   it('still switches when storage throws', async () => {
@@ -468,7 +472,7 @@ describe('independent failures and first collection', () => {
     expect(screen.getByTestId('kpi-row').textContent).toContain('오류가 발생했습니다');
     expect(tile('kpi-dataTransferred').textContent).toContain('—');
     expect(screen.getByTestId('widget-overview-traffic').textContent).toContain('오류가 발생했습니다');
-    expect(screen.getByTestId('overview-summary')).toBeTruthy();
+    expect(screen.getByTestId('rank-retrans-paths')).toBeTruthy();
   });
 
   it('a failing /api/attention leaves the KPI row rendered', async () => {

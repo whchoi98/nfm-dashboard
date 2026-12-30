@@ -1,6 +1,6 @@
 // Deep links from the operations home. Query names match what the target page reads.
 import type { AttentionItem } from '@/lib/analytics/attention';
-import type { TimeRange } from '@/lib/analytics/filters';
+import type { AnalyticsFilters, TimeRange } from '@/lib/analytics/filters';
 
 function withQuery(path: string, params: Record<string, string | undefined>): string {
   const query = Object.entries(params)
@@ -12,6 +12,19 @@ function withQuery(path: string, params: Record<string, string | undefined>): st
 
 export const networkHref = (p: { namespace?: string; category?: string; range?: TimeRange }) =>
   withQuery('/network', { namespace: p.namespace, category: p.category, range: p.range });
+
+/** /network with the current range and filters; `row` replaces the filter of the clicked row. */
+export function networkWithFilters(
+  { range, namespace, category }: AnalyticsFilters,
+  row: { namespace?: string; category?: string } = {},
+) {
+  const active = (v: string) => (v === 'all' ? undefined : v);
+  return networkHref({
+    namespace: row.namespace ?? active(namespace),
+    category: row.category ?? active(category),
+    range,
+  });
+}
 
 export const topologyHref = (focus: string, range?: TimeRange) =>
   withQuery('/topology', { focus, range });

@@ -1,4 +1,4 @@
-// Pure reducers for /api/overview and /api/kpis. They apply the AWS NFM traffic-summary
+// Pure reducers for /api/kpis and the operations home. They apply the AWS NFM traffic-summary
 // semantics (§15.4: DataTransferred avg, Retransmissions/Timeouts sum,
 // RoundTripTime min + nearest-rank p50/p95) fleet-wide over a getNfmMetrics()
 // result keyed "<MetricName>:<monitorName>": each metric's series are first
@@ -7,9 +7,6 @@
 import type { NfmSeries } from './cw-metrics';
 import type { CollectionStatus, Coverage, DnsAggregate, FlowEdge } from './types';
 import { percentile, ratePerGb, type Series } from './analytics/aggregate';
-import { scorecardLens, scoreStatus } from './analytics/scorecard';
-import { efficiencyLens } from './analytics/efficiency';
-import { concentration } from './analytics/dependencies';
 import { GRAIN_SWITCH_BUCKETS } from './analytics/filters';
 
 export type OverviewKpiKey = 'dataTransferred' | 'retransmissions' | 'timeouts' | 'rtt';
@@ -233,28 +230,8 @@ export function buildOverviewKpis(
   };
 }
 
-/**
- * At-a-glance headline scalars for the overview summary cards, composed from
- * the already-shipped pure lenses (scorecard/efficiency/concentration) plus
- * DNS fleet fail-rate and resolver p95 derived from the DnsAggregate.
- * Additive to the /api/overview payload (`summary` field).
- */
-export interface OverviewSummary {
-  reliabilityScore: number;                 // 0..100 (scorecard overall.score)
-  reliabilityStatus: 'ok' | 'warn' | 'danger';
-  availabilityPct: number | null;
-  monthlyUsdRunRate: number;
-  billedRatio: number;                      // 0..1
-  dnsEnabled: boolean;
-  dnsFailRate: number | null;               // 0..1 fleet fraction (null if no queries)
-  dnsResolverP95: number | null;            // ms (null if no samples)
-  concentrationTopShare: number;            // 0..1 largest-pair share
-  monitorsTotal: number;
-  monitorsDegraded: number;                 // scorecard monitors with status !== 'ok'
-}
-
 /** Fleet DNS failure fraction (nxdomain+servfail over total); null when DNS is off or no queries. */
-function dnsFleetFailRate(dns: DnsAggregate | null): number | null {
+export function dnsFleetFailRate(dns: DnsAggregate | null): number | null {
   if (!dns || !dns.enabled) return null;
   const total = dns.failures.reduce((s, x) => s + x.total, 0);
   if (total === 0) return null;
@@ -262,25 +239,26 @@ function dnsFleetFailRate(dns: DnsAggregate | null): number | null {
   return fails / total;
 }
 
-export function overviewSummary(
-  flows: FlowEdge[],
-  opts: { byMonitor: Record<string, Series>; dns: DnsAggregate | null; windowSeconds: number },
-): OverviewSummary {
-  const sc = scorecardLens(flows, { byMonitor: opts.byMonitor });
-  const eff = efficiencyLens(flows, { windowSeconds: opts.windowSeconds });
-  const conc = concentration(flows);
-  const dns = opts.dns;
-  return {
-    reliabilityScore: sc.overall.score,
-    reliabilityStatus: scoreStatus(sc.overall.score),
-    availabilityPct: sc.overall.availabilityPct,
-    monthlyUsdRunRate: eff.monthlyUsdRunRate,
-    billedRatio: eff.billedRatio,
-    dnsEnabled: !!dns?.enabled,
-    dnsFailRate: dnsFleetFailRate(dns),
-    dnsResolverP95: dns?.enabled && dns.latency.count > 0 ? dns.latency.p95 : null,
-    concentrationTopShare: conc.topShare,
-    monitorsTotal: sc.monitors.length,
-    monitorsDegraded: sc.monitors.filter((m) => m.status !== 'ok').length,
-  };
+export interface DnsFailureRow {
+  key: string;
+  label: string;
+  isClientIp: boolean;
+  failures: number;
+  failRate: number; // 0..1
+}
+
+const IP_ADDRESS = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f.]*:[0-9a-f:.]*)$/i;
+export const isIpAddress = (v: string) => IP_ADDRESS.test(v);
+
+/**
+ * DNS sources with failures, the most failed responses first. The collector keys a
+ * source by the queried namespace, else by the client IP.
+ */
+export function dnsFailureRows(dns: DnsAggregate, limit = 8): DnsFailureRow[] {
+  return dns.failures
+    .map((f) => ({ key: f.key, label: f.label, isClientIp: isIpAddress(f.key),
+      failures: f.nxdomain + f.servfail, failRate: f.failRate }))
+    .filter((r) => r.failures > 0)
+    .sort((a, b) => b.failures - a.failures || a.key.localeCompare(b.key))
+    .slice(0, limit);
 }

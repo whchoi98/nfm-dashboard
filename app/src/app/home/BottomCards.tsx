@@ -1,0 +1,73 @@
+'use client';
+// Trends, collection status and agent coverage, the same for every role.
+import { HoverSyncProvider, useHoverSync } from '@/components/analytics/HoverSync';
+import Widget from '@/components/analytics/Widget';
+import CollectionStatusCard from '@/components/cards/CollectionStatusCard';
+import TimeSeries from '@/components/charts/TimeSeries';
+import { Card } from '@/components/ui/Controls';
+import { STATUS } from '@/lib/chart-tokens';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
+import type { ErrorRatePoint, KpisPayload } from '@/lib/overview-metrics';
+import CoverageCard from './CoverageCard';
+import TrafficWidget from './TrafficWidget';
+
+function Pending({ error }: { error: boolean }) {
+  const { t } = useLanguage();
+  return (
+    <p className="flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
+      {t(error ? 'common.error' : 'common.loading')}
+    </p>
+  );
+}
+
+/** Retransmissions and timeouts per GB, on the same hover time as the traffic chart. */
+function ErrorRateChart({ points }: { points: ErrorRatePoint[] }) {
+  const { t } = useLanguage();
+  const { activeT, setActiveT } = useHoverSync();
+  return (
+    <TimeSeries
+      series={[
+        { name: t('overview.retransRate'), color: STATUS.warn, points: points.map((p) => ({ t: p.t, v: p.retransRate })) },
+        { name: t('overview.timeoutRate'), color: STATUS.danger, points: points.map((p) => ({ t: p.t, v: p.timeoutRate })) },
+      ]}
+      valueFormatter={(n) => n.toFixed(1)}
+      activeT={activeT}
+      onActiveTimeChange={setActiveT}
+    />
+  );
+}
+
+export default function BottomCards({
+  current,
+  kpisFailed,
+  errorRates,
+  errorRatesFailed,
+}: {
+  current: KpisPayload | null;
+  kpisFailed: boolean;
+  errorRates: ErrorRatePoint[] | null;
+  errorRatesFailed: boolean;
+}) {
+  const { t } = useLanguage();
+  return (
+    <HoverSyncProvider>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <TrafficWidget traffic={current?.traffic ?? null} error={kpisFailed} className="min-w-0" />
+        <Widget title={t('overview.goldenSignals')} testId="widget-overview-golden" className="min-w-0">
+          {errorRates ? <ErrorRateChart points={errorRates} /> : <Pending error={errorRatesFailed} />}
+        </Widget>
+        {current ? (
+          <>
+            <CollectionStatusCard status={current.status} />
+            <CoverageCard coverage={current.coverage} />
+          </>
+        ) : (
+          <>
+            <Card title={t('overview.collection')}><Pending error={kpisFailed} /></Card>
+            <Card title={t('overview.coverage')}><Pending error={kpisFailed} /></Card>
+          </>
+        )}
+      </div>
+    </HoverSyncProvider>
+  );
+}

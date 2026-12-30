@@ -7,7 +7,6 @@ Next.js route handlers — the dashboard's entire API surface. All routes are pr
 - `ai/route.ts` — AI chat: SSE stream, Bedrock Converse loop with AgentCore MCP tools (`maxDuration = 300`)
 - `auth/{login,callback,logout}/route.ts` — Cognito Hosted UI + PKCE session flow
 - `flows`, `topology`, `paths`, `workload` — DynamoDB-backed dashboard data (via `app/src/lib/ddb.ts`)
-- `overview/route.ts` — landing payload: fleet KPIs (CloudWatch) + an additive `summary` block composing the scorecard/efficiency/concentration/dns lenses over ONE shared flows window
 - `kpis/route.ts` — `KpisPayload` for the selected range (`?buckets=`): CloudWatch KPIs, NHI, DataTransferred trend per monitor, collection status and coverage; over 36 buckets it reads hourly points (bytes as a 5-min mean) plus a 1 h 5-min call for the NHI; `metricsAvailable` is false when a CloudWatch call failed; reads no flows, never cached
 - `home/route.ts` — operations home: per-role summary, rankings and error-rate series from the flows window (`?view=infra|network|kubernetes&buckets=&namespace=&category=`, unknown view → network), via `app/src/lib/analytics/entity-ranking.ts`; returns numbers and i18n keys, no sentences
 - `attention/route.ts` — `{ items }` for "needs attention now": entities over a threshold, spiking, meeting composite conditions or no longer observed, always over the 12-bucket window pair (`?retrans=&timeout=&sigma=`), via `app/src/lib/analytics/attention.ts`; codes and numbers only; namespace is filtered by the screen
@@ -25,7 +24,7 @@ Next.js route handlers — the dashboard's entire API surface. All routes are pr
 
 ## Rules
 - Handlers stay thin: parse/validate input, call `app/src/lib/*`, shape the response. No business logic in routes.
-- PURE flow-lens routes (analytics cost/dependencies/efficiency/latency/movers, home, attention, anomalies, network, cost-explorer) wrap their compute in `cachedLens(lensCacheKey(route, req.url), …)` (`app/src/lib/ddb.ts`) — cached until the collector writes a new cycle or the 5-min grid rolls, shared across users. NEVER wrap a route that mixes CloudWatch alarms/metrics or user-specific data (reliability/scorecard/alerts/overview/kpis/reports/search stay unwrapped).
+- PURE flow-lens routes (analytics cost/dependencies/efficiency/latency/movers, home, attention, anomalies, network, cost-explorer) wrap their compute in `cachedLens(lensCacheKey(route, req.url), …)` (`app/src/lib/ddb.ts`) — cached until the collector writes a new cycle or the 5-min grid rolls, shared across users. NEVER wrap a route that mixes CloudWatch alarms/metrics or user-specific data (reliability/scorecard/alerts/kpis/reports/search stay unwrapped).
 - Streaming responses use `app/src/lib/sse.ts` helpers (`sseEvent`); send keepalives on long streams (see `ai/route.ts`).
 - New endpoint => update this file and `docs/reference/api.md`; UI-facing strings still go through i18n on the client side.
 - Tests for route logic live next to the extracted lib code in `app/src/lib` (keep routes trivially thin).

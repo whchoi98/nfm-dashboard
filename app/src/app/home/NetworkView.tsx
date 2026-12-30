@@ -1,0 +1,90 @@
+'use client';
+// Network role: reliability, concentration and breaches, then paths, components and categories.
+import type { AnalyticsFilters } from '@/lib/analytics/filters';
+import { scoreStatus, type ScorecardResult } from '@/lib/analytics/scorecard';
+import { formatBytes, formatCount } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { usePolling } from '@/lib/use-polling';
+import { networkWithFilters, topologyHref } from './links';
+import RankCard, { useExcludedNote } from './RankCard';
+import SummaryCard, { statusFor } from './SummaryCard';
+import type { ViewProps } from './ViewContent';
+
+// Lab-scale status thresholds for the number of targets over a threshold.
+const BREACH_WARN = 1;
+const BREACH_DANGER = 5;
+
+export default function NetworkView({ data, error, filters }: ViewProps<'network'> & { filters: AnalyticsFilters }) {
+  const { t } = useLanguage();
+  const excluded = useExcludedNote();
+  const scorecard = usePolling<ScorecardResult>('/api/analytics/scorecard?buckets=12');
+  // A score over no monitors is 0 by construction, not a measurement.
+  const overall = scorecard.data && scorecard.data.monitors.length > 0 ? scorecard.data.overall : null;
+  const availability = overall?.availabilityPct;
+  const pending = error ? '—' : '…';
+
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <SummaryCard
+          testId="summary-card-reliability"
+          href="/insights?tab=scorecard"
+          label={t('overview.summary.reliability')}
+          value={overall ? `${Math.round(overall.score)}/100` : scorecard.data || scorecard.error ? '—' : '…'}
+          sub={availability != null ? t('overview.summary.availability', { p: availability.toFixed(1) }) : undefined}
+          status={overall ? scoreStatus(overall.score) : undefined}
+          basis={t('home.basis.fleetHour')}
+          error={scorecard.error !== null}
+        />
+        <SummaryCard
+          testId="summary-card-concentration"
+          href="/insights?tab=dependencies"
+          label={t('overview.summary.concentration')}
+          value={data ? `${(data.topShare * 100).toFixed(0)}%` : pending}
+          error={!data && error !== null}
+        />
+        <SummaryCard
+          testId="summary-card-breaches"
+          href="/insights?tab=reliability"
+          label={t('home.breaches')}
+          value={data ? formatCount(data.breachCount) : pending}
+          status={statusFor(data?.breachCount, BREACH_WARN, BREACH_DANGER)}
+          error={!data && error !== null}
+        />
+      </div>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <RankCard
+          testId="rank-retrans-paths"
+          title={t('home.rank.retransPaths')}
+          rows={data?.retransPaths.rows ?? null}
+          error={error}
+          totalHeader={t('home.col.retrans')}
+          auxHeader={t('home.col.perGb')}
+          formatTotal={formatCount}
+          hrefOf={(row) => (row.focus ? topologyHref(row.focus) : null)}
+        />
+        <RankCard
+          testId="rank-components"
+          title={t('home.rank.components')}
+          rows={data?.components.rows ?? null}
+          error={error}
+          totalHeader={t('home.col.transferred')}
+          auxHeader={t('home.col.share')}
+          formatTotal={formatBytes}
+          hrefOf={() => networkWithFilters(filters)}
+          footnote={excluded('home.excluded.component', data?.components.excludedShare)}
+        />
+        <RankCard
+          testId="rank-categories"
+          title={t('home.rank.categories')}
+          rows={data?.categories.rows.map((row) => ({ ...row, name: t(`category.${row.key}`) })) ?? null}
+          error={error}
+          totalHeader={t('home.col.transferred')}
+          auxHeader={t('home.col.share')}
+          formatTotal={formatBytes}
+          hrefOf={(row) => networkWithFilters(filters, { category: row.key })}
+        />
+      </div>
+    </>
+  );
+}

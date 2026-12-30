@@ -1,0 +1,118 @@
+'use client';
+// Infrastructure role: cost and monitor health, instances, AZ pairs and billed paths.
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { formatUsd, LensState } from '@/app/insights/tabs/shared';
+import Widget from '@/components/analytics/Widget';
+import type { StatStatus } from '@/components/charts/StatDelta';
+import AzHeatmap from '@/components/charts/ztd/AzHeatmap';
+import type { RankRow } from '@/lib/analytics/entity-ranking';
+import type { AnalyticsFilters } from '@/lib/analytics/filters';
+import type { ScorecardResult } from '@/lib/analytics/scorecard';
+import { formatBytes } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { usePolling } from '@/lib/use-polling';
+import { networkWithFilters, searchHref, topologyHref } from './links';
+import RankCard, { useExcludedNote } from './RankCard';
+import SummaryCard from './SummaryCard';
+import type { ViewProps } from './ViewContent';
+
+/** x/y healthy monitors; "—" when no monitor was read. */
+function monitorHealth(monitors: ScorecardResult['monitors']): { value: string; status?: StatStatus } {
+  if (monitors.length === 0) return { value: '—' };
+  const healthy = monitors.filter((m) => m.status === 'ok').length;
+  return {
+    value: `${healthy}/${monitors.length}`,
+    status: healthy === monitors.length ? 'ok' : healthy === 0 ? 'danger' : 'warn',
+  };
+}
+
+export default function InfraView({ data, error, filters }: ViewProps<'infra'> & { filters: AnalyticsFilters }) {
+  const { t } = useLanguage();
+  const router = useRouter();
+  const excluded = useExcludedNote();
+  const scorecard = usePolling<ScorecardResult>('/api/analytics/scorecard?buckets=12');
+  const pending = error ? '—' : '…';
+  const health = scorecard.data
+    ? monitorHealth(scorecard.data.monitors)
+    : { value: scorecard.error ? '—' : '…', status: undefined };
+  const networkLink = networkWithFilters(filters);
+  const unknownAz = excluded('home.excluded.az', data?.az.unknownShare);
+
+  const billedBytes = new Map(data?.billed.map((p) => [p.key, p.bytes]));
+  const billed: RankRow[] | null = data
+    ? data.billed.map((p) => ({
+        key: p.key, name: p.name, sub: t(p.hint), namespace: null,
+        total: p.usd, aux: null, spark: [], focus: p.focus,
+      }))
+    : null;
+
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <SummaryCard
+          testId="summary-card-cost"
+          href="/cost"
+          label={t('overview.summary.monthlyCost')}
+          value={data ? formatUsd(data.monthlyUsd) : pending}
+          error={!data && error !== null}
+        />
+        <SummaryCard
+          testId="summary-card-billed"
+          href="/insights?tab=efficiency"
+          label={t('overview.summary.billedRatio')}
+          value={data ? `${(data.billedRatio * 100).toFixed(0)}%` : pending}
+          error={!data && error !== null}
+        />
+        <SummaryCard
+          testId="summary-card-monitors"
+          href="/monitors"
+          label={t('overview.summary.monitors')}
+          value={health.value}
+          status={health.status}
+          basis={t('home.basis.fleetHour')}
+          error={scorecard.error !== null}
+        />
+      </div>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <RankCard
+          testId="rank-instances"
+          title={t('home.rank.instances')}
+          rows={data?.instances.rows ?? null}
+          error={error}
+          totalHeader={t('home.col.transferred')}
+          auxHeader={t('home.col.share')}
+          formatTotal={formatBytes}
+          hrefOf={(row) => searchHref(row.name)}
+          footnote={excluded('home.excluded.instance', data?.instances.excludedShare)}
+        />
+        <Widget
+          title={t('home.rank.az')}
+          testId="rank-az"
+          className="min-w-0"
+          actions={
+            <Link href={networkLink} className="text-xs font-medium text-ink/60 hover:underline dark:text-white/60">
+              {t('nav.network')}
+            </Link>
+          }
+        >
+          <LensState loading={!data} error={data ? null : error}>
+            <AzHeatmap cells={data?.az.cells ?? []} onSelect={() => router.push(networkLink)} />
+            {unknownAz ? <p className="mt-2 text-xs text-ink/60 dark:text-white/60">{unknownAz}</p> : null}
+          </LensState>
+        </Widget>
+        <RankCard
+          testId="rank-billed"
+          title={t('home.rank.billed')}
+          rows={billed}
+          error={error}
+          totalHeader={t('home.col.usd')}
+          auxHeader={t('home.col.transferred')}
+          formatTotal={formatUsd}
+          formatAux={(row) => formatBytes(billedBytes.get(row.key) ?? 0)}
+          hrefOf={(row) => (row.focus ? topologyHref(row.focus) : null)}
+        />
+      </div>
+    </>
+  );
+}

@@ -1,16 +1,17 @@
-// TDD for the /api/overview cross-monitor KPI reducers (§15.4 semantics
+// TDD for the /api/kpis cross-monitor KPI reducers (§15.4 semantics
 // applied fleet-wide): per-bucket combination across monitors, half-window
 // deltaPct, RTT percentiles and worst-latest NHI.
 import { describe, it, expect } from 'vitest';
 import type { NfmSeries } from './cw-metrics';
-import type { FlowEdge } from './types';
+import type { DnsAggregate, FlowEdge } from './types';
 import {
   buildOverviewKpis,
   combineAcrossMonitors,
   errorRateSeries,
   halfWindowDeltaPct,
   kpiStatus,
-  overviewSummary,
+  dnsFailureRows,
+  dnsFleetFailRate,
   trafficByMonitor,
 } from './overview-metrics';
 
@@ -142,37 +143,35 @@ describe('errorRateSeries', () => {
   });
 });
 
-describe('overviewSummary', () => {
-  const f = (monitor: string, metric: any, value: number): FlowEdge => ({ edgeHash: `${monitor}-${metric}`,
-    monitor, metric, category: 'INTER_AZ', bucket: 'b', value, unit: 'x',
-    a: { serviceName: 'a' }, b: { serviceName: 'b' }, traversedConstructs: [] });
+describe('DNS helpers', () => {
+  const failure = (key: string, nxdomain: number, servfail: number, total: number) =>
+    ({ key, label: key, nxdomain, servfail, total, failRate: (nxdomain + servfail) / total });
+  const dns = (failures: ReturnType<typeof failure>[], enabled = true): DnsAggregate => ({
+    enabled, failures, topDomains: [], queryTypes: [], resolution: { nodes: [], links: [] }, nameFlow: [],
+    latency: { p50: 0, p90: 0, p95: 0, max: 0, count: 0 } });
 
-  it('overviewSummary composes scorecard/efficiency/concentration/dns headline scalars', () => {
-    const flows = [f('m1', 'DATA_TRANSFERRED', 2e9), f('m1', 'RETRANSMISSIONS', 4)];
-    const dns = { enabled: true, topDomains: [], queryTypes: [], resolution: { nodes: [], links: [] }, nameFlow: [],
-      latency: { p50: 1, p90: 2, p95: 5, max: 9, count: 10 },
-      failures: [{ key: 'k', label: 'k', nxdomain: 3, servfail: 1, total: 100, failRate: 0.04 }] } as any;
-    const s = overviewSummary(flows, { byMonitor: {}, dns, windowSeconds: 3600 });
-    expect(s.reliabilityScore).toBeGreaterThanOrEqual(0);
-    expect(s.reliabilityScore).toBeLessThanOrEqual(100);
-    expect(['ok', 'warn', 'danger']).toContain(s.reliabilityStatus);
-    expect(s.billedRatio).toBeCloseTo(1, 6);           // INTER_AZ is billed
-    expect(s.monthlyUsdRunRate).toBeGreaterThan(0);
-    expect(s.dnsEnabled).toBe(true);
-    expect(s.dnsFailRate).toBeCloseTo(0.04, 6);        // (3+1)/100
-    expect(s.dnsResolverP95).toBe(5);
-    expect(s.concentrationTopShare).toBeCloseTo(1, 6); // single pair
-    expect(s.monitorsTotal).toBe(1);
+  it('dnsFleetFailRate is failures over queries, null when off or without queries', () => {
+    expect(dnsFleetFailRate(dns([failure('shop', 3, 1, 100)]))).toBeCloseTo(0.04, 6);
+    expect(dnsFleetFailRate(dns([failure('shop', 3, 1, 100)], false))).toBeNull();
+    expect(dnsFleetFailRate(dns([]))).toBeNull();
+    expect(dnsFleetFailRate(null)).toBeNull();
   });
 
-  it('overviewSummary empty/dns-off safe (no NaN)', () => {
-    const s = overviewSummary([], { byMonitor: {}, dns: null, windowSeconds: 3600 });
-    expect(s.dnsEnabled).toBe(false);
-    expect(s.dnsFailRate).toBeNull();
-    expect(s.dnsResolverP95).toBeNull();
-    expect(s.concentrationTopShare).toBe(0);
-    expect(s.monitorsTotal).toBe(0);
-    expect(Number.isNaN(s.monthlyUsdRunRate)).toBe(false);
+  it('dnsFailureRows sorts by failure count, drops clean sources and marks client IPs', () => {
+    const rows = dnsFailureRows(dns([
+      failure('shop', 1, 1, 4), failure('10.0.1.5', 5, 0, 10), failure('fd00::12', 2, 1, 9),
+      failure('clean', 0, 0, 10),
+    ]));
+    expect(rows.map((r) => [r.key, r.failures, r.isClientIp])).toEqual([
+      ['10.0.1.5', 5, true], ['fd00::12', 3, true], ['shop', 2, false],
+    ]);
+    expect(rows[2].failRate).toBeCloseTo(0.5, 6);
+  });
+
+  it('dnsFailureRows keeps at most `limit` rows, 8 by default', () => {
+    const many = dns(Array.from({ length: 12 }, (_, i) => failure(`ns${i}`, i + 1, 0, 20)));
+    expect(dnsFailureRows(many)).toHaveLength(8);
+    expect(dnsFailureRows(many, 2).map((r) => r.key)).toEqual(['ns11', 'ns10']);
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionItem } from '@/lib/analytics/attention';
-import { attentionHref, networkHref, searchHref, topologyHref } from './links';
+import { attentionHref, networkHref, networkWithFilters, searchHref, topologyHref } from './links';
+import { DEFAULT_FILTERS } from '@/lib/analytics/filters';
 
 const item: AttentionItem = {
   key: 'service:shop/cart', name: 'shop/cart', kind: 'service', namespace: 'shop',
@@ -27,5 +28,17 @@ describe('home links', () => {
     for (const kind of ['service', 'pod', 'instance', 'ip'] as const) {
       expect(attentionHref({ ...item, kind })).toBeNull();
     }
+  });
+});
+
+describe('networkWithFilters', () => {
+  const filters = { ...DEFAULT_FILTERS, range: '24h' as const, namespace: 'shop' };
+
+  it('keeps the range and the active filters; the row value replaces its own', () => {
+    expect(networkWithFilters(filters)).toBe('/network?namespace=shop&range=24h');
+    expect(networkWithFilters(filters, { namespace: 'pay' })).toBe('/network?namespace=pay&range=24h');
+    expect(networkWithFilters(filters, { category: 'INTER_AZ' }))
+      .toBe('/network?namespace=shop&category=INTER_AZ&range=24h');
+    expect(networkWithFilters(DEFAULT_FILTERS)).toBe(`/network?range=${DEFAULT_FILTERS.range}`);
   });
 });

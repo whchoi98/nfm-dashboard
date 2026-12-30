@@ -5,7 +5,7 @@ Next.js 16 (App Router) + React 19 dashboard workspace. Serves the UI pages, the
 
 ## Key Files
 - `src/app/` — App Router pages: overview (`/`), topology, network, flows, paths, workload, monitors, insights, history, alerts, anomalies, diagnose, agents, cost, reports, search, settings, chat-popup, login
-- `src/app/home/` — parts of the operations home at `/` (role tabs, "needs attention now" list and panel, KPI row, deep links); not a route
+- `src/app/home/` — parts of the operations home at `/` (role tabs, "needs attention now" list and panel, KPI row, per-role summaries and rankings, trend and collection cards, deep links); not a route
 - `src/app/api/` — route handlers (see `src/app/api/CLAUDE.md`)
 - `src/lib/` — data access, Bedrock/MCP clients, i18n, tokens (see `src/lib/CLAUDE.md`)
 - `src/components/` — presentational components (see `src/components/CLAUDE.md`)

@@ -17,8 +17,7 @@ export interface NfmSeries { metric: string; monitor: string; monitorArn?: strin
  * CW HealthIndicator series (keys "HealthIndicator:<monitor>") → per-monitor
  * Series lanes (0 = healthy / > 0 = degraded, stat Maximum). Same mapping as the
  * reliability route's buildReliabilityCw, minus the worst-case aggregate the
- * scorecard lens derives itself (breachTimeline). Shared by the scorecard and
- * overview routes.
+ * scorecard lens derives itself (breachTimeline). Used by the scorecard route.
  */
 export function healthByMonitor(cwSeries: Record<string, NfmSeries>): Record<string, Series> {
   const byMonitor: Record<string, Series> = {};

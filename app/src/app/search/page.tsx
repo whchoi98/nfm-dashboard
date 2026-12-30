@@ -3,8 +3,9 @@
 // /search — unified entity search: one debounced query box matched against the
 // topology snapshot, recent flow endpoints, and DNS names (/api/search), with
 // results grouped by entity type and deep-linked to the relevant page.
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { Box, Boxes, Globe, Hash, Network, Server, type LucideIcon } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { Card, TextInput } from '@/components/ui/Controls';
@@ -50,10 +51,16 @@ function ResultRow({ result }: { result: SearchResult }) {
   );
 }
 
-export default function SearchPage() {
+function Heading() {
   const { t } = useLanguage();
-  const [query, setQuery] = useState('');
-  const [debounced, setDebounced] = useState('');
+  return <h1 className="text-lg font-semibold">{t('search.title')}</h1>;
+}
+
+function Search() {
+  const { t } = useLanguage();
+  const linked = useSearchParams().get('q') ?? '';
+  const [query, setQuery] = useState(linked);
+  const [debounced, setDebounced] = useState(linked.trim());
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +113,7 @@ export default function SearchPage() {
 
   return (
     <div data-testid="search-page" className="flex flex-col gap-4">
-      <h1 className="text-lg font-semibold">{t('search.title')}</h1>
+      <Heading />
       <PageIntro page="search" />
 
       <Card>
@@ -147,5 +154,14 @@ export default function SearchPage() {
         </LensState>
       )}
     </div>
+  );
+}
+
+// useSearchParams() requires a Suspense boundary; the fallback keeps the heading.
+export default function SearchPage() {
+  return (
+    <Suspense fallback={<Heading />}>
+      <Search />
+    </Suspense>
   );
 }

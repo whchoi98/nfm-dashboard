@@ -14,9 +14,9 @@ import { usePolling } from '@/lib/use-polling';
 import AttentionCard from './home/AttentionCard';
 import CollectingCard from './home/CollectingCard';
 import KpiRow from './home/KpiRow';
-import LegacyOverview from './home/LegacyOverview';
 import { useHomeView } from './home/useHomeView';
-import ViewTabs, { HOME_PANEL_ID, homeTabId } from './home/ViewTabs';
+import ViewContent from './home/ViewContent';
+import ViewTabs from './home/ViewTabs';
 
 function Heading() {
   const { t } = useLanguage();
@@ -60,9 +60,7 @@ function Home() {
         error={kpisFailed}
         filtered={filters.namespace !== 'all' || filters.category !== 'all'}
       />
-      <div role="tabpanel" id={HOME_PANEL_ID} aria-labelledby={view ? homeTabId(view) : undefined}>
-        <LegacyOverview traffic={current?.traffic ?? null} trafficError={kpisFailed} />
-      </div>
+      <ViewContent view={view} filters={filters} ready={ready} current={current} kpisFailed={kpisFailed} />
     </div>
   );
 }
