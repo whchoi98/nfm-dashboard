@@ -661,6 +661,7 @@
   "home.basis.fleet": "All traffic",
   "home.basis.fleetHour": "All traffic, last hour",
   "home.basis.fleetLatest": "All traffic, latest snapshot",
+  "home.monitors.unknown": "{n} monitors without availability data",
   "home.excluded.k8s": "{p}% of traffic has no Kubernetes name",
   "home.excluded.instance": "{p}% of traffic has no instance ID",
   "home.excluded.component": "{p}% of traffic passes no listed component",

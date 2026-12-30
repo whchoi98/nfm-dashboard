@@ -30,13 +30,16 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           testId="summary-card-reliability"
           href="/insights?tab=scorecard"
           label={t('overview.summary.reliability')}
-          value={overall ? `${Math.round(overall.score)}/100` : scorecard.data || scorecard.error ? '—' : '…'}
+          // The score counts a missing availability as full, so without one it says nothing.
+          value={overall && availability != null
+            ? `${Math.round(overall.score)}/100`
+            : scorecard.data || scorecard.error ? '—' : '…'}
           sub={
             !overall
               ? undefined
               : t('overview.summary.availability', { p: availability?.toFixed(1) ?? '—' })
           }
-          status={overall ? scoreStatus(overall.score) : undefined}
+          status={overall && availability != null ? scoreStatus(overall.score) : undefined}
           basis={t('home.basis.fleetHour')}
           error={scorecard.error !== null}
         />

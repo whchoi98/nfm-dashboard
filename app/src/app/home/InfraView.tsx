@@ -17,13 +17,24 @@ import RankCard, { useExcludedNote } from './RankCard';
 import SummaryCard from './SummaryCard';
 import type { ViewProps } from './ViewContent';
 
-/** x/y healthy monitors; "—" when no monitor was read. */
-function monitorHealth(monitors: ScorecardResult['monitors']): { value: string; status?: StatStatus } {
-  if (monitors.length === 0) return { value: '—' };
-  const healthy = monitors.filter((m) => m.status === 'ok').length;
+/**
+ * x/y healthy monitors. The scorecard scores a missing availability as full, so a
+ * monitor without one is never counted as healthy; "—" when none has one.
+ */
+function monitorHealth(monitors: ScorecardResult['monitors']): {
+  value: string;
+  status?: StatStatus;
+  unknown: number;
+} {
+  const known = monitors.filter((m) => m.nhiAvailabilityPct !== null);
+  if (known.length === 0) return { value: '—', unknown: 0 };
+  const healthy = known.filter((m) => m.status === 'ok').length;
+  const unknown = monitors.length - known.length;
   return {
     value: `${healthy}/${monitors.length}`,
-    status: healthy === monitors.length ? 'ok' : healthy === 0 ? 'danger' : 'warn',
+    // With some unconfirmed, only a monitor that is not ok gives a verdict.
+    status: healthy === monitors.length ? 'ok' : healthy === known.length ? undefined : healthy === 0 ? 'danger' : 'warn',
+    unknown,
   };
 }
 
@@ -35,7 +46,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
   const pending = error ? '—' : '…';
   const health = scorecard.data
     ? monitorHealth(scorecard.data.monitors)
-    : { value: scorecard.error ? '—' : '…', status: undefined };
+    : { value: scorecard.error ? '—' : '…', status: undefined, unknown: 0 };
   const networkLink = networkWithFilters(filters);
   const unknownAz = excluded('home.excluded.az', data?.az.unknownShare);
 
@@ -70,6 +81,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
           label={t('overview.summary.monitors')}
           value={health.value}
           status={health.status}
+          sub={health.unknown > 0 ? t('home.monitors.unknown', { n: health.unknown }) : undefined}
           basis={t('home.basis.fleetHour')}
           error={scorecard.error !== null}
         />

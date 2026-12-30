@@ -61,8 +61,10 @@ const dnsOn = {
     { key: 'fd00::12', label: 'fd00::12', nxdomain: 1, servfail: 1, total: 50, failRate: 0.04 },
   ],
 };
+const monitor = (name: string, status: string, nhiAvailabilityPct: number | null = 100) =>
+  ({ monitor: name, status, nhiAvailabilityPct });
 const scorecard = {
-  monitors: [{ monitor: 'a', status: 'ok' }, { monitor: 'b', status: 'warn' }, { monitor: 'c', status: 'ok' }],
+  monitors: [monitor('a', 'ok'), monitor('b', 'warn'), monitor('c', 'ok')],
   overall: { availabilityPct: 99.5, score: 82.4 },
 };
 
@@ -445,12 +447,42 @@ describe('empty and period states', () => {
     expect(text('rank-retrans-paths')).toContain('아직 데이터가 없습니다');
   });
 
-  it('shows — for an availability that could not be read', async () => {
-    replies['/api/analytics/scorecard'] = { ...scorecard, overall: { availabilityPct: null, score: 82 } };
+  const monitorCard = async (monitors: unknown[]) => {
+    cleanup();
+    replies['/api/analytics/scorecard'] = { ...scorecard, monitors };
+    await renderHome('/?view=infra');
+    // The label itself holds a status word.
+    return text('summary-card-monitors').replace('모니터 정상', '');
+  };
+
+  it('does not call monitors healthy when no availability was read', async () => {
+    const card_ = await monitorCard([monitor('a', 'ok', null), monitor('b', 'ok', null)]);
+    expect(card_).toContain('—');
+    expect(card_).not.toContain('2/2');
+    expect(card_).not.toContain('정상');
+  });
+
+  it('counts monitors without availability as not confirmed, without a verdict', async () => {
+    const card_ = await monitorCard([monitor('a', 'ok'), monitor('b', 'ok', null), monitor('c', 'ok', null)]);
+    expect(card_).toContain('1/3');
+    expect(card_).toContain('가용성을 확인하지 못한 모니터 2개');
+    for (const word of ['정상', '경고', '심각']) expect(card_).not.toContain(word);
+  });
+
+  it('keeps the status of a monitor that is not ok beside unconfirmed ones', async () => {
+    const card_ = await monitorCard([monitor('a', 'ok'), monitor('b', 'warn'), monitor('c', 'ok', null)]);
+    expect(card_).toContain('1/3');
+    expect(card_).toContain('경고');
+  });
+
+  it('shows no reliability score or status without an availability', async () => {
+    replies['/api/analytics/scorecard'] = { ...scorecard, overall: { availabilityPct: null, score: 100 } };
     await renderHome('/?view=network');
-    expect(text('summary-card-reliability')).toContain('82/100');
+    const card_ = text('summary-card-reliability');
+    expect(card_).not.toContain('100/100');
+    expect(card_).not.toContain('정상');
     // The label stays, so that it is clear which figure is missing.
-    expect(text('summary-card-reliability')).toContain('가용성 —%');
+    expect(card_).toContain('가용성 —%');
   });
 
   it('says that the billed amounts cover the selected range', async () => {

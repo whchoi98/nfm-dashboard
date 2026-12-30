@@ -661,6 +661,7 @@
   "home.basis.fleet": "전체 기준",
   "home.basis.fleetHour": "전체, 최근 1시간",
   "home.basis.fleetLatest": "전체, 최신 집계",
+  "home.monitors.unknown": "가용성을 확인하지 못한 모니터 {n}개",
   "home.excluded.k8s": "쿠버네티스 이름이 없는 전송량 {p}%",
   "home.excluded.instance": "인스턴스 ID가 없는 전송량 {p}%",
   "home.excluded.component": "경유 구성요소가 없는 전송량 {p}%",
