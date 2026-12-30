@@ -4,6 +4,7 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as ecs from 'aws-cdk-lib/aws-ecs';
 import * as ecr from 'aws-cdk-lib/aws-ecr';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
@@ -15,19 +16,21 @@ import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 const VPC_ID = 'vpc-0dfa5610180dfa628'; // cc-on-bedrock-vpc (existing, reuse NAT)
 const CLOUDFRONT_ORIGIN_FACING_PL = 'pl-22a6434b'; // com.amazonaws.global.cloudfront.origin-facing
 const ADMIN_SECRET_NAME = 'nfm-dashboard/cognito-admin'; // created out-of-band (scripts/save-cognito-secret.sh)
+const DOMAIN_NAME = 'nfm.whchoi.net'; // official address: CloudFront alias and login address
+const CERTIFICATE_ID = '7d53182a-2a2a-4225-a319-4f94030561b7'; // existing ACM certificate, us-east-1
 
 /**
  * AppStack: ECR image → ECS Fargate (arm64) behind ALB, fronted by CloudFront,
  * auth via Cognito Hosted UI (public client + PKCE). The Cognito session gate
  * can be temporarily disabled via the `authDisabled` context (ADR-005).
  *
- * Circular-dependency resolution (APP_URL ↔ CloudFront ↔ Cognito ↔ container env):
+ * Circular-dependency resolution (CloudFront ↔ Cognito ↔ container env):
  *   1. ALB is created first (no listener targets yet) — CloudFront only needs its DNS name.
- *   2. CloudFront Distribution references the ALB DNS; its `distributionDomainName`
- *      token becomes APP_URL.
- *   3. The Cognito UserPoolClient callback/logout URLs and the container env both
- *      consume the APP_URL token — no cycle, CloudFormation orders: ALB → Distribution
- *      → (UserPoolClient, TaskDefinition) → Service → Listener/TargetGroup.
+ *   2. CloudFront Distribution references the ALB DNS.
+ *   3. APP_URL (container env) is the fixed alias https://nfm.whchoi.net. The Cognito
+ *      UserPoolClient callback/logout URLs list it first, then the Distribution's
+ *      `distributionDomainName` token — no cycle, CloudFormation orders: ALB → Distribution
+ *      → UserPoolClient → TaskDefinition → Service → Listener/TargetGroup.
  *   4. ORIGIN_VERIFY_SECRET is a Secrets Manager generated secret: stable across
  *      deploys (no synth-time randomness → no task-def/distribution churn), injected
  *      into CloudFront via a CFN dynamic reference and into the container via ECS
@@ -94,8 +97,13 @@ export class AppStack extends cdk.Stack {
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         },
       },
-      httpVersion: cloudfront.HttpVersion.HTTP2_AND_3 });
-    const appUrl = `https://${distribution.distributionDomainName}`;
+      httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
+      domainNames: [DOMAIN_NAME],
+      certificate: acm.Certificate.fromCertificateArn(this, 'Cert',
+        `arn:aws:acm:us-east-1:${this.account}:certificate/${CERTIFICATE_ID}`),
+      minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021 });
+    const appUrl = `https://${DOMAIN_NAME}`;
+    const cloudFrontUrl = `https://${distribution.distributionDomainName}`; // still accepted by Cognito
 
     // ── Cognito ────────────────────────────────────────────────────────────
     const userPool = new cognito.UserPool(this, 'UserPool', {
@@ -116,8 +124,8 @@ export class AppStack extends cdk.Stack {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL],
-        callbackUrls: [`${appUrl}/api/auth/callback`],
-        logoutUrls: [`${appUrl}/login`] } });
+        callbackUrls: [`${appUrl}/api/auth/callback`, `${cloudFrontUrl}/api/auth/callback`],
+        logoutUrls: [`${appUrl}/login`, `${cloudFrontUrl}/login`] } });
 
     // Initial admin user. The password is read INSIDE the Lambda from Secrets
     // Manager (scripts/save-cognito-secret.sh) — it never appears in the template.

@@ -109,3 +109,27 @@ it('Cognito client is a public PKCE client with CloudFront callback URLs', () =>
   t.hasResourceProperties('AWS::Cognito::UserPool', {
     AdminCreateUserConfig: { AllowAdminCreateUserOnly: true } });
 });
+
+// The alias and certificate are live on the distribution: a deploy without them removes them.
+it('CloudFront serves nfm.whchoi.net with the existing us-east-1 certificate', () => {
+  template().hasResourceProperties('AWS::CloudFront::Distribution', { DistributionConfig: Match.objectLike({
+    Aliases: ['nfm.whchoi.net'],
+    ViewerCertificate: {
+      AcmCertificateArn: 'arn:aws:acm:us-east-1:123456789012:certificate/7d53182a-2a2a-4225-a319-4f94030561b7',
+      MinimumProtocolVersion: 'TLSv1.2_2021', SslSupportMethod: 'sni-only' } }) });
+});
+
+it('login lands on nfm.whchoi.net and still accepts the cloudfront.net address', () => {
+  const t = template();
+  const [distributionId] = Object.keys(t.findResources('AWS::CloudFront::Distribution'));
+  const cloudFrontUrl = (path: string) => ({ 'Fn::Join': ['', [
+    'https://', { 'Fn::GetAtt': [distributionId, 'DomainName'] }, path] ] });
+  // Order matters: nfm.whchoi.net first, the distribution's own address second.
+  t.hasResourceProperties('AWS::Cognito::UserPoolClient', {
+    CallbackURLs: ['https://nfm.whchoi.net/api/auth/callback', cloudFrontUrl('/api/auth/callback')],
+    LogoutURLs: ['https://nfm.whchoi.net/login', cloudFrontUrl('/login')] });
+  const td = Object.values(t.findResources('AWS::ECS::TaskDefinition'))[0];
+  const env: Array<{ Name: string; Value?: unknown }> = td.Properties.ContainerDefinitions[0].Environment;
+  expect(env.find((e) => e.Name === 'APP_URL')?.Value).toBe('https://nfm.whchoi.net');
+  t.hasOutput('AppUrl', { Value: 'https://nfm.whchoi.net' });
+});
