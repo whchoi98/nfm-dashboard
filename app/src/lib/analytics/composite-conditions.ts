@@ -11,6 +11,8 @@ export interface CompositeRow {
   label: string;
   conditions: string[];
   severity: 'critical' | 'warn';
+  retransRate: number;
+  volumeDeltaPct: number;
 }
 
 /**
@@ -58,7 +60,8 @@ export function compositeConditions(current: FlowEdge[], prior: FlowEdge[]): Com
     if (rr > RETRANS_RATE_DANGER) conditions.push(`retrans ${rr.toFixed(1)}/GB`);
     if (drop.has(label)) conditions.push(`volume ${drop.get(label)!.toFixed(0)}%`);
     if (conditions.length >= 2) {
-      rows.push({ label, conditions, severity: rr > 2 * RETRANS_RATE_DANGER ? 'critical' : 'warn' });
+      rows.push({ label, conditions, severity: rr > 2 * RETRANS_RATE_DANGER ? 'critical' : 'warn',
+        retransRate: rr, volumeDeltaPct: drop.get(label) ?? 0 });
     }
   }
   return rows.sort((x, y) => y.conditions.length - x.conditions.length || x.label.localeCompare(y.label));

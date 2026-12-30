@@ -1,0 +1,176 @@
+// "Needs attention now" for the operations home. Pure functions, no I/O.
+// /api/attention runs attentionItems; browser code merges the result with the
+// alerts feed through buildAttentionView, so only types may be imported from
+// server modules (cw-alarms, cw-metrics, ddb).
+import type { AlertEvent } from '../alerts';
+import type { AlarmState } from '../cw-alarms';
+import type { EndpointInfo, FlowEdge, MetricName } from '../types';
+import { entityKey, RETRANS_RATE_DANGER } from './aggregate';
+import { detectAnomalies, type AnomalyOpts } from './anomalies';
+import { compositeConditions } from './composite-conditions';
+import { entityRef, type EntityRef, type EntityRefKind } from './entity-ranking';
+
+export type AttentionSignalKind = 'retrans' | 'timeout' | 'spike' | 'missing' | 'composite' | 'alarm' | 'nhi';
+export interface AttentionSignal {
+  kind: AttentionSignalKind; metric: MetricName | null; severity: 'critical' | 'warn';
+  value: number | null; baseline: number | null; changePct: number | null;
+}
+export interface AttentionItem {
+  key: string; name: string; kind: EntityRefKind | 'alarm' | 'monitor'; namespace: string | null;
+  severity: 'critical' | 'warn'; magnitude: number; signals: AttentionSignal[];
+}
+
+/** Bytes an entity must have moved in the prior window for its absence to be reported. */
+export const MISSING_MIN_BYTES = 50e6;
+
+const SEVERITY_RANK = { critical: 0, warn: 1 };
+
+const byUrgency = (x: AttentionItem, y: AttentionItem) =>
+  SEVERITY_RANK[x.severity] - SEVERITY_RANK[y.severity] ||
+  y.signals.length - x.signals.length ||
+  y.magnitude - x.magnitude ||
+  x.name.localeCompare(y.name) ||
+  x.key.localeCompare(y.key);
+
+/** When one label stands for several refs, the most specific kind wins. */
+const KIND_RANK: Record<EntityRefKind, number> = { service: 0, pod: 1, instance: 2, ip: 3, unknown: 4 };
+
+/**
+ * The lenses label endpoints by entityKey(e, 'service'), which knows no instance
+ * ID. Built over both windows: flows of one endpoint do not all carry the ID.
+ * The 'unknown' label is left out, as it lumps unrelated endpoints together.
+ */
+function refsByLabel(flows: FlowEdge[]): Map<string, EntityRef> {
+  const refs = new Map<string, EntityRef>();
+  for (const f of flows) {
+    for (const e of [f.a, f.b]) {
+      const label = entityKey(e, 'service');
+      if (label === 'unknown') continue;
+      const ref = entityRef(e);
+      const kept = refs.get(label);
+      if (!kept || KIND_RANK[ref.kind] < KIND_RANK[kept.kind]) refs.set(label, ref);
+    }
+  }
+  return refs;
+}
+
+/** Bytes per entity; a flow counts once per entity. */
+function bytesByRef(flows: FlowEdge[], refOf: (e: EndpointInfo) => EntityRef | undefined): Map<string, number> {
+  const bytes = new Map<string, number>();
+  for (const f of flows) {
+    if (f.metric !== 'DATA_TRANSFERRED') continue;
+    for (const key of new Set([refOf(f.a)?.key, refOf(f.b)?.key])) {
+      if (key) bytes.set(key, (bytes.get(key) ?? 0) + f.value);
+    }
+  }
+  return bytes;
+}
+
+/** How far past its bar a signal is, to compare signals of different kinds. */
+function magnitudeOf(s: AttentionSignal): number {
+  const value = s.value ?? 0;
+  const baseline = s.baseline ?? 0;
+  return s.kind === 'missing' ? baseline / MISSING_MIN_BYTES : value / Math.max(baseline, 1e-9);
+}
+
+/** Entities that broke a threshold, spiked, met composite conditions or stopped being observed. */
+export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: AnomalyOpts): AttentionItem[] {
+  const refs = refsByLabel([...current, ...prior]);
+  const items = new Map<string, AttentionItem>();
+
+  const add = (ref: EntityRef | undefined, signal: AttentionSignal) => {
+    if (!ref) return;
+    let item = items.get(ref.key);
+    if (!item) {
+      item = { ...ref, severity: 'warn', magnitude: 0, signals: [] };
+      items.set(ref.key, item);
+    }
+    // Several labels can be one entity (an instance with two IPs).
+    const same = item.signals.findIndex((s) => s.kind === signal.kind && s.metric === signal.metric);
+    if (same < 0) item.signals.push(signal);
+    else if (magnitudeOf(signal) > magnitudeOf(item.signals[same])) item.signals[same] = signal;
+    if (signal.severity === 'critical') item.severity = 'critical';
+    item.magnitude = Math.max(item.magnitude, magnitudeOf(signal));
+  };
+
+  for (const a of detectAnomalies(current, prior, opts)) {
+    add(refs.get(a.label), {
+      kind: a.kind, metric: a.metric, severity: a.severity, value: a.value, baseline: a.baseline,
+      // A spike requires a prior above 0.
+      changePct: a.kind === 'spike' ? ((a.value - a.baseline) / a.baseline) * 100 : null,
+    });
+  }
+  for (const row of compositeConditions(current, prior)) {
+    add(refs.get(row.label), {
+      kind: 'composite', metric: null, severity: row.severity,
+      value: row.retransRate, baseline: RETRANS_RATE_DANGER, changePct: row.volumeDeltaPct,
+    });
+  }
+
+  // An empty current window means collection stopped, not that everything vanished.
+  if (current.length > 0) {
+    const refOf = (e: EndpointInfo) => refs.get(entityKey(e, 'service'));
+    const now = bytesByRef(current, refOf);
+    const before = bytesByRef(prior, refOf);
+    for (const ref of new Map([...refs.values()].map((r) => [r.key, r])).values()) {
+      // Pod names change on a rollout and IPs are reused, so their absence says nothing.
+      if (ref.kind !== 'service' && ref.kind !== 'instance') continue;
+      const baseline = before.get(ref.key) ?? 0;
+      if (baseline < MISSING_MIN_BYTES || (now.get(ref.key) ?? 0) > 0) continue;
+      add(ref, { kind: 'missing', metric: 'DATA_TRANSFERRED', severity: 'warn', value: 0, baseline, changePct: -100 });
+    }
+  }
+
+  return [...items.values()].sort(byUrgency);
+}
+
+export interface AlertsPayload { alarms: AlarmState[]; events: AlertEvent[]; unavailable: string[] }
+export type SourceState = 'loading' | 'ok' | 'failed';
+export interface AttentionView {
+  items: AttentionItem[]; hidden: number;
+  /** 'empty' only when every source was checked and nothing was hidden. */
+  notice: 'loading' | 'empty' | 'stale' | 'failed' | null;
+  alertsFailed: boolean;
+}
+
+/** An ALARM alarm or a degraded monitor: critical, and above any measured magnitude. */
+function alertItem(kind: 'alarm' | 'monitor', name: string): AttentionItem {
+  return {
+    key: `${kind}:${name}`, name, kind, namespace: null, severity: 'critical', magnitude: Number.MAX_SAFE_INTEGER,
+    signals: [{ kind: kind === 'alarm' ? 'alarm' : 'nhi', metric: null, severity: 'critical',
+      value: null, baseline: null, changePct: null }],
+  };
+}
+
+/** What the list shows, given how far each of its three sources got. */
+export function buildAttentionView(input: {
+  flow: { state: SourceState; items: AttentionItem[] };
+  alerts: { state: SourceState; data: AlertsPayload | null };
+  status: { state: SourceState; stale: boolean };
+  namespace: string;
+}): AttentionView {
+  const { flow, alerts, status, namespace } = input;
+  const stale = status.state === 'ok' && status.stale;
+  // Held back while the status loads: they would vanish again if collection is delayed.
+  const current = stale || status.state === 'loading' ? [] : flow.items;
+  const shown = namespace === 'all' ? current : current.filter((i) => i.namespace === namespace);
+  const hidden = current.length - shown.length;
+  const alarms = (alerts.data?.alarms ?? [])
+    .filter((a) => a.stateValue === 'ALARM').map((a) => alertItem('alarm', a.name));
+  const monitors = (alerts.data?.events ?? [])
+    .filter((e) => e.kind === 'nhi').map((e) => alertItem('monitor', e.detail));
+  const items = [...alarms, ...monitors, ...shown].sort(byUrgency);
+  const alertsFailed = alerts.state === 'failed' || (alerts.data?.unavailable.length ?? 0) > 0;
+
+  const notice = ((): AttentionView['notice'] => {
+    if (flow.state === 'failed') return 'failed';
+    if (stale) return 'stale';
+    if (flow.state === 'loading' || status.state === 'loading') return 'loading';
+    if (items.length > 0) return null;
+    if (alerts.state === 'loading') return 'loading';
+    if (status.state === 'failed') return 'failed';
+    return hidden === 0 && !alertsFailed ? 'empty' : null;
+  })();
+
+  return { items, hidden, notice, alertsFailed };
+}

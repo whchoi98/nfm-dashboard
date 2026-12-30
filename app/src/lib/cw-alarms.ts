@@ -25,12 +25,13 @@ function toStateValue(v: string | undefined): AlarmState['stateValue'] {
 
 /**
  * All `nfm-dashboard-*` CloudWatch alarms with their current state.
- * NEVER throws — any failure (missing IAM, region issues, throttling)
- * degrades to [] so the alerts route can still serve derived events.
+ * NEVER throws — any failure (missing IAM, region issues, throttling) gives
+ * ok: false with the alarms read so far, so the alerts route can still serve
+ * derived events and an ALARM from an earlier page is not lost.
  */
-export async function getAlarms(): Promise<AlarmState[]> {
+export async function readAlarms(): Promise<{ alarms: AlarmState[]; ok: boolean }> {
+  const alarms: AlarmState[] = [];
   try {
-    const alarms: AlarmState[] = [];
     let nextToken: string | undefined;
     do {
       const res = await cw().send(
@@ -48,9 +49,9 @@ export async function getAlarms(): Promise<AlarmState[]> {
       }
       nextToken = res.NextToken;
     } while (nextToken);
-    return alarms;
+    return { alarms, ok: true };
   } catch (e) {
-    console.error('[cw-alarms] DescribeAlarms failed; returning []', e);
-    return [];
+    console.error('[cw-alarms] DescribeAlarms failed', e);
+    return { alarms, ok: false };
   }
 }

@@ -63,6 +63,7 @@ function moversFor(
   prior: FlowEdge[],
   metric: MetricName,
   topN: number,
+  accept: (key: string) => boolean,
 ): Mover[] {
   const cur = sumsByEntity(current, metric);
   const pri = sumsByEntity(prior, metric);
@@ -71,6 +72,7 @@ function moversFor(
     const c = cur.get(key) ?? 0;
     const p = pri.get(key) ?? 0;
     if (c === 0 && p === 0) continue; // nothing observed in either window
+    if (!accept(key)) continue; // before the cut, so rejected keys take no top-N slot
     movers.push({
       key,
       label: key,
@@ -114,15 +116,16 @@ function silentMovers(lists: Mover[][]): Mover[] {
 export function moversLens(
   current: FlowEdge[],
   prior: FlowEdge[],
-  opts?: { topN?: number },
+  opts?: { topN?: number; accept?: (key: string) => boolean },
 ): MoversResult {
   const topN =
     opts?.topN && Number.isFinite(opts.topN) && opts.topN > 0
       ? Math.floor(opts.topN)
       : DEFAULT_TOP_N;
-  const dataTransferred = moversFor(current, prior, 'DATA_TRANSFERRED', topN);
-  const retransmissions = moversFor(current, prior, 'RETRANSMISSIONS', topN);
-  const timeouts = moversFor(current, prior, 'TIMEOUTS', topN);
+  const accept = opts?.accept ?? (() => true);
+  const dataTransferred = moversFor(current, prior, 'DATA_TRANSFERRED', topN, accept);
+  const retransmissions = moversFor(current, prior, 'RETRANSMISSIONS', topN, accept);
+  const timeouts = moversFor(current, prior, 'TIMEOUTS', topN, accept);
   return {
     dataTransferred,
     retransmissions,

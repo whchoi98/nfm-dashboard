@@ -23,6 +23,8 @@ describe('CompositeConditions', () => {
         label: 'ecommerce/cart-svc',
         conditions: ['retrans 25.0/GB', 'volume -80%'],
         severity: 'critical',
+        retransRate: 25,
+        volumeDeltaPct: -80,
       },
     ];
     wrap(rows);
@@ -39,7 +41,8 @@ describe('CompositeConditions', () => {
 
   it('renders a warn-severity row with its own text label', () => {
     const rows: CompositeRow[] = [
-      { label: 'ns/svc', conditions: ['retrans 12.0/GB', 'volume -55%'], severity: 'warn' },
+      { label: 'ns/svc', conditions: ['retrans 12.0/GB', 'volume -55%'], severity: 'warn',
+        retransRate: 12, volumeDeltaPct: -55 },
     ];
     wrap(rows);
     expect(screen.getByText('경고')).toBeTruthy(); // alerts.severity.warn (ko)

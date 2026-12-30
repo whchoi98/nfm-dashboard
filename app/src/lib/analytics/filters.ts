@@ -67,6 +67,12 @@ function bucketsFrom(url: URL): number {
     : DEFAULT_BUCKETS;
 }
 
+/** Positive-finite query number; anything else falls back to the lens default. */
+export function positiveParam(url: URL, name: string, fallback: number): number {
+  const raw = Number(url.searchParams.get(name));
+  return Number.isFinite(raw) && raw > 0 ? raw : fallback;
+}
+
 /**
  * Parse `?buckets=` for the /api/analytics/* flow routes: valid values are
  * floored and clamped to [1, 2016]; missing/NaN/<1 falls back to 12 (1h).

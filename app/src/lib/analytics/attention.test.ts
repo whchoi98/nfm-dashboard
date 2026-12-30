@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest';
+import type { AlertEvent } from '../alerts';
+import type { FlowEdge } from '../types';
+import {
+  attentionItems, buildAttentionView, MISSING_MIN_BYTES, type AlertsPayload, type AttentionItem,
+} from './attention';
+
+const OPTS = { retransThreshold: 10, timeoutThreshold: 5, sigma: 3 };
+
+function flow(over: Partial<FlowEdge>): FlowEdge {
+  return {
+    edgeHash: 'h', monitor: 'm', metric: 'DATA_TRANSFERRED', category: 'INTRA_AZ',
+    bucket: 'b1', value: 0, unit: 'Bytes', a: {}, b: {}, traversedConstructs: [],
+    ...over,
+  } as FlowEdge;
+}
+
+const svc = (name: string, ns = 'shop') => ({ podNamespace: ns, serviceName: name });
+const bytes = (a: FlowEdge['a'], value: number) => flow({ value, a, b: a });
+const retrans = (a: FlowEdge['a'], value: number) =>
+  flow({ metric: 'RETRANSMISSIONS', unit: 'Count', value, a, b: a });
+/** Keeps the current window non-empty without producing a signal. */
+const alive = bytes(svc('alive'), 1);
+
+describe('attentionItems', () => {
+  it('merges retrans + composite of one service into one item with 2 signals', () => {
+    const items = attentionItems(
+      [bytes(svc('cart'), 1e9), retrans(svc('cart'), 15)],
+      [bytes(svc('cart'), 4e9)],
+      OPTS,
+    );
+    expect(items).toEqual([{
+      key: 'service:shop/cart', name: 'shop/cart', kind: 'service', namespace: 'shop',
+      severity: 'warn', magnitude: 1.5,
+      signals: [
+        { kind: 'retrans', metric: 'RETRANSMISSIONS', severity: 'warn', value: 15, baseline: 10, changePct: null },
+        { kind: 'composite', metric: null, severity: 'warn', value: 15, baseline: 10, changePct: -75 },
+      ],
+    }]);
+  });
+
+  it('reports a spike with its relative change', () => {
+    const items = attentionItems([bytes(svc('cart'), 400e6)], [bytes(svc('cart'), 100e6)], OPTS);
+    expect(items[0]).toMatchObject({ severity: 'warn', magnitude: 4, signals: [
+      { kind: 'spike', metric: 'DATA_TRANSFERRED', value: 400e6, baseline: 100e6, changePct: 300 },
+    ] });
+  });
+
+  it('orders by severity, then signal count, then magnitude, then name', () => {
+    const one = (name: string, events: number) => [bytes(svc(name), 1e9), retrans(svc(name), events)];
+    const current = [
+      ...one('b-warn', 12), ...one('a-warn', 12), ...one('big-warn', 18), ...one('crit', 25),
+      ...one('two', 11), flow({ metric: 'TIMEOUTS', value: 6, a: svc('two'), b: svc('two') }),
+    ];
+    expect(attentionItems(current, [], OPTS).map((i) => i.name))
+      .toEqual(['shop/crit', 'shop/two', 'shop/big-warn', 'shop/a-warn', 'shop/b-warn']);
+  });
+
+  it('missing: a service with 60 MB before and 0 now is a warn item with value 0 and baseline 60e6', () => {
+    const items = attentionItems([alive], [bytes(svc('gone'), 60e6)], OPTS);
+    expect(items).toEqual([{
+      key: 'service:shop/gone', name: 'shop/gone', kind: 'service', namespace: 'shop',
+      severity: 'warn', magnitude: 60e6 / MISSING_MIN_BYTES,
+      signals: [{ kind: 'missing', metric: 'DATA_TRANSFERRED', severity: 'warn',
+        value: 0, baseline: 60e6, changePct: -100 }],
+    }]);
+  });
+
+  it('missing: 49 MB before is not reported', () => {
+    expect(MISSING_MIN_BYTES).toBe(50e6);
+    expect(attentionItems([alive], [bytes(svc('gone'), 49e6)], OPTS)).toEqual([]);
+  });
+
+  it('missing: a pod renamed by a rollout and a vanished IP are not reported', () => {
+    const pod = (name: string) => ({ podNamespace: 'shop', podName: name });
+    const current = [bytes(pod('cart-new'), 60e6)];
+    const prior = [bytes(pod('cart-old'), 60e6), bytes({ ip: '10.0.0.9' }, 60e6)];
+    expect(attentionItems(current, prior, OPTS)).toEqual([]);
+  });
+
+  it('missing: an instance whose current flows carry only its IP is not reported', () => {
+    const prior = [bytes({ instanceId: 'i-1', ip: '10.0.0.1' }, 60e6)];
+    expect(attentionItems([bytes({ ip: '10.0.0.1' }, 1e6)], prior, OPTS)).toEqual([]);
+    expect(attentionItems([alive], prior, OPTS).map((i) => i.key)).toEqual(['instance:i-1']);
+  });
+
+  it('missing: nothing is reported when the current window holds no flow', () => {
+    expect(attentionItems([], [bytes(svc('gone'), 60e6)], OPTS)).toEqual([]);
+  });
+
+  it('missing: a service whose bytes continue while retransmissions stop is not reported', () => {
+    expect(attentionItems(
+      [bytes(svc('cart'), 60e6)],
+      [bytes(svc('cart'), 60e6), retrans(svc('cart'), 50)],
+      OPTS,
+    )).toEqual([]);
+  });
+
+  it('an instance with two IPs is one item and keeps the larger of two retrans signals', () => {
+    const at = (ip: string) => ({ instanceId: 'i-1', ip });
+    const items = attentionItems([
+      bytes(at('10.0.0.1'), 1e9), retrans(at('10.0.0.1'), 15),
+      bytes(at('10.0.0.2'), 1e9), retrans(at('10.0.0.2'), 40),
+    ], [], OPTS);
+    expect(items).toEqual([{
+      key: 'instance:i-1', name: 'i-1', kind: 'instance', namespace: null,
+      severity: 'critical', magnitude: 4,
+      signals: [{ kind: 'retrans', metric: 'RETRANSMISSIONS', severity: 'critical',
+        value: 40, baseline: 10, changePct: null }],
+    }]);
+  });
+
+  it('names never start with "unknown/"', () => {
+    const current = [
+      bytes({ ip: '10.0.0.1' }, 1e9), retrans({ ip: '10.0.0.1' }, 30),
+      // No name and no IP: not an entity anyone could look into.
+      bytes({ az: 'az1' }, 1e9), retrans({ az: 'az1' }, 30),
+    ];
+    expect(attentionItems(current, [], OPTS).map((i) => i.name)).toEqual(['10.0.0.1']);
+  });
+
+  it('prior 0 gives no NaN or Infinity in any field', () => {
+    const items = attentionItems(
+      [bytes(svc('new'), 1e9), retrans(svc('new'), 30), retrans(svc('nobytes'), 30)],
+      [bytes(svc('new'), 0), retrans(svc('new'), 0)],
+      OPTS,
+    );
+    expect(items).toHaveLength(1);
+    const numbers = [items[0].magnitude, ...items[0].signals.flatMap((s) => [s.value, s.baseline, s.changePct])]
+      .filter((n) => n !== null);
+    expect(numbers.every(Number.isFinite)).toBe(true);
+  });
+});
+
+const flowItem = (name: string, namespace: string | null, over: Partial<AttentionItem> = {}): AttentionItem => ({
+  key: `service:${name}`, name, kind: 'service', namespace, severity: 'warn', magnitude: 2,
+  signals: [{ kind: 'retrans', metric: 'RETRANSMISSIONS', severity: 'warn', value: 20, baseline: 10, changePct: null }],
+  ...over,
+});
+const event = (kind: AlertEvent['kind'], detail: string): AlertEvent =>
+  ({ id: `${kind}:${detail}`, severity: 'critical', kind, title: 't', detail, ts: 'now' });
+const payload = (over: Partial<AlertsPayload> = {}): AlertsPayload =>
+  ({ alarms: [], events: [], unavailable: [], ...over });
+const alarming = payload({ alarms: [{ name: 'nfm-dashboard-x', stateValue: 'ALARM' }] });
+
+type Input = Parameters<typeof buildAttentionView>[0];
+const view = (over: Partial<Input> = {}) => buildAttentionView({
+  flow: { state: 'ok', items: [] },
+  alerts: { state: 'ok', data: payload() },
+  status: { state: 'ok', stale: false },
+  namespace: 'all',
+  ...over,
+});
+const two = [flowItem('shop/cart', 'shop'), flowItem('pay/api', 'pay')];
+
+describe('buildAttentionView', () => {
+  it('adds ALARM alarms and nhi events as critical items; OK and INSUFFICIENT_DATA are ignored', () => {
+    const data = payload({
+      alarms: [
+        { name: 'nfm-dashboard-x', stateValue: 'ALARM' },
+        { name: 'nfm-dashboard-ok', stateValue: 'OK' },
+        { name: 'nfm-dashboard-nodata', stateValue: 'INSUFFICIENT_DATA' },
+      ],
+      events: [event('nhi', 'mon-a'), event('breach', 'shop/cart')],
+    });
+    const signal = { metric: null, severity: 'critical', value: null, baseline: null, changePct: null };
+    const base = { namespace: null, severity: 'critical', magnitude: Number.MAX_SAFE_INTEGER };
+    expect(view({ alerts: { state: 'ok', data } }).items).toEqual([
+      { ...base, key: 'monitor:mon-a', name: 'mon-a', kind: 'monitor', signals: [{ ...signal, kind: 'nhi' }] },
+      { ...base, key: 'alarm:nfm-dashboard-x', name: 'nfm-dashboard-x', kind: 'alarm',
+        signals: [{ ...signal, kind: 'alarm' }] },
+    ]);
+  });
+
+  it('orders alarm and flow items with the same comparator as attentionItems', () => {
+    const signal = two[0].signals[0];
+    const many = flowItem('shop/many', 'shop', { severity: 'critical', signals: [signal, signal] });
+    const out = view({
+      flow: { state: 'ok', items: [two[0], many] }, alerts: { state: 'ok', data: alarming },
+    });
+    expect(out.items.map((i) => i.name)).toEqual(['shop/many', 'nfm-dashboard-x', 'shop/cart']);
+    expect(out.notice).toBeNull();
+  });
+
+  it('namespace filter hides other namespaces and counts them; alarms and monitors stay visible', () => {
+    const out = view({
+      flow: { state: 'ok', items: [...two, flowItem('10.0.0.1', null)] },
+      alerts: { state: 'ok', data: alarming },
+      namespace: 'shop',
+    });
+    expect(out.items.map((i) => i.name)).toEqual(['nfm-dashboard-x', 'shop/cart']);
+    expect(out.hidden).toBe(2);
+  });
+
+  it('stale collection drops flow items, keeps alarms, notice is stale', () => {
+    const out = view({
+      flow: { state: 'ok', items: two }, alerts: { state: 'ok', data: alarming },
+      status: { state: 'ok', stale: true }, namespace: 'shop',
+    });
+    expect(out.items.map((i) => i.name)).toEqual(['nfm-dashboard-x']);
+    expect(out).toMatchObject({ hidden: 0, notice: 'stale' });
+  });
+
+  it('flow failed → notice failed, never empty', () => {
+    expect(view({ flow: { state: 'failed', items: [] } }).notice).toBe('failed');
+  });
+
+  it('loading flows or status shows loading; flow items wait for the status, alarms do not', () => {
+    expect(view({ flow: { state: 'loading', items: [] } }).notice).toBe('loading');
+    const out = view({
+      flow: { state: 'ok', items: two }, alerts: { state: 'ok', data: alarming },
+      status: { state: 'loading', stale: false }, namespace: 'shop',
+    });
+    expect(out.items.map((i) => i.name)).toEqual(['nfm-dashboard-x']);
+    expect(out).toMatchObject({ hidden: 0, notice: 'loading' });
+  });
+
+  it('no visible item while alerts load → notice loading', () => {
+    expect(view({ alerts: { state: 'loading', data: null } }).notice).toBe('loading');
+  });
+
+  it('status failed with no items → notice failed', () => {
+    expect(view({ status: { state: 'failed', stale: false } }).notice).toBe('failed');
+    const out = view({ flow: { state: 'ok', items: two }, status: { state: 'failed', stale: false } });
+    expect(out.items).toHaveLength(2);
+    expect(out.notice).toBeNull();
+  });
+
+  it('alerts failed or a non-empty unavailable → alertsFailed true and notice is not empty', () => {
+    const failed = view({ alerts: { state: 'failed', data: null } });
+    expect(failed).toMatchObject({ alertsFailed: true, notice: null });
+    const partial = view({ alerts: { state: 'ok', data: payload({ unavailable: ['metrics'] }) } });
+    expect(partial).toMatchObject({ alertsFailed: true, notice: null });
+  });
+
+  it('all ok and nothing hidden → notice empty', () => {
+    expect(view()).toEqual({ items: [], hidden: 0, notice: 'empty', alertsFailed: false });
+  });
+
+  it('hidden > 0 and no visible items → notice is not empty', () => {
+    expect(view({ flow: { state: 'ok', items: two }, namespace: 'none' }))
+      .toMatchObject({ items: [], hidden: 2, notice: null });
+  });
+});
