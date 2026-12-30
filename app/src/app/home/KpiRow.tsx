@@ -32,7 +32,7 @@ export default function KpiRow({
     key: OverviewKpiKey,
     format: (v: number) => string,
     thresholds?: [number, number],
-    unit?: string,
+    detail?: string,
   ) => {
     const kpi = data?.kpis[key];
     const value = kpi?.value ?? null;
@@ -41,7 +41,7 @@ export default function KpiRow({
         testId={`kpi-${key}`}
         label={t(`kpi.${key}`)}
         value={value !== null ? format(value) : data || error ? '—' : '…'}
-        unit={unit}
+        detail={detail}
         deltaPct={kpi?.deltaPct ?? undefined}
         spark={kpi?.spark}
         status={data && thresholds ? kpiStatus(value, ...thresholds, data.buckets) : undefined}

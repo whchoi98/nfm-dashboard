@@ -39,6 +39,7 @@ export default function StatDelta({
   status,
   testId,
   note,
+  detail,
 }: {
   label: string;
   value: string | number;
@@ -50,6 +51,8 @@ export default function StatDelta({
   testId?: string;
   /** A short line under the value, e.g. what it covers. */
   note?: string;
+  /** Further figures next to the label, where their width leaves the trend line beside the value. */
+  detail?: string;
 }) {
   const { t } = useLanguage();
   const effectiveTrend: StatTrend =
@@ -78,6 +81,7 @@ export default function StatDelta({
             label={t(`anomalies.severity.${status === 'danger' ? 'critical' : 'warn'}`)}
           />
         ) : null}
+        {detail ? <span className="font-normal tabular-nums">{detail}</span> : null}
       </p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>

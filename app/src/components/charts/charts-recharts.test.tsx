@@ -24,6 +24,11 @@ function wrap(ui: React.ReactElement) {
 }
 
 describe('StatDelta', () => {
+  it('puts further figures in the label line, so that the trend keeps its room beside the value', () => {
+    wrap(<StatDelta label="RTT" value="23 µs" detail="p50 25 µs · p95 33 µs" />);
+    expect(screen.getByText('p50 25 µs · p95 33 µs').parentElement!.textContent).toContain('RTT');
+  });
+
   it('renders value, delta badge and sparkline', () => {
     wrap(
       <StatDelta
