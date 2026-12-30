@@ -1,6 +1,6 @@
 'use client';
 // How the state and the value of a part read in words, shared by the drawing and the lists.
-import StatusPill from '@/components/cards/StatusPill';
+import StatusMark from '@/components/cards/StatusMark';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { NODES, type NodeId } from '@/lib/system-map/map';
 import type { SegmentState, SegmentText, StepView } from '@/lib/system-map/state';
@@ -30,6 +30,6 @@ export function StateLabel({ state }: { state: SegmentState }) {
   const { t } = useLanguage();
   const status = STATE_STATUS[state];
   return status
-    ? <StatusPill status={status} label={stateWord(t, state)} />
+    ? <StatusMark status={status} label={stateWord(t, state)} />
     : <span className="text-xs text-ink/70 dark:text-white/70">{stateWord(t, state)}</span>;
 }

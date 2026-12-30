@@ -27,7 +27,7 @@ export default function CategoryDonut({
 
   if (!values || total <= 0) {
     return (
-      <div className="flex h-48 items-center justify-center text-sm text-ink/40 dark:text-white/40">
+      <div className="flex h-48 items-center justify-center text-sm text-muted">
         {t('chart.empty')}
       </div>
     );
@@ -84,11 +84,11 @@ export default function CategoryDonut({
               aria-hidden
             />
             {/* min-w-0 lets long names wrap instead of pushing the numbers out of the card */}
-            <span className="min-w-0 text-ink/70 dark:text-white/70">{d.name}</span>
+            <span className="min-w-0 text-secondary">{d.name}</span>
             <span className="ml-auto shrink-0 font-semibold tabular-nums text-ink dark:text-white">
               {total > 0 ? `${((d.value / total) * 100).toFixed(1)}%` : '—'}
             </span>
-            <span className="w-16 shrink-0 text-right tabular-nums text-ink/50 dark:text-white/50">
+            <span className="w-16 shrink-0 text-right tabular-nums text-muted">
               {valueFormatter(d.value)}
             </span>
           </li>

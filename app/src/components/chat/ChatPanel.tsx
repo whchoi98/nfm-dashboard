@@ -306,7 +306,7 @@ export default function ChatPanel({
         >
           {messages.length === 0 && !streaming ? (
             <div className="flex flex-col items-center gap-4 px-2 pt-8">
-              <p className="text-center text-sm text-ink/40 dark:text-white/40">
+              <p className="text-center text-sm text-muted">
                 {t('chat.empty')}
               </p>
               <div data-testid="chat-suggestions" className="flex w-full max-w-md flex-col gap-2">
@@ -315,7 +315,7 @@ export default function ChatPanel({
                     key={key}
                     type="button"
                     onClick={() => send(t(key))}
-                    className="rounded-card border border-black/10 bg-surface px-3.5 py-2.5 text-left text-[13px] leading-snug text-ink/80 transition-colors hover:border-chartViolet/50 hover:text-ink dark:border-white/10 dark:bg-white/5 dark:text-white/70 dark:hover:border-chartViolet/50 dark:hover:text-white"
+                    className="rounded-card border border-black/10 bg-surface px-3.5 py-2.5 text-left text-[13px] leading-snug text-secondary transition-colors hover:border-chartViolet/50 hover:text-ink dark:border-white/10 dark:bg-white/5 dark:hover:border-chartViolet/50 dark:hover:text-white"
                   >
                     {t(key)}
                   </button>
@@ -330,9 +330,9 @@ export default function ChatPanel({
             <div className="flex justify-start">
               <span
                 data-testid="chat-status"
-                className="inline-flex items-center gap-1.5 rounded-full bg-accentBlue px-2.5 py-1 text-[11px] font-medium text-ink"
+                className="inline-flex items-center gap-1.5 rounded-full bg-accentBlue px-2.5 py-1 text-xs font-medium text-ink"
               >
-                <Loader2 size={12} className="animate-spin" aria-hidden />
+                <Loader2 size={12} strokeWidth={1.5} className="animate-spin" aria-hidden />
                 {stageLabel}
                 <Elapsed />
               </span>
@@ -351,7 +351,7 @@ export default function ChatPanel({
                 onClick={retry}
                 className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-500/30 px-2.5 py-1 text-xs font-medium transition-colors hover:bg-red-500/15"
               >
-                <RotateCcw size={12} aria-hidden />
+                <RotateCcw size={12} strokeWidth={1.5} aria-hidden />
                 {t('chat.retry')}
               </button>
             </div>
@@ -369,7 +369,7 @@ export default function ChatPanel({
                   key={q}
                   type="button"
                   onClick={() => send(q)}
-                  className="rounded-full border border-chartViolet/40 bg-chartViolet/10 px-3 py-1.5 text-left text-xs leading-snug text-ink/80 transition-colors hover:bg-chartViolet/20 dark:text-white/80 dark:hover:text-white"
+                  className="rounded-full border border-chartViolet/40 bg-chartViolet/10 px-3 py-1.5 text-left text-xs leading-snug text-secondary transition-colors hover:bg-chartViolet/20 dark:hover:text-white"
                 >
                   {q}
                 </button>
@@ -385,7 +385,7 @@ export default function ChatPanel({
             onClick={jumpToBottom}
             className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border border-black/10 bg-white px-3 py-1.5 text-xs font-medium text-ink shadow-md transition-colors hover:bg-surface dark:border-white/15 dark:bg-ink dark:text-white dark:hover:bg-white/10"
           >
-            <ArrowDown size={12} aria-hidden />
+            <ArrowDown size={12} strokeWidth={1.5} aria-hidden />
             {t('chat.scrollToBottom')}
           </button>
         ) : null}
@@ -395,7 +395,7 @@ export default function ChatPanel({
       <div role="status">
         {draftKept ? (
           <p
-            className={`border-t border-black/5 pt-2 text-xs text-ink/60 dark:border-white/10 dark:text-white/60 ${compact ? 'px-3' : 'px-4'}`}
+            className={`border-t border-black/5 pt-2 text-xs text-muted dark:border-white/10 ${compact ? 'px-3' : 'px-4'}`}
           >
             {t('chat.draftKept')}
           </p>
@@ -441,7 +441,7 @@ export default function ChatPanel({
             title={t('chat.stop')}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-ink text-white transition-opacity hover:opacity-90 dark:bg-white dark:text-ink"
           >
-            <Square size={14} aria-hidden />
+            <Square size={16} strokeWidth={1.5} aria-hidden />
           </button>
         ) : (
           <button
@@ -452,7 +452,7 @@ export default function ChatPanel({
             title={t('chat.send')}
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-ink text-white transition-opacity hover:opacity-90 disabled:opacity-40 dark:bg-white dark:text-ink"
           >
-            <Send size={16} aria-hidden />
+            <Send size={16} strokeWidth={1.5} aria-hidden />
           </button>
         )}
       </form>

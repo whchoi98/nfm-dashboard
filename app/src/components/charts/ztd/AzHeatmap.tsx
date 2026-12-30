@@ -17,7 +17,7 @@ export default function AzHeatmap({
   const { t } = useLanguage();
   if (cells.length === 0) {
     return (
-      <p className="ui-empty flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
+      <p className="ui-empty flex h-32 items-center justify-center text-sm text-muted">
         {t('chart.empty')}
       </p>
     );
@@ -34,7 +34,7 @@ export default function AzHeatmap({
       // The library joins the two zones with a middle dot in its own tooltip.
       tooltip={({ datum }) => datum && (
         <span data-testid="az-heatmap-tip">
-          <span className="block opacity-70">{`${datum.a}, ${datum.b}`}</span>
+          <span className="block opacity-80">{`${datum.a}, ${datum.b}`}</span>
           <span className="block font-semibold">{formatBytes(datum.bytes)}</span>
         </span>
       )}

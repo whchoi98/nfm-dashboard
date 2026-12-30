@@ -49,7 +49,7 @@ export default function FilterBar({
   return (
     <div
       data-testid="filter-bar"
-      className="z-20 flex flex-wrap items-end gap-3 rounded-card bg-surface p-3 md:sticky md:top-14 dark:bg-ink"
+      className="ui-hairline z-20 flex flex-wrap items-end gap-3 rounded-card bg-surface p-3 md:sticky md:top-14 dark:bg-ink"
     >
       {show('range') ? (
         <Select
@@ -105,7 +105,7 @@ export function ResetFiltersButton({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium text-ink/70 underline hover:bg-black/5 dark:text-white/70 dark:hover:bg-white/10"
+      className="min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium text-secondary underline hover:bg-black/5 dark:hover:bg-white/10"
     >
       {t('filter.reset')}
     </button>

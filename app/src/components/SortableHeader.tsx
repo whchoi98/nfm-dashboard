@@ -3,8 +3,7 @@
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { SortState } from '@/lib/use-sortable';
 
-// Dense header typography (Phase 9 polish) — mirrors FlowTable's headCls.
-const headCls = 'text-[11px] font-semibold uppercase tracking-wide text-ink/50 dark:text-white/50';
+const headCls = 'text-xs font-semibold text-muted';
 
 /** A sortable `<th>` for click-to-sort tables (Phase 15 shared primitive).
  *  Renders the `<th>` itself (with `aria-sort`) so callers just drop it into

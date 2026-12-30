@@ -1,6 +1,6 @@
 'use client';
 // How an attention item's severity and signals read, shared by the list and the panel.
-import StatusPill from '@/components/cards/StatusPill';
+import StatusMark from '@/components/cards/StatusMark';
 import type { AttentionSignal } from '@/lib/analytics/attention';
 import { formatAnomalyValue, type Anomaly } from '@/lib/analytics/anomalies';
 import { formatBytes } from '@/lib/format';
@@ -50,6 +50,6 @@ export function signalText(t: T, s: AttentionSignal): string {
 export function Severity({ severity }: { severity: 'critical' | 'warn' }) {
   const { t } = useLanguage();
   return (
-    <StatusPill status={severity === 'critical' ? 'danger' : 'warn'} label={t(`anomalies.severity.${severity}`)} />
+    <StatusMark status={severity === 'critical' ? 'danger' : 'warn'} label={t(`anomalies.severity.${severity}`)} />
   );
 }

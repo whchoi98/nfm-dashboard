@@ -27,13 +27,14 @@ const FLOW_COLUMNS: SortColumn<FlowEdge>[] = [
   { key: 'value', type: 'number', accessor: (f) => f.value },
 ];
 
+/** A category as a colored dot and its name, in the size of the text around it. */
 export function CategoryChip({ category }: { category: string }) {
   const { t } = useLanguage();
   const color = CATEGORY_COLORS[category as DestCategory];
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink/70 dark:bg-white/10 dark:text-white/70">
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-secondary">
       {color ? (
-        <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} aria-hidden />
+        <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />
       ) : null}
       {t(`category.${category}`)}
     </span>
@@ -44,7 +45,7 @@ function Field({ label, value }: { label: string; value?: string | number }) {
   if (value == null || value === '') return null;
   return (
     <div className="flex justify-between gap-3 text-xs">
-      <span className="shrink-0 text-ink/50 dark:text-white/50">{label}</span>
+      <span className="shrink-0 text-muted">{label}</span>
       <span className="break-all text-right font-medium text-ink dark:text-white">{value}</span>
     </div>
   );
@@ -53,8 +54,8 @@ function Field({ label, value }: { label: string; value?: string | number }) {
 function EndpointDetail({ title, e }: { title: string; e: EndpointInfo }) {
   const { t } = useLanguage();
   return (
-    <div className="rounded-card bg-surface p-4 dark:bg-white/5">
-      <p className="mb-2 text-xs font-semibold text-ink/60 dark:text-white/60">{title}</p>
+    <div className="ui-hairline rounded-card p-4">
+      <p className="mb-2 text-xs font-semibold text-muted">{title}</p>
       <div className="flex flex-col gap-1.5">
         <Field label={t('field.pod')} value={e.podName} />
         <Field label={t('field.namespace')} value={e.podNamespace} />
@@ -95,21 +96,15 @@ export function FlowDrawer({ flow, onClose }: { flow: FlowEdge; onClose: () => v
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="flex h-8 w-8 items-center justify-center rounded-card text-ink/60 hover:bg-surface dark:text-white/60 dark:hover:bg-white/10"
+            className="flex h-8 w-8 items-center justify-center rounded-card text-muted hover:bg-surface dark:hover:bg-white/10"
           >
             <X size={16} strokeWidth={1.5} aria-hidden />
           </button>
         </div>
-        <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-secondary">
           <CategoryChip category={flow.category} />
-          <span className="rounded-full bg-accentLav px-2 py-0.5 text-[11px] font-medium text-ink">
-            {t(`metric.${flow.metric}`)}
-          </span>
-          {flow.targetPort != null ? (
-            <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink/70 dark:bg-white/10 dark:text-white/70">
-              :{flow.targetPort}
-            </span>
-          ) : null}
+          <span>{t(`metric.${flow.metric}`)}</span>
+          {flow.targetPort != null ? <span className="tabular-nums">:{flow.targetPort}</span> : null}
         </div>
         <p className="mb-4 text-2xl font-semibold tracking-tight">
           {formatMetricValue(flow.metric, flow.value)}
@@ -122,23 +117,21 @@ export function FlowDrawer({ flow, onClose }: { flow: FlowEdge; onClose: () => v
         </div>
         <div className="flex flex-col gap-3">
           <EndpointDetail title={t('flow.endpointA')} e={flow.a} />
-          <div className="flex justify-center text-ink/40 dark:text-white/40">
+          <div className="flex justify-center text-muted">
             <ArrowDown size={16} strokeWidth={1.5} aria-hidden />
           </div>
           <EndpointDetail title={t('flow.endpointB')} e={flow.b} />
         </div>
         <div className="mt-4">
-          <p className="mb-2 text-xs font-semibold text-ink/60 dark:text-white/60">{t('flow.traversed')}</p>
+          <p className="mb-2 text-xs font-semibold text-muted">{t('flow.traversed')}</p>
           {flow.traversedConstructs?.length ? (
             <ol className="flex flex-col gap-1.5">
               {flow.traversedConstructs.map((c, i) => (
                 <li
                   key={`${c.componentId ?? c.componentArn ?? i}`}
-                  className="flex items-center gap-2 rounded-card bg-surface px-3 py-2 text-xs dark:bg-white/5"
+                  className="ui-hairline flex items-center gap-2 rounded-lg px-3 py-2 text-xs"
                 >
-                  <span className="rounded bg-accentBlue px-1.5 py-0.5 text-[10px] font-semibold text-ink">
-                    {c.componentType ?? '?'}
-                  </span>
+                  <span className="shrink-0 text-muted">{c.componentType ?? '?'}</span>
                   <span className="break-all font-medium">
                     {c.serviceName ?? c.componentId ?? c.componentArn ?? '—'}
                   </span>
@@ -146,7 +139,7 @@ export function FlowDrawer({ flow, onClose }: { flow: FlowEdge; onClose: () => v
               ))}
             </ol>
           ) : (
-            <p className="text-xs text-ink/40 dark:text-white/40">{t('flow.noTraversed')}</p>
+            <p className="text-xs text-muted">{t('flow.noTraversed')}</p>
           )}
         </div>
       </div>
@@ -173,7 +166,7 @@ export default function FlowTable({
 
   if (flows.length === 0) {
     return (
-      <div data-testid="flow-table" className="ui-empty flex h-40 items-center justify-center text-sm text-ink/45 dark:text-white/45">
+      <div data-testid="flow-table" className="ui-empty flex h-40 items-center justify-center text-sm text-muted">
         {t('table.empty')}
       </div>
     );
@@ -204,15 +197,15 @@ export default function FlowTable({
           type="button"
           onClick={exportCsv}
           data-testid="flow-export-csv"
-          className="inline-flex items-center gap-1 rounded-md bg-ink/[.06] px-2 py-1 text-[11px] font-medium text-ink/60 transition-colors hover:bg-ink/10 hover:text-ink dark:bg-white/10 dark:text-white/60 dark:hover:bg-white/20 dark:hover:text-white"
+          className="inline-flex items-center gap-1 rounded-md bg-ink/[.06] px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-ink/10 hover:text-ink dark:bg-white/10 dark:hover:bg-white/20 dark:hover:text-white"
         >
           <Download size={12} strokeWidth={1.5} aria-hidden />
           {t('reports.exportCsv')}
         </button>
       </div>
-      {/* Desktop table — density via .ui-table-dense (hairlines, zebra, hover) */}
+      {/* Desktop table; text size, hairlines, zebra and hover come from .ui-table-dense. */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="ui-table-dense w-full border-collapse text-sm">
+        <table className="ui-table-dense w-full border-collapse">
           <thead>
             <tr className="text-left">
               <SortableHeader label={t('flow.colA')} columnKey="colA" sort={sort} onSort={onSort} className="pr-3" />
@@ -226,11 +219,11 @@ export default function FlowTable({
           <tbody>
             {sorted.map((f, i) => (
               <tr key={rowKey(f, i)} onClick={() => select(f)} className="cursor-pointer">
-                <td className="max-w-56 truncate py-2 pr-3 font-medium">{endpointLabel(f.a)}</td>
-                <td className="max-w-56 truncate py-2 pr-3 font-medium">{endpointLabel(f.b)}</td>
+                <td className="max-w-56 truncate py-2 pr-3 font-medium" title={endpointLabel(f.a)}>{endpointLabel(f.a)}</td>
+                <td className="max-w-56 truncate py-2 pr-3 font-medium" title={endpointLabel(f.b)}>{endpointLabel(f.b)}</td>
                 <td className="py-2 pr-3"><CategoryChip category={f.category} /></td>
-                <td className="py-2 pr-3 text-xs text-ink/70 dark:text-white/70">{t(`metric.${f.metric}`)}</td>
-                <td className="py-2 pr-3 tabular-nums text-ink/70 dark:text-white/70">
+                <td className="py-2 pr-3 text-secondary">{t(`metric.${f.metric}`)}</td>
+                <td className="py-2 pr-3 tabular-nums text-secondary">
                   {f.targetPort ?? '—'}
                 </td>
                 <td className="py-2 font-semibold tabular-nums">{formatMetricValue(f.metric, f.value)}</td>
@@ -239,24 +232,25 @@ export default function FlowTable({
           </tbody>
         </table>
       </div>
-      {/* Mobile card list */}
-      <ul className="flex flex-col gap-2 md:hidden">
+      {/* Mobile list */}
+      <ul className="flex flex-col divide-y divide-black/5 md:hidden dark:divide-white/10">
         {sorted.map((f, i) => (
           <li key={rowKey(f, i)}>
             <button
               type="button"
               onClick={() => select(f)}
-              className="ui-hairline w-full rounded-card bg-surface p-3 text-left dark:bg-white/5"
+              className="w-full py-3 text-left"
             >
               <div className="flex items-center gap-1.5 text-sm font-medium">
-                <span className="truncate">{endpointLabel(f.a)}</span>
-                <ArrowRight size={12} strokeWidth={1.5} className="shrink-0 text-ink/40 dark:text-white/40" aria-hidden />
-                <span className="truncate">{endpointLabel(f.b)}</span>
+                <span className="truncate" title={endpointLabel(f.a)}>{endpointLabel(f.a)}</span>
+                <ArrowRight size={12} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
+                {/* Its own share, so that a long name on the left does not push it out. */}
+                <span className="max-w-[45%] shrink-0 truncate" title={endpointLabel(f.b)}>{endpointLabel(f.b)}</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                 <CategoryChip category={f.category} />
-                <span className="text-ink/60 dark:text-white/60">{t(`metric.${f.metric}`)}</span>
-                {f.targetPort != null ? <span className="text-ink/60 dark:text-white/60">:{f.targetPort}</span> : null}
+                <span className="text-muted">{t(`metric.${f.metric}`)}</span>
+                {f.targetPort != null ? <span className="text-muted">:{f.targetPort}</span> : null}
                 <span className="ml-auto font-semibold tabular-nums">{formatMetricValue(f.metric, f.value)}</span>
               </div>
             </button>

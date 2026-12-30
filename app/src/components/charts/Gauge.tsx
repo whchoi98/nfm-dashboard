@@ -1,7 +1,7 @@
 'use client';
 
 import { PolarAngleAxis, RadialBar, RadialBarChart, ResponsiveContainer } from 'recharts';
-import { STATUS_WORD } from '@/components/cards/StatusPill';
+import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
 
@@ -33,7 +33,7 @@ export default function Gauge({
     return (
       <div
         data-testid="chart-gauge"
-        className="flex items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex items-center justify-center text-sm text-muted"
         style={{ height }}
       >
         {t('chart.empty')}
@@ -67,10 +67,10 @@ export default function Gauge({
       </ResponsiveContainer>
       <div className="pointer-events-none absolute inset-x-0 bottom-2 text-center">
         <p className="text-2xl font-semibold tracking-tight tabular-nums">{valueFormatter(value)}</p>
-        <p className="text-xs font-medium text-ink/60 dark:text-white/60">
+        <div className="flex min-h-5 items-center justify-center gap-1.5 text-xs font-medium text-muted">
           {label}
-          {status ? <span className="sr-only">({t(STATUS_WORD[status])})</span> : null}
-        </p>
+          {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
+        </div>
       </div>
     </div>
   );

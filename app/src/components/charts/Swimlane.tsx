@@ -47,7 +47,7 @@ export default function Swimlane({ lanes }: { lanes: SwimlaneLane[] }) {
     return (
       <div
         data-testid="chart-swimlane"
-        className="flex h-32 items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex h-32 items-center justify-center text-sm text-muted"
       >
         {t('chart.empty')}
       </div>
@@ -60,11 +60,11 @@ export default function Swimlane({ lanes }: { lanes: SwimlaneLane[] }) {
   return (
     <div data-testid="chart-swimlane" className="text-ink dark:text-white">
       <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
-        <span className="flex items-center gap-1.5 text-xs text-ink/60 dark:text-white/60">
+        <span className="flex items-center gap-1.5 text-xs text-muted">
           <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: STATUS.ok }} aria-hidden />
           {t('status.healthy')}
         </span>
-        <span className="flex items-center gap-1.5 text-xs text-ink/60 dark:text-white/60">
+        <span className="flex items-center gap-1.5 text-xs text-muted">
           <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: STATUS.danger }} aria-hidden />
           {t('status.degraded')}
         </span>
@@ -73,7 +73,7 @@ export default function Swimlane({ lanes }: { lanes: SwimlaneLane[] }) {
         {parsed.map((lane) => (
           <div key={lane.monitor} className="contents">
             <span
-              className="truncate text-xs text-ink/60 dark:text-white/60"
+              className="truncate text-xs text-muted"
               title={lane.monitor}
             >
               {lane.monitor}
@@ -103,7 +103,7 @@ export default function Swimlane({ lanes }: { lanes: SwimlaneLane[] }) {
         ))}
         {/* shared time axis */}
         <span aria-hidden />
-        <div className="flex justify-between text-[11px] tabular-nums text-ink/40 dark:text-white/40">
+        <div className="flex justify-between tabular-nums text-axis">
           <span>{timeLabel(tMin)}</span>
           {span > 0 ? <span>{timeLabel(tMax)}</span> : null}
         </div>

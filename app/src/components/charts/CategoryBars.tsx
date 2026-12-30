@@ -12,7 +12,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { CATEGORY_COLORS, CATEGORY_ORDER, type DestCategory } from '@/lib/chart-tokens';
+import { AXIS_TEXT, CATEGORY_COLORS, CATEGORY_ORDER, type DestCategory } from '@/lib/chart-tokens';
 import { formatBytes, formatCount } from '@/lib/format';
 import ChartTooltip from './ChartTooltip';
 
@@ -37,7 +37,7 @@ export default function CategoryBars({ byCategory }: { byCategory: ByCategory | 
 
   if (!byCategory) {
     return (
-      <div className="flex h-40 items-center justify-center text-sm text-ink/40 dark:text-white/40">
+      <div className="flex h-40 items-center justify-center text-sm text-muted">
         {t('chart.empty')}
       </div>
     );
@@ -53,13 +53,13 @@ export default function CategoryBars({ byCategory }: { byCategory: ByCategory | 
         }));
         return (
           <div key={key}>
-            <p className="mb-1 text-xs font-medium text-ink/60 dark:text-white/60">{t(labelKey)}</p>
+            <p className="mb-1 text-xs font-medium text-muted">{t(labelKey)}</p>
             <ResponsiveContainer width="100%" height={180}>
               <BarChart data={data} margin={{ top: 28, right: 4, bottom: 0, left: 4 }} barCategoryGap="25%">
                 <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.08} />
                 <XAxis
                   dataKey="label"
-                  tick={{ fill: 'currentColor', fontSize: 10, opacity: 0.55 }}
+                  tick={AXIS_TEXT}
                   axisLine={false}
                   tickLine={false}
                   interval={0}
@@ -84,7 +84,7 @@ export default function CategoryBars({ byCategory }: { byCategory: ByCategory | 
                     dataKey="value"
                     position="top"
                     formatter={(v) => fmt(Number(v))}
-                    style={{ fill: 'currentColor', fontSize: 10, opacity: 0.7 }}
+                    style={{ fill: 'var(--ui-text-secondary)', fontSize: 12 }}
                   />
                   {data.map((d) => (
                     <Cell key={d.cat} fill={CATEGORY_COLORS[d.cat]} />

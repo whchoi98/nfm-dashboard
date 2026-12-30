@@ -28,18 +28,13 @@ export default function HopPath({ edge, metricLabel }: { edge: FlowEdge; metricL
 
   return (
     <section data-testid="hop-path" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className="text-sm font-semibold text-ink dark:text-white">
           {t('paths.networkPath')}
           {metricLabel ? ` (${metricLabel})` : ''}
         </h3>
         {badges.map((b) => (
-          <span
-            key={b}
-            className="rounded-full bg-surface px-2 py-0.5 font-mono text-[11px] font-medium text-ink/70 dark:bg-white/10 dark:text-white/70"
-          >
-            {b}
-          </span>
+          <span key={b} className="font-mono text-xs text-secondary">{b}</span>
         ))}
       </div>
 
@@ -63,12 +58,12 @@ export default function HopPath({ edge, metricLabel }: { edge: FlowEdge; metricL
                   {hop.label}
                 </p>
                 {hop.id && hop.id !== hop.label ? (
-                  <p className="truncate font-mono text-[11px] text-ink/60 dark:text-white/60" title={hop.id}>
+                  <p className="truncate font-mono text-xs text-muted" title={hop.id}>
                     {hop.id}
                   </p>
                 ) : null}
                 {hop.context ? (
-                  <p className="truncate text-[11px] text-ink/50 dark:text-white/50" title={hop.context}>
+                  <p className="truncate text-xs text-muted" title={hop.context}>
                     {hop.context}
                   </p>
                 ) : null}

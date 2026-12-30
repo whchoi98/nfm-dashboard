@@ -10,7 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { TOKENS } from '@/lib/chart-tokens';
+import { AXIS_TEXT, TOKENS } from '@/lib/chart-tokens';
 import { formatCount } from '@/lib/format';
 import ChartTooltip from './ChartTooltip';
 
@@ -36,7 +36,7 @@ export default function Distribution({
     return (
       <div
         data-testid="chart-distribution"
-        className="flex items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex items-center justify-center text-sm text-muted"
         style={{ height }}
       >
         {t('chart.empty')}
@@ -52,13 +52,13 @@ export default function Distribution({
           <XAxis
             dataKey="bucketMs"
             tickFormatter={bucketLabel}
-            tick={{ fill: 'currentColor', fontSize: 11, opacity: 0.55 }}
+            tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
           />
           <YAxis
             tickFormatter={formatCount}
-            tick={{ fill: 'currentColor', fontSize: 11, opacity: 0.55 }}
+            tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
             width={48}

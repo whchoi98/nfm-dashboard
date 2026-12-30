@@ -30,10 +30,10 @@ export default function MobileTabs() {
               className={`flex min-h-11 items-center gap-3 rounded-card px-3 text-sm ${
                 isActive(pathname, href)
                   ? 'bg-surface font-medium text-ink dark:bg-white/10 dark:text-white'
-                  : 'text-ink/60 dark:text-white/60'
+                  : 'text-muted'
               }`}
             >
-              <Icon size={18} strokeWidth={1.5} aria-hidden />
+              <Icon size={16} strokeWidth={1.5} aria-hidden />
               {t(key)}
             </Link>
           ))}
@@ -48,11 +48,11 @@ export default function MobileTabs() {
               href={href}
               onClick={() => setMoreOpen(false)}
               aria-current={active ? 'page' : undefined}
-              className={`flex min-h-11 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[10px] ${
-                active ? 'font-medium text-ink dark:text-white' : 'text-ink/50 dark:text-white/50'
+              className={`flex min-h-11 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-xs ${
+                active ? 'font-medium text-ink dark:text-white' : 'text-muted'
               }`}
             >
-              <Icon size={20} strokeWidth={1.5} aria-hidden />
+              <Icon size={16} strokeWidth={1.5} aria-hidden />
               {t(key)}
             </Link>
           );
@@ -61,11 +61,11 @@ export default function MobileTabs() {
           type="button"
           onClick={() => setMoreOpen((v) => !v)}
           aria-expanded={moreOpen}
-          className={`flex min-h-11 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-[10px] ${
-            moreActive || moreOpen ? 'font-medium text-ink dark:text-white' : 'text-ink/50 dark:text-white/50'
+          className={`flex min-h-11 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap px-1 py-1.5 text-xs ${
+            moreActive || moreOpen ? 'font-medium text-ink dark:text-white' : 'text-muted'
           }`}
         >
-          <MoreHorizontal size={20} strokeWidth={1.5} aria-hidden />
+          <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden />
           {t('nav.more')}
         </button>
       </div>

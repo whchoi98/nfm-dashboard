@@ -170,14 +170,14 @@ export default function FloatingChat() {
   };
 
   const iconBtnCls =
-    'flex h-8 w-8 items-center justify-center rounded-lg text-ink/50 hover:bg-surface hover:text-ink dark:text-white/50 dark:hover:bg-white/10 dark:hover:text-white';
+    'flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-ink dark:hover:bg-white/10 dark:hover:text-white';
 
   const sizeButton = ({ size, toggleLarge }: ReturnType<typeof useChatSize>, className = '') => {
     const label = t(size.large ? 'chat.shrink' : 'chat.enlarge');
     const Icon = size.large ? Minimize2 : Maximize2;
     return (
       <button type="button" onClick={toggleLarge} aria-label={label} title={label} className={`${iconBtnCls} ${className}`}>
-        <Icon size={15} aria-hidden />
+        <Icon size={16} strokeWidth={1.5} aria-hidden />
       </button>
     );
   };
@@ -196,7 +196,7 @@ export default function FloatingChat() {
           title={t('chat.openInNewWindow')}
           className={iconBtnCls}
         >
-          <ExternalLink size={15} aria-hidden />
+          <ExternalLink size={16} strokeWidth={1.5} aria-hidden />
         </button>
         {/* Below lg the drawer is a full-screen sheet. */}
         {sizeButton(drawerSize, 'max-lg:hidden')}
@@ -206,7 +206,7 @@ export default function FloatingChat() {
           aria-label={t('common.close')}
           className={iconBtnCls}
         >
-          <X size={16} aria-hidden />
+          <X size={16} strokeWidth={1.5} aria-hidden />
         </button>
       </div>
     </div>
@@ -226,7 +226,7 @@ export default function FloatingChat() {
           aria-label={t('chat.title')}
           className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-white shadow-lg transition-transform hover:scale-105 dark:bg-white dark:text-ink lg:bottom-6 lg:right-6"
         >
-          <MessageCircle size={24} strokeWidth={1.75} aria-hidden />
+          <MessageCircle size={24} strokeWidth={1.5} aria-hidden />
         </button>
       )}
 
@@ -288,7 +288,7 @@ export default function FloatingChat() {
                   aria-label={t('common.close')}
                   className={iconBtnCls}
                 >
-                  <X size={16} aria-hidden />
+                  <X size={16} strokeWidth={1.5} aria-hidden />
                 </button>
               </div>
             </div>

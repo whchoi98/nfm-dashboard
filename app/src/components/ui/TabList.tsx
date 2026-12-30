@@ -47,7 +47,7 @@ export default function TabList<T extends string>({ items, selected, onSelect, l
             className={`min-h-9 rounded-lg border px-4 py-1.5 text-sm font-medium ${
               isSelected
                 ? 'border-transparent bg-ink text-white dark:bg-white dark:text-ink'
-                : 'border-black/10 text-ink/70 hover:bg-black/5 dark:border-white/15 dark:text-white/70 dark:hover:bg-white/10'
+                : 'border-black/10 text-secondary hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10'
             }`}
           >
             {item.label}

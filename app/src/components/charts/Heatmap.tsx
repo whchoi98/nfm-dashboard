@@ -64,7 +64,7 @@ export default function Heatmap({
     return (
       <div
         data-testid="chart-heatmap"
-        className="flex h-40 items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex h-40 items-center justify-center text-sm text-muted"
       >
         {t('chart.empty')}
       </div>
@@ -87,7 +87,7 @@ export default function Heatmap({
         {cols.map((c) => (
           <div
             key={`col-${c}`}
-            className="truncate px-1 pb-1 text-center text-[11px] font-medium text-ink/60 dark:text-white/60"
+            className="truncate px-1 pb-1 text-center font-medium text-axis"
             title={c}
           >
             {c}
@@ -96,7 +96,7 @@ export default function Heatmap({
         {rows.map((r) => (
           <Fragment key={r}>
             <div
-              className="truncate py-1 pr-2 text-right text-[11px] font-medium text-ink/60 dark:text-white/60"
+              className="self-center truncate py-1 pr-2 text-right font-medium text-axis"
               title={r}
             >
               {r}
@@ -107,7 +107,7 @@ export default function Heatmap({
                 return (
                   <div
                     key={`${r}-${c}`}
-                    className="flex h-9 items-center justify-center rounded-sm bg-black/[0.03] text-[11px] text-ink/25 dark:bg-white/[0.06] dark:text-white/25"
+                    className="flex h-9 items-center justify-center rounded-sm bg-black/[0.03] text-xs text-muted dark:bg-white/[0.06]"
                     title={`${r} × ${c}: —`}
                   >
                     –
@@ -128,7 +128,7 @@ export default function Heatmap({
                     key={`${r}-${c}`}
                     type="button"
                     onClick={() => onCellSelect(r, c)}
-                    className="flex h-9 cursor-pointer items-center justify-center rounded-sm text-[11px] font-medium tabular-nums"
+                    className="flex h-9 cursor-pointer items-center justify-center rounded-sm text-xs font-medium tabular-nums"
                     style={style}
                     title={title}
                   >
@@ -139,7 +139,7 @@ export default function Heatmap({
               return (
                 <div
                   key={`${r}-${c}`}
-                  className="flex h-9 items-center justify-center rounded-sm text-[11px] font-medium tabular-nums"
+                  className="flex h-9 items-center justify-center rounded-sm text-xs font-medium tabular-nums"
                   style={style}
                   title={title}
                 >
@@ -151,7 +151,7 @@ export default function Heatmap({
         ))}
       </div>
       {/* min→max legend (only meaningful for the default single-hue scale) */}
-      <div className="mt-2 flex items-center gap-2 text-[11px] text-ink/60 dark:text-white/60">
+      <div className="mt-2 flex items-center gap-2 text-axis">
         <span className="tabular-nums">{fmt(min)}</span>
         <span
           aria-hidden

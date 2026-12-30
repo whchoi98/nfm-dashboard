@@ -31,7 +31,7 @@ export function LensState({
   const { t } = useLanguage();
   if (error) {
     return (
-      <p className="flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
+      <p className="flex h-32 items-center justify-center text-sm text-muted">
         {t('common.error')}
       </p>
     );
@@ -48,7 +48,7 @@ export function LensState({
   }
   if (empty) {
     return (
-      <p className="ui-empty flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
+      <p className="ui-empty flex h-32 items-center justify-center text-sm text-muted">
         {emptyLabel ?? t('chart.empty')}
       </p>
     );

@@ -2,11 +2,18 @@
 
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 
-/** One plain sentence under the page title: what this page shows (pageintro.<page>). */
-export default function PageIntro({ page }: { page: string }) {
+/** The pages with a title, a menu entry and a sentence (`pageintro.<page>`). */
+export const PAGE_KEYS = [
+  'overview', 'system', 'topology', 'network', 'flows', 'paths', 'insights', 'workload', 'monitors',
+  'history', 'alerts', 'anomalies', 'diagnose', 'agents', 'cost', 'reports', 'search', 'settings',
+] as const;
+export type PageKey = (typeof PAGE_KEYS)[number];
+
+/** One plain sentence under the page title: what this page shows. Pages use it through PageHeader. */
+export default function PageIntro({ page }: { page: PageKey }) {
   const { t } = useLanguage();
   return (
-    <p data-testid="page-intro" data-page={page} className="text-sm text-ink/60 dark:text-white/60">
+    <p data-testid="page-intro" data-page={page} className="text-sm text-muted">
       {t(`pageintro.${page}`)}
     </p>
   );

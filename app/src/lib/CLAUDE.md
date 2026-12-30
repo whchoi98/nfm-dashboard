@@ -18,7 +18,8 @@ Server-side data access (DynamoDB, CloudWatch, SSM), Bedrock/MCP clients, auth h
 - `auth.ts` — Cognito ID-token verification, session cookie, `safeEqual`
 - `i18n/` — `LanguageContext.tsx` + `translations/{ko,en}.json` (`t()`); `lang.ts` — `nfm-lang` cookie and `resolveLang` (cookie, else `Accept-Language`), shared by the root layout and the provider
 - `theme/ThemeContext.tsx` — the one theme state (Topbar and ztd-charts); saved `nfm-theme`, else the OS theme
-- `chart-tokens.ts` — SnowUI palette (mirrors `app/tailwind.config.ts` — keep in sync)
+- `chart-tokens.ts` — SnowUI palette (mirrors `app/tailwind.config.ts` — keep in sync) and `AXIS_TEXT`, the look of every chart axis label
+- `ui-rules.test.ts` — reads all `.tsx` files and fails on text that is too pale or too small, uppercase labels and shadows (`docs/reference/ui.md`)
 - `system-map/` — `map.ts` (services, lines, flows and steps of `/system` as data) and `state.ts` (pure: `collectState`, `traceState`, `askState` turn answers and events into a state and value per part); both client-safe, no React (ADR-013)
 - `archive-metrics.ts` — four CloudWatch metrics of the archive (transform Lambda errors and iterator age, Firehose records and data freshness) over 15 minutes, kept 60 s; a failed read, or one that CloudWatch answered only in part, gives null values and is not kept. Server-only, the browser imports its type
 - `isFlowsWindowCached(n)` in `ddb.ts` and `isNfmMetricsCached(minutes)` in `cw-metrics.ts` only look whether a call would be answered from memory; they change nothing in the caches

@@ -18,7 +18,7 @@ const timeLabel = (iso: string) =>
 
 function LegendSwatch({ color, label }: { color: string; label: string }) {
   return (
-    <span className="flex items-center gap-1.5 text-[11px] text-ink/60 dark:text-white/60">
+    <span className="flex items-center gap-1.5 text-xs text-muted">
       <span
         aria-hidden
         className="h-3 w-4 rounded-[3px] border border-black/10 dark:border-white/15"
@@ -33,7 +33,7 @@ export default function NhiBand({ points }: { points: { t: string; v: number }[]
   const { t } = useLanguage();
   if (points.length === 0) {
     return (
-      <div data-testid="nhi-band" className="py-6 text-center text-xs text-ink/40 dark:text-white/40">
+      <div data-testid="nhi-band" className="py-6 text-center text-xs text-muted">
         {t('chart.empty')}
       </div>
     );
@@ -64,7 +64,7 @@ export default function NhiBand({ points }: { points: { t: string; v: number }[]
           <LegendSwatch color={STATUS.ok} label={healthy} />
           <LegendSwatch color={TOKENS.chartViolet} label={degraded} />
         </div>
-        <span className="text-[10px] tabular-nums text-ink/40 dark:text-white/40">
+        <span className="tabular-nums text-axis">
           {t('common.range', { from: timeLabel(points[0].t), to: timeLabel(points[points.length - 1].t) })}
         </span>
       </div>

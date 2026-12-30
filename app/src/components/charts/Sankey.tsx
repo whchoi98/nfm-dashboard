@@ -109,9 +109,8 @@ function NodeShape({
         y={y + height / 2}
         dy={4}
         textAnchor={atEnd ? 'end' : 'start'}
-        fontSize={11}
-        fill="currentColor"
-        fillOpacity={0.75}
+        fontSize={12}
+        fill="var(--ui-text-secondary)"
         pointerEvents="none"
       >
         {payload?.name ?? ''}
@@ -148,7 +147,7 @@ export default function Sankey({
     return (
       <div
         data-testid="chart-sankey"
-        className="flex items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex items-center justify-center text-sm text-muted"
         style={{ height }}
       >
         {t('chart.empty')}

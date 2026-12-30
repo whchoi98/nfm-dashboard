@@ -43,8 +43,8 @@ export function SaveButtons({
 }) {
   const { t } = useLanguage();
   return (
-    <div className="flex items-center gap-1 text-[11px] text-ink/60 dark:text-white/60">
-      <Download size={12} aria-hidden />
+    <div className="flex items-center gap-1 text-xs text-muted">
+      <Download size={12} strokeWidth={1.5} aria-hidden />
       <span className="mr-0.5">{t(kind === 'chat' ? 'chat.export.saveChat' : 'chat.export.saveAnswer')}</span>
       {FORMATS.map(({ format, label }) => {
         const name = t(kind === 'chat' ? 'chat.export.chatAs' : 'chat.export.answerAs', { format: label });
@@ -101,12 +101,12 @@ const Bubble = memo(function Bubble({
             data-testid="chat-usedtools"
             className="mt-2 border-t border-black/5 pt-1.5 dark:border-white/10"
           >
-            <summary className="cursor-pointer select-none text-[11px] font-medium text-ink/50 dark:text-white/50">
+            <summary className="cursor-pointer select-none text-xs font-medium text-muted">
               {t('chat.usedTools')}
               {m.usedTools?.length ? ` (${m.usedTools.length})` : ''}
             </summary>
             {m.usedTools?.length ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1 font-mono text-[10px] text-ink/60 dark:text-white/60">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1 font-mono text-xs text-muted">
                 {/* The server dedupes, but history persisted before that (or
                     any non-unique input) must never produce duplicate keys. */}
                 {m.usedTools.map((tool, i) => (
@@ -120,7 +120,7 @@ const Bubble = memo(function Bubble({
               </div>
             ) : null}
             {m.stages?.length ? (
-              <p className="mt-1 font-mono text-[10px] text-ink/40 dark:text-white/40">
+              <p className="mt-1 font-mono text-xs text-muted">
                 {m.stages.join(', ')}
               </p>
             ) : null}
@@ -160,7 +160,7 @@ export default function ChatMessages({
             {streamText ? (
               <Markdown>{streamText}</Markdown>
             ) : (
-              <Loader2 size={16} className="animate-spin text-ink/40 dark:text-white/40" aria-hidden />
+              <Loader2 size={16} strokeWidth={1.5} className="animate-spin text-muted" aria-hidden />
             )}
           </div>
         </div>

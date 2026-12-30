@@ -11,7 +11,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { TOKENS } from '@/lib/chart-tokens';
+import { AXIS_TEXT, TOKENS } from '@/lib/chart-tokens';
 import ChartTooltip from './ChartTooltip';
 
 export interface ParetoRow {
@@ -40,7 +40,7 @@ export default function Pareto({
     return (
       <div
         data-testid="chart-pareto"
-        className="flex items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex items-center justify-center text-sm text-muted"
         style={{ height }}
       >
         {t('chart.empty')}
@@ -55,7 +55,7 @@ export default function Pareto({
           <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.08} />
           <XAxis
             dataKey="label"
-            tick={{ fill: 'currentColor', fontSize: 11, opacity: 0.55 }}
+            tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
             interval={0}
@@ -63,7 +63,7 @@ export default function Pareto({
           <YAxis
             yAxisId="value"
             tickFormatter={valueFormatter}
-            tick={{ fill: 'currentColor', fontSize: 11, opacity: 0.55 }}
+            tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
             width={64}
@@ -73,7 +73,7 @@ export default function Pareto({
             orientation="right"
             domain={[0, 100]}
             tickFormatter={(v: number) => `${v}%`}
-            tick={{ fill: 'currentColor', fontSize: 11, opacity: 0.55 }}
+            tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
             width={44}

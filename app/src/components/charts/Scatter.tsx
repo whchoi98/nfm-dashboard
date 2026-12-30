@@ -12,7 +12,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { SERIES_COLORS } from '@/lib/chart-tokens';
+import { AXIS_TEXT, SERIES_COLORS } from '@/lib/chart-tokens';
 import ChartTooltip from './ChartTooltip';
 
 export interface ScatterPoint {
@@ -59,7 +59,7 @@ export default function Scatter({
     return (
       <div
         data-testid="chart-scatter"
-        className="flex items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex items-center justify-center text-sm text-muted"
         style={{ height }}
       >
         {t('chart.empty')}
@@ -77,16 +77,14 @@ export default function Scatter({
             dataKey="x"
             name={xLabel}
             tickFormatter={xFormatter}
-            tick={{ fill: 'currentColor', fontSize: 11, opacity: 0.55 }}
+            tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
             label={{
               value: xLabel,
               position: 'insideBottom',
               offset: -2,
-              fill: 'currentColor',
-              fontSize: 11,
-              opacity: 0.55,
+              ...AXIS_TEXT,
             }}
           />
           <YAxis
@@ -94,7 +92,7 @@ export default function Scatter({
             dataKey="y"
             name={yLabel}
             tickFormatter={yFormatter}
-            tick={{ fill: 'currentColor', fontSize: 11, opacity: 0.55 }}
+            tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
             width={64}
@@ -102,9 +100,7 @@ export default function Scatter({
               value: yLabel,
               angle: -90,
               position: 'insideLeft',
-              fill: 'currentColor',
-              fontSize: 11,
-              opacity: 0.55,
+              ...AXIS_TEXT,
             }}
           />
           {/* Median cross → 4 quadrants (high/low on each measure). */}

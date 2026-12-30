@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { CATEGORY_COLORS, SERIES_COLORS, type DestCategory } from '@/lib/chart-tokens';
+import { AXIS_TEXT, CATEGORY_COLORS, SERIES_COLORS, type DestCategory } from '@/lib/chart-tokens';
 import ChartTooltip from './ChartTooltip';
 
 export interface StreamPoint {
@@ -42,7 +42,7 @@ export default function StreamGraph({
     return (
       <div
         data-testid="chart-stream"
-        className="flex items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex items-center justify-center text-sm text-muted"
         style={{ height }}
       >
         {t('chart.empty')}
@@ -62,7 +62,7 @@ export default function StreamGraph({
       {keys.length >= 2 ? (
         <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
           {keys.map((k, i) => (
-            <span key={k} className="flex items-center gap-1.5 text-xs text-ink/60 dark:text-white/60">
+            <span key={k} className="flex items-center gap-1.5 text-xs text-muted">
               <span
                 className="inline-block h-2 w-2 rounded-full"
                 style={{ backgroundColor: colorOf(k, i) }}
@@ -74,11 +74,11 @@ export default function StreamGraph({
         </div>
       ) : null}
       <ResponsiveContainer width="100%" height={height}>
-        <AreaChart data={rows} stackOffset="silhouette" margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
+        <AreaChart data={rows} stackOffset="silhouette" margin={{ top: 8, right: 20, bottom: 0, left: 8 }}>
           <XAxis
             dataKey="t"
             tickFormatter={timeLabel}
-            tick={{ fill: 'currentColor', fontSize: 11, opacity: 0.55 }}
+            tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
             minTickGap={40}

@@ -138,6 +138,6 @@ describe('AnomaliesPage count tiles', () => {
     expect(tile('retrans')).toContain(ko['anomalies.severity.warn']);
     expect(tile('retrans')).not.toContain(ko['anomalies.severity.critical']);
     expect(tile('timeout')).toContain(ko['anomalies.severity.critical']);
-    expect(tile('spike')).toContain(`(${ko['status.healthy']})`);
+    expect(tile('spike')).toContain(ko['status.healthy']);
   });
 });

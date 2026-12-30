@@ -18,7 +18,7 @@ export default function ChangeDumbbell({
   const { t } = useLanguage();
   if (rows.length === 0) {
     return (
-      <p className="ui-empty flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
+      <p className="ui-empty flex h-32 items-center justify-center text-sm text-muted">
         {t('chart.empty')}
       </p>
     );

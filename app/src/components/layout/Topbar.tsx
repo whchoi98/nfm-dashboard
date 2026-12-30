@@ -23,7 +23,7 @@ function CollectionStatusLabel() {
     ? t('common.collectionUnavailable')
     : data && isStale(data) ? t('common.collectionDelayed') : null;
   return (
-    <div className="flex min-w-0 items-center gap-2 text-xs text-ink/60 dark:text-white/60">
+    <div className="flex min-w-0 items-center gap-2 text-xs text-muted">
       {time && (
         <time dateTime={data!.cycleTs!} className="whitespace-nowrap">
           {/* Narrow screens show the time alone; screen readers always get the full label. */}
@@ -38,7 +38,7 @@ function CollectionStatusLabel() {
             className="flex items-center gap-1 whitespace-nowrap rounded-card px-2 py-0.5 text-ink"
             style={{ backgroundColor: STATUS.warn }}
           >
-            <TriangleAlert size={14} strokeWidth={2} aria-hidden />
+            <TriangleAlert size={14} strokeWidth={1.5} aria-hidden />
             {/* With no time to show, the words stay visible on narrow screens too. */}
             <span className={time ? 'sr-only sm:not-sr-only' : undefined}>{warning}</span>
           </span>
@@ -60,7 +60,7 @@ function QuickJumpButton({ onClick }: { onClick: () => void }) {
       title={t('quickjump.title')}
       aria-label={t('quickjump.title')}
       aria-keyshortcuts="Control+K Meta+K"
-      className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-card text-ink/60 hover:bg-surface hover:text-ink lg:h-9 lg:min-w-9 lg:px-2 dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+      className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-card text-muted hover:bg-surface hover:text-ink lg:h-9 lg:min-w-9 lg:px-2 dark:hover:bg-white/10 dark:hover:text-white"
     >
       <Search size={16} strokeWidth={1.5} aria-hidden />
       <kbd aria-hidden className="hidden font-sans text-xs lg:inline">{mac ? '⌘K' : 'Ctrl K'}</kbd>
@@ -89,7 +89,7 @@ export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump?: () => vo
           aria-busy={pending}
           title={t('common.refresh')}
           aria-label={t('common.refresh')}
-          className="flex h-11 w-11 items-center justify-center rounded-card text-ink/60 hover:bg-surface hover:text-ink lg:h-9 lg:w-9 dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+          className="flex h-11 w-11 items-center justify-center rounded-card text-muted hover:bg-surface hover:text-ink lg:h-9 lg:w-9 dark:hover:bg-white/10 dark:hover:text-white"
         >
           <RotateCw
             size={16}
@@ -103,7 +103,7 @@ export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump?: () => vo
           onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')}
           title={t('common.switchLang')}
           aria-label={t('common.switchLang')}
-          className="flex h-11 min-w-11 items-center justify-center rounded-card px-2 text-xs font-semibold text-ink/60 hover:bg-surface hover:text-ink lg:h-9 lg:min-w-9 dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+          className="flex h-11 min-w-11 items-center justify-center rounded-card px-2 text-xs font-semibold text-muted hover:bg-surface hover:text-ink lg:h-9 lg:min-w-9 dark:hover:bg-white/10 dark:hover:text-white"
         >
           {lang === 'ko' ? 'ko' : 'EN'}
         </button>
@@ -112,7 +112,7 @@ export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump?: () => vo
           onClick={toggleTheme}
           title={t('common.toggleTheme')}
           aria-label={t('common.toggleTheme')}
-          className="flex h-11 w-11 items-center justify-center rounded-card text-ink/60 hover:bg-surface hover:text-ink lg:h-9 lg:w-9 dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+          className="flex h-11 w-11 items-center justify-center rounded-card text-muted hover:bg-surface hover:text-ink lg:h-9 lg:w-9 dark:hover:bg-white/10 dark:hover:text-white"
         >
           {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} aria-hidden /> : <Moon size={16} strokeWidth={1.5} aria-hidden />}
         </button>

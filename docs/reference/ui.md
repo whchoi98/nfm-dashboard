@@ -18,27 +18,47 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | Chat UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle` (size kept per browser), `save-chat` (answer or whole chat as MD or HTML) |
 | App shell | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar` (collection time and delay warning, quick jump, refresh, language, theme), `MobileTabs`, `QuickJump` (Ctrl/Cmd+K), `nav.ts` |
 | ztd-charts wrappers | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeDumbbell`; the only importer of the library (ADR-011) |
-| Status pill | `app/src/components/cards/StatusPill.tsx` | Status as icon and word on its STATUS color, used by stat tiles, summary cards and the attention list |
+| Status mark | `app/src/components/cards/StatusMark.tsx` | The one way to show a status: a pill with icon and word for `warn` and `danger`, a plain word for `ok` and `unknown` |
 | Operations home parts | `app/src/app/home/` | Attention list and panel, KPI row, role tabs, summary cards, ranking tables, service changes, bottom cards |
 | Page widgets | `app/src/components/{cards,analytics,monitors}/` | Status and collection cards, analytics views, monitor widgets |
 | Shared pieces | `app/src/components/{FlowTable,SortableHeader,HopPath,Markdown,CodeBlock}.tsx`, `app/src/components/ui/Controls.tsx` (sortable tables via `SortableHeader` + `lib/use-sortable.ts`) | Tables, hop paths, markdown rendering, controls |
 | Anomaly detail panel | `app/src/components/analytics/AnomalyDetailPanel.tsx` | Right-hand slide-over on `/anomalies` opened by selecting a row; basic detail + topology/network deep-link buttons; `role=dialog`/`aria-modal`, closes on Escape/backdrop |
 | DNS resolver-compare panel | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver side-by-side latency (p50/p95) + fail-rate; resolver latency renders "no data" (not 0 ms) when `latencySampleCount === 0`, since Resolver query logs carry no per-query latency; awaiting-data state when `bySource` is absent |
 | Alerts composite-conditions section | `app/src/app/alerts/page.tsx` (`CompositeConditions`) | Dashboard signal (not a CloudWatch alarm) listing service entities breaching ≥2 signals at once (high retransmission rate + a large window-over-window volume drop); dual-encoded severity chips |
-| Page intro | `app/src/components/PageIntro.tsx` | One sentence under each of the 18 page titles; `{ page }` → i18n `pageintro.<page>`; `data-testid="page-intro"` |
+| Page header | `app/src/components/PageHeader.tsx`, `PageIntro.tsx` | Title, one sentence (i18n `pageintro.<page>`, `data-testid="page-intro"`) and actions of a page |
 | Design tokens | `app/src/lib/chart-tokens.ts`, `app/tailwind.config.ts` | SnowUI palette — the two files must stay in sync |
 
-### 3. Key Decisions
-- `ztd-charts` is used where one accent color is enough; category-colored and multi-series charts stay on Recharts and custom SVG (ADR-011).
-- Status is shown with an icon or a word as well as color.
+### 3. Text, cards and status
+`app/src/lib/ui-rules.test.ts` checks the text, size, label and shadow rules below. Files that still break one are listed there by number, and the list only gets shorter.
 
-### 4. Code Pointers
+| Role | Class | Light | Dark |
+|---|---|---|---|
+| Primary text | `text-ink dark:text-white` | ink | white |
+| Secondary text | `text-secondary` | ink 80% | white 80% |
+| Muted text, the palest there is | `text-muted` | ink 65% | white 60% |
+
+- The two classes read `--ui-text-secondary` and `--ui-text-muted` (`globals.css`), so they need no `dark:` partner. Both keep at least 4.5:1 on every card. Only placeholders and disabled controls may be paler.
+- Sizes: page title 18px (`text-lg`), big number 24px (`text-2xl`), body and card titles 14px (`text-sm`), tables and ranked lists 13px (`.ui-table-dense`), small text 12px (`text-xs`). Only chart axes and scales have 11px: `text-axis` in HTML, `AXIS_TEXT` from `chart-tokens.ts` in SVG.
+- No uppercase labels, no wide letter spacing, no negative letter spacing under 18px.
+- `PageHeader` starts every page: the menu name as title, one sentence, the actions on the right.
+- Card: `Card`, `Widget` and `StatDelta` share `.ui-card` (hairline, no shadow, 20px inside). A `.ui-card` inside another becomes a divider with its content below, not a second box. Only things that float over the page (drawers, dialogs, the chat, tooltips) cast a shadow.
+- Status: `StatusMark` draws a pill with an icon only for `warn` and `danger`. `ok` and `unknown` are plain words without color. A category is a colored dot and its name (`CategoryChip`).
+- A change says what it compares with (`compare` of `StatDelta`).
+- Icons: lucide, 16px, stroke 1.5, and 12 to 14px beside 12px text.
+- Spacing on a 4px grid, 16px between cards.
+- Loading, empty and failed say so in their own words at the same height (`LensState`, 128px), so that a card does not jump.
+
+### 4. Key Decisions
+- `ztd-charts` is used where one accent color is enough; category-colored and multi-series charts stay on Recharts and custom SVG (ADR-011).
+- Status is shown with an icon or a word as well as color, and color appears only where something is wrong.
+
+### 5. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
 - `app/src/lib/chart-tokens.ts` — header comment: pastel palette is not fully CVD/contrast safe, so dual-encoding (legend + tooltip/value labels/tables) is mandatory; mirrors `app/tailwind.config.ts`
 - `app/src/components/charts/ChartTooltip.tsx` — shared tooltip used across chart primitives
 - `app/src/components/charts/charts-recharts.test.tsx`, `charts-custom.test.tsx` — chart test suites (co-located vitest)
 
-### 5. Cross-references
+### 6. Cross-references
 <!-- TODO -->
 - Related modules: `app/src/components/CLAUDE.md`, `app/src/lib/CLAUDE.md`
 - Related ADRs:
@@ -59,27 +79,47 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | 채팅 UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle`(크기를 브라우저에 기억), `save-chat`(답변 하나 또는 대화 전체를 MD나 HTML로 저장) |
 | 앱 셸 | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar`(수집 시각과 지연 알림, 빠른 이동, 새로고침, 언어, 테마), `MobileTabs`, `QuickJump`(Ctrl/Cmd+K), `nav.ts` |
 | ztd-charts 래퍼 | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeDumbbell`. 라이브러리를 import하는 유일한 위치(ADR-011) |
-| 상태 표시 | `app/src/components/cards/StatusPill.tsx` | STATUS 색 바탕에 아이콘과 글자로 상태 표시. 지표 타일, 요약 카드, 확인할 것 목록이 사용 |
+| 상태 표시 | `app/src/components/cards/StatusMark.tsx` | 상태를 표시하는 유일한 부품. `warn`과 `danger`는 아이콘과 글자가 있는 알약 모양, `ok`와 `unknown`은 글자만 표시 |
 | 운영 홈 구성 요소 | `app/src/app/home/` | 확인할 것 목록과 패널, 핵심 지표 줄, 관점 탭, 요약 카드, 순위 표, 서비스별 증감, 하단 카드 |
 | 페이지 위젯 | `app/src/components/{cards,analytics,monitors}/` | 상태와 수집 카드, 분석 뷰, 모니터 위젯 |
 | 공용 컴포넌트 | `app/src/components/{FlowTable,SortableHeader,HopPath,Markdown,CodeBlock}.tsx`, `app/src/components/ui/Controls.tsx` (sortable tables via `SortableHeader` + `lib/use-sortable.ts`) | 테이블, hop 경로, 마크다운 렌더링, 컨트롤 |
 | 이상 탐지 상세 패널 | `app/src/components/analytics/AnomalyDetailPanel.tsx` | `/anomalies`에서 행 선택 시 열리는 우측 슬라이드 오버; 기본 상세 정보 + 토폴로지/네트워크 딥링크 버튼; `role=dialog`/`aria-modal`, Escape/배경 클릭으로 닫힘 |
 | DNS resolver 비교 패널 | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver 지연(p50/p95) + 실패율 나란히 비교; Resolver 쿼리 로그에는 쿼리별 지연이 없으므로 `latencySampleCount === 0`이면 지연을 0 ms가 아닌 "데이터 없음"으로 표기; `bySource` 부재 시 데이터 대기 상태 |
 | Alerts 복합 조건 섹션 | `app/src/app/alerts/page.tsx` (`CompositeConditions`) | CloudWatch 알람이 아닌 대시보드 신호로, 동시에 2개 이상 신호(높은 재전송률 + 윈도우 대비 큰 트래픽 급감)를 위반한 서비스 엔티티를 나열; 심각도 칩 이중 인코딩 |
-| 페이지 소개 | `app/src/components/PageIntro.tsx` | 18개 페이지의 제목 아래에 표시하는 한 문장; `{ page }` → i18n `pageintro.<page>`; `data-testid="page-intro"` |
+| 화면 제목 | `app/src/components/PageHeader.tsx`, `PageIntro.tsx` | 화면의 제목, 한 문장 설명(i18n `pageintro.<page>`, `data-testid="page-intro"`), 버튼 |
 | 디자인 토큰 | `app/src/lib/chart-tokens.ts`, `app/tailwind.config.ts` | SnowUI 팔레트 — 두 파일은 항상 동기화 유지 |
 
-### 3. 주요 결정
-- 강조색 하나로 충분한 곳에 `ztd-charts`를 쓰고 범주 색을 쓰는 차트와 여러 계열 차트는 Recharts와 커스텀 SVG를 유지한다(ADR-011).
-- 상태는 색과 함께 아이콘이나 글자로 표시한다.
+### 3. 글자, 카드, 상태 표시
+아래의 글자색, 크기, 레이블, 그림자 규칙은 `app/src/lib/ui-rules.test.ts`가 검사한다. 아직 지키지 못한 파일은 그 안의 목록에 개수와 함께 적혀 있고 목록은 줄어들기만 한다.
 
-### 4. 코드 포인터
+| 역할 | 클래스 | 라이트 | 다크 |
+|---|---|---|---|
+| 기본 글자 | `text-ink dark:text-white` | ink | white |
+| 보조 글자 | `text-secondary` | ink 80% | white 80% |
+| 흐린 글자. 이보다 흐린 글자는 없음 | `text-muted` | ink 65% | white 60% |
+
+- 두 클래스는 `globals.css`의 `--ui-text-secondary`와 `--ui-text-muted`를 읽으므로 `dark:` 클래스를 함께 쓰지 않는다. 모든 카드 위에서 대비 4.5:1 이상이다. 입력 예시와 비활성 컨트롤만 더 흐려도 된다.
+- 크기: 화면 제목 18px(`text-lg`), 큰 숫자 24px(`text-2xl`), 본문과 카드 제목 14px(`text-sm`), 표와 순위 목록 13px(`.ui-table-dense`), 보조 글자 12px(`text-xs`). 차트의 축과 눈금만 11px이고 HTML에서는 `text-axis`, SVG에서는 `chart-tokens.ts`의 `AXIS_TEXT`를 쓴다.
+- 대문자 변환과 넓은 자간을 쓰지 않는다. 18px보다 작은 글자에는 좁은 자간도 쓰지 않는다.
+- 모든 화면은 `PageHeader`로 시작한다. 메뉴 이름과 같은 제목, 설명 한 문장, 오른쪽의 버튼으로 이루어진다.
+- 카드: `Card`, `Widget`, `StatDelta`는 `.ui-card` 하나를 함께 쓴다(1px 테두리, 그림자 없음, 안쪽 여백 20px). `.ui-card` 안의 `.ui-card`는 상자가 되지 않고 구분선과 내용만 남는다. 화면 위에 겹쳐 나오는 것(드로어, 대화 상자, 채팅, 툴팁)에만 그림자를 쓴다.
+- 상태: `StatusMark`는 `warn`과 `danger`에만 아이콘이 있는 알약 모양을 쓴다. `ok`와 `unknown`은 색 없는 글자다. 분류는 색 점과 이름으로 표시한다(`CategoryChip`).
+- 증감에는 무엇과 비교한 값인지 쓴다(`StatDelta`의 `compare`).
+- 아이콘: lucide, 16px, 선 굵기 1.5. 12px 글자 옆에서는 12~14px.
+- 간격은 4px 격자에 맞추고 카드 사이는 16px로 한다.
+- 로딩, 데이터 없음, 실패는 같은 높이(`LensState`, 128px)에서 각자의 문구로 알리므로 카드의 크기가 바뀌지 않는다.
+
+### 4. 주요 결정
+- 강조색 하나로 충분한 곳에 `ztd-charts`를 쓰고 범주 색을 쓰는 차트와 여러 계열 차트는 Recharts와 커스텀 SVG를 유지한다(ADR-011).
+- 상태는 색과 함께 아이콘이나 글자로 표시하고 색은 문제가 있는 곳에만 쓴다.
+
+### 5. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->
 - `app/src/lib/chart-tokens.ts` — 헤더 주석: 파스텔 팔레트는 CVD/명도 대비를 완전히 만족하지 못하므로 이중 인코딩(범례 + 툴팁/값 라벨/테이블) 필수; `app/tailwind.config.ts`를 미러링
 - `app/src/components/charts/ChartTooltip.tsx` — 차트 프리미티브 공용 툴팁
 - `app/src/components/charts/charts-recharts.test.tsx`, `charts-custom.test.tsx` — 차트 테스트 스위트(코-로케이티드 vitest)
 
-### 5. 상호 참조
+### 6. 상호 참조
 <!-- TODO -->
 - 관련 모듈: `app/src/components/CLAUDE.md`, `app/src/lib/CLAUDE.md`
 - 관련 ADR:

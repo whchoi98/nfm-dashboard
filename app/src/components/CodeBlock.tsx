@@ -60,9 +60,9 @@ export default function CodeBlock({
         type="button"
         onClick={handleCopy}
         aria-label={label}
-        className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-ink/[.06] px-2 py-1 text-[11px] font-medium text-ink/60 transition-colors hover:bg-ink/10 hover:text-ink dark:bg-white/10 dark:text-white/60 dark:hover:bg-white/20 dark:hover:text-white"
+        className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-ink/[.06] px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-ink/10 hover:text-ink dark:bg-white/10 dark:hover:bg-white/20 dark:hover:text-white"
       >
-        {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
+        {copied ? <Check size={12} strokeWidth={1.5} aria-hidden /> : <Copy size={12} strokeWidth={1.5} aria-hidden />}
         {label}
       </button>
     </div>

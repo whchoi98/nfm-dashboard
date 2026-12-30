@@ -33,7 +33,7 @@ export default function FacetRail({
   const [open, setOpen] = useState(false);
 
   return (
-    <aside data-testid="facet-rail" className="rounded-card bg-surface p-3 dark:bg-white/5">
+    <aside data-testid="facet-rail" className="ui-card">
       {/* Mobile: collapsible header; desktop: static heading. */}
       <button
         type="button"
@@ -60,7 +60,7 @@ export default function FacetRail({
       <div className={`${open ? 'mt-3 flex' : 'hidden'} flex-col gap-4 lg:mt-3 lg:flex`}>
         {facets.map((g) => (
           <fieldset key={g.key}>
-            <legend className="mb-1 text-[11px] font-medium text-ink/60 dark:text-white/60">
+            <legend className="mb-1 text-xs font-medium text-muted">
               {g.label}
             </legend>
             <div className="flex flex-col gap-0.5">
@@ -70,7 +70,7 @@ export default function FacetRail({
                   className={`flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-xs ${
                     value[g.key] === o.value
                       ? 'bg-black/5 font-medium text-ink dark:bg-white/10 dark:text-white'
-                      : 'text-ink/70 hover:bg-black/[.03] dark:text-white/70 dark:hover:bg-white/5'
+                      : 'text-secondary hover:bg-black/[.03] dark:hover:bg-white/5'
                   }`}
                 >
                   <input
@@ -85,7 +85,7 @@ export default function FacetRail({
                     {o.label}
                   </span>
                   {o.count != null ? (
-                    <span className="shrink-0 text-[10px] tabular-nums text-ink/40 dark:text-white/40">
+                    <span className="shrink-0 text-xs tabular-nums text-muted">
                       {o.count}
                     </span>
                   ) : null}

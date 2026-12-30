@@ -68,7 +68,7 @@ export default function Icicle({
     return (
       <div
         data-testid="chart-icicle"
-        className="flex h-40 items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex h-40 items-center justify-center text-sm text-muted"
       >
         {t('chart.empty')}
       </div>

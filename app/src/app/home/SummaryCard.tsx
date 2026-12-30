@@ -2,7 +2,7 @@
 // One headline number of a role view; the whole card links to the page that explains it.
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
-import StatusPill, { STATUS_WORD } from '@/components/cards/StatusPill';
+import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 import type { StatStatus } from '@/components/charts/StatDelta';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 
@@ -49,7 +49,7 @@ export default function SummaryCard({
       </p>
       <p className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
-        {status ? <StatusPill status={status} label={t(STATUS_WORD[status])} /> : null}
+        {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
       </p>
       {sub ? <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{sub}</p> : null}
       {error ? <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{t('common.error')}</p> : null}

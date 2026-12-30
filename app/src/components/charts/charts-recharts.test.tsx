@@ -57,9 +57,37 @@ describe('StatDelta', () => {
     },
   );
 
-  it('names an ok status for screen readers in the current language', () => {
+  it('names an ok status as a plain word without color', () => {
     wrap(<StatDelta label="Total Bytes" value={1} status="ok" />);
-    expect(screen.getByText(`(${ko['status.healthy']})`).className).toContain('sr-only');
+    const word = screen.getByText(ko['status.healthy']);
+    expect(word.className).toContain('text-muted');
+    expect(screen.getByTestId('stat-total-bytes').innerHTML).not.toContain('background-color');
+  });
+
+  it('gives the line of the label the same height with and without a status', () => {
+    for (const status of [undefined, 'ok', 'danger'] as const) {
+      wrap(<StatDelta label="Total Bytes" value={1} status={status} />);
+      expect(screen.getByTestId('stat-total-bytes').firstElementChild!.className).toContain('min-h-5');
+      cleanup();
+    }
+  });
+
+  it('says beside a change what it compares with, and nothing when there is no change', () => {
+    wrap(<StatDelta label="Total Bytes" value={1} deltaPct={12.5} compare="직전 1시간 대비" />);
+    expect(screen.getByText('직전 1시간 대비').parentElement!.textContent).toBe('+12.5%직전 1시간 대비');
+    cleanup();
+    wrap(<StatDelta label="Total Bytes" value={1} compare="직전 1시간 대비" />);
+    expect(screen.queryByText('직전 1시간 대비')).toBeNull();
+  });
+
+  it('is a card like the others and draws a trend line only when it gets one', () => {
+    wrap(<StatDelta label="Total Bytes" value={1} deltaPct={1} />);
+    const root = screen.getByTestId('stat-total-bytes');
+    expect(root.className).toContain('ui-card');
+    expect(root.querySelector('[inert]')).toBeNull();
+    cleanup();
+    wrap(<StatDelta label="Total Bytes" value={1} spark={[1, 2, 3]} />);
+    expect(screen.getByTestId('stat-total-bytes').querySelector('[inert]')).toBeTruthy();
   });
 
   it('renders without optional props (no spark, no delta)', () => {
@@ -183,7 +211,8 @@ describe('Gauge', () => {
     const root = screen.getByTestId('chart-gauge');
     expect(within(root).getByText('75')).toBeTruthy();
     expect(within(root).getByText('Health')).toBeTruthy();
-    expect(root.textContent).toContain(`(${ko['anomalies.severity.warn']})`);
+    // The word is visible: the color of the arc alone would not say it.
+    expect(within(root).getByText(ko['anomalies.severity.warn']).className).not.toContain('sr-only');
   });
 
   it('shows empty state when max is zero', () => {

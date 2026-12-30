@@ -233,7 +233,7 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
             onClick={onClose}
             title={t('common.close')}
             aria-label={t('common.close')}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card text-ink/60 hover:bg-surface hover:text-ink dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card text-muted hover:bg-surface hover:text-ink dark:hover:bg-white/10 dark:hover:text-white"
           >
             <X size={16} strokeWidth={1.5} aria-hidden />
           </button>
@@ -253,19 +253,19 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
                 i === active ? 'bg-surface dark:bg-white/10' : ''
               }`}
             >
-              <option.icon size={16} strokeWidth={1.5} className="shrink-0 text-ink/60 dark:text-white/60" aria-hidden />
+              <option.icon size={16} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
               {/* Stacked: pod names need the full width on narrow screens. */}
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm text-ink dark:text-white" title={option.label}>
                   {option.label}
                 </span>
-                <span className="block truncate text-xs text-ink/60 dark:text-white/60">{option.detail}</span>
+                <span className="block truncate text-xs text-muted">{option.detail}</span>
               </span>
             </li>
           ))}
         </ul>
         <div role="status">
-          {note && <p className="px-5 pb-3 text-xs text-ink/60 dark:text-white/60">{note}</p>}
+          {note && <p className="px-5 pb-3 text-xs text-muted">{note}</p>}
         </div>
       </div>
     </div>

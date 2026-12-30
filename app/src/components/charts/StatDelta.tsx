@@ -1,7 +1,7 @@
 'use client';
 
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
-import StatusPill from '@/components/cards/StatusPill';
+import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import ZtdSparkline from './ztd/ZtdSparkline';
@@ -22,10 +22,10 @@ const TREND_ICONS: Record<StatTrend, typeof TrendingUp> = {
 };
 
 /**
- * SnowUI-style stat tile: big value + delta badge + mini sparkline.
- * Trend is dual-encoded (lucide icon direction + signed %), never color-alone;
- * an optional status tints the sparkline and shows as a dot ('ok') or as a pill
- * with icon and visible word ('warn', 'danger').
+ * Stat tile: label, big number, and a change that says what it compares with.
+ * The trend is an icon and a signed %, never color alone. A status stands at
+ * the end of the label line (StatusMark: a pill only for a problem), whose
+ * height is fixed, so the numbers of a row of tiles stand on one line.
  * `testId` overrides the label-derived root data-testid — required for
  * non-ASCII/Korean labels, whose slug collapses to the colliding 'stat-'.
  */
@@ -34,6 +34,7 @@ export default function StatDelta({
   value,
   unit,
   deltaPct,
+  compare,
   trend,
   spark,
   status,
@@ -45,7 +46,10 @@ export default function StatDelta({
   value: string | number;
   unit?: string;
   deltaPct?: number;
+  /** What the change compares with, e.g. "than the hour before". Shown only beside a change. */
+  compare?: string;
   trend?: StatTrend;
+  /** A trend line, only where the trend itself is worth its place. */
   spark?: number[];
   status?: StatStatus;
   testId?: string;
@@ -58,49 +62,36 @@ export default function StatDelta({
   const effectiveTrend: StatTrend =
     trend ?? (deltaPct == null || deltaPct === 0 ? 'flat' : deltaPct > 0 ? 'up' : 'down');
   const TrendIcon = TREND_ICONS[effectiveTrend];
-  const sparkColor = status ? STATUS[status] : SERIES_COLORS[0];
+  const sparkColor = status && status !== 'ok' ? STATUS[status] : SERIES_COLORS[0];
 
   return (
-    <div
-      data-testid={testId ?? `stat-${slug(label)}`}
-      className="rounded-card bg-surface p-5 text-ink dark:bg-white/5 dark:text-white"
-    >
-      <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink/60 dark:text-white/60">
-        {status === 'ok' ? (
-          <span
-            className="inline-block h-2 w-2 rounded-full"
-            style={{ backgroundColor: STATUS.ok }}
-            aria-hidden
-          />
-        ) : null}
-        {label}
-        {status === 'ok' ? <span className="sr-only">({t('status.healthy')})</span> : null}
-        {status && status !== 'ok' ? (
-          <StatusPill
-            status={status}
-            label={t(`anomalies.severity.${status === 'danger' ? 'critical' : 'warn'}`)}
-          />
-        ) : null}
-        {detail ? <span className="font-normal tabular-nums">{detail}</span> : null}
-      </p>
+    <div data-testid={testId ?? `stat-${slug(label)}`} className="ui-card text-ink dark:text-white">
+      <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs font-medium text-muted">
+          {label}
+          {detail ? <span className="font-normal tabular-nums">{detail}</span> : null}
+        </p>
+        {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
+      </div>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-2xl font-semibold tracking-tight tabular-nums">
             {value}
             {unit ? (
-              <span className="ml-1 text-sm font-medium text-ink/60 dark:text-white/60">{unit}</span>
+              <span className="ml-1 text-sm font-medium text-muted">{unit}</span>
             ) : null}
           </p>
           {deltaPct != null ? (
-            <span className="mt-1 flex items-center gap-1 text-xs font-medium text-ink/70 dark:text-white/70">
+            <span className="mt-1 flex flex-wrap items-center gap-x-1 text-xs font-medium text-secondary">
               <TrendIcon size={14} strokeWidth={1.5} aria-hidden />
               <span className="tabular-nums">
                 {deltaPct > 0 ? '+' : ''}
                 {deltaPct.toFixed(1)}%
               </span>
+              {compare ? <span className="font-normal text-muted">{compare}</span> : null}
             </span>
           ) : null}
-          {note ? <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{note}</p> : null}
+          {note ? <p className="mt-1 text-xs text-muted">{note}</p> : null}
         </div>
         {spark ? <ZtdSparkline values={spark} color={sparkColor} /> : null}
       </div>

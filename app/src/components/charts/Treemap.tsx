@@ -41,12 +41,12 @@ function TreemapNode(props: {
         fill={SERIES_COLORS[index % SERIES_COLORS.length]}
       />
       {showName ? (
-        <text x={x + 8} y={y + 18} fill={TOKENS.ink} fontSize={11} fontWeight={600}>
+        <text x={x + 8} y={y + 18} fill={TOKENS.ink} fontSize={12} fontWeight={600}>
           {name}
         </text>
       ) : null}
       {showValue && value != null ? (
-        <text x={x + 8} y={y + 34} fill={TOKENS.ink} fontSize={11} opacity={0.7}>
+        <text x={x + 8} y={y + 34} fill={TOKENS.ink} fontSize={12} opacity={0.8}>
           {valueFormatter(value)}
         </text>
       ) : null}
@@ -70,7 +70,7 @@ export default function Treemap({
     return (
       <div
         data-testid="chart-treemap"
-        className="flex items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex items-center justify-center text-sm text-muted"
         style={{ height }}
       >
         {t('chart.empty')}

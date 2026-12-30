@@ -26,6 +26,9 @@ body {
   --ui-skeleton-b: rgb(28 28 28 / 0.1); /* shimmer highlight */
   --ui-scrollbar: rgb(28 28 28 / 0.25);
   --ui-focus: #95a4fc; /* chartViolet */
+  --ui-card: #f7f9fb; /* surface */
+  --ui-text-secondary: rgb(28 28 28 / 0.8);
+  --ui-text-muted: rgb(28 28 28 / 0.65); /* the palest text */
 }
 .dark {
   --ui-border: rgb(255 255 255 / 0.1);
@@ -35,6 +38,41 @@ body {
   --ui-skeleton-a: rgb(255 255 255 / 0.07);
   --ui-skeleton-b: rgb(255 255 255 / 0.13);
   --ui-scrollbar: rgb(255 255 255 / 0.25);
+  --ui-card: rgb(255 255 255 / 0.05);
+  --ui-text-secondary: rgb(255 255 255 / 0.8);
+  --ui-text-muted: rgb(255 255 255 / 0.6);
+}
+
+/* Text roles (docs/reference/ui.md). Primary is the ink or white of the page;
+ * nothing is paler than muted. Utilities, so that hover:text-ink still wins. */
+@utility text-secondary {
+  color: var(--ui-text-secondary);
+}
+@utility text-muted {
+  color: var(--ui-text-muted);
+}
+/* Chart axes and scales are the only text under 12px. */
+@utility text-axis {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  color: var(--ui-text-muted);
+}
+
+/* The one card: hairline, no shadow, 20px inside. A card inside a card is no
+ * second box, only a divider above its content. */
+@layer components {
+  .ui-card {
+    border: 1px solid var(--ui-border);
+    border-radius: 16px;
+    padding: 1.25rem;
+    background-color: var(--ui-card);
+  }
+  .ui-card .ui-card {
+    border-width: 1px 0 0;
+    border-radius: 0;
+    padding: 0.75rem 0 0;
+    background: none;
+  }
 }
 
 /* Refined keyboard focus ring (token violet) replacing the UA default.
@@ -58,15 +96,20 @@ body {
 
 /* Consistent section-header typography (Card/Widget title bars, panels). */
 .ui-section-title {
-  font-size: 0.8125rem; /* 13px — dense but legible */
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.25rem;
-  letter-spacing: -0.01em;
 }
 
-/* Dense data-table structure: hairline separators, zebra, hover wash.
- * Typography and cell padding stay with the consumer's utility classes.
+/* Dense data table: 13px text, hairline separators, zebra, hover wash. Cell
+ * padding stays with the consumer's utility classes.
  * (zebra before hover: equal specificity, hover must win in the cascade). */
+.ui-table-dense {
+  font-size: 0.8125rem;
+}
+.ui-table-dense th {
+  word-break: keep-all; /* no break inside a Korean word */
+}
 .ui-table-dense thead tr {
   border-bottom: 1px solid var(--ui-border);
 }
@@ -395,6 +438,7 @@ body {
   /* Hide app chrome so only the report prints. */
   [data-testid="sidebar"],
   [data-testid="topbar"],
+  [data-testid="page-header"],
   [data-testid="floating-chat-fab"],
   nav,
   [data-testid="reports-page"] > div:first-child, /* the action-button header row */

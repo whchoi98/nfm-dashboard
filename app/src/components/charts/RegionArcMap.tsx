@@ -45,7 +45,7 @@ export default function RegionArcMap({ arcs }: { arcs: RegionArc[] }) {
     return (
       <div
         data-testid="chart-region-arc"
-        className="flex h-40 items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex h-40 items-center justify-center text-sm text-muted"
       >
         {t('chart.empty')}
       </div>
@@ -65,7 +65,7 @@ export default function RegionArcMap({ arcs }: { arcs: RegionArc[] }) {
 
   return (
     <div data-testid="chart-region-arc" className="text-ink dark:text-white">
-      <p className="mb-1 text-xs text-ink/60 dark:text-white/60">
+      <p className="mb-1 text-xs text-muted">
         {t('chart.totalCost')}:{' '}
         <span className="font-semibold tabular-nums text-ink dark:text-white">${totalUsd.toFixed(2)}</span>
       </p>
@@ -115,8 +115,7 @@ export default function RegionArcMap({ arcs }: { arcs: RegionArc[] }) {
                 y={BASE_Y + 22}
                 textAnchor="middle"
                 fontSize={12}
-                fill="currentColor"
-                fillOpacity={0.7}
+                fill="var(--ui-text-secondary)"
               >
                 {r}
               </text>

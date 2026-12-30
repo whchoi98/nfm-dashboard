@@ -15,13 +15,12 @@ export function Card({
   className?: string;
   testId?: string;
 }) {
-  // Unified card chrome (Phase 9 polish): 1px token hairline + tightened
-  // padding + .ui-section-title header — every Card/Widget consumer inherits.
+  // The look is .ui-card (globals.css), which also turns a card inside a card into a divider.
   return (
-    <section data-testid={testId} className={`ui-hairline rounded-card bg-surface p-4 dark:bg-white/5 ${className}`}>
+    <section data-testid={testId} className={`ui-card ${className}`}>
       {title || action ? (
         <div className="mb-3 flex items-center justify-between gap-2">
-          {title ? <h2 className="ui-section-title min-w-0 truncate">{title}</h2> : <span />}
+          {title ? <h2 className="ui-section-title min-w-0 truncate" title={title}>{title}</h2> : <span />}
           {action}
         </div>
       ) : null}
@@ -73,7 +72,7 @@ export function Select({
   title?: string;
 }) {
   return (
-    <label className="flex max-w-full flex-col gap-1 text-[11px] font-medium text-ink/60 dark:text-white/60" title={title}>
+    <label className="flex max-w-full flex-col gap-1 text-xs font-medium text-muted" title={title}>
       {label}
       <select value={value} onChange={(e) => onChange(e.target.value)} className={fieldCls} data-testid={testId}>
         {allLabel != null ? <option value="">{allLabel}</option> : null}
@@ -99,7 +98,7 @@ export function TextInput({
   placeholder?: string;
 }) {
   return (
-    <label className="flex max-w-full flex-col gap-1 text-[11px] font-medium text-ink/60 dark:text-white/60">
+    <label className="flex max-w-full flex-col gap-1 text-xs font-medium text-muted">
       {label}
       <input
         type="text"
@@ -131,7 +130,7 @@ export function NumberInput({
 }) {
   return (
     <label
-      className="flex max-w-full flex-col gap-1 text-[11px] font-medium text-ink/60 dark:text-white/60"
+      className="flex max-w-full flex-col gap-1 text-xs font-medium text-muted"
       title={title}
     >
       {label}

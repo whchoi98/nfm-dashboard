@@ -82,9 +82,22 @@ describe('Toplist', () => {
     expect(screen.getByText('3x')).toBeTruthy(); // others still use valueFormatter
   });
 
-  it('dual-encodes status with an accessible text label', () => {
-    wrap(<Toplist rows={rows} />);
-    expect(screen.getByText(ko['toplist.status.danger'])).toBeTruthy();
+  it('marks a warning or critical row with an icon and a word, and leaves a normal row plain', () => {
+    wrap(<Toplist rows={[...rows, { label: 'cache', value: 10, status: 'ok' as const }]} />);
+    const row = (label: string) => screen.getByText(label).closest('li')!;
+    expect(within(row('db-writer')).getByText(ko['toplist.status.danger'])).toBeTruthy();
+    expect(row('db-writer').querySelector('svg')).toBeTruthy();
+    const color = (label: string) => within(row(label)).getByTestId('toplist-bar').style.backgroundColor;
+    expect(color('cache')).toBe(color('api-gateway'));
+    expect(color('db-writer')).not.toBe(color('api-gateway'));
+    expect(row('cache').querySelector('svg')).toBeNull();
+    expect(within(row('cache')).getByText(ko['toplist.status.ok'])).toBeTruthy();
+  });
+
+  it('shows a cut name in full on hover', () => {
+    const label = `shop/${'a'.repeat(60)}`;
+    wrap(<Toplist rows={[{ label, value: 1 }]} />);
+    expect(screen.getByText(label).title).toBe(label);
   });
 
   it('rows become buttons when onSelect is given and report their label', () => {

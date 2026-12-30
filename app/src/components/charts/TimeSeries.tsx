@@ -12,7 +12,7 @@ import {
   YAxis,
 } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { SERIES_COLORS } from '@/lib/chart-tokens';
+import { AXIS_TEXT, SERIES_COLORS } from '@/lib/chart-tokens';
 import ChartTooltip from './ChartTooltip';
 
 export interface TimePoint {
@@ -69,7 +69,7 @@ export default function TimeSeries({
   if (rows.length === 0) {
     return (
       <div
-        className="flex items-center justify-center text-sm text-ink/40 dark:text-white/40"
+        className="flex items-center justify-center text-sm text-muted"
         style={{ height }}
       >
         {t('chart.empty')}
@@ -84,7 +84,7 @@ export default function TimeSeries({
       {keys.length >= 2 ? (
         <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
           {keys.map((k, i) => (
-            <span key={k} className="flex items-center gap-1.5 text-xs text-ink/60 dark:text-white/60">
+            <span key={k} className="flex items-center gap-1.5 text-xs text-muted">
               <span
                 className="inline-block h-2 w-2 rounded-full"
                 style={{ backgroundColor: colorOf(i) }}
@@ -98,7 +98,8 @@ export default function TimeSeries({
       <ResponsiveContainer width="100%" height={height}>
         <LineChart
           data={rows}
-          margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+          // Room for half of the last time label.
+          margin={{ top: 8, right: 20, bottom: 0, left: 0 }}
           onMouseMove={
             onActiveTimeChange
               ? (state) =>
@@ -111,14 +112,14 @@ export default function TimeSeries({
           <XAxis
             dataKey="t"
             tickFormatter={timeLabel}
-            tick={{ fill: 'currentColor', fontSize: 11, opacity: 0.55 }}
+            tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
             minTickGap={40}
           />
           <YAxis
             tickFormatter={valueFormatter}
-            tick={{ fill: 'currentColor', fontSize: 11, opacity: 0.55 }}
+            tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
             width={64}

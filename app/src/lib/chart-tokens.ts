@@ -112,3 +112,6 @@ export const ZTD_OVERRIDES: Record<'light' | 'dark', { panel: string; neutral: s
   light: { panel: CARD_BG.light, neutral: '#86909E', dim: '#87919E' },
   dark: { panel: CARD_BG.dark, neutral: '#6A727D', dim: '#6B7480' },
 };
+
+/** Axis and scale labels of every chart: the muted text role (`.text-axis` in HTML) at 11px, the smallest text there is. */
+export const AXIS_TEXT = { fill: 'var(--ui-text-muted)', fontSize: 11 } as const;

@@ -4,19 +4,20 @@
 Presentational React components for the dashboard: chart primitives, topology graph, chat UI, page widgets, and the app shell. Components receive data via props/hooks — no direct AWS SDK access.
 
 ## Key Files
-- `charts/` — recharts + custom SVG charts (TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, …) and `ChartTooltip.tsx`; `StatDelta` shows warn/danger as a `StatusPill`, and its `detail` prop puts further figures next to the label
+- `charts/` — recharts + custom SVG charts (TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, …) and `ChartTooltip.tsx`; `StatDelta` (stat tile) shows its status as a `StatusMark`, `compare` says what a change compares with, `spark` only where the trend is content, `detail` puts further figures next to the label
 - `charts/ztd/` — the only place that imports `ztd-charts` (ADR-011): `ZtdProvider` (app theme and locale), `ZtdSparkline`, `AzHeatmap`, `ChangeDumbbell`, `theme.ts`
 - `topology/` — reactflow-rendered + d3-force-laid-out pod/service topology view (`NetworkGraph.tsx`): node grouping (namespace/AZ/cluster) with collapse/expand + aggregate edges, click-to-isolate ego-network, min-traffic threshold slider, `ResourceIcon` kind icons (shape-only channel), cross-AZ / high-retransmit corner badges, deterministic pinned layout + localStorage persistence, and a live `MiniMap`; `GraphLegend` (interactive health legend), `AdjacencyMatrix`, `TierFlowMap`, `TopEdgesPanel`, `TagFilterPanel`
 - `system-map/` — the drawing of `/system` with its steps, segment list, page load and AI question panels (ADR-013; own `CLAUDE.md`)
 - `chat/` — `FloatingChat.tsx`, `ChatPanel.tsx`, `ChatMessages.tsx` (AI chatbot UI); `askInChat` (`lib/chat-launcher.ts`) opens the drawer with a question typed in, not sent. The drawer and the iframe window are resized by `ResizeHandle.tsx` and the enlarge button (`use-chat-size.ts`, remembered in `nfm-chat-size`); below `lg` the drawer stays a full-screen sheet. `save-chat.tsx` saves an answer or the whole chat as MD or HTML (`lib/chat-export.ts`)
 - `layout/` — `AppShell.tsx`, `Sidebar.tsx`, `Topbar.tsx` (collection time and delay warning, refresh, language, theme), `MobileTabs.tsx`, `QuickJump.tsx` (Ctrl/Cmd+K dialog over `NAV_ITEMS` and `/api/search`), `nav.ts`
-- `cards/`, `analytics/`, `monitors/` — page-level widgets; `cards/StatusPill.tsx` is the status as icon and word on its STATUS color
+- `cards/`, `analytics/`, `monitors/` — page-level widgets; `cards/StatusMark.tsx` is the only way to show a status: a pill with icon for `warn` and `danger`, a plain word for `ok` and `unknown` (`StatusBadge` maps a health indicator to it)
 - `analytics/AnomalyDetailPanel.tsx` — /anomalies row-select right slide-over (`role=dialog`/`aria-modal`, Escape/backdrop close, focus-on-open) with topology (`?focus=`) / network (`?ns=`) deep-link buttons
-- `PageIntro.tsx` — one sentence under each of the 18 page titles; `{ page }` prop → `t(\`pageintro.${page}\`)`, a plain paragraph with `data-testid="page-intro"` + `data-page`
-- `ui/Controls.tsx` — shared controls (`Card`, `PrimaryButton`, …); `ui/TabList.tsx` — accessible tabs, arrow keys wrap around
-- Root: `FlowTable.tsx`, `HopPath.tsx`, `Markdown.tsx`, `CodeBlock.tsx`, `SortableHeader.tsx`, `PageIntro.tsx`
+- `PageHeader.tsx` — the top of a page: `{ page, title, actions? }`, one `h1` of 18px without an icon, the sentence of `PageIntro` below it, the actions on the right. `PageIntro.tsx` holds `PageKey` and writes `t(\`pageintro.${page}\`)` (`data-testid="page-intro"` + `data-page`)
+- `ui/Controls.tsx` — shared controls (`Card` with the `.ui-card` look, `PrimaryButton`, …); `ui/TabList.tsx` — accessible tabs, arrow keys wrap around
+- Root: `FlowTable.tsx`, `HopPath.tsx`, `Markdown.tsx`, `CodeBlock.tsx`, `SortableHeader.tsx`, `PageHeader.tsx`, `PageIntro.tsx`
 
 ## Rules
+- Text roles, sizes, cards and status marks follow `docs/reference/ui.md`; `app/src/lib/ui-rules.test.ts` fails on old classes (`text-ink/60`, `text-[11px]`, `uppercase`, `shadow`). Its list of files that still have some only gets shorter.
 - Colors only via `app/src/lib/chart-tokens.ts` (`TOKENS`, series palettes) — never hardcode hex.
 - Per the `chart-tokens.ts` header: pastel palette is not fully CVD-safe/contrast-safe, so ALWAYS dual-encode (legend + tooltip/value labels/side table).
 - All visible strings through `t()` (`app/src/lib/i18n`), added to both `ko.json` and `en.json`.

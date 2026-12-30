@@ -1,6 +1,7 @@
 'use client';
 
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import StatusMark from '@/components/cards/StatusMark';
 import { STATUS } from '@/lib/chart-tokens';
 import { anomalyText } from '@/lib/analytics/anomalies';
 import { entityLabel, formatBytes, formatCount, formatMicros } from '@/lib/format';
@@ -13,7 +14,7 @@ const fmt = (v: number | null, f: (n: number) => string) => (v == null ? DASH : 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-black/5 bg-surface p-3 dark:border-white/10 dark:bg-white/5">
-      <div className="text-[11px] font-medium text-ink/50 dark:text-white/50">{label}</div>
+      <div className="text-xs font-medium text-muted">{label}</div>
       <div className="mt-1 text-lg font-semibold tabular-nums">{value}</div>
     </div>
   );
@@ -35,7 +36,7 @@ export default function ReportDocument({
       {/* Cover header */}
       <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-black/10 pb-4 dark:border-white/15">
         <h2 className="font-serif text-2xl font-semibold tracking-tight">{t('report.title')}</h2>
-        <p className="flex flex-wrap gap-x-4 text-xs tabular-nums text-ink/50 dark:text-white/50">
+        <p className="flex flex-wrap gap-x-4 text-xs tabular-nums text-muted">
           <span>{t('report.generatedAt')}: {generatedAt}</span>
           <span>{t('report.cost.window')}: {t('report.cost.lastMinutes', { n: Math.round(cost.windowSeconds / 60) })}</span>
         </p>
@@ -46,12 +47,12 @@ export default function ReportDocument({
         data-testid="report-cost-basis"
         className="rounded-xl border border-chartViolet/20 bg-chartViolet/[.04] p-4 text-xs leading-relaxed dark:border-chartViolet/30"
       >
-        <div className="mb-2 font-semibold text-ink/80 dark:text-white/80">{t('report.basis.title')}</div>
-        <ul className="flex flex-col gap-1 text-ink/60 dark:text-white/60">
+        <div className="mb-2 font-semibold text-secondary">{t('report.basis.title')}</div>
+        <ul className="flex flex-col gap-1 text-muted">
           <li>{t('report.basis.rate', { rate: cost.ratePerGbPerDirection })}</li>
           <li>{t('report.basis.billed')}</li>
           <li>{t('report.basis.estimate')}</li>
-          <li className="font-medium text-ink/80 dark:text-white/80">
+          <li className="font-medium text-secondary">
             {t('report.basis.runRate')}: {formatUsd(cost.monthlyRunRate)}
           </li>
         </ul>
@@ -74,7 +75,7 @@ export default function ReportDocument({
         <h3 className="text-sm font-semibold">{t('report.cost')}</h3>
         <table className="w-full text-xs">
           <thead>
-            <tr className="text-left text-ink/50 dark:text-white/50">
+            <tr className="text-left text-muted">
               <th className="py-1 font-medium">{t('report.cost.colCategory')}</th>
               <th className="py-1 text-right font-medium">{t('report.cost.colBytes')}</th>
               <th className="py-1 text-right font-medium">{t('report.cost.colUsd')}</th>
@@ -105,7 +106,7 @@ export default function ReportDocument({
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">{t('report.topTalkers')}</h3>
         {topTalkers.length === 0 ? (
-          <p className="text-xs text-ink/50 dark:text-white/50">{t('report.none')}</p>
+          <p className="text-xs text-muted">{t('report.none')}</p>
         ) : (
           <ul className="flex flex-col gap-1.5">
             {topTalkers.map((tk, i) => (
@@ -129,28 +130,26 @@ export default function ReportDocument({
       {/* Anomalies */}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">{t('report.anomalies')}</h3>
-        <p className="text-xs text-ink/60 dark:text-white/60">
+        <p className="text-xs text-muted">
           {t('report.breaches')}: {formatCount(data.breachCount)}, {t('report.anomaliesCount', { count: anomalies.length })}
         </p>
         {data.insufficientPrior && anomalies.length > 0 ? (
-          <p className="text-xs text-ink/50 dark:text-white/50">{t('common.insufficientPrior')}</p>
+          <p className="text-xs text-muted">{t('common.insufficientPrior')}</p>
         ) : null}
         {anomalies.length === 0 ? (
-          <p data-testid="report-anomalies-empty" className="text-xs text-ink/50 dark:text-white/50">
+          <p data-testid="report-anomalies-empty" className="text-xs text-muted">
             {t(data.insufficientPrior ? 'common.insufficientPrior' : 'report.none')}
           </p>
         ) : (
           <ul className="flex flex-col gap-1">
             {anomalies.map((a) => (
               <li key={`${a.kind}:${a.label}`} className="flex items-baseline gap-2 text-xs">
-                <span
-                  className="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink"
-                  style={{ backgroundColor: a.severity === 'critical' ? STATUS.danger : STATUS.warn }}
-                >
-                  {t(`anomalies.severity.${a.severity}`)}
-                </span>
+                <StatusMark
+                  status={a.severity === 'critical' ? 'danger' : 'warn'}
+                  label={t(`anomalies.severity.${a.severity}`)}
+                />
                 <span className="font-medium">{entityLabel(a.label, t)}</span>
-                <span className="tabular-nums text-ink/60 dark:text-white/60">{anomalyText(a, t)}</span>
+                <span className="tabular-nums text-muted">{anomalyText(a, t)}</span>
               </li>
             ))}
           </ul>
