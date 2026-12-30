@@ -12,7 +12,7 @@
 ## Overview
 Moves production from ECS Fargate to pods on `icn-eks-01`, keeping the same CloudFront distribution and domain.
 
-**Production runs on ECS now. Steps 1 to 3 were done on 2026-12-30: the pods run next to ECS and get no user traffic. Every step changes AWS or the cluster and needs its own approval.**
+**Production runs on the pods since 2026-12-30 09:40 UTC (steps 1 to 4). ECS and the public ALB still run without user traffic, as the way back, and the ALB alarms still watch the public ALB until step 5. Every step changes AWS or the cluster and needs its own approval.**
 
 For each step: tell the approver what changes and how to undo it, get approval, create the change set, inspect it, execute it, verify, report the result. Background: [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md), [design](../superpowers/specs/2026-12-30-eks-migration-design.md), [implementation plan](../superpowers/plans/2026-12-30-eks-migration.md). Scripts: [scripts/CLAUDE.md](../../scripts/CLAUDE.md), manifests: [k8s/CLAUDE.md](../../k8s/CLAUDE.md).
 
@@ -31,7 +31,7 @@ For each step: tell the approver what changes and how to undo it, get approval, 
 - **Rollbacks run from the last executed step backwards.** Before the rollback of a step, roll back every later step that was executed. One exception: to undo steps 4 and 5, move the origin back first (step 4, users are affected) and the alarms afterwards (step 5). `NfmDash-App` and `NfmDash-Ops` do not depend on each other.
 - Every `smoke.sh` run has `--trace off`: a trace of a failed login would hold the password. Remove `e2e/.auth.json` (it holds the session cookie) and `e2e/test-results/*/error-context.md` when a step is done, also when you stop halfway. Playwright writes `error-context.md` for a failed test even without a trace, and it can hold the password. A failed `fill` also prints the value in the terminal: do not copy the output of a failed login anywhere before you have checked it.
 - Every `cdk diff` here has `--method=template`, which compares templates only. By default the CLI builds a change set and also lists resources that change only through a reference, so a normal result would look like a reason to stop. Those resources are judged in the change set.
-- `originTarget` decides both the CloudFront origin and the ALB that Ops watches. It has no default in code and `infra/cdk.json` holds `ecs`. `-c originTarget=eks` affects that one command only: a later deployment without it moves the origin back.
+- `originTarget` decides both the CloudFront origin and the ALB that Ops watches. It has no default in code; `infra/cdk.json` holds `eks` since step 4 (`ecs` before). `-c originTarget=...` affects that one command only: a later deployment without it follows `cdk.json` again.
 - `NfmDash-Eks` exports five values from its first deployment: ALB DNS name, VPC origin id, ALB full name, target group full name and listener ARN. While a consumer (`NfmDash-App`, `NfmDash-Ops`, `NfmDash-EksTest`) is deployed with them, CloudFormation refuses to replace the ALB, target group, listener or VPC origin.
 - The image stays `a40ef7e` until the cutover is over.
 - The `authDisabled` context (ADR-005) has no effect on the pods: the manifest has no `AUTH_DISABLED`. `scripts/smoke.sh` still reads it from `infra/cdk.json`, so it must stay off.
@@ -561,7 +561,7 @@ aws cloudfront wait distribution-deployed --id "$DIST_ID"
 awk '$3 != 200' ~/eks-stage4-health.log                       # no line
 ```
 
-No failed request is expected in the log. The plan expects no interruption because both origins run the same version; this has not been measured.
+No failed request is expected in the log. On 2026-12-30 there was none: 7,390 requests from the start of the switch until 32 minutes later, all 200.
 
 ```bash
 bash scripts/smoke.sh --trace off
@@ -600,6 +600,18 @@ alb_metric <value> TargetResponseTime Average
 - `RequestCount` of the `NfmDash-Eks` ALB rises and that of the `NfmDash-App` ALB falls to near 0;
 - for 30 minutes no 5xx on the new ALB; report its response time next to the old one;
 - the distribution id is the same and no DNS record was changed.
+
+**Observed on 2026-12-30:** the change set held the distribution and the user pool client (`ResourceAttribute`, `Dynamic`) and nothing else. Executed at 09:39:18 UTC, stack and distribution finished at 09:40:06. All scripts passed, the manual collection advanced the collection time, and 17 menu pages loaded without an error. The public ALB had its last request at 09:39; the new ALB had no 5xx, an average response time of 3 to 62 ms per 5 minutes, and two healthy targets throughout. In the hour before the switch the public ALB had almost no requests, so these figures come from the checks, not from users.
+
+| Request | Pods, after the switch |
+|---|---|
+| scorecard | 0.11 s |
+| 7-day cost | 23.99 s |
+| history | 1.72 s |
+| chat, first chunk | 7.60 s |
+| chat, total | 9.30 s |
+
+While the 7-day cost was computed (about 20 s), other requests took up to 2.3 s, and a login that ran at the same time took 19 s. One pod computes the 7 days and answers its other requests late. No request failed. This was not measured on ECS.
 
 **Rollback:** the origin goes back first. If step 5 is already done, move the alarms back afterwards (the rollback of step 5). Revert the commit that switched the origin and check the value:
 
@@ -838,7 +850,7 @@ Only if `/login` still returns 403 after the wait, CloudFront holds the new valu
 ## 개요
 CloudFront 배포판과 도메인은 그대로 두고 운영을 ECS Fargate에서 `icn-eks-01`의 Pod로 옮깁니다.
 
-**지금 운영은 ECS에서 동작합니다. 1~3단계는 2026-12-30에 마쳤습니다. Pod는 ECS와 나란히 동작하며 사용자 요청을 받지 않습니다. 모든 단계는 AWS나 클러스터를 변경하므로 단계마다 따로 승인을 받습니다.**
+**2026-12-30 09:40(UTC)부터 운영은 Pod에서 동작합니다(1~4단계 완료). ECS와 공개 ALB는 되돌릴 때 쓰려고 사용자 요청 없이 계속 동작하며, ALB 경보는 5단계 전까지 공개 ALB를 봅니다. 모든 단계는 AWS나 클러스터를 변경하므로 단계마다 따로 승인을 받습니다.**
 
 단계마다 바꿀 대상과 되돌리는 방법을 알리고 승인을 받은 뒤, 변경 세트를 만들어 확인하고 실행한 다음 결과를 점검해 보고합니다. 배경은 [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md), [설계 문서](../superpowers/specs/2026-12-30-eks-migration-design.md), [구현 계획](../superpowers/plans/2026-12-30-eks-migration.md)에 있습니다. 스크립트는 [scripts/CLAUDE.md](../../scripts/CLAUDE.md), 매니페스트는 [k8s/CLAUDE.md](../../k8s/CLAUDE.md)를 봅니다.
 
@@ -857,7 +869,7 @@ CloudFront 배포판과 도메인은 그대로 두고 운영을 ECS Fargate에�
 - **되돌리기는 마지막에 실행한 단계부터 거꾸로 합니다.** 어떤 단계를 되돌리기 전에 그 뒤에 실행한 단계를 모두 먼저 되돌립니다. 예외가 하나 있습니다. 4단계와 5단계를 되돌릴 때는 사용자에게 영향이 있는 원본(4단계)을 먼저 되돌리고 경보(5단계)를 나중에 옮깁니다. `NfmDash-App`과 `NfmDash-Ops`는 서로 의존하지 않습니다.
 - `smoke.sh`는 항상 `--trace off`로 실행합니다. 실패한 로그인의 trace에는 비밀번호가 남습니다. 단계를 마치면(중간에 멈춘 경우에도) 세션 쿠키가 든 `e2e/.auth.json`과 `e2e/test-results/*/error-context.md`를 삭제합니다. Playwright는 trace를 꺼도 실패한 테스트의 `error-context.md`를 남기며 이 파일에 비밀번호가 들어갈 수 있습니다. `fill`이 실패하면 터미널에도 값이 출력됩니다. 실패한 로그인의 출력은 확인하기 전에 어디에도 복사하지 않습니다.
 - 이 문서의 `cdk diff`는 모두 `--method=template`으로 템플릿만 비교합니다. CLI는 기본으로 변경 세트를 만들어 참조 때문에만 바뀌는 리소스도 함께 보여 주므로, 정상 결과가 멈춰야 하는 결과처럼 보입니다. 그런 리소스는 변경 세트에서 판단합니다.
-- `originTarget`은 CloudFront 원본과 Ops가 보는 ALB를 함께 정합니다. 코드에 기본값이 없고 `infra/cdk.json`의 값은 `ecs`입니다. `-c originTarget=eks`는 그 명령 하나에만 적용되므로, 이후에 이 값 없이 배포하면 원본이 다시 돌아갑니다.
+- `originTarget`은 CloudFront 원본과 Ops가 보는 ALB를 함께 정합니다. 코드에 기본값이 없고 `infra/cdk.json`의 값은 4단계부터 `eks`입니다(그 전에는 `ecs`). `-c originTarget=...`는 그 명령 하나에만 적용되므로, 이후에 이 값 없이 배포하면 다시 `cdk.json`의 값을 따릅니다.
 - `NfmDash-Eks`는 첫 배포부터 값 다섯 개(ALB DNS 이름, VPC Origin id, ALB full name, 대상 그룹 full name, 리스너 ARN)를 내보냅니다. 이 값을 쓰는 스택(`NfmDash-App`, `NfmDash-Ops`, `NfmDash-EksTest`)이 배포돼 있는 동안에는 CloudFormation이 ALB, 대상 그룹, 리스너, VPC Origin의 교체를 거부합니다.
 - 전환이 끝날 때까지 이미지는 `a40ef7e`를 씁니다.
 - `authDisabled` context(ADR-005)는 Pod에 적용되지 않습니다. 매니페스트에 `AUTH_DISABLED`가 없습니다. `scripts/smoke.sh`는 `infra/cdk.json`에서 이 값을 읽으므로 꺼 둔 상태를 유지합니다.
@@ -1387,7 +1399,7 @@ aws cloudfront wait distribution-deployed --id "$DIST_ID"
 awk '$3 != 200' ~/eks-stage4-health.log                       # no line
 ```
 
-로그에 실패한 요청이 없어야 합니다. 양쪽이 같은 버전이라 중단이 없을 것으로 계획에서 예상했지만 측정한 결과는 아닙니다.
+로그에 실패한 요청이 없어야 합니다. 2026-12-30에는 전환 시작부터 32분 동안 보낸 요청 7,390건이 모두 200이었습니다.
 
 ```bash
 bash scripts/smoke.sh --trace off
@@ -1426,6 +1438,18 @@ alb_metric <value> TargetResponseTime Average
 - `NfmDash-Eks` ALB의 `RequestCount`가 늘고 `NfmDash-App` ALB는 0에 가까워집니다.
 - 30분 동안 새 ALB에 5xx가 없습니다. 응답 시간을 이전 ALB와 함께 보고합니다.
 - 배포판 ID가 같고 DNS 레코드는 바꾸지 않았습니다.
+
+**2026-12-30 결과:** 변경 세트에는 배포판과 사용자 풀 클라이언트(`ResourceAttribute`, `Dynamic`)만 있었습니다. 09:39:18(UTC)에 실행했고 스택과 배포판은 09:40:06에 끝났습니다. 스크립트는 모두 통과했고 수동 수집으로 수집 시각이 바뀌었으며 메뉴 화면 17개가 오류 없이 열렸습니다. 공개 ALB의 마지막 요청은 09:39였습니다. 새 ALB는 5xx가 없었고 5분 평균 응답 시간은 3~62ms였으며 정상 대상은 계속 2개였습니다. 전환 전 한 시간 동안 공개 ALB에는 요청이 거의 없었으므로 이 수치는 사용자가 아니라 점검 요청에서 나온 값입니다.
+
+| 요청 | 전환 후 Pod |
+|---|---|
+| scorecard | 0.11초 |
+| 7일 비용 | 23.99초 |
+| history | 1.72초 |
+| 채팅 첫 조각 | 7.60초 |
+| 채팅 전체 | 9.30초 |
+
+7일 비용을 계산하는 약 20초 동안 다른 요청은 최대 2.3초가 걸렸고, 같은 시간에 실행한 로그인은 19초가 걸렸습니다. Pod 하나가 7일치를 계산하면서 자기가 받은 다른 요청에 늦게 답합니다. 실패한 요청은 없었습니다. ECS에서는 이 영향을 측정하지 않았습니다.
 
 **되돌리기:** 원본을 먼저 되돌립니다. 5단계를 이미 실행했으면 경보는 그 뒤에 되돌립니다(5단계의 되돌리기). 원본을 바꾼 커밋을 revert하고 값을 확인합니다.
 

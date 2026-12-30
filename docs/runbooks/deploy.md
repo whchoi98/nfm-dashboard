@@ -15,9 +15,10 @@ The procedure for shipping a change to the live NFM Dashboard
 `ap-northeast-2`). Covers building the artifacts, deploying the affected CDK
 stack(s), verifying the rollout, running the smoke test, and rolling back.
 
-This runbook covers the ECS deployment, which is what production runs on. An EKS
-target runs next to it without user traffic; moving to it is a separate procedure, the
-[EKS cutover runbook](eks-cutover.md).
+Production runs on EKS pods since 2026-12-30. The app steps below still update the ECS
+service, which gets no user traffic: users see a new image only after
+`bash scripts/deploy-eks.sh <image-tag>` (order in [scripts/CLAUDE.md](../../scripts/CLAUDE.md)).
+The image stays `a40ef7e` until the [EKS cutover](eks-cutover.md) is over.
 
 > **Warning:** until `feat/eks-migration` is merged, deploy `NfmDash-App` and
 > `NfmDash-Ops` only from that branch. Other branches have neither the alias, the
@@ -76,8 +77,8 @@ npx cdk deploy NfmDash-Ops --exclusively --require-approval never -c imageTag=un
 Deploy only the stack(s) you changed. If both app and data changed, deploy
 `NfmDash-Data` first, then `NfmDash-App`.
 
-`infra/cdk.json` sets `originTarget` to `ecs`, which keeps CloudFront on the
-ECS ALB. Do not change it outside the [EKS cutover](eks-cutover.md). Add
+`infra/cdk.json` sets `originTarget` to `eks`, which keeps CloudFront on the
+internal ALB of the pods. Do not change it outside the [EKS cutover](eks-cutover.md). Add
 `--exclusively` to `NfmDash-App` and `NfmDash-Ops` deployments, so that a
 dependency such as `NfmDash-Eks` is never deployed along with them.
 
@@ -157,8 +158,10 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 `<ACCOUNT_ID>`, 리전 `ap-northeast-2`)에 변경을 배포하는 절차. 아티팩트 빌드,
 영향받는 CDK 스택 배포, 롤아웃 검증, 스모크 테스트 실행, 롤백을 다룬다.
 
-이 런북은 지금 운영이 동작하는 ECS 배포를 다룬다. EKS 구성은 ECS와 나란히
-배포됐고 사용자 요청은 아직 받지 않으며 옮기는 절차는 따로 [EKS 전환 런북](eks-cutover.md)에 있다.
+2026-12-30부터 운영은 EKS Pod에서 동작한다. 아래의 앱 배포 단계는 사용자 요청을 받지 않는
+ECS 서비스를 갱신하므로, 새 이미지는 `bash scripts/deploy-eks.sh <image-tag>`를 실행해야
+사용자에게 보인다(순서는 [scripts/CLAUDE.md](../../scripts/CLAUDE.md)). [EKS 전환](eks-cutover.md)이
+끝날 때까지 이미지는 `a40ef7e`로 둔다.
 
 > **주의:** `feat/eks-migration`이 병합될 때까지 `NfmDash-App`과 `NfmDash-Ops`는
 > 그 브랜치에서만 배포한다. 다른 브랜치에는 별칭, 인증서, `originTarget`이 없어
@@ -217,7 +220,7 @@ npx cdk deploy NfmDash-Ops --exclusively --require-approval never -c imageTag=un
 변경한 스택만 배포한다. 앱과 데이터를 모두 변경했다면 `NfmDash-Data`를 먼저,
 그다음 `NfmDash-App`을 배포한다.
 
-`infra/cdk.json`의 `originTarget`은 `ecs`이며 CloudFront가 ECS ALB를 쓰게 한다.
+`infra/cdk.json`의 `originTarget`은 `eks`이며 CloudFront가 Pod의 내부 ALB를 쓰게 한다.
 [EKS 전환](eks-cutover.md) 밖에서는 바꾸지 않는다. `NfmDash-App`과 `NfmDash-Ops`를
 배포할 때는 `--exclusively`를 붙여 `NfmDash-Eks` 같은 의존 스택이 함께 배포되지
 않게 하는 것을 권고한다.

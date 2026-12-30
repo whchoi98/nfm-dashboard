@@ -4,7 +4,7 @@
 CDK v2 (TypeScript) app defining all AWS infrastructure. Seven stacks, env pinned to account `<ACCOUNT_ID>` / `ap-northeast-2` in `bin/nfm-dashboard.ts`:
 `NfmDash-Data`, `NfmDash-Onboarding`, `NfmDash-AgentCore`, `NfmDash-App`, `NfmDash-Ops`, `NfmDash-Dns`, `NfmDash-Eks` (plus the temporary `NfmDash-EksTest`, only with `-c testDistribution=true`).
 
-Production runs on ECS (`NfmDash-App`). The EKS target (`NfmDash-Eks`, `k8s/`) is deployed next to it and gets no user traffic yet; the cutover is in `docs/runbooks/eks-cutover.md` (ADR-012).
+Production runs on EKS (`NfmDash-Eks`, `k8s/`) behind the distribution of `NfmDash-App`. The ECS service of `NfmDash-App` still runs without user traffic; the remaining cutover steps are in `docs/runbooks/eks-cutover.md` (ADR-012).
 
 ## Key Files
 - `bin/nfm-dashboard.ts` — app entry; App, Ops, Eks and EksTest are wired by `buildAppStacks`
