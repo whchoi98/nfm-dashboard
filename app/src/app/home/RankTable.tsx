@@ -7,6 +7,16 @@ import { SERIES_COLORS, ZTD_OVERRIDES } from '@/lib/chart-tokens';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useTheme } from '@/lib/theme/ThemeContext';
 
+/** Each end of an `a ↔ b` path on its own line: cut at the end, two paths from one source look alike. */
+function NameLines({ name }: { name: string }) {
+  const ends = name.split(' ↔ ');
+  return ends.map((end, i) => (
+    <span key={i} className="block truncate">
+      {i > 0 ? `↔ ${end}` : end}
+    </span>
+  ));
+}
+
 const headCls = 'py-1.5 text-[11px] font-semibold text-ink/60 dark:text-white/60';
 
 function defaultAux({ aux }: RankRow): string {
@@ -66,11 +76,13 @@ export default function RankTable({
                   {/* max-w-0 lets the name take the remaining width and truncate. */}
                   <td className="w-full max-w-0 py-1.5">
                     {href ? (
-                      <Link href={href} title={row.name} className="block truncate font-medium underline-offset-2 hover:underline">
-                        {row.name}
+                      <Link href={href} title={row.name} aria-label={row.name} className="block font-medium underline-offset-2 hover:underline">
+                        <NameLines name={row.name} />
                       </Link>
                     ) : (
-                      <span title={row.name} className="block truncate font-medium">{row.name}</span>
+                      <span title={row.name} className="block font-medium">
+                        <NameLines name={row.name} />
+                      </span>
                     )}
                     {row.sub ? (
                       <span className="block break-words text-[11px] text-ink/60 dark:text-white/60">{row.sub}</span>

@@ -353,6 +353,12 @@ describe('view contents', () => {
     expect(text('rank-namespaces')).not.toContain('전체');
   });
 
+  it('puts each end of a path on its own line, so that two paths from one source stay apart', async () => {
+    await renderHome('/?view=network');
+    const lines = [...link('rank-retrans-paths', 'shop/cart ↔ shop/db').children].map((el) => el.textContent);
+    expect(lines).toEqual(['shop/cart', '↔ shop/db']);
+  });
+
   it('row links: namespace → /network?namespace=…&range=…, instance → /search?q=…, path → /topology?focus=…, component and AZ → /network', async () => {
     await renderHome('/?view=infra&range=24h&namespace=shop&category=INTER_AZ');
     expect(href('rank-instances', 'i-0abc')).toBe('/search?q=i-0abc');
