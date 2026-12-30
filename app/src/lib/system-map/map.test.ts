@@ -40,6 +40,12 @@ describe('system map', () => {
     expect(EDGES).toHaveLength(21);
     expect(new Set(EDGES.map((e) => e.id)).size).toBe(21);
     for (const e of EDGES) expect(e.id).toBe(`${e.from}-${e.to}`);
+    expect(EDGES.map((e) => e.id).sort()).toEqual([
+      'browser-cloudfront', 'cloudfront-alb', 'alb-app', 'browser-cognito', 'app-bedrock', 'app-gateway',
+      'gateway-toolNetwork', 'gateway-toolNfm', 'gateway-toolDdb', 'app-cloudwatch', 'app-dynamodb', 'app-athena',
+      'athena-s3', 'dynamodb-transform', 'transform-firehose', 'firehose-s3', 'scheduler-collector',
+      'nfmAgent-nfm', 'nfm-collector', 'dnsLogs-collector', 'collector-dynamodb',
+    ].sort());
   });
 
   it('nodes stay inside the view box and keep at least 12 px between each other', () => {
@@ -104,6 +110,8 @@ describe('system map', () => {
       ['connect', 'cache', 'read', 'respond'],
       ['send', 'prepare', 'think', 'tool', 'answer'],
     ]);
+    expect([FLOWS.collect.optional, FLOWS.trace.optional, FLOWS.ask.optional])
+      .toEqual([[], ['cognito', 'athena'], []]);
     for (const [id, flow] of Object.entries(FLOWS)) {
       expect(flow.id).toBe(id);
       for (const n of flow.optional) expect(byId.has(n), n).toBe(true);
@@ -124,6 +132,9 @@ describe('system map', () => {
     const keys = [
       ...NODES.map((n) => n.labelKey),
       ...Object.values(FLOWS).flatMap((f) => [f.labelKey, ...f.steps.flatMap((s) => [s.labelKey, s.bodyKey])]),
+      'nav.system', 'system.ask.cost',
+      ...['stopped', 'lastCycle', 'onePod'].map((k) => `system.note.${k}`),
+      ...['active', 'delayed', 'failed', 'unknown', 'unused', 'idle'].map((k) => `system.state.${k}`),
     ];
     for (const k of keys) expect(dicts[lang][k], k).toBeTruthy();
   });
@@ -143,6 +154,17 @@ describe('system map', () => {
       const value = dicts[lang][k].replace(/\{\w+\}/g, '1234');
       expect(textWidth(value, VALUE_PX), `${k}: ${value}`).toBeLessThanOrEqual(narrowest - 12);
     }
+  });
+
+  it.each(['ko', 'en'] as const)('no value text uses the word of a state in %s', (lang) => {
+    // Design 5.1 words the partial failure this way: it counts failed queries while the step reads delayed.
+    const allowed = ['system.v.partialFail'];
+    const entries = Object.entries(dicts[lang]);
+    const states = entries.filter(([k]) => k.startsWith('system.state.')).map(([, v]) => v.toLowerCase());
+    const clashes = entries
+      .filter(([k, v]) => k.startsWith('system.v.') && !allowed.includes(k) && states.some((w) => v.toLowerCase().includes(w)))
+      .map(([k]) => k);
+    expect(clashes).toEqual([]);
   });
 
   it('the tool nodes fit the longest gateway tool name', () => {
