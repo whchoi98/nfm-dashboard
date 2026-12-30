@@ -29,6 +29,9 @@ export function networkWithFilters(
 export const topologyHref = (focus: string, range?: TimeRange) =>
   withQuery('/topology', { focus, range });
 
+/** The hop path of one flow edge; it also works for flows that are no topology node. */
+export const pathsHref = (edge: string) => withQuery('/paths', { edge });
+
 export const searchHref = (q: string) => withQuery('/search', { q });
 
 /** The page that explains an alarm or a monitor; null for flow items, which open a panel. */

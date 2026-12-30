@@ -26,7 +26,7 @@ vi.mock('next/navigation', async () => {
 
 const row = (name: string, over: Partial<RankRow> = {}): RankRow => ({
   key: name, name, sub: null, namespace: null, total: 3e9,
-  aux: { kind: 'share', value: 0.5 }, spark: [1, 2, 3], focus: null, ...over,
+  aux: { kind: 'share', value: 0.5 }, spark: [1, 2, 3], ...over,
 });
 const ranking = (rows: RankRow[], excludedShare: number | null = 0): Ranking => ({ rows, excludedShare });
 const mover = (key: string, over: Partial<Mover> = {}): Mover => ({
@@ -40,12 +40,12 @@ const infra = (buckets = 12): HomePayload => ({
   instances: ranking([row('i-0abc', { sub: 'apne2-az1' })]),
   az: { cells: [{ a: 'apne2-az1', b: 'apne2-az2', bytes: 5e6 }], sameAzShare: 0, unknownShare: 0 },
   billed: [{ key: 'p', name: 'shop/cart ↔ shop/db', usd: 1.5, bytes: 7e9,
-    hint: 'costHint.colocate', focus: 'shop/cart' }],
+    hint: 'costHint.colocate', edgeHash: 'billed-edge' }],
 });
 const network = (buckets = 12): HomePayload => ({
   view: 'network', buckets, errorRates: [], topShare: 0.37, breachCount: 2,
   retransPaths: ranking([row('shop/cart ↔ shop/db',
-    { total: 40, aux: { kind: 'perGb', value: 12.34 }, focus: 'shop/cart' })]),
+    { total: 40, aux: { kind: 'perGb', value: 12.34 }, edgeHash: 'retrans-edge' })]),
   components: ranking([row('nat-1', { sub: 'AWS::EC2::NatGateway' })]),
   categories: ranking([row('INTER_AZ')]),
 });
@@ -334,8 +334,8 @@ describe('view contents', () => {
       expect(rowOf(ip).textContent).toContain('클라이언트 IP');
       expect(rowOf(ip).textContent).not.toContain('네임스페이스');
     }
-    expect(href('rank-dns-failures', '10.0.1.5')).toBe('/search?q=10.0.1.5');
-    expect(href('rank-dns-failures', 'fd00::12')).toBe('/search?q=fd00%3A%3A12');
+    expect(href('rank-dns-failures', '10.0.1.5')).toBe('/insights?tab=dns');
+    expect(href('rank-dns-failures', 'fd00::12')).toBe('/insights?tab=dns');
     expect(href('rank-dns-failures', 'shop')).toBe('/network?namespace=shop&range=1h');
   });
 
@@ -365,17 +365,17 @@ describe('view contents', () => {
     expect(lines).toEqual(['shop/cart', '↔ shop/db']);
   });
 
-  it('row links: namespace → /network?namespace=…&range=…, instance → /search?q=…, path → /topology?focus=…, component and AZ → /network', async () => {
+  it('row links: namespace → /network?namespace=…&range=…, instance → /search?q=…, path → /paths?edge=…, component and AZ → /network', async () => {
     await renderHome('/?view=infra&range=24h&namespace=shop&category=INTER_AZ');
     expect(href('rank-instances', 'i-0abc')).toBe('/search?q=i-0abc');
-    expect(href('rank-billed', 'shop/cart ↔ shop/db')).toBe('/topology?focus=shop%2Fcart');
+    expect(href('rank-billed', 'shop/cart ↔ shop/db')).toBe('/paths?edge=billed-edge');
     const azHref = '/network?namespace=shop&category=INTER_AZ&range=24h';
     expect(href('rank-az', /네트워크/)).toBe(azHref);
     fireEvent.click(card('rank-az').querySelector('.ztd-mark')!);
     expect(push).toHaveBeenLastCalledWith(azHref);
 
     await tab('네트워크');
-    expect(href('rank-retrans-paths', 'shop/cart ↔ shop/db')).toBe('/topology?focus=shop%2Fcart');
+    expect(href('rank-retrans-paths', 'shop/cart ↔ shop/db')).toBe('/paths?edge=retrans-edge');
     expect(href('rank-components', 'nat-1')).toBe(azHref);
     expect(href('rank-categories', 'AZ 간')).toBe(azHref);
 

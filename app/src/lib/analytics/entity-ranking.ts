@@ -40,7 +40,9 @@ export function entityRef(e: EndpointInfo): EntityRef {
 export interface RankRow {
   key: string; name: string; sub: string | null; namespace: string | null;
   total: number; aux: { kind: 'share' | 'perGb'; value: number } | null;
-  spark: number[]; focus: string | null;
+  spark: number[];
+  /** Path rankings only: the flow with the most of the ranked metric, for /paths?edge=. */
+  edgeHash?: string;
 }
 export interface Ranking { rows: RankRow[]; excludedShare: number | null } // 0..1, null when the window has no bytes
 export interface TrendAxis { length: number; indexOf(bucket: string): number | null }
@@ -68,9 +70,16 @@ export function trendAxis(flows: FlowEdge[], buckets: number, now: number): Tren
 }
 
 /** What a flow counts toward in one ranking. */
-type Target = Pick<RankRow, 'key' | 'name' | 'sub' | 'namespace' | 'focus'>;
+type Target = Pick<RankRow, 'key' | 'name' | 'sub' | 'namespace'>;
 
-interface Slot extends Target { total: number; bytes: number; spark: number[] }
+interface Slot extends Target { total: number; bytes: number; spark: number[]; byEdge: Map<string, number> }
+
+const add = <K>(sums: Map<K, number>, key: K, value: number) => sums.set(key, (sums.get(key) ?? 0) + value);
+
+/** The edge with the largest sum; equal sums go to the smaller hash, whatever the input order. */
+const heaviestEdge = (byEdge: Map<string, number>): string =>
+  [...byEdge].reduce((best, next) =>
+    next[1] > best[1] || (next[1] === best[1] && next[0] < best[0]) ? next : best)[0];
 
 const byName = (x: { name: string; key: string }, y: { name: string; key: string }) =>
   x.name.localeCompare(y.name) || x.key.localeCompare(y.key);
@@ -87,6 +96,7 @@ function rank(
   targetsOf: (f: FlowEdge) => Target[],
   metric: MetricName = 'DATA_TRANSFERRED',
   auxKind: 'share' | 'perGb' = 'share',
+  linkEdges = false,
 ): Ranking {
   const slots = new Map<string, Slot>();
   let allBytes = 0;
@@ -105,7 +115,7 @@ function rank(
     for (const target of targets) {
       let slot = slots.get(target.key);
       if (!slot) {
-        slot = { ...target, total: 0, bytes: 0, spark: new Array<number>(axis.length).fill(0) };
+        slot = { ...target, total: 0, bytes: 0, spark: new Array<number>(axis.length).fill(0), byEdge: new Map() };
         slots.set(target.key, slot);
       }
       // Not every flow of an endpoint carries its AZ.
@@ -113,6 +123,7 @@ function rank(
       if (isBytes) slot.bytes += f.value;
       if (counted) {
         slot.total += f.value;
+        if (linkEdges) add(slot.byEdge, f.edgeHash, f.value);
         if (i !== null) slot.spark[i] += f.value;
       }
     }
@@ -128,12 +139,12 @@ function rank(
     .sort((x, y) => y.total - x.total || byName(x, y))
     .slice(0, limit)
     .map((s) => ({ key: s.key, name: s.name, sub: s.sub, namespace: s.namespace, total: s.total,
-      aux: auxOf(s), spark: s.spark, focus: s.focus }));
+      aux: auxOf(s), spark: s.spark, ...(linkEdges && { edgeHash: heaviestEdge(s.byEdge) }) }));
   return { rows, excludedShare: allBytes > 0 ? excludedBytes / allBytes : null };
 }
 
 const plain = (key: string, sub: string | null = null, namespace: string | null = null): Target =>
-  ({ key, name: key, sub, namespace, focus: null });
+  ({ key, name: key, sub, namespace });
 
 /** Targets of the two ends, merged when both are the same one. */
 function ends(f: FlowEdge, targetOf: (e: EndpointInfo) => Target | null): Target[] {
@@ -156,19 +167,11 @@ export function rankNamespaces(flows: FlowEdge[], axis: TrendAxis, limit = DEFAU
 /** A flow's endpoint pair. The stored a/b order is not a direction, so the two are sorted. */
 function pathOf(f: FlowEdge): Target {
   const [x, y] = [entityRef(f.a), entityRef(f.b)].sort(byName);
-  const isKubernetes = (r: EntityRef) => r.kind === 'service' || r.kind === 'pod';
-  const focused = [x, y].find(isKubernetes) ?? [x, y].find((r) => r.kind !== 'unknown');
-  return {
-    key: `${x.key}|${y.key}`,
-    name: `${x.name} ↔ ${y.name}`,
-    sub: null,
-    namespace: focused?.namespace ?? null,
-    focus: focused?.name ?? null,
-  };
+  return { key: `${x.key}|${y.key}`, name: `${x.name} ↔ ${y.name}`, sub: null, namespace: null };
 }
 
 export function rankRetransPaths(flows: FlowEdge[], axis: TrendAxis, limit = DEFAULT_LIMIT): Ranking {
-  return rank(flows, axis, limit, (f) => [pathOf(f)], 'RETRANSMISSIONS', 'perGb');
+  return rank(flows, axis, limit, (f) => [pathOf(f)], 'RETRANSMISSIONS', 'perGb', true);
 }
 
 function componentTarget(c: TraversedComponent): Target | null {
@@ -176,7 +179,7 @@ function componentTarget(c: TraversedComponent): Target | null {
   const name = c.serviceName || c.componentId || c.componentArn?.split(/[:/]/).pop()
     || c.componentType || '?';
   const key = c.componentId || c.componentArn || `${c.componentType}|${name}`;
-  return { key, name, sub: c.componentType ?? null, namespace: null, focus: null };
+  return { key, name, sub: c.componentType ?? null, namespace: null };
 }
 
 export function rankComponents(flows: FlowEdge[], axis: TrendAxis, limit = DEFAULT_LIMIT): Ranking {
@@ -221,28 +224,30 @@ export function azMatrix(flows: FlowEdge[]): AzMatrix {
   };
 }
 
-export interface BilledPath { key: string; name: string; usd: number; bytes: number; hint: string; focus: string | null }
+export interface BilledPath { key: string; name: string; usd: number; bytes: number; hint: string; edgeHash: string }
 
 /** Endpoint pairs with the largest transfer charge; the hint follows the pair's dominant billed category. */
 export function billedPaths(flows: FlowEdge[], limit = DEFAULT_LIMIT): BilledPath[] {
-  const paths = new Map<string, Target & { usd: number; bytes: number; byCategory: Map<DestCategory, number> }>();
+  const paths = new Map<string, Target & { usd: number; bytes: number; byCategory: Map<DestCategory, number>; byEdge: Map<string, number> }>();
   for (const f of flows) {
     if (f.metric !== 'DATA_TRANSFERRED') continue;
     const usd = bytesToUsd(f.value, f.category);
     if (usd <= 0) continue;
     const target = pathOf(f);
     let path = paths.get(target.key);
-    if (!path) { path = { ...target, usd: 0, bytes: 0, byCategory: new Map() }; paths.set(target.key, path); }
+    if (!path) { path = { ...target, usd: 0, bytes: 0, byCategory: new Map(), byEdge: new Map() }; paths.set(target.key, path); }
     path.usd += usd;
     path.bytes += f.value;
-    path.byCategory.set(f.category, (path.byCategory.get(f.category) ?? 0) + f.value);
+    add(path.byCategory, f.category, f.value);
+    add(path.byEdge, f.edgeHash, usd);
   }
   return [...paths.values()]
     .sort((x, y) => y.usd - x.usd || byName(x, y))
     .slice(0, limit)
     .map((p) => {
       const [category] = [...p.byCategory].reduce((best, next) => (next[1] > best[1] ? next : best));
-      return { key: p.key, name: p.name, usd: p.usd, bytes: p.bytes, hint: savingsHint(category), focus: p.focus };
+      return { key: p.key, name: p.name, usd: p.usd, bytes: p.bytes, hint: savingsHint(category),
+        edgeHash: heaviestEdge(p.byEdge) };
     });
 }
 

@@ -12,7 +12,7 @@ import type { ScorecardResult } from '@/lib/analytics/scorecard';
 import { formatBytes } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
-import { networkWithFilters, searchHref, topologyHref } from './links';
+import { networkWithFilters, pathsHref, searchHref } from './links';
 import RankCard, { useExcludedNote } from './RankCard';
 import SummaryCard from './SummaryCard';
 import type { ViewProps } from './ViewContent';
@@ -43,7 +43,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
   const billed: RankRow[] | null = data
     ? data.billed.map((p) => ({
         key: p.key, name: p.name, sub: t(p.hint), namespace: null,
-        total: p.usd, aux: null, spark: [], focus: p.focus,
+        total: p.usd, aux: null, spark: [], edgeHash: p.edgeHash,
       }))
     : null;
 
@@ -111,7 +111,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
           auxHeader={t('home.col.transferred')}
           formatTotal={formatUsd}
           formatAux={(row) => formatBytes(billedBytes.get(row.key) ?? 0)}
-          hrefOf={(row) => (row.focus ? topologyHref(row.focus) : null)}
+          hrefOf={(row) => (row.edgeHash ? pathsHref(row.edgeHash) : null)}
         />
       </div>
     </>

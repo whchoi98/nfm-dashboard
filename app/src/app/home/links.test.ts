@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionItem } from '@/lib/analytics/attention';
-import { attentionHref, networkHref, networkWithFilters, searchHref, topologyHref } from './links';
+import { attentionHref, networkHref, networkWithFilters, pathsHref, searchHref, topologyHref } from './links';
 import { DEFAULT_FILTERS } from '@/lib/analytics/filters';
 
 const item: AttentionItem = {
@@ -20,6 +20,10 @@ describe('home links', () => {
     expect(topologyHref('shop/cart svc', '1h')).toBe('/topology?focus=shop%2Fcart%20svc&range=1h');
     expect(topologyHref('cart')).toBe('/topology?focus=cart');
     expect(searchHref('10.0.1.5&x')).toBe('/search?q=10.0.1.5%26x');
+  });
+
+  it('pathsHref names the edge', () => {
+    expect(pathsHref('ab&c')).toBe('/paths?edge=ab%26c');
   });
 
   it('attentionHref links alarms and monitors; flow items open the panel', () => {

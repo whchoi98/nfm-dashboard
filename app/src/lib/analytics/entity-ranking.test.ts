@@ -82,7 +82,7 @@ describe('rankings', () => {
       b: { instanceId: 'i-1', az: 'az1' } })];
     const r = rankInstances(flows, axisOf(flows));
     expect(r.rows).toEqual([{ key: 'i-1', name: 'i-1', sub: 'az1', namespace: null, total: 100,
-      aux: { kind: 'share', value: 1 }, spark: [100], focus: null }]);
+      aux: { kind: 'share', value: 1 }, spark: [100] }]);
     expect(r.excludedShare).toBe(0);
   });
 
@@ -117,21 +117,33 @@ describe('rankings', () => {
     const r = rankRetransPaths(flows, axisOf(flows));
     expect(r.rows).toHaveLength(1);
     expect(r.rows[0]).toMatchObject({ name: 'shop/cart ↔ shop/db', total: 10, spark: [10],
-      aux: { kind: 'perGb', value: 5 }, focus: 'shop/cart' });
+      aux: { kind: 'perGb', value: 5 }, edgeHash: 'h' });
   });
 
-  it('focuses the Kubernetes side of a path, else the first known name', () => {
+  it('carries the flow with the most retransmissions of a pair, in any input order', () => {
+    const pair = { a: svc('cart'), b: svc('db') };
     const flows = [
-      retrans({ value: 3, a: { ip: '10.0.0.1' }, b: svc('cart') }),
-      retrans({ value: 2, a: { ip: '10.0.0.9' }, b: { instanceId: 'i-1' } }),
-      retrans({ value: 1, a: {}, b: { ip: '10.0.0.2' } }),
+      retrans({ edgeHash: 'light', value: 5, ...pair }),
+      retrans({ edgeHash: 'heavy', value: 3, ...pair, bucket: at('11:55') }),
+      retrans({ edgeHash: 'heavy', value: 4, ...pair }),
+      // More bytes do not make a flow the one with the retransmissions.
+      flow({ edgeHash: 'bytes', value: 1e9, ...pair }),
     ];
-    const rows = rankRetransPaths(flows, axisOf(flows)).rows;
-    expect(rows.map((r) => [r.name, r.focus, r.aux])).toEqual([
-      ['10.0.0.1 ↔ shop/cart', 'shop/cart', null], // no bytes observed → no rate
-      ['10.0.0.9 ↔ i-1', '10.0.0.9', null],
-      ['? ↔ 10.0.0.2', '10.0.0.2', null],
-    ]);
+    for (const list of [flows, [...flows].reverse()]) {
+      expect(rankRetransPaths(list, axisOf(list)).rows[0].edgeHash).toBe('heavy');
+    }
+  });
+
+  it('takes the smaller hash when two flows of a pair are equally heavy', () => {
+    const flows = ['b', 'a'].map((edgeHash) => retrans({ edgeHash, value: 2, a: svc('x'), b: svc('y') }));
+    for (const list of [flows, [...flows].reverse()]) {
+      expect(rankRetransPaths(list, axisOf(list)).rows[0].edgeHash).toBe('a');
+    }
+  });
+
+  it('only the path ranking carries an edge', () => {
+    const flows = [flow({ value: 1, a: svc('a'), b: svc('b') })];
+    expect(rankNamespaces(flows, axisOf(flows)).rows[0]).not.toHaveProperty('edgeHash');
   });
 
   it('namespace excludedShare is 0.74 when 74% of bytes have no Kubernetes name on either end', () => {
@@ -207,13 +219,29 @@ describe('billedPaths', () => {
       flow({ value: 9e9, category: 'INTRA_AZ', a: svc('a'), b: svc('b') }), // free → not listed
     ];
     const rows = billedPaths(flows);
-    expect(rows.map((r) => [r.name, r.bytes, r.hint, r.focus])).toEqual([
-      ['10.0.1.5 ↔ shop/db', 3e9, 'costHint.colocate', 'shop/db'],
-      ['10.9.0.1 ↔ i-1', 1e9, 'costHint.vpcEndpoint', '10.9.0.1'],
+    expect(rows.map((r) => [r.name, r.bytes, r.hint])).toEqual([
+      ['10.0.1.5 ↔ shop/db', 3e9, 'costHint.colocate'],
+      ['10.9.0.1 ↔ i-1', 1e9, 'costHint.vpcEndpoint'],
     ]);
     expect(rows[0].usd).toBeCloseTo(0.03);
     expect(rows.some((r) => r.name.includes('unknown/'))).toBe(false);
     expect(billedPaths(flows, 1)).toHaveLength(1);
+  });
+});
+
+describe('billedPaths links', () => {
+  it('carries the flow with the largest charge of a pair, in any input order', () => {
+    const pair = { a: svc('cart'), b: svc('db') };
+    const flows = [
+      // Most bytes, but free.
+      flow({ edgeHash: 'free', value: 9e9, category: 'INTRA_AZ', ...pair }),
+      flow({ edgeHash: 'small', value: 2e9, category: 'INTER_AZ', ...pair }),
+      flow({ edgeHash: 'large', value: 1.5e9, category: 'INTER_AZ', ...pair }),
+      flow({ edgeHash: 'large', value: 1.5e9, category: 'INTER_AZ', ...pair, bucket: at('11:55') }),
+    ];
+    for (const list of [flows, [...flows].reverse()]) {
+      expect(billedPaths(list)[0].edgeHash).toBe('large');
+    }
   });
 });
 

@@ -5,7 +5,7 @@ import { scoreStatus, type ScorecardResult } from '@/lib/analytics/scorecard';
 import { formatBytes, formatCount } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
-import { networkWithFilters, topologyHref } from './links';
+import { networkWithFilters, pathsHref } from './links';
 import RankCard, { useExcludedNote } from './RankCard';
 import SummaryCard, { statusFor } from './SummaryCard';
 import type { ViewProps } from './ViewContent';
@@ -69,7 +69,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           formatTotal={formatCount}
           // A null share means the window held no traffic at all.
           emptyLabel={data?.retransPaths.excludedShare != null ? t('home.empty.retrans') : undefined}
-          hrefOf={(row) => (row.focus ? topologyHref(row.focus) : null)}
+          hrefOf={(row) => (row.edgeHash ? pathsHref(row.edgeHash) : null)}
         />
         <RankCard
           testId="rank-components"

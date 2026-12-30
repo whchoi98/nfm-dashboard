@@ -11,7 +11,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { dnsFailureRows, dnsFleetFailRate } from '@/lib/overview-metrics';
 import type { DnsAggregate } from '@/lib/types';
 import { usePolling } from '@/lib/use-polling';
-import { networkWithFilters, searchHref, topologyHref } from './links';
+import { networkWithFilters, topologyHref } from './links';
 import RankCard, { useExcludedNote } from './RankCard';
 import ServiceChanges, { moverFocus } from './ServiceChanges';
 import SummaryCard, { statusFor } from './SummaryCard';
@@ -49,11 +49,11 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
     total: f.failures,
     aux: { kind: 'share', value: f.failRate },
     spark: [],
-    focus: null,
   })) ?? null;
   const failureHref = (row: RankRow) => {
     if (row.key === 'unknown') return null;
-    return clientIps.has(row.key) ? searchHref(row.key) : networkWithFilters(filters, { namespace: row.key });
+    // Most client IPs have no NFM flow to search for; the DNS tab lists their response codes.
+    return clientIps.has(row.key) ? '/insights?tab=dns' : networkWithFilters(filters, { namespace: row.key });
   };
 
   const changes = moversData?.dataTransferred ?? [];
