@@ -61,3 +61,7 @@ export function timeAgo(ts: string, t: (k: string, p?: Record<string, string | n
   if (h < 24) return t('alerts.hourAgo', { h });
   return t('alerts.dayAgo', { d: Math.floor(h / 24) });
 }
+
+/** HH:mm in the browser's time zone. */
+export const clockTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });

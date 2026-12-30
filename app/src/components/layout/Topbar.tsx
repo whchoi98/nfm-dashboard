@@ -5,13 +5,10 @@ import { usePathname } from 'next/navigation';
 import { Moon, RotateCw, Search, Sun, TriangleAlert } from 'lucide-react';
 import { STATUS } from '@/lib/chart-tokens';
 import { isStale, useCollectionStatus } from '@/lib/collection-status';
+import { clockTime } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { requestRefresh, usePendingRequests } from '@/lib/refresh-bus';
 import { useTheme } from '@/lib/theme/ThemeContext';
-
-/** HH:mm in the browser's time zone. */
-const clockTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 function CollectionStatusLabel() {
   const { t } = useLanguage();

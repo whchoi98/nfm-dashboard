@@ -464,6 +464,8 @@
   "alerts.events": "Event Feed",
   "alerts.noAlarms": "No alarms found",
   "alerts.noEvents": "No events in the current window",
+  "alerts.alarmsUnavailable": "CloudWatch alarms could not be checked",
+  "alerts.metricsUnavailable": "CloudWatch metrics could not be read",
   "alerts.state.ok": "OK",
   "alerts.state.alarm": "In alarm",
   "alerts.state.insufficient": "Insufficient data",

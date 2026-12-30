@@ -17,6 +17,10 @@ export const STALE_SECONDS = 900;
 export const isStale = (s: StatusPayload): boolean =>
   s.ageSeconds === null || s.ageSeconds > STALE_SECONDS;
 
+/** Before the first cycle the data is neither late nor broken: there is none yet. */
+export const neverCollected = (p: Pick<Polling<StatusPayload>, 'data' | 'error'>): boolean =>
+  !p.error && p.data !== null && p.data.cycleTs === null;
+
 export function useCollectionStatus(enabled = true): Polling<StatusPayload> {
   return usePolling<StatusPayload>('/api/status', 30000, enabled);
 }

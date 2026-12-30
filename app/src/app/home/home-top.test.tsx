@@ -242,7 +242,7 @@ describe('attention list', () => {
     expect(within(panel).queryByRole('button', { name: 'AI에 질문' })).toBeNull();
     const hrefs = () => within(screen.getByRole('dialog')).getAllByRole('link').map((a) => a.getAttribute('href'));
     // The topology page shows the latest snapshot, so a range would mean nothing there.
-    expect(hrefs()).toEqual(['/topology?focus=shop%2Fcart', '/network?namespace=shop&range=1h']);
+    expect(hrefs()).toEqual(['/topology?focus=shop%2Fcart', '/network?namespace=shop&category=all&range=1h']);
     expect(document.activeElement).toBe(button(panel, '상세 패널 닫기'));
 
     fireEvent.keyDown(window, { key: 'Escape' });

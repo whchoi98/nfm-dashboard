@@ -464,6 +464,8 @@
   "alerts.events": "이벤트 피드",
   "alerts.noAlarms": "경보가 없습니다",
   "alerts.noEvents": "현재 기간에 이벤트가 없습니다",
+  "alerts.alarmsUnavailable": "CloudWatch 경보를 확인하지 못했습니다",
+  "alerts.metricsUnavailable": "CloudWatch 지표를 확인하지 못했습니다",
   "alerts.state.ok": "정상",
   "alerts.state.alarm": "경보 발생",
   "alerts.state.insufficient": "데이터 부족",

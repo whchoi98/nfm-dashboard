@@ -54,3 +54,14 @@ it('?ns= overwrites the shared namespace, loads once, and stays changeable', asy
   expect(networkUrls().at(-1)).toContain('namespace=shop');
   expect(new URLSearchParams(window.location.search).get('ns')).toBeNull();
 });
+
+it('?category=all shows all categories although one is stored', async () => {
+  window.sessionStorage.setItem(
+    'nfm-analytics-filters', JSON.stringify({ range: '1h', category: 'INTER_AZ' }));
+  window.history.replaceState(null, '', '/network?namespace=shop&category=all&range=1h');
+  render(<LanguageProvider><NetworkPage /></LanguageProvider>);
+  await waitFor(() => expect(networkUrls()).toEqual([
+    '/api/network?buckets=12&namespace=shop&src=service&dst=service&metric=volume',
+  ]));
+  expect(radio('category', 'all').checked).toBe(true);
+});

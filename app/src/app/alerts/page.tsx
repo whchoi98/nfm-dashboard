@@ -29,6 +29,8 @@ interface AlertsResponse {
   events: AlertEvent[];
   composite: CompositeRow[];
   compositeCompared?: boolean;
+  /** Sources that could not be read: 'alarms', 'metrics'. */
+  unavailable?: string[];
 }
 
 // Severity dot colors from chart tokens — ALWAYS dual-encoded with the
@@ -174,12 +176,19 @@ export function CompositeConditions({
   );
 }
 
+function SourceNote({ text }: { text: string }) {
+  return <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{text}</p>;
+}
+
 export default function AlertsPage() {
   const { t } = useLanguage();
   const { data, error, loading } = usePolling<AlertsResponse>('/api/alerts');
   const alarms = data?.alarms ?? [];
   const events = data?.events ?? [];
   const composite = data?.composite ?? [];
+  // A list that could not be read in full must not say "none".
+  const alarmsNote = data?.unavailable?.includes('alarms') ? t('alerts.alarmsUnavailable') : null;
+  const metricsNote = data?.unavailable?.includes('metrics') ? t('alerts.metricsUnavailable') : null;
 
   return (
     <div data-testid="alerts-page" className="flex flex-col gap-4">
@@ -188,11 +197,12 @@ export default function AlertsPage() {
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Widget title={t('alerts.alarms')} testId="alerts-alarms">
+          {alarmsNote && alarms.length > 0 ? <SourceNote text={alarmsNote} /> : null}
           <LensState
             loading={loading && !data}
             error={error}
             empty={alarms.length === 0}
-            emptyLabel={t('alerts.noAlarms')}
+            emptyLabel={alarmsNote ?? t('alerts.noAlarms')}
           >
             <ul className="flex flex-col gap-2">
               {alarms.map((a) => (
@@ -218,11 +228,12 @@ export default function AlertsPage() {
         </Widget>
 
         <Widget title={t('alerts.events')} testId="alerts-events">
+          {metricsNote && events.length > 0 ? <SourceNote text={metricsNote} /> : null}
           <LensState
             loading={loading && !data}
             error={error}
             empty={events.length === 0}
-            emptyLabel={t('alerts.noEvents')}
+            emptyLabel={metricsNote ?? t('alerts.noEvents')}
           >
             <ul className="flex flex-col gap-2">
               {events.map((e) => (

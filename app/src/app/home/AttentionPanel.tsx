@@ -99,7 +99,7 @@ export default function AttentionPanel({
             {t(onTopology ? 'anomalies.detail.openTopology' : 'home.attention.openSearch')}
           </Link>
           {item.namespace ? (
-            <Link href={networkHref({ namespace: item.namespace, range: '1h' })} className={secondaryCls}>
+            <Link href={networkHref({ namespace: item.namespace, category: 'all', range: '1h' })} className={secondaryCls}>
               {t('anomalies.detail.openNetwork')}
             </Link>
           ) : null}

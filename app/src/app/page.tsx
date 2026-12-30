@@ -5,7 +5,7 @@ import { Suspense } from 'react';
 import PageIntro from '@/components/PageIntro';
 import FilterBar from '@/components/analytics/FilterBar';
 import { rangeToBuckets } from '@/lib/analytics/filters';
-import { useCollectionStatus } from '@/lib/collection-status';
+import { neverCollected, useCollectionStatus } from '@/lib/collection-status';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -31,7 +31,6 @@ function Home() {
   const buckets = rangeToBuckets(filters.range);
   const kpis = usePolling<KpisPayload>(ready ? `/api/kpis?buckets=${buckets}` : null);
   const kpisFailed = kpis.error !== null;
-  const neverCollected = !status.error && status.data !== null && status.data.cycleTs === null;
 
   // The bottom padding lets the last card scroll clear of the chat button (and the bottom tabs).
   return (
@@ -47,7 +46,7 @@ function Home() {
         onReset={resetFilters}
         isDefault={isDefault}
       />
-      {neverCollected ? <CollectingCard /> : null}
+      {neverCollected(status) ? <CollectingCard /> : null}
       <AttentionCard
         status={status}
         namespace={filters.namespace}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatCount, formatMicros } from './format';
+import { clockTime, formatBytes, formatCount, formatMicros } from './format';
 
 // formatBytes uses decimal (SI, 1 KB = 1000 B) units — network transfer convention.
 describe('formatBytes', () => {
@@ -55,5 +55,12 @@ describe('formatMicros', () => {
   it('formats seconds', () => {
     expect(formatMicros(1_500_000)).toBe('1.5 s');
     expect(formatMicros(2_000_000)).toBe('2 s');
+  });
+});
+
+describe('clockTime', () => {
+  it('is HH:mm of the local time zone, also just after midnight', () => {
+    expect(clockTime(new Date(2026, 11, 30, 0, 5).toISOString())).toBe('00:05');
+    expect(clockTime(new Date(2026, 11, 30, 15, 45).toISOString())).toBe('15:45');
   });
 });

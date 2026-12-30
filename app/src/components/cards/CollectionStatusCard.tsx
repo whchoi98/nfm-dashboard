@@ -22,20 +22,20 @@ export default function CollectionStatusCard({ status }: { status: CollectionSta
           <dl className="grid grid-cols-2 gap-3">
             {cells.map((c) => (
               <div key={c.key} className="rounded-card bg-white p-3 dark:bg-white/5">
-                <dt className="text-[11px] text-ink/50 dark:text-white/50">{t(c.key)}</dt>
+                <dt className="text-[11px] text-ink/60 dark:text-white/60">{t(c.key)}</dt>
                 <dd className={`mt-0.5 text-lg font-semibold tabular-nums ${c.alert ? 'underline decoration-2 underline-offset-4' : ''}`}>
                   {c.value != null ? formatCount(c.value) : '—'}
                 </dd>
               </div>
             ))}
           </dl>
-          <p className="mt-3 text-[11px] text-ink/50 dark:text-white/50">
+          <p className="mt-3 text-[11px] text-ink/60 dark:text-white/60">
             {t('overview.lastCycle')}: {new Date(status.cycleTs).toLocaleString()}
             {stats?.rows != null ? ` · ${t('status.rows')}: ${formatCount(stats.rows)}` : ''}
           </p>
         </>
       ) : (
-        <p className="text-sm text-ink/40 dark:text-white/40">{t('common.collecting')}</p>
+        <p className="text-sm text-ink/60 dark:text-white/60">{t('common.collecting')}</p>
       )}
     </Card>
   );
