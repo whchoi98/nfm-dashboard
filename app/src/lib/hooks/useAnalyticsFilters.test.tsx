@@ -6,12 +6,8 @@ import { useAnalyticsFilters } from './useAnalyticsFilters';
 
 const STORAGE_KEY = 'nfm-analytics-filters';
 
-// The router writes through to jsdom's history, which useSearchParams reads back.
-const router = {
-  replace: vi.fn((href: string) => window.history.replaceState(null, '', href)),
-};
+// The hook writes jsdom's history, which useSearchParams reads back.
 vi.mock('next/navigation', () => ({
-  useRouter: () => router,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
@@ -28,7 +24,6 @@ beforeEach(() => {
   visit('/network');
   window.sessionStorage.clear();
   window.localStorage.clear();
-  router.replace.mockClear();
 });
 afterEach(cleanup);
 

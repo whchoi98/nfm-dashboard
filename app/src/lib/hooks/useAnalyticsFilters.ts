@@ -3,7 +3,7 @@
 // sessionStorage ('nfm-analytics-filters') > settings.defaultRange > DEFAULT_FILTERS.
 // NOTE: useSearchParams requires a <Suspense> boundary during prerender.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import {
   type AnalyticsFilters,
   DEFAULT_FILTERS,
@@ -66,7 +66,6 @@ export function useAnalyticsFilters(override?: Partial<AnalyticsFilters>): {
   isDefault: boolean;
   ready: boolean;
 } {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const fromLink = (): Partial<AnalyticsFilters> => {
@@ -103,16 +102,15 @@ export function useAnalyticsFilters(override?: Partial<AnalyticsFilters>): {
   }, []);
 
   // Start from the current query so unrelated params (e.g. the hub's ?tab=) survive.
-  const replaceQuery = useCallback(
-    (edit: (q: URLSearchParams) => void) => {
-      const q = new URLSearchParams(window.location.search);
-      q.delete('ns'); // a deep link must not override the new selection on reload
-      edit(q);
-      const qs = q.toString();
-      router.replace(`${window.location.pathname}${qs ? `?${qs}` : ''}`, { scroll: false });
-    },
-    [router],
-  );
+  // replaceState, not router.replace, so that the URL changes at once and a second
+  // change does not start from the old one. Next keeps useSearchParams in step.
+  const replaceQuery = useCallback((edit: (q: URLSearchParams) => void) => {
+    const q = new URLSearchParams(window.location.search);
+    q.delete('ns'); // a deep link must not override the new selection on reload
+    edit(q);
+    const qs = q.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
+  }, []);
 
   const setFilter = useCallback(
     <K extends keyof AnalyticsFilters>(k: K, v: AnalyticsFilters[K]) => {

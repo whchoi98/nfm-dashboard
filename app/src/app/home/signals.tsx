@@ -14,7 +14,8 @@ export function signalName(t: T, s: AttentionSignal): string {
   // A spike can be in bytes, retransmissions or timeouts, so the metric is named.
   if (s.kind === 'spike') return `${t('anomalies.kind.spike')} (${t(`metric.${s.metric}`)})`;
   if (s.kind === 'missing') return t('home.attention.missing');
-  if (s.kind === 'composite') return t('alerts.composite.title');
+  // Its value is the retransmission rate.
+  if (s.kind === 'composite') return `${t('alerts.composite.title')} (${t('metric.RETRANSMISSIONS')})`;
   return t(s.kind === 'alarm' ? 'home.signal.alarm' : 'alerts.event.nhi');
 }
 

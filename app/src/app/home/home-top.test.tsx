@@ -8,11 +8,18 @@ import { requestRefresh } from '@/lib/refresh-bus';
 import { CHAT_ASK_EVENT } from '@/lib/chat-launcher';
 import HomePage from '../page';
 
-const replace = vi.fn((href: string) => window.history.replaceState(null, '', href));
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace }),
-  useSearchParams: () => new URLSearchParams(window.location.search),
-}));
+// Like Next, the params follow the address bar: after our own writes and on back/forward.
+vi.mock('next/navigation', async () => {
+  const { useSyncExternalStore } = await import('react');
+  const subscribe = (cb: () => void) => {
+    window.addEventListener('popstate', cb);
+    return () => window.removeEventListener('popstate', cb);
+  };
+  return {
+    useSearchParams: () =>
+      new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)),
+  };
+});
 
 const signal = (over: Partial<AttentionSignal> = {}): AttentionSignal => ({
   kind: 'retrans', metric: 'RETRANSMISSIONS', severity: 'warn',
@@ -71,7 +78,6 @@ beforeEach(() => {
     '/api/anomalies': { anomalies: [] },
   };
   fetchMock.mockClear();
-  replace.mockClear();
   vi.stubGlobal('fetch', fetchMock);
 });
 afterEach(() => {
@@ -123,7 +129,7 @@ describe('role tabs', () => {
     await act(async () => fireEvent.click(tab('인프라')));
     expect(selectedTab()).toBe('인프라');
     expect(window.localStorage.getItem('nfm-view')).toBe('infra');
-    expect(replace).toHaveBeenLastCalledWith('/?range=24h&namespace=shop&view=infra', { scroll: false });
+    expect(window.location.search).toBe('?range=24h&namespace=shop&view=infra');
     const panel = screen.getByRole('tabpanel');
     expect(panel.getAttribute('aria-labelledby')).toBe(tab('인프라').id);
     expect(within(panel).getByTestId('overview-summary')).toBeTruthy();
@@ -134,6 +140,26 @@ describe('role tabs', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
     await renderHome();
     await act(async () => fireEvent.click(tab('쿠버네티스')));
+    expect(selectedTab()).toBe('쿠버네티스');
+  });
+
+  it('keeps both choices in the URL when a filter follows the tab at once', async () => {
+    await renderHome();
+    await act(async () => {
+      fireEvent.click(tab('인프라'));
+      fireEvent.change(screen.getByLabelText('네임스페이스'), { target: { value: 'shop' } });
+    });
+    const q = new URLSearchParams(window.location.search);
+    expect([q.get('view'), q.get('namespace')]).toEqual(['infra', 'shop']);
+  });
+
+  it('follows a changed ?view=, as after the back button', async () => {
+    at('/?view=infra');
+    await renderHome();
+    await act(async () => {
+      at('/?view=kubernetes');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
     expect(selectedTab()).toBe('쿠버네티스');
   });
 
@@ -191,7 +217,7 @@ describe('attention list', () => {
     expect(critical.textContent).toContain('급증 (데이터 전송량) 3 GB, 기준 1 GB, 직전 대비 +200%');
     expect(row('shop/gone').textContent).toContain('경고');
     expect(row('shop/gone').textContent).toContain('전송량이 관측되지 않음 0 B, 기준 60 MB, 직전 대비 -100%');
-    expect(row('shop/both').textContent).toContain('복합 조건 4.0/GB, 기준 1.0/GB, 전송량 -60%');
+    expect(row('shop/both').textContent).toContain('복합 조건 (재전송) 4.0/GB, 기준 1.0/GB, 전송량 -60%');
     const shape = (r: HTMLElement) => r.querySelector('svg')!.innerHTML;
     expect(shape(critical)).not.toBe(shape(row('shop/gone')));
   });
@@ -219,6 +245,24 @@ describe('attention list', () => {
 
     fireEvent.click(button(row('i-0abc'), '원인 보기'));
     expect(hrefs()).toEqual(['/search?q=i-0abc']);
+  });
+
+  it('puts the panel above the mobile tab bar (z-50)', async () => {
+    await renderHome();
+    fireEvent.click(button(row('shop/cart'), '원인 보기'));
+    const panel = screen.getByRole('dialog');
+    expect(panel.className).toContain('z-[55]');
+    expect(panel.previousElementSibling!.className).toContain('z-[55]');
+  });
+
+  it('leaves the panel open on an Escape another layer already handled', async () => {
+    await renderHome();
+    fireEvent.click(button(row('shop/cart'), '원인 보기'));
+    const handled = (e: Event) => e.preventDefault();
+    document.addEventListener('keydown', handled);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    document.removeEventListener('keydown', handled);
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
   it('the panel follows the poll and, when its item is gone, focus goes to the heading', async () => {
@@ -377,6 +421,19 @@ describe('KPI row', () => {
     expect(screen.getByText('일부 CloudWatch 값을 읽지 못했습니다')).toBeTruthy();
   });
 
+  it('asks for no KPIs before the saved range is known', async () => {
+    window.sessionStorage.setItem('nfm-analytics-filters', JSON.stringify({ range: '7d' }));
+    await renderHome();
+    expect(requested('/api/kpis')).toEqual(['/api/kpis?buckets=2016']);
+  });
+
+  it('shows 전체 기준 when only a category is selected', async () => {
+    await renderHome();
+    await act(async () =>
+      fireEvent.change(screen.getByLabelText('카테고리'), { target: { value: 'INTER_AZ' } }));
+    expect(screen.getAllByText('전체 기준')).toHaveLength(4);
+  });
+
   it('shows 전체 기준 only while a namespace or category is selected', async () => {
     await renderHome();
     expect(screen.queryByText('전체 기준')).toBeNull();
@@ -390,6 +447,20 @@ describe('KPI row', () => {
 });
 
 describe('independent failures and first collection', () => {
+  it('says collecting, not failed, when the attention call fails before the first cycle', async () => {
+    replies['/api/status'] = { cycleTs: null, stats: null, ageSeconds: null };
+    delete replies['/api/attention'];
+    await renderHome();
+    expect(within(card()).getByText('수집 중')).toBeTruthy();
+    expect(card().textContent).not.toContain('확인하지 못했습니다');
+    cleanup();
+
+    replies['/api/status'] = { cycleTs: CYCLE, stats: null, ageSeconds: 60 };
+    await renderHome();
+    expect(within(card()).getByText('확인하지 못했습니다')).toBeTruthy();
+    expect(card().textContent).not.toContain('수집 중');
+  });
+
   it('a failing /api/kpis leaves the other cards rendered', async () => {
     delete replies['/api/kpis'];
     await renderHome();

@@ -27,7 +27,8 @@ export default function AttentionPanel({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // Another layer (the chat, the quick jump) may have taken this Escape.
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -39,13 +40,13 @@ export default function AttentionPanel({
 
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/20 dark:bg-black/40" onClick={onClose} aria-hidden />
+      <div className="fixed inset-0 z-[55] bg-black/20 dark:bg-black/40" onClick={onClose} aria-hidden />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={item.name}
         data-testid="attention-detail"
-        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col gap-4 overflow-y-auto bg-surface p-5 shadow-xl dark:bg-ink sm:w-96"
+        className="fixed inset-y-0 right-0 z-[55] flex w-full max-w-sm flex-col gap-4 overflow-y-auto bg-surface p-5 shadow-xl dark:bg-ink sm:w-96"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 className="min-w-0 break-all text-base font-semibold">{item.name}</h2>

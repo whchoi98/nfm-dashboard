@@ -41,6 +41,13 @@ describe('AnomalyDetailPanel', () => {
     expect(screen.getByText('retrans 12.3/GB > 10/GB')).toBeTruthy();
   });
 
+  it('sits above the mobile tab bar (z-50)', () => {
+    renderPanel(retrans);
+    const panel = screen.getByTestId('anomaly-detail');
+    expect(panel.className).toContain('z-[55]');
+    expect(panel.previousElementSibling!.className).toContain('z-[55]');
+  });
+
   it('builds deep-link hrefs to topology (focus) and network (namespace)', () => {
     renderPanel(retrans);
     expect(screen.getByTestId('anomaly-link-topology').getAttribute('href')).toBe(

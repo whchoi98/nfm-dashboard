@@ -2,7 +2,7 @@
 // The selected role view. Priority: ?view=, localStorage 'nfm-view', 'network'.
 // NOTE: useSearchParams requires a <Suspense> boundary during prerender.
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { parseHomeView, type HomeView } from '@/lib/analytics/entity-ranking';
 
 const STORAGE_KEY = 'nfm-view';
@@ -17,7 +17,6 @@ function readStored(): HomeView | null {
 }
 
 export function useHomeView(): { view: HomeView | null; setView: (v: HomeView) => void } {
-  const router = useRouter();
   const fromUrl = parseHomeView(useSearchParams().get('view'));
   // The first render uses the URL alone, so server and browser render the same markup.
   const [view, setState] = useState<HomeView | null>(fromUrl);
@@ -26,20 +25,19 @@ export function useHomeView(): { view: HomeView | null; setView: (v: HomeView) =
     setState(fromUrl ?? readStored() ?? 'network');
   }, [fromUrl]);
 
-  const setView = useCallback(
-    (next: HomeView) => {
-      setState(next);
-      try {
-        window.localStorage.setItem(STORAGE_KEY, next);
-      } catch {
-        // Not saved (private mode/quota) — the URL still carries the choice.
-      }
-      const query = new URLSearchParams(window.location.search);
-      query.set('view', next);
-      router.replace(`${window.location.pathname}?${query}`, { scroll: false });
-    },
-    [router],
-  );
+  const setView = useCallback((next: HomeView) => {
+    setState(next);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Not saved (private mode/quota) — the URL still carries the choice.
+    }
+    const query = new URLSearchParams(window.location.search);
+    query.set('view', next);
+    // Not router.replace: that changes the URL only when the navigation commits, and a
+    // filter changed before then would drop this parameter. Next tracks replaceState.
+    window.history.replaceState(null, '', `${window.location.pathname}?${query}`);
+  }, []);
 
   return { view, setView };
 }

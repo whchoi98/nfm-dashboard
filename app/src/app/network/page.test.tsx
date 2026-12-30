@@ -6,10 +6,7 @@ import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import NetworkPage from './page';
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({
-    push: vi.fn(),
-    replace: (href: string) => window.history.replaceState(null, '', href),
-  }),
+  useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 

@@ -49,7 +49,7 @@ export default function AnomalyDetailPanel({
     <>
       {/* Backdrop — click to close. */}
       <div
-        className="fixed inset-0 z-40 bg-black/20 dark:bg-black/40"
+        className="fixed inset-0 z-[55] bg-black/20 dark:bg-black/40"
         onClick={onClose}
         aria-hidden
       />
@@ -58,7 +58,7 @@ export default function AnomalyDetailPanel({
         aria-modal="true"
         aria-label={anomaly.label}
         data-testid="anomaly-detail"
-        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col gap-4 overflow-y-auto bg-surface p-5 shadow-xl dark:bg-ink sm:w-96"
+        className="fixed inset-y-0 right-0 z-[55] flex w-full max-w-sm flex-col gap-4 overflow-y-auto bg-surface p-5 shadow-xl dark:bg-ink sm:w-96"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
