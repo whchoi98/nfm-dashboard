@@ -58,8 +58,15 @@ it('migrates localStorage to the cookie when the cookie is missing', () => {
 it('ignores localStorage when the cookie exists', () => {
   document.cookie = 'nfm-lang=ko; Path=/';
   localStorage.setItem('nfm-lang', 'en');
-  const { result } = renderLanguage('ko');
+  const { result } = renderLanguage('en');
   expect(result.current.lang).toBe('ko');
+});
+
+it.each(['cookie', 'localStorage'])('keeps initialLang when the %s value is invalid', (source) => {
+  if (source === 'cookie') document.cookie = 'nfm-lang=fr; Path=/';
+  else localStorage.setItem('nfm-lang', 'fr');
+  const { result } = renderLanguage('en');
+  expect(result.current.lang).toBe('en');
 });
 
 it('does not persist a language the user never chose', () => {
