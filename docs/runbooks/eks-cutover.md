@@ -659,6 +659,8 @@ aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
 
 **Expected:** the three alarms are `OK`, the ALB alarm dimensions name the new ALB, `cdk diff` shows no difference. Then change the current state in `docs/architecture.md`, `docs/reference/`, `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, the root `CLAUDE.md`, `README.md` and `.claude/commands/deploy.md` (until that command is changed, `/deploy` updates only ECS and the smoke test passes against the old pods), and commit `docs: production runs on EKS`.
 
+**Observed on 2026-12-30:** the change set held the two alarms and `AWS::CDK::Metadata`, executed from 10:30:24 to 10:30:56 UTC. The three alarms stayed `OK` until 10:47 and `cdk diff` showed no difference for the three stacks. The topic `nfm-dashboard-alarms` had no subscription at that time, so an alarm reaches nobody until one is added ([incident runbook](incident-response.md), section 1).
+
 **Rollback:**
 
 ```bash
@@ -1496,6 +1498,8 @@ aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
 ```
 
 **기대 결과:** 경보 세 개가 `OK`이고 ALB 경보의 차원이 새 ALB를 가리키며 `cdk diff`에 차이가 없습니다. 이어서 `docs/architecture.md`, `docs/reference/`, `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, 루트 `CLAUDE.md`, `README.md`, `.claude/commands/deploy.md`의 현재 상태를 고치고(이 명령을 고치기 전에는 `/deploy`가 ECS만 갱신하고 스모크 테스트는 이전 버전 Pod에서 통과합니다) `docs: production runs on EKS`로 커밋합니다.
+
+**2026-12-30 결과:** 변경 세트에는 경보 2개와 `AWS::CDK::Metadata`만 있었고 10:30:24부터 10:30:56(UTC)까지 실행했습니다. 경보 3개는 10:47까지 계속 `OK`였고 세 스택의 `cdk diff`에는 차이가 없었습니다. 이때 `nfm-dashboard-alarms` 주제의 구독은 0건이었으므로, 구독을 등록하기 전에는 경보가 아무에게도 전달되지 않습니다([장애 대응 런북](incident-response.md) 1절).
 
 **되돌리기:**
 
