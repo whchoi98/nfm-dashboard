@@ -23,6 +23,8 @@ const numberIn = (block: string, key: string) => {
 
 const PLACEHOLDERS = ['APP_IMAGE', 'APP_URL', 'COGNITO_CLIENT_ID', 'COGNITO_DOMAIN',
   'COGNITO_USER_POOL_ID', 'MONITORS', 'TARGET_GROUP_ARN'];
+// Environment values that envsubst fills; all others are written out.
+const PLACEHOLDER_ENV = ['APP_URL', 'COGNITO_USER_POOL_ID', 'COGNITO_CLIENT_ID', 'COGNITO_DOMAIN', 'MONITORS'];
 
 it('the pod gets the ECS environment plus KEEP_ALIVE_TIMEOUT and ORIGIN_VERIFY_SECRET', () => {
   const template = Template.fromStack(new AppStack(
@@ -41,9 +43,10 @@ it('the pod gets the ECS environment plus KEEP_ALIVE_TIMEOUT and ORIGIN_VERIFY_S
   // Values written out in the manifest must not drift from the task definition.
   const values = new Map([...manifest().matchAll(/- name: ([A-Z0-9_]+)\n +value: "([^"]*)"/g)]
     .map((m) => [m[1], m[2]]));
+  for (const name of PLACEHOLDER_ENV) expect([name, values.get(name)]).toEqual([name, `\${${name}}`]);
   for (const { Name, Value } of environment) {
-    // Tokens (objects) and placeholders are filled at deploy time.
-    if (typeof Value === 'string' && !values.get(Name)?.startsWith('${')) {
+    // Tokens (objects) are only known at deploy time.
+    if (typeof Value === 'string' && !PLACEHOLDER_ENV.includes(Name)) {
       expect([Name, values.get(Name)]).toEqual([Name, Value]);
     }
   }
@@ -87,4 +90,53 @@ it('preStop plus the longest chat response fits in the termination grace period'
   expect(preStop).toBe(20);
   expect(grace).toBe(330);
   expect(preStop + 300).toBeLessThanOrEqual(grace);
+});
+
+it('pins the deployment, placement, resource, probe and security values', () => {
+  const plain = (kind: string) => document(kind).replace(/ +#.*$/gm, '');
+  const has = (kind: string, ...blocks: string[][]) => {
+    for (const lines of blocks) expect(plain(kind)).toContain(`\n${lines.join('\n')}\n`);
+  };
+
+  has('Namespace', [
+    '    elbv2.k8s.aws/pod-readiness-gate-inject: enabled',
+    '    pod-security.kubernetes.io/enforce: restricted']);
+  has('ServiceAccount', ['metadata:', '  name: nfm-dashboard']);
+  has('TargetGroupBinding', [
+    '  targetType: ip', '  serviceRef:', '    name: nfm-dashboard', '    port: 80']);
+  has('PodDisruptionBudget', ['  minAvailable: 1'], ['  unhealthyPodEvictionPolicy: AlwaysAllow']);
+  has('Deployment',
+    ['  replicas: 2'],
+    ['      maxUnavailable: 0', '      maxSurge: 1'],
+    ['      annotations:',
+      '        instrumentation.opentelemetry.io/inject-nodejs: "false"',
+      '        instrumentation.opentelemetry.io/inject-java: "false"',
+      '        instrumentation.opentelemetry.io/inject-python: "false"',
+      '        instrumentation.opentelemetry.io/inject-dotnet: "false"',
+      '        sidecar.istio.io/inject: "false"'],
+    ['      serviceAccountName: nfm-dashboard', '      automountServiceAccountToken: false'],
+    ['      nodeSelector:', '        karpenter.sh/nodepool: general', '        kubernetes.io/arch: arm64'],
+    ['        - maxSkew: 1', '          minDomains: 2',
+      '          topologyKey: topology.kubernetes.io/zone', '          whenUnsatisfiable: DoNotSchedule',
+      '          labelSelector:', '            matchLabels:',
+      '              app.kubernetes.io/name: nfm-dashboard'],
+    ['          matchLabelKeys:', '            - pod-template-hash'],
+    ['      securityContext:', '        runAsNonRoot: true', '        runAsUser: 1000',
+      '        runAsGroup: 1000', '        seccompProfile:', '          type: RuntimeDefault'],
+    ['          resources:', '            requests:', '              cpu: 500m',
+      '              memory: 1Gi', '            limits:', '              memory: 4Gi',
+      '          startupProbe:', '            httpGet:', '              path: /api/health',
+      '              port: http', '            periodSeconds: 2', '            failureThreshold: 60'],
+    ['          readinessProbe:', '            httpGet:', '              path: /api/health',
+      '              port: http', '            periodSeconds: 15', '            timeoutSeconds: 5',
+      '            failureThreshold: 5'],
+    ['          livenessProbe:', '            tcpSocket:', '              port: http',
+      '            periodSeconds: 30', '            failureThreshold: 10'],
+    ['          securityContext:', '            allowPrivilegeEscalation: false',
+      '            readOnlyRootFilesystem: true', '            capabilities:',
+      '              drop: ["ALL"]'],
+    ['            - name: tmp', '              mountPath: /tmp',
+      '            - name: next-cache', '              mountPath: /srv/app/.next/cache'],
+    ['        - name: tmp', '          emptyDir:', '            sizeLimit: 64Mi',
+      '        - name: next-cache', '          emptyDir:', '            sizeLimit: 256Mi']);
 });

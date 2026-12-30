@@ -63,6 +63,8 @@ metadata:
     app.kubernetes.io/part-of: nfm-dashboard
 spec:
   minAvailable: 1
+  # Two pods that are both not ready must not block node drains of the shared cluster.
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       app.kubernetes.io/name: nfm-dashboard

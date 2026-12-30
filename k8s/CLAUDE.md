@@ -16,6 +16,7 @@ Filled by `envsubst`: `APP_IMAGE`, `TARGET_GROUP_ARN`, `APP_URL`, `COGNITO_USER_
 ## Why these values
 - Readiness every 15 s, 5 failures: the same tolerance as the target group. A cold lens compute blocks the event loop for tens of seconds (2026-07-15 incident). Liveness is TCP only, for the same reason.
 - `KEEP_ALIVE_TIMEOUT=125000`: above the ALB idle timeout of 120 s.
+- PDB `unhealthyPodEvictionPolicy: AlwaysAllow`: pods that are not ready can always be evicted, so two unready pods do not block a node drain of the shared cluster.
 - `preStop` 20 s, grace period 330 s: the pod keeps serving while it is deregistered, then finishes a chat response of up to 300 s.
 - Memory limit 4Gi with a 3072 MB heap: as on ECS (2026-07-14 incident).
 - TargetGroupBinding without `spec.networking`: with it the AWS Load Balancer Controller writes rules to the node security group that the whole cluster shares.
