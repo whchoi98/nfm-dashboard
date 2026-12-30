@@ -1,5 +1,5 @@
 import { cachedLens, getFlowsWindowPair, GRAIN_SWITCH_BUCKETS, lensCacheKey } from '@/lib/ddb';
-import { applyFlowFilters, parseLensParams, positiveParam, priorCoverage } from '@/lib/analytics/filters';
+import { applyFlowFilters, comparable, parseLensParams, positiveParam } from '@/lib/analytics/filters';
 import { DEFAULT_SIGMA, detectAnomalies } from '@/lib/analytics/anomalies';
 import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '@/lib/analytics/reliability';
 
@@ -19,21 +19,18 @@ export async function GET(req: Request) {
     const body = await cachedLens(lensCacheKey('anomalies', req.url), async () => {
       // Two adjacent windows of `buckets` each; namespace/category apply to BOTH.
       const { current, prior } = await getFlowsWindowPair(buckets);
-      if (buckets > GRAIN_SWITCH_BUCKETS) {
-        const expectedPriorHours = Math.round(buckets / 12);
-        // A window-over-window lens with a partially-retained prior half
-        // reports fake spikes on every entity (2026-07-15 final-review
-        // finding): serve the honest empty state until hourly retention
-        // covers the prior window.
-        if (priorCoverage(prior, expectedPriorHours) < 0.8) {
-          return { anomalies: [], insufficientPrior: true as const };
-        }
+      const compared = comparable({ current, prior }, buckets);
+      // Over 3h a partial window means a retention hole: nothing is checked.
+      if (!compared && buckets > GRAIN_SWITCH_BUCKETS) {
+        return { anomalies: [], insufficientPrior: true as const };
       }
-      return { anomalies: detectAnomalies(
+      // Up to 3h the thresholds still hold for the current window alone.
+      const anomalies = detectAnomalies(
         applyFlowFilters(current, { namespace, category }),
-        applyFlowFilters(prior, { namespace, category }),
+        compared ? applyFlowFilters(prior, { namespace, category }) : [],
         opts,
-      ) };
+      );
+      return compared ? { anomalies } : { anomalies, insufficientPrior: true as const };
     });
     return Response.json(body);
   } catch (e) {

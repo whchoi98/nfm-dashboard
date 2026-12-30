@@ -27,7 +27,7 @@ import { LensState } from '@/app/insights/tabs/shared';
 
 interface AnomaliesResponse {
   anomalies: Anomaly[];
-  /** The prior window is not retained well enough to compare; nothing was checked. */
+  /** The windows were too incomplete to compare; listed rows come from thresholds alone. */
   insufficientPrior?: true;
 }
 
@@ -120,6 +120,7 @@ function AnomaliesPageInner() {
 
   const counts: Record<AnomalyKind, number> = { retrans: 0, timeout: 0, spike: 0 };
   for (const a of anomalies) counts[a.kind] += 1;
+  const unchecked = (kind: AnomalyKind) => notCompared && counts[kind] === 0;
   const tileStatus = (kind: AnomalyKind) => {
     if (counts[kind] === 0) return 'ok';
     return anomalies.some((a) => a.kind === kind && a.severity === 'critical') ? 'danger' : 'warn';
@@ -159,13 +160,18 @@ function AnomaliesPageInner() {
             key={kind}
             testId={`anomalies-count-${kind}`}
             label={t(`anomalies.kind.${kind}`)}
-            value={firstLoad ? '…' : notCompared ? '—' : formatCount(counts[kind])}
-            status={firstLoad || notCompared ? undefined : tileStatus(kind)}
+            // Without a comparison a zero would claim a check that may not have run.
+            value={firstLoad ? '…' : unchecked(kind) ? '—' : formatCount(counts[kind])}
+            status={firstLoad || unchecked(kind) ? undefined : tileStatus(kind)}
           />
         ))}
       </div>
 
       <Widget title={t('anomalies.list')} testId="anomalies-list">
+        {/* With no rows the empty label below says it instead. */}
+        {notCompared && anomalies.length > 0 ? (
+          <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{t('common.insufficientPrior')}</p>
+        ) : null}
         <LensState
           loading={firstLoad}
           error={error}

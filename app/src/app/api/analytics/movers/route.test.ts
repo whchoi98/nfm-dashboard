@@ -16,6 +16,10 @@ const flow = (a: FlowEdge['a'], value: number): FlowEdge => ({
   edgeHash: 'h', monitor: 'm', metric: 'DATA_TRANSFERRED', category: 'INTRA_AZ',
   bucket: '2026-12-30T11:55:00Z', value, unit: 'Bytes', a, b: a, traversedConstructs: [] });
 
+/** Empty rows in `n` 5-minute parts, so that a window counts as complete. */
+const covering = (n: number) => Array.from({ length: n }, (_, i) =>
+  ({ ...flow({ podNamespace: 'shop', serviceName: 's0' }, 0), bucket: `b${i}` }));
+
 const keys = async (query: string): Promise<string[]> => {
   const res = await GET(new Request(`http://x/api/analytics/movers${query}`));
   return (await res.json()).dataTransferred.map((m: { key: string }) => m.key);
@@ -27,13 +31,13 @@ const unnamed = Array.from({ length: 9 }, (_, i) => flow({ ip: `10.0.0.${i}` }, 
 beforeEach(() => {
   read.mockReset();
   read.mockResolvedValue({
-    current: [
+    current: [...covering(12),
       ...unnamed, flow({}, 5000),
       ...Array.from({ length: 8 }, (_, i) => svc('shop', i)), svc('pay', 8),
       // Touches shop, so it survives the flow filter; its other end does not belong to it.
       { ...flow({ podNamespace: 'shop', serviceName: 's0' }, 1), b: { podNamespace: 'pay', serviceName: 'x' }, value: 100 },
     ],
-    prior: [],
+    prior: covering(12),
   });
 });
 
@@ -54,4 +58,11 @@ it('without named=1 the ranking is unchanged', async () => {
   expect(got[0]).toBe('unknown');
   expect(got.slice(1).every((k) => k.startsWith('unknown/'))).toBe(true);
   expect(await keys('?namespace=shop')).toContain('pay/x');
+});
+
+it.each([[12, 3], [288, 4]])('is empty, with insufficientPrior, when the current %i-bucket window is partial', async (buckets, held) => {
+  read.mockResolvedValue({ current: covering(held), prior: covering(buckets === 12 ? 12 : 24) });
+  const res = await GET(new Request(`http://x/api/analytics/movers?buckets=${buckets}`));
+  expect(await res.json()).toEqual(
+    { dataTransferred: [], retransmissions: [], timeouts: [], silent: [], insufficientPrior: true });
 });

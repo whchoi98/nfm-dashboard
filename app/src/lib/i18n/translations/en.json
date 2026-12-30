@@ -33,7 +33,7 @@
   "common.collectionDelayed": "Collection delayed",
   "common.collectionUnavailable": "Collection status unavailable",
   "common.collecting": "Collecting",
-  "common.insufficientPrior": "Not enough data in the prior period to compare",
+  "common.insufficientPrior": "Not enough data to compare",
   "common.close": "Close",
   "common.switchLang": "Language / 언어",
   "common.toggleTheme": "Toggle theme",

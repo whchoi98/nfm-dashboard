@@ -78,7 +78,7 @@ describe('AnomaliesPage selection', () => {
 });
 
 // Literal, so a missing translation key cannot make the assertions vacuous.
-const INSUFFICIENT = '비교할 이전 기간의 데이터가 부족합니다';
+const INSUFFICIENT = '비교할 데이터가 부족합니다';
 
 describe('AnomaliesPage shared filters', () => {
   it('shows the insufficientPrior message instead of the empty message', () => {
@@ -88,6 +88,16 @@ describe('AnomaliesPage shared filters', () => {
     expect(screen.queryByText(ko['anomalies.empty'])).toBeNull();
     // Nothing was compared, so the tiles must not report a healthy zero.
     expect(screen.getByTestId('anomalies-count-retrans').textContent).toContain('—');
+  });
+
+  it('shows the message once above the rows that were checked, and no healthy zero', () => {
+    pollData = { anomalies, insufficientPrior: true };
+    renderPage();
+    expect(screen.getAllByText(INSUFFICIENT)).toHaveLength(1);
+    expect(screen.getByTestId('anomaly-row-ecommerce/cart-svc')).toBeTruthy();
+    expect(screen.getByTestId('anomalies-count-retrans').textContent).toContain('1');
+    expect(screen.getByTestId('anomalies-count-spike').textContent).toContain('—');
+    expect(screen.getByTestId('anomalies-count-timeout').textContent).toContain('—');
   });
 
   it('requests namespace and category from the shared filters', () => {

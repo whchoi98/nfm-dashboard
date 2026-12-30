@@ -9,10 +9,10 @@ import type { CompositeRow } from '@/lib/analytics/composite-conditions';
 // AnomalyDetailPanel.
 afterEach(cleanup);
 
-const wrap = (rows: CompositeRow[]) =>
+const wrap = (rows: CompositeRow[], compared?: boolean) =>
   render(
     <LanguageProvider>
-      <CompositeConditions rows={rows} />
+      <CompositeConditions rows={rows} compared={compared} />
     </LanguageProvider>,
   );
 
@@ -46,6 +46,12 @@ describe('CompositeConditions', () => {
     ];
     wrap(rows);
     expect(screen.getByText('경고')).toBeTruthy(); // alerts.severity.warn (ko)
+  });
+
+  it('says that nothing was compared instead of "none"', () => {
+    wrap([], false);
+    expect(screen.getByText('비교할 데이터가 부족합니다')).toBeTruthy();
+    expect(screen.queryByText('복합 조건을 충족하는 엔터티가 없습니다')).toBeNull();
   });
 
   it('renders the empty-state when rows is empty', () => {

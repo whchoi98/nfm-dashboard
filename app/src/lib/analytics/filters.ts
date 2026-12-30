@@ -121,15 +121,23 @@ export function applyFlowFilters(
   return out;
 }
 
+/** Share [0..1] of the expected time parts (distinct buckets) that a window holds. */
+export function windowCoverage(flows: FlowEdge[], expected: number): number {
+  return new Set(flows.map((f) => f.bucket)).size / expected;
+}
+
 /**
- * Fraction [0..1] of the expected prior-half hour buckets actually present in
- * a window-pair's prior flows. The hourly-pair routes (movers, anomalies) use
- * this to detect a partially-retained prior half (first ~7 days after the
- * rollup deploy, or any retention hole) and serve an honest empty state
- * instead of reporting fake spikes on every entity.
+ * Whether a window pair of `buckets` 5-minute buckets can be compared: a window
+ * with missing parts (collection gap, outage, short retention) reports spikes,
+ * drops and silences that did not happen. Over GRAIN_SWITCH_BUCKETS the parts
+ * are hours. Pass the unfiltered windows: a quiet namespace is not a gap.
  */
-export function priorCoverage(prior: FlowEdge[], expectedHours: number): number {
-  return new Set(prior.map((f) => f.bucket)).size / expectedHours;
+export function comparable(
+  pair: { current: FlowEdge[]; prior: FlowEdge[] },
+  buckets: number,
+): boolean {
+  const expected = buckets > GRAIN_SWITCH_BUCKETS ? Math.round(buckets / 12) : buckets;
+  return windowCoverage(pair.current, expected) >= 0.8 && windowCoverage(pair.prior, expected) >= 0.8;
 }
 
 /** Query string for /api/analytics/* lens routes derived from the hub filters. */

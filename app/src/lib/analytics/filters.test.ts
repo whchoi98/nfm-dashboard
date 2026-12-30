@@ -10,7 +10,8 @@ import {
   parseBuckets,
   parseFilters,
   parseLensParams,
-  priorCoverage,
+  comparable,
+  windowCoverage,
   rangeToBuckets,
   TIME_RANGES,
 } from './filters';
@@ -130,25 +131,25 @@ describe('applyFlowFilters', () => {
   });
 });
 
-describe('priorCoverage', () => {
+describe('windowCoverage and comparable', () => {
   const hour = (h: number) => `2026-07-10T${String(h).padStart(2, '0')}:00:00Z`;
+  const parts = (n: number) => Array.from({ length: n }, (_, i) => flow({ bucket: hour(i) }));
 
-  it('is 1 when the prior half holds every expected hour bucket', () => {
-    const prior = [0, 1, 2, 3].map((h) => flow({ bucket: hour(h) }));
-    expect(priorCoverage(prior, 4)).toBe(1);
+  it('is the share of the expected parts that hold a flow; duplicates count once', () => {
+    expect(windowCoverage([...parts(2), flow({ bucket: hour(0), edgeHash: 'other' })], 4)).toBe(0.5);
+    expect(windowCoverage([], 24)).toBe(0);
   });
 
-  it('is 0.5 for a half-empty prior (duplicate buckets count once)', () => {
-    const prior = [
-      flow({ bucket: hour(0) }),
-      flow({ bucket: hour(0), edgeHash: 'other' }), // same hour, different edge
-      flow({ bucket: hour(1) }),
-    ];
-    expect(priorCoverage(prior, 4)).toBe(0.5);
+  it('wants 0.8 of the 5-minute parts in both windows up to 36 buckets', () => {
+    expect(comparable({ current: parts(10), prior: parts(12) }, 12)).toBe(true);
+    expect(comparable({ current: parts(9), prior: parts(12) }, 12)).toBe(false);
+    expect(comparable({ current: parts(12), prior: parts(3) }, 12)).toBe(false);
+    expect(comparable({ current: parts(2), prior: parts(3) }, 3)).toBe(false);
   });
 
-  it('is 0 for an empty prior', () => {
-    expect(priorCoverage([], 24)).toBe(0);
+  it('counts hours above 36 buckets', () => {
+    expect(comparable({ current: parts(20), prior: parts(24) }, 288)).toBe(true);
+    expect(comparable({ current: parts(24), prior: parts(19) }, 288)).toBe(false);
   });
 });
 

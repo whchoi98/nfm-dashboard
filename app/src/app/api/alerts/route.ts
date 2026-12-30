@@ -3,17 +3,22 @@ import { getNfmMetrics } from '@/lib/cw-metrics';
 import { getCollectionHistory, getFlowsWindow, getFlowsWindowPair } from '@/lib/ddb';
 import { reliabilityLens } from '@/lib/analytics/reliability';
 import { moversLens } from '@/lib/analytics/movers';
+import { comparable } from '@/lib/analytics/filters';
 import { compositeConditions } from '@/lib/analytics/composite-conditions';
 import { deriveEvents } from '@/lib/alerts';
 
 export const dynamic = 'force-dynamic';
 
+/** Half an hour against the half hour before. */
+const PAIR_BUCKETS = 6;
+
 /**
- * GET /api/alerts → { alarms, events, composite, unavailable }: live CloudWatch alarm
+ * GET /api/alerts → { alarms, events, composite, compositeCompared, unavailable }: live CloudWatch alarm
  * states plus the derived event feed (NHI degradation, reliability breaches,
  * collection gaps, retrans/timeout spikes) plus the composite-condition view
  * (G5 — entities breaching >=2 signals simultaneously, a dashboard signal,
- * NOT a CloudWatch alarm). CloudWatch failures degrade to partial sections and
+ * NOT a CloudWatch alarm; empty with compositeCompared: false when the two
+ * windows are not complete enough to compare). CloudWatch failures degrade to partial sections and
  * are named in `unavailable` ('alarms', 'metrics'), so that an empty list is not
  * read as "all clear" — only the DDB-backed signals failing produces a 500.
  */
@@ -28,7 +33,7 @@ export async function GET() {
         return {} as Awaited<ReturnType<typeof getNfmMetrics>>;
       }),
       getFlowsWindow(),
-      getFlowsWindowPair(6),
+      getFlowsWindowPair(PAIR_BUCKETS),
       getCollectionHistory(),
     ]);
 
@@ -49,11 +54,12 @@ export async function GET() {
       })),
       movers: [...movers.retransmissions, ...movers.timeouts],
     });
-    const composite = compositeConditions(pair.current, pair.prior);
+    const compositeCompared = comparable(pair, PAIR_BUCKETS);
+    const composite = compositeCompared ? compositeConditions(pair.current, pair.prior) : [];
 
     const unavailable = [...(alarmsOk ? [] : ['alarms']), ...(metricsOk ? [] : ['metrics'])];
 
-    return Response.json({ alarms, events, composite, unavailable });
+    return Response.json({ alarms, events, composite, compositeCompared, unavailable });
   } catch (e) {
     console.error('[api/alerts]', e);
     return Response.json({ error: 'internal error' }, { status: 500 });

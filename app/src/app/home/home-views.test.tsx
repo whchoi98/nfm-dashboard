@@ -312,7 +312,7 @@ describe('view contents', () => {
     replies['/api/analytics/movers'] = {
       dataTransferred: [], retransmissions: [], timeouts: [], silent: [], insufficientPrior: true };
     await renderHome('/?view=kubernetes');
-    expect(text('rank-changes')).toContain('비교할 이전 기간의 데이터가 부족합니다');
+    expect(text('rank-changes')).toContain('비교할 데이터가 부족합니다');
   });
 
   it('DNS off shows overview.summary.dnsOff, not 0%', async () => {

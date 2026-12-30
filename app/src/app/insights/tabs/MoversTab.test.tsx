@@ -22,7 +22,7 @@ it('shows the insufficientPrior message instead of insights.movers.empty', () =>
     </LanguageProvider>,
   );
   // All four widgets, the went-silent one included: nothing was compared.
-  expect(screen.getAllByText('비교할 이전 기간의 데이터가 부족합니다')).toHaveLength(4);
+  expect(screen.getAllByText('비교할 데이터가 부족합니다')).toHaveLength(4);
   expect(screen.queryByText(ko['insights.movers.empty'])).toBeNull();
   expect(screen.queryByText(ko['insights.movers.silentEmpty'])).toBeNull();
 });

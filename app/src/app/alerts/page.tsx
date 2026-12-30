@@ -27,6 +27,7 @@ interface AlertsResponse {
   alarms: AlarmState[];
   events: AlertEvent[];
   composite: CompositeRow[];
+  compositeCompared?: boolean;
 }
 
 // Severity dot colors from chart tokens — ALWAYS dual-encoded with the
@@ -126,7 +127,14 @@ function EventRow({ event }: { event: AlertEvent }) {
  * never color alone (chart-tokens.ts STATUS contract). Condition strings are
  * a data payload (rates/percentages), rendered verbatim like AlertEvent.detail.
  */
-export function CompositeConditions({ rows }: { rows: CompositeRow[] }) {
+export function CompositeConditions({
+  rows,
+  compared = true,
+}: {
+  rows: CompositeRow[];
+  /** False when the windows were too incomplete to compare, so no entity was checked. */
+  compared?: boolean;
+}) {
   const { t } = useLanguage();
   if (rows.length === 0) {
     return (
@@ -134,7 +142,7 @@ export function CompositeConditions({ rows }: { rows: CompositeRow[] }) {
         data-testid="alerts-composite-empty"
         className="ui-empty flex h-32 items-center justify-center text-sm text-ink/45 dark:text-white/45"
       >
-        {t('alerts.composite.empty')}
+        {t(compared ? 'alerts.composite.empty' : 'common.insufficientPrior')}
       </p>
     );
   }
@@ -237,7 +245,7 @@ export default function AlertsPage() {
 
       <Widget title={t('alerts.composite.title')} testId="alerts-composite">
         <LensState loading={loading && !data} error={error}>
-          <CompositeConditions rows={composite} />
+          <CompositeConditions rows={composite} compared={data?.compositeCompared} />
         </LensState>
       </Widget>
     </div>
