@@ -1,0 +1,106 @@
+// app/src/lib/theme/ThemeContext.test.tsx
+import { it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { renderHook, act, cleanup } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { ThemeProvider, useTheme } from './ThemeContext';
+
+// The pre-hydration script is not exported (Next.js restricts layout exports), so
+// read it from the source and run it the way the browser would before React mounts.
+const layout = readFileSync(path.resolve(__dirname, '../../app/layout.tsx'), 'utf8');
+const initScript = layout.match(/const themeInitScript = `([^`]+)`/)![1];
+const runInitScript = () => new Function(initScript)();
+
+/** jsdom has no matchMedia; this one lets a test change the OS theme. */
+function stubOsTheme(dark: boolean) {
+  const listeners = new Set<(e: { matches: boolean }) => void>();
+  const query = {
+    matches: dark,
+    addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: (e: { matches: boolean }) => void) => listeners.delete(fn),
+  };
+  vi.stubGlobal('matchMedia', () => query);
+  return {
+    listeners,
+    change(next: boolean) {
+      query.matches = next;
+      act(() => listeners.forEach((fn) => fn({ matches: next })));
+    },
+  };
+}
+
+const isDarkClass = () => document.documentElement.classList.contains('dark');
+const renderTheme = () => renderHook(() => useTheme(), { wrapper: ThemeProvider });
+
+beforeEach(() => {
+  localStorage.clear();
+  document.documentElement.classList.remove('dark');
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it('uses the OS theme when nothing is saved', () => {
+  stubOsTheme(true);
+  runInitScript();
+  const { result } = renderTheme();
+  expect(result.current.theme).toBe('dark');
+  expect(isDarkClass()).toBe(true);
+  expect(localStorage.getItem('nfm-theme')).toBeNull();
+});
+
+it.each([
+  { saved: 'light', osDark: true },
+  { saved: 'dark', osDark: false },
+])('uses the saved theme over the OS theme ($saved)', ({ saved, osDark }) => {
+  localStorage.setItem('nfm-theme', saved);
+  stubOsTheme(osDark);
+  runInitScript();
+  const { result } = renderTheme();
+  expect(result.current.theme).toBe(saved);
+  expect(isDarkClass()).toBe(saved === 'dark');
+});
+
+it('follows an OS change only while nothing is saved', () => {
+  const os = stubOsTheme(false);
+  const { result } = renderTheme();
+  os.change(true);
+  expect(result.current.theme).toBe('dark');
+  expect(isDarkClass()).toBe(true);
+  os.change(false);
+  expect(result.current.theme).toBe('light');
+  expect(isDarkClass()).toBe(false);
+
+  localStorage.setItem('nfm-theme', 'light');
+  os.change(true);
+  expect(result.current.theme).toBe('light');
+  expect(isDarkClass()).toBe(false);
+});
+
+it('stops listening to the OS theme on unmount', () => {
+  const os = stubOsTheme(false);
+  const { unmount } = renderTheme();
+  expect(os.listeners.size).toBe(1);
+  unmount();
+  expect(os.listeners.size).toBe(0);
+});
+
+it('toggleTheme updates the class, localStorage and context together', () => {
+  const { result } = renderTheme();
+  act(() => result.current.toggleTheme());
+  expect(result.current.theme).toBe('dark');
+  expect(isDarkClass()).toBe(true);
+  expect(localStorage.getItem('nfm-theme')).toBe('dark');
+  act(() => result.current.toggleTheme());
+  expect(result.current.theme).toBe('light');
+  expect(isDarkClass()).toBe(false);
+  expect(localStorage.getItem('nfm-theme')).toBe('light');
+});
+
+it('useTheme outside a provider returns light', () => {
+  document.documentElement.classList.add('dark');
+  const { result } = renderHook(() => useTheme());
+  expect(result.current.theme).toBe('light');
+  expect(() => result.current.toggleTheme()).not.toThrow();
+});

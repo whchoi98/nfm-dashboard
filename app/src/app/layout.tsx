@@ -22,8 +22,9 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
-// Applies the persisted theme before hydration to avoid a flash of wrong theme.
-const themeInitScript = `try{if(localStorage.getItem('nfm-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`;
+// Applies the saved theme, or the OS theme when nothing is saved, before hydration
+// to avoid a flash of wrong theme.
+const themeInitScript = `try{var s=localStorage.getItem('nfm-theme');if(s==='dark'||(s!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
 
 export default async function RootLayout({
   children,

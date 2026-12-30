@@ -1,27 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Moon, RotateCw, Sun } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-
-const THEME_KEY = 'nfm-theme';
+import { useTheme } from '@/lib/theme/ThemeContext';
 
 export default function Topbar() {
   const router = useRouter();
   const { lang, setLang, t } = useLanguage();
-  const [dark, setDark] = useState(false);
-
-  useEffect(() => {
-    setDark(document.documentElement.classList.contains('dark'));
-  }, []);
-
-  const toggleTheme = () => {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.classList.toggle('dark', next);
-    localStorage.setItem(THEME_KEY, next ? 'dark' : 'light');
-  };
+  const { theme, toggleTheme } = useTheme();
 
   return (
     <header
@@ -54,7 +41,7 @@ export default function Topbar() {
           aria-label={t('common.toggleTheme')}
           className="flex h-11 w-11 items-center justify-center rounded-card text-ink/60 hover:bg-surface hover:text-ink lg:h-9 lg:w-9 dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
         >
-          {dark ? <Sun size={16} strokeWidth={1.5} aria-hidden /> : <Moon size={16} strokeWidth={1.5} aria-hidden />}
+          {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} aria-hidden /> : <Moon size={16} strokeWidth={1.5} aria-hidden />}
         </button>
       </div>
     </header>
