@@ -82,6 +82,18 @@ it('288 buckets: nhi comes from the 5-minute call, not from the hourly maximum',
   expect(body.traffic).toEqual([{ label: 'a', points: [{ t: hours[0], v: 100 }, { t: hours[1], v: 300 }] }]);
 });
 
+it('switches to hourly data above 36 buckets, not at 36', async () => {
+  answer({ 300: recent, 3600: hourly });
+  await get('?buckets=36');
+  expect(metrics.mock.calls).toEqual([[180, { periodSeconds: 300, now }]]);
+  metrics.mockClear();
+  await get('?buckets=37');
+  expect(metrics.mock.calls).toEqual([
+    [185, { periodSeconds: 3600, now }],
+    [60, { periodSeconds: 300, now }],
+  ]);
+});
+
 it('CloudWatch failure → 200, metricsAvailable false, every KPI value null, status and coverage present', async () => {
   answer({});
   const { status: code, body } = await get();
