@@ -52,14 +52,16 @@ function literal(text: string): string {
 function closeCodeBlock(text: string): string {
   let open: { indent: string; marker: string } | null = null;
   for (const line of text.split('\n')) {
-    const fence = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
+    // A block may start behind a list marker: "1. ```bash".
+    const fence = /^((?: |[-*+] |\d+[.)] )*)(`{3,}|~{3,})(.*)$/.exec(line);
     if (!fence) continue;
-    const [, indent, marker, rest] = fence;
+    const [, before, marker, rest] = fence;
     if (open) {
-      if (marker.startsWith(open.marker) && !rest.trim()) open = null;
+      const closes = !before.trim() && before.length <= open.indent.length + 3;
+      if (closes && marker.startsWith(open.marker) && !rest.trim()) open = null;
     } else if (marker[0] === '~' || !rest.includes('`')) {
       // ```like this``` on one line is inline code.
-      open = { indent, marker };
+      open = { indent: before.replace(/\S/g, ' '), marker };
     }
   }
   // The same indent, so that a block inside a list is closed inside the list.

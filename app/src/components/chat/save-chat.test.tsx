@@ -62,6 +62,9 @@ const ANSWERS = [
   '- Check\n  - deeper\n\n    ```bash\n    kubectl get pods',
   'Run this:\n```kubectl get pods```\nThen wait.',
   '~~~~\n```\n~~~~\nend',
+  'Run:\n\n1. ```bash\n   kubectl get pods\n   ```\n\nThen wait.',
+  '- ```bash\n  kubectl get pods\n  ```\n\nThen wait.',
+  '1. x\n   ```bash\n   a\n    ```\n\nend',
 ];
 describe.each(ANSWERS)('the answer %j', (content) => {
   const messages: ChatMessage[] = [
@@ -70,6 +73,17 @@ describe.each(ANSWERS)('the answer %j', (content) => {
     { role: 'user', content: 'q2' },
     { role: 'assistant', content: 'a2' },
   ];
+
+  it('may stop anywhere in the Markdown file', () => {
+    for (let end = 1; end < content.length; end++) {
+      const cut = messages.map((m, i) => (i === 1 ? { ...m, content: content.slice(0, end), stopped: true } : m));
+      saved.mockClear();
+      // A cut can turn the answer's own last line into a heading ("Check\n-").
+      const ours = headings(viewed(cut)).filter((h) => FOUR.includes(h!));
+      expect(ours, content.slice(0, end)).toEqual(FOUR);
+      cleanup();
+    }
+  });
 
   it('does not turn the messages after it into code', () => {
     expect(headings(page(messages))).toEqual(FOUR);

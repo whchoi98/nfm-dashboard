@@ -41,9 +41,10 @@ export function sizeLimits(surface: ChatSurface, view: Box): { min: Box; max: Bo
 /** The size on screen: the user's or the enlarged one, kept inside a window of size `view`. */
 export function shownSize(surface: ChatSurface, size: ChatSize, view: Box): Box {
   const { min, max } = sizeLimits(surface, view);
+  const largeWidth = size.width < LARGE_WIDTH ? LARGE_WIDTH : max.width;
   const fit = (value: number, side: keyof Box) => Math.round(Math.min(max[side], Math.max(min[side], value)));
   return {
-    width: fit(size.large ? Math.max(LARGE_WIDTH, size.width) : size.width, 'width'),
+    width: fit(size.large ? largeWidth : size.width, 'width'),
     height: fit(size.large ? max.height : size.height, 'height'),
   };
 }
