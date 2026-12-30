@@ -14,7 +14,8 @@ export const CARD_W = 132;
 export const CARD_H = 52;
 
 const PAD = 8;
-const TITLE_H = 22;
+/** The title of a box, above its first card. */
+export const TITLE_H = 22;
 const ROW_GAP = 8;
 const BOX_GAP = 10;
 const BOX_W = CARD_W + 2 * PAD;

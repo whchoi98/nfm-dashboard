@@ -124,3 +124,12 @@ export const LINK_COLORS: Record<'light' | 'dark', Record<'ok' | 'warn' | 'dange
   light: { ok: '#8A929E', warn: '#8A5A00', danger: '#C0262D' },
   dark: { ok: '#7A828E', warn: '#F2C14E', danger: '#FF7B7B' },
 };
+
+/**
+ * Grounds of the namespace map: the map, a namespace box on it and a card in the box. Opaque,
+ * because lines run behind the cards.
+ */
+export const MAP_COLORS: Record<'light' | 'dark', { map: string; box: string; card: string; border: string }> = {
+  light: { map: '#FFFFFF', box: CARD_BG.light, card: '#FFFFFF', border: '#E1E4E8' },
+  dark: { map: TOKENS.ink, box: CARD_BG.dark, card: '#333333', border: '#454545' },
+};
