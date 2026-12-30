@@ -17,6 +17,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-30
+
+### Added
+- The chat window can be resized: drag its edge (or the corner of the pop-out window), use the arrow keys on the handle, or press the enlarge and shrink button. The size is kept in the browser. On small screens the chat stays full screen.
+- A chat answer with its question, or the whole chat, can be saved as Markdown or as an HTML page. The page works offline and loads nothing.
+- While you wait for an answer, the chat shows the current step, including "analyzing the results" after the tools are done, and the seconds that have passed.
+
+### Changed
+- Range views over 3 hours no longer read the network path of every flow where the page does not show it, and all such reads share one small query budget per pod. On two CPUs a cold 7-day cost request took 6.0 s instead of 12.3 s and used 293 MB instead of 893 MB.
+- Upgrade `next` from 16.2.10 to 16.4.6. `npm audit` lists no advisory for it any more.
+
+### Fixed
+- A 7-day request no longer holds up the other requests of its pod: the longest wait for `/login` meanwhile fell from 5.6 s to 0.2 s in the same test.
+- Answers that use tools now appear bit by bit. Amazon Bedrock held them back and sent them in one piece at the end, because the request ended with a tool result.
+- The text the assistant writes between tool calls and the answer itself are separate paragraphs, so a heading that follows is shown as a heading.
+- The chat and the diagnosis page report an error when the connection ends early, instead of waiting forever.
+- The chat reports an error when the assistant is still calling tools at its last step (8), instead of showing "let me check" as the answer.
+- Ranges such as `1~2` and `3~4` in an answer are no longer shown as strikethrough text.
+
 ## [0.12.0] - 2026-12-30
 
 ### Added
@@ -206,7 +225,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.9.0...v0.10.0
@@ -235,6 +255,25 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다 — 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.12.1] - 2026-12-30
+
+### Added
+- 채팅창 크기를 조절할 수 있습니다. 가장자리(새 창에서는 모서리)를 끌거나, 손잡이에서 방향키를 쓰거나, 확대와 축소 버튼을 누릅니다. 크기는 브라우저에 기억합니다. 작은 화면에서는 지금처럼 전체 화면으로 표시합니다.
+- 답변 하나와 그 질문, 또는 대화 전체를 Markdown이나 HTML 파일로 저장할 수 있습니다. HTML 파일은 인터넷 연결 없이 열리고 외부 자원을 불러오지 않습니다.
+- 답변을 기다리는 동안 현재 단계와 지난 시간을 초 단위로 표시합니다. 도구 실행이 끝나면 "조회 결과 분석 중"으로 바뀝니다.
+
+### Changed
+- 3시간을 넘는 범위에서 화면에 쓰지 않는 네트워크 경로 정보를 읽지 않고, 이런 조회는 Pod마다 정해진 수만큼만 동시에 실행합니다. CPU 2개 환경에서 캐시 없는 7일 비용 조회가 12.3초에서 6.0초로, 메모리는 893MB에서 293MB로 줄었습니다.
+- `next`를 16.2.10에서 16.4.6으로 올렸습니다. `npm audit`에 `next` 취약점이 더 이상 나오지 않습니다.
+
+### Fixed
+- 7일 조회가 같은 Pod의 다른 요청을 지연시키지 않습니다. 같은 시험에서 그동안 `/login`이 기다린 최대 시간이 5.6초에서 0.2초로 줄었습니다.
+- 도구를 쓰는 답변도 조금씩 이어서 표시합니다. 요청이 도구 결과로 끝나면 Amazon Bedrock이 답변을 모아 두었다가 마지막에 한꺼번에 보내던 문제입니다.
+- 도구를 쓰는 중간에 어시스턴트가 쓴 문장과 본 답변을 다른 문단으로 나눕니다. 그래서 바로 뒤에 오는 제목이 제목으로 표시됩니다.
+- 연결이 중간에 끊기면 채팅과 진단 화면이 계속 기다리지 않고 오류를 표시합니다.
+- 어시스턴트가 마지막 단계(8번째)까지 도구만 호출하면 "확인해 보겠습니다" 같은 문장을 답변으로 보여 주지 않고 오류를 표시합니다.
+- 답변에 `1~2`와 `3~4` 같은 범위가 있을 때 가운데 글자가 취소선으로 바뀌지 않습니다.
 
 ## [0.12.0] - 2026-12-30
 
@@ -425,7 +464,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.9.0...v0.10.0
