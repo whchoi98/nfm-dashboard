@@ -104,3 +104,31 @@ it('useTheme outside a provider returns light', () => {
   expect(result.current.theme).toBe('light');
   expect(() => result.current.toggleTheme()).not.toThrow();
 });
+
+/** Storage that throws on every access, as browsers do when site data is blocked. */
+function stubBlockedStorage() {
+  const blocked = () => {
+    throw new Error('SecurityError');
+  };
+  vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+}
+
+it('follows the OS theme when storage is blocked', () => {
+  const os = stubOsTheme(true);
+  stubBlockedStorage();
+  runInitScript();
+  expect(isDarkClass()).toBe(true);
+
+  const { result } = renderTheme();
+  os.change(false);
+  expect(result.current.theme).toBe('light');
+  expect(isDarkClass()).toBe(false);
+});
+
+it('keeps the toggle working when storage is blocked', () => {
+  stubBlockedStorage();
+  const { result } = renderTheme();
+  act(() => result.current.toggleTheme());
+  expect(result.current.theme).toBe('dark');
+  expect(isDarkClass()).toBe(true);
+});

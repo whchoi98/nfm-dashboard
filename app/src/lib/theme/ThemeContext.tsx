@@ -14,9 +14,14 @@ const Ctx = createContext<{ theme: Theme; toggleTheme: () => void }>({
 const currentTheme = (): Theme =>
   document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 
+// Storage access throws when the browser blocks site data; that counts as nothing saved.
 const hasSavedTheme = () => {
-  const saved = localStorage.getItem(THEME_KEY);
-  return saved === 'dark' || saved === 'light';
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    return saved === 'dark' || saved === 'light';
+  } catch {
+    return false;
+  }
 };
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -41,8 +46,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const toggleTheme = useCallback(() => {
     const next = currentTheme() === 'dark' ? 'light' : 'dark';
-    localStorage.setItem(THEME_KEY, next);
     apply(next);
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // Blocked storage: the choice lasts until the next reload.
+    }
   }, [apply]);
 
   const value = useMemo(() => ({ theme, toggleTheme }), [theme, toggleTheme]);
