@@ -349,21 +349,25 @@ aws ecs describe-task-definition --task-definition "$TD" \
   --query 'taskDefinition.containerDefinitions[].image' --output text | awk -F: '{print $NF}'
 # each pod accepts the header CloudFront will send. The value goes from Secrets Manager
 # through pipes into curl's config: not printed, not an argument.
+port=3200
 for p in $(kube -n nfm-dashboard get pods -l app.kubernetes.io/name=nfm-dashboard -o name); do
-  kubectl --context icn-eks-01 -n nfm-dashboard port-forward "$p" 3200:3000 >/dev/null &
+  port=$((port + 1))     # its own port per pod
+  # one address only, so that a port in use ends the port-forward instead of being half bound
+  kubectl --context icn-eks-01 -n nfm-dashboard port-forward --address 127.0.0.1 "$p" "$port:3000" >/dev/null &
   pf=$!
   sleep 3
+  kill -0 "$pf" 2>/dev/null || { echo "$p: port-forward failed on $port, STOP"; break; }
   aws secretsmanager get-secret-value --secret-id nfm-dashboard/origin-verify \
       --query SecretString --output text \
     | awk '{ printf "header = \"X-Origin-Verify: %s\"\n", $0 }' \
-    | curl -q -sS -o /dev/null -w "$p %{http_code}\n" -K - http://127.0.0.1:3200/   # 302 (to /login)
+    | curl -q -sS -o /dev/null -w "$p %{http_code}\n" -K - "http://127.0.0.1:$port/"   # 302 (to /login)
   kill "$pf"; wait "$pf" 2>/dev/null
 done
 ```
 
-A 403 means that the pod holds another value than the one CloudFront will send.
+Expected: `302` for both pods. A 403 means that the pod holds another value than the one CloudFront will send. A failed port-forward means that nothing was checked.
 
-**Rollback criterion: any 403 or 5xx in the health log, or a failing `smoke.sh` or `verify-origin.sh` after the switch, means running the rollback command below at once and looking for the cause afterwards.**
+**Rollback criterion: any result other than 200 in the health log (403, 5xx, or `000` when nothing answers within the 10 s of `curl`), or a failing `smoke.sh` or `verify-origin.sh` after the switch, means running the rollback command below at once and looking for the cause afterwards.**
 
 ```bash
 # terminal 2, started before the execution. /api/health skips the header check, /login does not.
@@ -420,7 +424,7 @@ alb_metric <value> TargetResponseTime Average
 - for 30 minutes no 5xx on the new ALB; report its response time next to the old one;
 - the distribution id is the same and no DNS record was changed.
 
-**Rollback:**
+**Rollback:** if step 5 is already done, roll it back first.
 
 ```bash
 (cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e -c originTarget=ecs \
@@ -431,8 +435,6 @@ for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
   curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/login"                # 200
 done
 ```
-
-If step 5 is already done, roll it back too.
 
 ### Step 5: move the alarms (Task 11)
 **Changes:** what the two ALB alarms of `NfmDash-Ops` watch (5xx and healthy host count).
@@ -449,6 +451,7 @@ aws cloudformation wait stack-update-complete --stack-name NfmDash-Ops
 **Expected change set:** two alarms `Modify`, nothing else.
 
 ```bash
+# the alarms evaluate the new metrics only after their periods: read them 15 minutes after the deployment
 aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
   --query 'MetricAlarms[].[AlarmName,StateValue,Dimensions[].Value]'
 (cd infra && npx cdk diff NfmDash-App NfmDash-Eks NfmDash-Ops --exclusively -c imageTag=a40ef7e)
@@ -554,14 +557,19 @@ aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name
 kube -n nfm-dashboard rollout restart deployment/nfm-dashboard                # origin = pods
 aws ecs update-service --cluster nfm-dashboard --service nfm-dashboard-app \
   --force-new-deployment --query service.serviceName                          # origin = ECS
-# 6. wait, then check: 200 means CloudFront and the origin agree, 403 means they differ
+# 6. wait for CloudFront and for the restart, then check: 200 means they agree, 403 means they differ
 aws cloudformation wait stack-update-complete --stack-name NfmDash-App
 aws cloudfront wait distribution-deployed --id "$DIST_ID"
+kube -n nfm-dashboard rollout status deployment/nfm-dashboard       # origin = pods
+aws ecs wait services-stable --cluster nfm-dashboard --services nfm-dashboard-app   # origin = ECS
+sleep 30                                 # an old pod or task may answer a little longer
 for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
   curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/login"
 done
 # 7. restart the other side too (no user traffic there)
 ```
+
+`rollout restart` and `update-service` return at once, and until the new pod or task has taken over, the old one still answers. Here and in the recoveries below, a 403 counts only after the wait for the restart.
 
 Before step 2 of this runbook there are no pods: skip `deploy-eks.sh` and the `kube` commands. Commit the comment change so that a later deployment does not differ from production.
 
@@ -572,7 +580,19 @@ aws cloudformation delete-change-set --stack-name NfmDash-App --change-set-name 
 aws secretsmanager update-secret-version-stage --secret-id nfm-dashboard/origin-verify \
   --version-stage AWSCURRENT --move-to-version-id <old-id> --remove-from-version-id <new-id>
 bash scripts/deploy-eks.sh "$TAG"        # the Kubernetes Secret holds the old value again
-# undo the comment edit in infra/lib/app-stack.ts
+# restart every side that exists, and wait for it
+kube -n nfm-dashboard rollout restart deployment/nfm-dashboard
+kube -n nfm-dashboard rollout status deployment/nfm-dashboard
+aws ecs update-service --cluster nfm-dashboard --service nfm-dashboard-app \
+  --force-new-deployment --query service.serviceName
+aws ecs wait services-stable --cluster nfm-dashboard --services nfm-dashboard-app
+sleep 30                                 # an old pod or task may answer a little longer
+for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
+  curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/login"              # 200
+done
+# drop the comment edit
+git checkout -- infra/lib/app-stack.ts
+(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
 ```
 
 **The CloudFront update failed and was rolled back after the origin was restarted:** CloudFront still sends the old value, so put the old value back on the origin. No second CloudFront propagation is needed.
@@ -583,16 +603,22 @@ aws cloudformation describe-stacks --stack-name NfmDash-App \
 aws secretsmanager update-secret-version-stage --secret-id nfm-dashboard/origin-verify \
   --version-stage AWSCURRENT --move-to-version-id <old-id> --remove-from-version-id <new-id>
 bash scripts/deploy-eks.sh "$TAG"
-# restart the side CloudFront points at (run one of the two)
-kube -n nfm-dashboard rollout restart deployment/nfm-dashboard
+# restart the side CloudFront points at and wait for it (run one of the two pairs)
+kube -n nfm-dashboard rollout restart deployment/nfm-dashboard                # origin = pods
+kube -n nfm-dashboard rollout status deployment/nfm-dashboard
 aws ecs update-service --cluster nfm-dashboard --service nfm-dashboard-app \
-  --force-new-deployment --query service.serviceName
+  --force-new-deployment --query service.serviceName                          # origin = ECS
+aws ecs wait services-stable --cluster nfm-dashboard --services nfm-dashboard-app
+sleep 30                                 # an old pod or task may answer a little longer
 for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
   curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/login"              # 200
 done
+# drop the comment edit
+git checkout -- infra/lib/app-stack.ts
+(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
 ```
 
-If `/login` still returns 403, CloudFront holds the new value: move `AWSCURRENT` to `<new-id>` again, run `deploy-eks.sh` and restart the origin.
+Only if `/login` still returns 403 after the wait, CloudFront holds the new value: move `AWSCURRENT` to `<new-id>` again, run `deploy-eks.sh` and restart the origin.
 
 **Rollback after a completed change:** move `AWSCURRENT` back with `aws secretsmanager update-secret-version-stage --secret-id nfm-dashboard/origin-verify --version-stage AWSCURRENT --move-to-version-id <old-id> --remove-from-version-id <new-id>`, change the comment again and repeat the procedure from step 2 of the blocks above.
 
@@ -942,21 +968,25 @@ aws ecs describe-task-definition --task-definition "$TD" \
   --query 'taskDefinition.containerDefinitions[].image' --output text | awk -F: '{print $NF}'
 # each pod accepts the header CloudFront will send. The value goes from Secrets Manager
 # through pipes into curl's config: not printed, not an argument.
+port=3200
 for p in $(kube -n nfm-dashboard get pods -l app.kubernetes.io/name=nfm-dashboard -o name); do
-  kubectl --context icn-eks-01 -n nfm-dashboard port-forward "$p" 3200:3000 >/dev/null &
+  port=$((port + 1))     # its own port per pod
+  # one address only, so that a port in use ends the port-forward instead of being half bound
+  kubectl --context icn-eks-01 -n nfm-dashboard port-forward --address 127.0.0.1 "$p" "$port:3000" >/dev/null &
   pf=$!
   sleep 3
+  kill -0 "$pf" 2>/dev/null || { echo "$p: port-forward failed on $port, STOP"; break; }
   aws secretsmanager get-secret-value --secret-id nfm-dashboard/origin-verify \
       --query SecretString --output text \
     | awk '{ printf "header = \"X-Origin-Verify: %s\"\n", $0 }' \
-    | curl -q -sS -o /dev/null -w "$p %{http_code}\n" -K - http://127.0.0.1:3200/   # 302 (to /login)
+    | curl -q -sS -o /dev/null -w "$p %{http_code}\n" -K - "http://127.0.0.1:$port/"   # 302 (to /login)
   kill "$pf"; wait "$pf" 2>/dev/null
 done
 ```
 
-403이면 Pod가 가진 값이 CloudFront가 보낼 값과 다른 것입니다.
+기대 결과는 두 Pod 모두 `302`입니다. 403이면 Pod가 가진 값이 CloudFront가 보낼 값과 다른 것입니다. port-forward가 실패하면 아무것도 확인하지 않은 것입니다.
 
-**되돌리는 기준: 전환 뒤 상태 로그에 403이나 5xx가 하나라도 있거나 `smoke.sh`나 `verify-origin.sh`가 실패하면, 아래 되돌리기 명령을 바로 실행하고 원인은 그 뒤에 찾습니다.**
+**되돌리는 기준: 전환 뒤 상태 로그에 200이 아닌 결과(403, 5xx, `curl`의 10초 안에 응답이 없을 때의 `000`)가 하나라도 있거나 `smoke.sh`나 `verify-origin.sh`가 실패하면, 아래 되돌리기 명령을 바로 실행하고 원인은 그 뒤에 찾습니다.**
 
 ```bash
 # terminal 2, started before the execution. /api/health skips the header check, /login does not.
@@ -1013,7 +1043,7 @@ alb_metric <value> TargetResponseTime Average
 - 30분 동안 새 ALB에 5xx가 없습니다. 응답 시간을 이전 ALB와 함께 보고합니다.
 - 배포판 ID가 같고 DNS 레코드는 바꾸지 않았습니다.
 
-**되돌리기:**
+**되돌리기:** 5단계를 이미 실행했으면 그것부터 되돌립니다.
 
 ```bash
 (cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e -c originTarget=ecs \
@@ -1024,8 +1054,6 @@ for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
   curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/login"                # 200
 done
 ```
-
-5단계를 이미 실행했으면 그것도 되돌립니다.
 
 ### 5단계: 경보 이동 (Task 11)
 **바뀌는 것:** `NfmDash-Ops`의 ALB 경보 두 개(5xx, 정상 대상 수)가 보는 대상.
@@ -1042,6 +1070,7 @@ aws cloudformation wait stack-update-complete --stack-name NfmDash-Ops
 **기대하는 변경 세트:** 경보 두 개의 `Modify`만 있습니다.
 
 ```bash
+# the alarms evaluate the new metrics only after their periods: read them 15 minutes after the deployment
 aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
   --query 'MetricAlarms[].[AlarmName,StateValue,Dimensions[].Value]'
 (cd infra && npx cdk diff NfmDash-App NfmDash-Eks NfmDash-Ops --exclusively -c imageTag=a40ef7e)
@@ -1147,14 +1176,19 @@ aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name
 kube -n nfm-dashboard rollout restart deployment/nfm-dashboard                # origin = pods
 aws ecs update-service --cluster nfm-dashboard --service nfm-dashboard-app \
   --force-new-deployment --query service.serviceName                          # origin = ECS
-# 6. wait, then check: 200 means CloudFront and the origin agree, 403 means they differ
+# 6. wait for CloudFront and for the restart, then check: 200 means they agree, 403 means they differ
 aws cloudformation wait stack-update-complete --stack-name NfmDash-App
 aws cloudfront wait distribution-deployed --id "$DIST_ID"
+kube -n nfm-dashboard rollout status deployment/nfm-dashboard       # origin = pods
+aws ecs wait services-stable --cluster nfm-dashboard --services nfm-dashboard-app   # origin = ECS
+sleep 30                                 # an old pod or task may answer a little longer
 for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
   curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/login"
 done
 # 7. restart the other side too (no user traffic there)
 ```
+
+`rollout restart`와 `update-service`는 바로 끝나며 새 Pod나 태스크로 넘어가기 전까지는 이전 것이 응답합니다. 여기와 아래 복구 절차에서 403은 재시작을 기다린 뒤의 결과만 판단에 씁니다.
 
 이 런북의 2단계 전에는 Pod가 없으므로 `deploy-eks.sh`와 `kube` 명령을 건너뜁니다. 이후 배포가 운영과 달라지지 않도록 comment 변경을 커밋합니다.
 
@@ -1165,7 +1199,19 @@ aws cloudformation delete-change-set --stack-name NfmDash-App --change-set-name 
 aws secretsmanager update-secret-version-stage --secret-id nfm-dashboard/origin-verify \
   --version-stage AWSCURRENT --move-to-version-id <old-id> --remove-from-version-id <new-id>
 bash scripts/deploy-eks.sh "$TAG"        # the Kubernetes Secret holds the old value again
-# undo the comment edit in infra/lib/app-stack.ts
+# restart every side that exists, and wait for it
+kube -n nfm-dashboard rollout restart deployment/nfm-dashboard
+kube -n nfm-dashboard rollout status deployment/nfm-dashboard
+aws ecs update-service --cluster nfm-dashboard --service nfm-dashboard-app \
+  --force-new-deployment --query service.serviceName
+aws ecs wait services-stable --cluster nfm-dashboard --services nfm-dashboard-app
+sleep 30                                 # an old pod or task may answer a little longer
+for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
+  curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/login"              # 200
+done
+# drop the comment edit
+git checkout -- infra/lib/app-stack.ts
+(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
 ```
 
 **원본을 재시작한 뒤 CloudFront 갱신이 실패해 롤백된 경우:** CloudFront는 계속 이전 값을 보내므로 원본 쪽을 이전 값으로 되돌립니다. CloudFront 전파를 다시 기다릴 필요는 없습니다.
@@ -1176,15 +1222,21 @@ aws cloudformation describe-stacks --stack-name NfmDash-App \
 aws secretsmanager update-secret-version-stage --secret-id nfm-dashboard/origin-verify \
   --version-stage AWSCURRENT --move-to-version-id <old-id> --remove-from-version-id <new-id>
 bash scripts/deploy-eks.sh "$TAG"
-# restart the side CloudFront points at (run one of the two)
-kube -n nfm-dashboard rollout restart deployment/nfm-dashboard
+# restart the side CloudFront points at and wait for it (run one of the two pairs)
+kube -n nfm-dashboard rollout restart deployment/nfm-dashboard                # origin = pods
+kube -n nfm-dashboard rollout status deployment/nfm-dashboard
 aws ecs update-service --cluster nfm-dashboard --service nfm-dashboard-app \
-  --force-new-deployment --query service.serviceName
+  --force-new-deployment --query service.serviceName                          # origin = ECS
+aws ecs wait services-stable --cluster nfm-dashboard --services nfm-dashboard-app
+sleep 30                                 # an old pod or task may answer a little longer
 for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
   curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/login"              # 200
 done
+# drop the comment edit
+git checkout -- infra/lib/app-stack.ts
+(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
 ```
 
-`/login`이 계속 403이면 CloudFront가 새 값을 갖고 있는 것입니다. `AWSCURRENT`를 다시 `<new-id>`로 옮기고 `deploy-eks.sh`를 실행한 뒤 원본을 재시작합니다.
+기다린 뒤에도 `/login`이 403일 때만 CloudFront가 새 값을 갖고 있는 것입니다. `AWSCURRENT`를 다시 `<new-id>`로 옮기고 `deploy-eks.sh`를 실행한 뒤 원본을 재시작합니다.
 
 **변경을 마친 뒤 되돌리기:** `aws secretsmanager update-secret-version-stage --secret-id nfm-dashboard/origin-verify --version-stage AWSCURRENT --move-to-version-id <old-id> --remove-from-version-id <new-id>`로 `AWSCURRENT`를 되돌리고 comment를 다시 바꾼 뒤 위 블록의 2번부터 반복합니다.
