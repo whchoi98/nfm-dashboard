@@ -6,7 +6,6 @@ import InsightsPage from './page';
 let query = '';
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(query),
-  useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock('@/lib/hooks/useAnalyticsFilters', () => ({
   useAnalyticsFilters: () => ({ filters: {}, ready: false, isDefault: true }),
@@ -14,7 +13,10 @@ vi.mock('@/lib/hooks/useAnalyticsFilters', () => ({
 vi.mock('@/lib/hooks/useNamespaceOptions', () => ({ useNamespaceOptions: () => [] }));
 vi.mock('@/components/analytics/FilterBar', () => ({ default: () => null }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/');
+});
 
 const view = () => (
   <LanguageProvider initialLang="ko">
@@ -38,4 +40,12 @@ it('follows ?tab= when the link changes on the open page', () => {
   query = '';
   rerender(view());
   expect(selected('latency')).toBe(true);
+});
+
+it('writes a clicked tab to the address bar at once, so that a filter change keeps it', () => {
+  query = '';
+  window.history.replaceState(null, '', '/insights?range=24h');
+  render(view());
+  fireEvent.click(screen.getByTestId('insights-tab-latency'));
+  expect(window.location.search).toBe('?range=24h&tab=latency');
 });

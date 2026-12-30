@@ -5,7 +5,7 @@
 // entries without touching the shell; only the ACTIVE tab component mounts, so
 // each lens is fetched on demand.
 import { Suspense, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
@@ -60,7 +60,6 @@ function HubFallback() {
 
 function InsightsHub() {
   const { t } = useLanguage();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters();
 
@@ -86,7 +85,8 @@ function InsightsHub() {
     if (typeof window === 'undefined') return;
     const q = new URLSearchParams(window.location.search);
     q.set('tab', key);
-    router.replace(`${window.location.pathname}?${q.toString()}`, { scroll: false });
+    // Not router.replace: a filter changed before that navigation commits would drop ?tab=.
+    window.history.replaceState(null, '', `${window.location.pathname}?${q}`);
   };
 
   const active = TABS.find((x) => x.key === tab) ?? TABS[0];

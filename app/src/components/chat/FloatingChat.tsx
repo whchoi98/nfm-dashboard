@@ -217,7 +217,7 @@ export default function FloatingChat() {
           <div
             aria-hidden
             onClick={closeDrawer}
-            className={`fixed inset-0 z-50 hidden bg-black/20 transition-opacity duration-300 lg:block ${
+            className={`fixed inset-0 z-[60] hidden bg-black/20 transition-opacity duration-300 lg:block ${
               entered ? 'opacity-100' : 'opacity-0'
             }`}
           />

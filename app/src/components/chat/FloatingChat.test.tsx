@@ -68,6 +68,14 @@ describe('FloatingChat', () => {
     expect(within(dialog).getByTestId('chat-input')).toBeTruthy();
   });
 
+  it('dims pages above the home panel (z-[55]) and keeps the drawer on top', () => {
+    renderChat();
+    const dialog = openDrawer();
+    const scrim = dialog.previousElementSibling!;
+    expect(scrim.className).toContain('z-[60]');
+    expect(dialog.className).toContain('z-[60]');
+  });
+
   it('ESC closes the drawer and restores focus to the FAB', () => {
     renderChat();
     openDrawer();
