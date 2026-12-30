@@ -1,0 +1,421 @@
+// The upper half of the operations home: role tabs, the attention list and the KPI row.
+// The real hooks run; only fetch and the router are replaced.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { LanguageProvider } from '@/lib/i18n/LanguageContext';
+import type { AttentionItem, AttentionSignal } from '@/lib/analytics/attention';
+import { requestRefresh } from '@/lib/refresh-bus';
+import { CHAT_ASK_EVENT } from '@/lib/chat-launcher';
+import HomePage from '../page';
+
+const replace = vi.fn((href: string) => window.history.replaceState(null, '', href));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+const signal = (over: Partial<AttentionSignal> = {}): AttentionSignal => ({
+  kind: 'retrans', metric: 'RETRANSMISSIONS', severity: 'warn',
+  value: 12.3, baseline: 10, changePct: null, ...over,
+});
+const item = (name: string, over: Partial<AttentionItem> = {}): AttentionItem => ({
+  key: `service:${name}`, name, kind: 'service', namespace: name.split('/')[0],
+  severity: 'warn', magnitude: 1, signals: [signal()], ...over,
+});
+const cart = item('shop/cart', {
+  severity: 'critical', magnitude: 9,
+  signals: [
+    signal({ severity: 'critical' }),
+    signal({ kind: 'spike', metric: 'DATA_TRANSFERRED', value: 3e9, baseline: 1e9, changePct: 200 }),
+  ],
+});
+
+const kpi = (value: number | null) => ({ value, deltaPct: null, spark: [] as number[] });
+const kpis = (buckets: number, over: Record<string, unknown> = {}) => ({
+  kpis: {
+    dataTransferred: kpi(5e9), retransmissions: kpi(20_000), timeouts: kpi(2), rtt: kpi(900),
+  },
+  rttP50: null, rttP95: null, nhi: 0, buckets, traffic: [], status: null, coverage: null,
+  metricsAvailable: true, ...over,
+});
+const overview = {
+  ...kpis(12), topTalkers: [], breachCount: 0, errorRates: [], series: {},
+};
+
+type Reply = unknown | ((url: string) => unknown);
+let replies: Record<string, Reply>;
+const failed = () => Response.json({ error: 'boom' }, { status: 500 });
+const fetchMock = vi.fn(async (url: string) => {
+  const path = url.split('?')[0];
+  const reply = replies[path];
+  const body = typeof reply === 'function' ? await reply(url) : reply;
+  if (body === undefined) return failed();
+  return body instanceof Response ? body : Response.json(body);
+});
+const requested = (path: string) =>
+  fetchMock.mock.calls.map(([u]) => u).filter((u) => u.split('?')[0] === path);
+
+const CYCLE = '2026-12-30T03:05:00Z';
+const cycleTime = new Date(CYCLE).toLocaleTimeString([], {
+  hour: '2-digit', minute: '2-digit', hour12: false,
+});
+
+beforeEach(() => {
+  replies = {
+    '/api/attention': { items: [cart] },
+    '/api/alerts': { alarms: [], events: [], unavailable: [] },
+    '/api/kpis': (url: string) => kpis(Number(new URL(url, 'http://x').searchParams.get('buckets'))),
+    '/api/status': { cycleTs: CYCLE, stats: null, ageSeconds: 60 },
+    '/api/topology': { nodes: [{ namespace: 'shop' }, { namespace: 'pay' }] },
+    '/api/overview': overview,
+    '/api/anomalies': { anomalies: [] },
+  };
+  fetchMock.mockClear();
+  replace.mockClear();
+  vi.stubGlobal('fetch', fetchMock);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
+
+const renderHome = async () => {
+  const result = render(<LanguageProvider><HomePage /></LanguageProvider>);
+  await act(async () => {});
+  return result;
+};
+const at = (url: string) => window.history.replaceState(null, '', url);
+const card = () => screen.getByTestId('attention-card');
+const rows = () => within(card()).queryAllByTestId('attention-row');
+const row = (name: string) => rows().find((r) => r.textContent!.includes(name))!;
+const tab = (name: string) => screen.getByRole('tab', { name });
+const selectedTab = () => screen.getByRole('tab', { selected: true }).textContent;
+const button = (within_: HTMLElement, name: string) =>
+  within(within_).getByRole('button', { name });
+const refresh = () => act(async () => requestRefresh());
+
+describe('role tabs', () => {
+  it('?view= wins over localStorage; an invalid value falls back to it, then to network', async () => {
+    window.localStorage.setItem('nfm-view', 'kubernetes');
+    at('/?view=infra');
+    await renderHome();
+    expect(selectedTab()).toBe('인프라');
+    cleanup();
+
+    at('/?view=abc');
+    await renderHome();
+    expect(selectedTab()).toBe('쿠버네티스');
+    cleanup();
+
+    window.localStorage.setItem('nfm-view', 'nonsense');
+    at('/');
+    await renderHome();
+    expect(selectedTab()).toBe('네트워크');
+  });
+
+  it('selecting a tab updates the URL and nfm-view and keeps the filter params', async () => {
+    at('/?range=24h&namespace=shop');
+    await renderHome();
+    await act(async () => fireEvent.click(tab('인프라')));
+    expect(selectedTab()).toBe('인프라');
+    expect(window.localStorage.getItem('nfm-view')).toBe('infra');
+    expect(replace).toHaveBeenLastCalledWith('/?range=24h&namespace=shop&view=infra', { scroll: false });
+    const panel = screen.getByRole('tabpanel');
+    expect(panel.getAttribute('aria-labelledby')).toBe(tab('인프라').id);
+    expect(within(panel).getByTestId('overview-summary')).toBeTruthy();
+  });
+
+  it('still switches when storage throws', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    await renderHome();
+    await act(async () => fireEvent.click(tab('쿠버네티스')));
+    expect(selectedTab()).toBe('쿠버네티스');
+  });
+
+  it('ArrowRight/ArrowLeft/Home/End move between tabs with a roving tabIndex', async () => {
+    await renderHome();
+    const press = async (key: string) =>
+      act(async () => fireEvent.keyDown(document.activeElement!, { key }));
+    tab('네트워크').focus();
+    for (const [key, name] of [
+      ['ArrowRight', '쿠버네티스'], ['ArrowRight', '인프라'], ['ArrowLeft', '쿠버네티스'],
+      ['Home', '인프라'], ['End', '쿠버네티스'],
+    ]) {
+      await press(key);
+      expect(selectedTab()).toBe(name);
+      expect(document.activeElement).toBe(tab(name));
+      expect(screen.getAllByRole('tab').map((el) => el.tabIndex)).toEqual(
+        screen.getAllByRole('tab').map((el) => (el === tab(name) ? 0 : -1)),
+      );
+    }
+  });
+});
+
+describe('attention list', () => {
+  it('shows 5 rows, expands in place with 모두 보기 and collapses again', async () => {
+    replies['/api/attention'] = { items: Array.from({ length: 7 }, (_, i) => item(`shop/s${i}`)) };
+    await renderHome();
+    expect(rows()).toHaveLength(5);
+    const more = button(card(), '모두 보기');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(more);
+    expect(rows()).toHaveLength(7);
+    expect(more.textContent).toBe('접기');
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(more);
+    expect(rows()).toHaveLength(5);
+  });
+
+  it('states the compared period and shows severity as icon and word, and every signal', async () => {
+    replies['/api/attention'] = {
+      items: [
+        cart,
+        item('shop/gone', {
+          signals: [signal({ kind: 'missing', metric: 'DATA_TRANSFERRED', value: 0, baseline: 60e6, changePct: -100 })],
+        }),
+        item('shop/both', {
+          signals: [signal({ kind: 'composite', metric: null, value: 4, baseline: 1, changePct: -60 })],
+        }),
+      ],
+    };
+    await renderHome();
+    expect(within(card()).getByText('최근 1시간과 직전 1시간')).toBeTruthy();
+    const critical = row('shop/cart');
+    expect(critical.textContent).toContain('심각');
+    expect(critical.textContent).toContain('재전송 12.3/GB, 기준 10.0/GB');
+    expect(critical.textContent).toContain('급증 (데이터 전송량) 3 GB, 기준 1 GB, 직전 대비 +200%');
+    expect(row('shop/gone').textContent).toContain('경고');
+    expect(row('shop/gone').textContent).toContain('전송량이 관측되지 않음 0 B, 기준 60 MB, 직전 대비 -100%');
+    expect(row('shop/both').textContent).toContain('복합 조건 4.0/GB, 기준 1.0/GB, 전송량 -60%');
+    const shape = (r: HTMLElement) => r.querySelector('svg')!.innerHTML;
+    expect(shape(critical)).not.toBe(shape(row('shop/gone')));
+  });
+
+  it('원인 보기 opens the panel for a flow item; links carry range=1h and Escape returns focus', async () => {
+    replies['/api/attention'] = {
+      items: [cart, item('i-0abc', { key: 'instance:i-0abc', kind: 'instance', namespace: null })],
+    };
+    await renderHome();
+    const cause = button(row('shop/cart'), '원인 보기');
+    cause.focus();
+    fireEvent.click(cause);
+    const panel = screen.getByRole('dialog', { name: 'shop/cart' });
+    expect(panel.textContent).toContain('재전송');
+    expect(panel.textContent).toContain('급증');
+    expect(within(panel).queryByRole('button', { name: 'AI에 질문' })).toBeNull();
+    const hrefs = () => within(screen.getByRole('dialog')).getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(hrefs()).toEqual(['/topology?focus=shop%2Fcart&range=1h', '/network?namespace=shop&range=1h']);
+    expect(document.activeElement).toBe(button(panel, '상세 패널 닫기'));
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(cause);
+
+    fireEvent.click(button(row('i-0abc'), '원인 보기'));
+    expect(hrefs()).toEqual(['/search?q=i-0abc']);
+  });
+
+  it('the panel follows the poll and, when its item is gone, focus goes to the heading', async () => {
+    await renderHome();
+    fireEvent.click(button(row('shop/cart'), '원인 보기'));
+    replies['/api/attention'] = { items: [{ ...cart, signals: [signal({ value: 77 })] }] };
+    await refresh();
+    expect(screen.getByRole('dialog').textContent).toContain('77.0/GB');
+
+    replies['/api/attention'] = { items: [] };
+    await refresh();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const heading = screen.getByRole('heading', { name: '지금 확인할 것' });
+    expect(document.activeElement).toBe(heading);
+    expect(heading.tabIndex).toBe(-1);
+  });
+
+  it('원인 보기 is a link to /alerts for an alarm and to the monitor for a monitor', async () => {
+    replies['/api/attention'] = { items: [] };
+    replies['/api/alerts'] = {
+      alarms: [{ name: 'high-retrans', stateValue: 'ALARM' }],
+      events: [{ kind: 'nhi', detail: 'a b' }],
+      unavailable: [],
+    };
+    await renderHome();
+    const href = (name: string) =>
+      within(row(name)).getByRole('link', { name: '원인 보기' }).getAttribute('href');
+    expect(href('high-retrans')).toBe('/alerts');
+    expect(href('a b')).toBe('/monitors/a%20b');
+    expect(row('high-retrans').textContent).toContain('CloudWatch 경보 발생');
+    expect(row('a b').textContent).toContain('모니터 상태 저하');
+    expect(button(row('a b'), 'AI에 질문')).toBeTruthy();
+  });
+
+  it('AI에 질문 asks with the name, every signal, value, baseline and compared period', async () => {
+    const asked: string[] = [];
+    const listen = (e: Event) => asked.push((e as CustomEvent<string>).detail);
+    window.addEventListener(CHAT_ASK_EVENT, listen);
+    await renderHome();
+    fireEvent.click(button(row('shop/cart'), 'AI에 질문'));
+    window.removeEventListener(CHAT_ASK_EVENT, listen);
+    expect(asked).toEqual([
+      'shop/cart에서 확인된 신호의 원인을 분석해 주세요. 신호: 재전송 12.3/GB, 기준 10.0/GB; '
+      + '급증 (데이터 전송량) 3 GB, 기준 1 GB, 직전 대비 +200%. 비교 기간: 최근 1시간과 직전 1시간.',
+    ]);
+  });
+
+  it('passes the thresholds and sigma of the settings', async () => {
+    window.localStorage.setItem(
+      'nfm-settings', JSON.stringify({ retransThreshold: 2, timeoutThreshold: 3, anomalySigma: 4 }),
+    );
+    await renderHome();
+    expect(requested('/api/attention')).toEqual(['/api/attention?retrans=2&timeout=3&sigma=4']);
+  });
+
+  it('empty, stale and failed show three different messages; empty shows the collection time', async () => {
+    replies['/api/attention'] = { items: [] };
+    await renderHome();
+    expect(card().textContent).toContain('확인할 항목이 없습니다');
+    expect(card().textContent).toContain(`수집 ${cycleTime}`);
+    cleanup();
+
+    replies['/api/status'] = { cycleTs: CYCLE, stats: null, ageSeconds: 3600 };
+    replies['/api/attention'] = { items: [cart] };
+    await renderHome();
+    expect(card().textContent).toContain('수집이 지연되어 확인하지 못했습니다');
+    expect(card().textContent).not.toContain('확인할 항목이 없습니다');
+    expect(rows()).toHaveLength(0);
+    cleanup();
+
+    replies['/api/status'] = { cycleTs: CYCLE, stats: null, ageSeconds: 60 };
+    delete replies['/api/attention'];
+    await renderHome();
+    expect(within(card()).getByText('확인하지 못했습니다')).toBeTruthy();
+    expect(card().textContent).not.toContain('확인할 항목이 없습니다');
+  });
+
+  it('keeps the last items under the failed notice when a later call fails', async () => {
+    await renderHome();
+    delete replies['/api/attention'];
+    await refresh();
+    expect(within(card()).getByText('확인하지 못했습니다')).toBeTruthy();
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('a status error is not read as fresh data', async () => {
+    replies['/api/attention'] = { items: [] };
+    delete replies['/api/status'];
+    await renderHome();
+    expect(within(card()).getByText('확인하지 못했습니다')).toBeTruthy();
+    expect(card().textContent).not.toContain('확인할 항목이 없습니다');
+  });
+
+  it('says when the alarms could not be checked, keeping the other items', async () => {
+    delete replies['/api/alerts'];
+    await renderHome();
+    expect(card().textContent).toContain('CloudWatch 경보를 확인하지 못했습니다');
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('the hidden-items notice clears the namespace filter only', async () => {
+    at('/?namespace=pay&range=24h');
+    await renderHome();
+    expect(rows()).toHaveLength(0);
+    expect(card().textContent).toContain('필터 때문에 표시하지 않은 항목 1건');
+    await act(async () => fireEvent.click(button(card(), '네임스페이스 필터 해제')));
+    expect(rows()).toHaveLength(1);
+    const q = new URLSearchParams(window.location.search);
+    expect([q.get('namespace'), q.get('range')]).toEqual(['all', '24h']);
+  });
+});
+
+const tile = (id: string) => screen.getByTestId(id);
+
+describe('KPI row', () => {
+  it('has each testid once, the NHI badge and a status word for breaches', async () => {
+    await renderHome();
+    for (const id of ['kpi-dataTransferred', 'kpi-retransmissions', 'kpi-timeouts', 'kpi-rtt', 'nhi-badge']) {
+      expect(screen.getAllByTestId(id)).toHaveLength(1);
+    }
+    expect(tile('nhi-badge').textContent).toBe('정상');
+    expect(tile('kpi-dataTransferred').textContent).toContain('5 GB');
+    expect(tile('kpi-retransmissions').textContent).toContain('심각');
+    expect(tile('kpi-timeouts').textContent).toContain('경고');
+  });
+
+  it('follows the range and never shows the previous values as the new range', async () => {
+    await renderHome();
+    let release!: (body: unknown) => void;
+    replies['/api/kpis'] = () => new Promise((r) => { release = r; });
+    await act(async () =>
+      fireEvent.change(screen.getByLabelText('기간'), { target: { value: '7d' } }));
+    expect(requested('/api/kpis')).toEqual(['/api/kpis?buckets=12', '/api/kpis?buckets=2016']);
+    expect(tile('kpi-dataTransferred').textContent).toContain('…');
+    expect(tile('kpi-dataTransferred').textContent).not.toContain('5 GB');
+
+    // 20 000 retransmissions are critical for one hour and ordinary for seven days.
+    await act(async () => release(kpis(2016)));
+    expect(tile('kpi-dataTransferred').textContent).toContain('5 GB');
+    expect(tile('kpi-retransmissions').textContent).not.toContain('심각');
+  });
+
+  it('shows "—", not 0, and says that CloudWatch values are missing', async () => {
+    replies['/api/kpis'] = kpis(12, {
+      kpis: {
+        dataTransferred: kpi(null), retransmissions: kpi(null), timeouts: kpi(0), rtt: kpi(null),
+      },
+      metricsAvailable: false,
+    });
+    await renderHome();
+    for (const id of ['kpi-dataTransferred', 'kpi-retransmissions', 'kpi-rtt']) {
+      expect(tile(id).textContent).toContain('—');
+      expect(tile(id).textContent).not.toMatch(/\d/);
+    }
+    expect(tile('kpi-timeouts').textContent).toContain('0');
+    expect(screen.getByText('일부 CloudWatch 값을 읽지 못했습니다')).toBeTruthy();
+  });
+
+  it('shows 전체 기준 only while a namespace or category is selected', async () => {
+    await renderHome();
+    expect(screen.queryByText('전체 기준')).toBeNull();
+    await act(async () =>
+      fireEvent.change(screen.getByLabelText('네임스페이스'), { target: { value: 'shop' } }));
+    expect(within(tile('kpi-dataTransferred')).getByText('전체 기준')).toBeTruthy();
+    expect(screen.getAllByText('전체 기준')).toHaveLength(4);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '필터 초기화' })));
+    expect(screen.queryByText('전체 기준')).toBeNull();
+  });
+});
+
+describe('independent failures and first collection', () => {
+  it('a failing /api/kpis leaves the other cards rendered', async () => {
+    delete replies['/api/kpis'];
+    await renderHome();
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByTestId('kpi-row').textContent).toContain('오류가 발생했습니다');
+    expect(tile('kpi-dataTransferred').textContent).toContain('—');
+    expect(screen.getByTestId('widget-overview-traffic').textContent).toContain('오류가 발생했습니다');
+    expect(screen.getByTestId('overview-summary')).toBeTruthy();
+  });
+
+  it('a failing /api/attention leaves the KPI row rendered', async () => {
+    delete replies['/api/attention'];
+    await renderHome();
+    expect(tile('kpi-dataTransferred').textContent).toContain('5 GB');
+  });
+
+  it('shows the collecting card only when nothing was ever collected', async () => {
+    const hint = /에이전트 설치 후 약 20분/;
+    await renderHome();
+    expect(screen.queryByText(hint)).toBeNull();
+    cleanup();
+    delete replies['/api/status'];
+    await renderHome();
+    expect(screen.queryByText(hint)).toBeNull();
+    cleanup();
+    replies['/api/status'] = { cycleTs: null, stats: null, ageSeconds: null };
+    await renderHome();
+    await waitFor(() => expect(screen.getByText(hint)).toBeTruthy());
+  });
+});

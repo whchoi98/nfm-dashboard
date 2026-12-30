@@ -30,9 +30,9 @@ function renderLanguage(initialLang?: Lang) {
 it('t() resolves ko/en with params and falls back to key', () => {
   const { result } = renderLanguage();
   act(() => result.current.setLang('en'));
-  expect(result.current.t('nav.overview')).toBe('Overview');
+  expect(result.current.t('nav.overview')).toBe('Operations home');
   act(() => result.current.setLang('ko'));
-  expect(result.current.t('nav.overview')).toBe('개요');
+  expect(result.current.t('nav.overview')).toBe('운영 홈');
   expect(result.current.t('common.updatedAgo', { min: 5 })).toContain('5');
   expect(result.current.t('no.such.key')).toBe('no.such.key');
 });

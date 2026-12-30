@@ -1,0 +1,78 @@
+'use client';
+// The four CloudWatch KPIs of the selected range, with the network health badge.
+import StatusBadge from '@/components/cards/StatusBadge';
+import StatDelta from '@/components/charts/StatDelta';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { formatBytes, formatCount, formatMicros } from '@/lib/format';
+import {
+  kpiStatus,
+  RETRANS_DANGER,
+  RETRANS_WARN,
+  TIMEOUT_DANGER,
+  TIMEOUT_WARN,
+  type KpisPayload,
+  type OverviewKpiKey,
+} from '@/lib/overview-metrics';
+
+export default function KpiRow({
+  data,
+  error,
+  filtered,
+}: {
+  /** The payload of the selected range, or null while there is none. */
+  data: KpisPayload | null;
+  error: boolean;
+  /** A namespace or category is selected, which CloudWatch metrics cannot follow. */
+  filtered: boolean;
+}) {
+  const { t } = useLanguage();
+  const note = filtered ? t('home.basis.fleet') : undefined;
+
+  const tile = (
+    key: OverviewKpiKey,
+    format: (v: number) => string,
+    thresholds?: [number, number],
+    unit?: string,
+  ) => {
+    const kpi = data?.kpis[key];
+    const value = kpi?.value ?? null;
+    return (
+      <StatDelta
+        testId={`kpi-${key}`}
+        label={t(`kpi.${key}`)}
+        value={value !== null ? format(value) : data || error ? '—' : '…'}
+        unit={unit}
+        deltaPct={kpi?.deltaPct ?? undefined}
+        spark={kpi?.spark}
+        status={data && thresholds ? kpiStatus(value, ...thresholds, data.buckets) : undefined}
+        note={note}
+      />
+    );
+  };
+
+  return (
+    <section data-testid="kpi-row" className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="ui-section-title">{t('home.kpi.title')}</h2>
+        <StatusBadge value={data?.nhi ?? null} testId="nhi-badge" />
+      </div>
+      {error ? <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p> : null}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {tile('dataTransferred', formatBytes)}
+        {tile('retransmissions', formatCount, [RETRANS_WARN, RETRANS_DANGER])}
+        {tile('timeouts', formatCount, [TIMEOUT_WARN, TIMEOUT_DANGER])}
+        {tile(
+          'rtt',
+          formatMicros,
+          undefined,
+          data && data.rttP50 != null && data.rttP95 != null
+            ? t('overview.rttPercentiles', { p50: formatMicros(data.rttP50), p95: formatMicros(data.rttP95) })
+            : undefined,
+        )}
+      </div>
+      {data && !data.metricsAvailable ? (
+        <p className="text-xs text-ink/60 dark:text-white/60">{t('home.kpi.unavailable')}</p>
+      ) : null}
+    </section>
+  );
+}

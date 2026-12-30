@@ -41,6 +41,22 @@ describe('StatDelta', () => {
     expect(within(root).getByText(/12\.5/)).toBeTruthy();
   });
 
+  it.each([['danger', ko['anomalies.severity.critical']], ['warn', ko['anomalies.severity.warn']]] as const)(
+    'shows status %s as an icon and a visible word',
+    (status, word) => {
+      wrap(<StatDelta label="Total Bytes" value={1} status={status} />);
+      const shown = screen.getByText(word);
+      expect(shown.className).not.toContain('sr-only');
+      expect(shown.parentElement!.querySelector('svg')).toBeTruthy();
+      expect(screen.getByText('Total Bytes')).toBeTruthy();
+    },
+  );
+
+  it('names an ok status for screen readers in the current language', () => {
+    wrap(<StatDelta label="Total Bytes" value={1} status="ok" />);
+    expect(screen.getByText(`(${ko['status.healthy']})`).className).toContain('sr-only');
+  });
+
   it('renders without optional props (no spark, no delta)', () => {
     wrap(<StatDelta label="P95 RTT" value={42} />);
     expect(screen.getByTestId('stat-p95-rtt')).toBeTruthy();

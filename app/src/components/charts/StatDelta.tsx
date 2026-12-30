@@ -1,7 +1,8 @@
 'use client';
 
-import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
+import { Minus, OctagonAlert, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
 import ZtdSparkline from './ztd/ZtdSparkline';
 
 export type StatStatus = keyof typeof STATUS;
@@ -22,7 +23,8 @@ const TREND_ICONS: Record<StatTrend, typeof TrendingUp> = {
 /**
  * SnowUI-style stat tile: big value + delta badge + mini sparkline.
  * Trend is dual-encoded (lucide icon direction + signed %), never color-alone;
- * an optional status hue tints the sparkline and the status dot.
+ * an optional status tints the sparkline and shows as a dot ('ok') or as an icon
+ * with a visible word ('warn', 'danger').
  * `testId` overrides the label-derived root data-testid — required for
  * non-ASCII/Korean labels, whose slug collapses to the colliding 'stat-'.
  */
@@ -35,6 +37,7 @@ export default function StatDelta({
   spark,
   status,
   testId,
+  note,
 }: {
   label: string;
   value: string | number;
@@ -44,7 +47,11 @@ export default function StatDelta({
   spark?: number[];
   status?: StatStatus;
   testId?: string;
+  /** A short line under the value, e.g. what it covers. */
+  note?: string;
 }) {
+  const { t } = useLanguage();
+  const StatusIcon = status === 'danger' ? OctagonAlert : TriangleAlert;
   const effectiveTrend: StatTrend =
     trend ?? (deltaPct == null || deltaPct === 0 ? 'flat' : deltaPct > 0 ? 'up' : 'down');
   const TrendIcon = TREND_ICONS[effectiveTrend];
@@ -55,16 +62,24 @@ export default function StatDelta({
       data-testid={testId ?? `stat-${slug(label)}`}
       className="rounded-card bg-surface p-5 text-ink dark:bg-white/5 dark:text-white"
     >
-      <p className="flex items-center gap-1.5 text-xs font-medium text-ink/60 dark:text-white/60">
-        {status ? (
+      <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink/60 dark:text-white/60">
+        {status === 'ok' ? (
           <span
             className="inline-block h-2 w-2 rounded-full"
-            style={{ backgroundColor: STATUS[status] }}
+            style={{ backgroundColor: STATUS.ok }}
             aria-hidden
           />
         ) : null}
         {label}
-        {status ? <span className="sr-only">({status})</span> : null}
+        {status === 'ok' ? <span className="sr-only">({t('status.healthy')})</span> : null}
+        {status && status !== 'ok' ? (
+          <span className="inline-flex items-center gap-1 text-ink dark:text-white">
+            <StatusIcon size={14} strokeWidth={2} aria-hidden style={{ color: STATUS[status] }} />
+            <span className="font-semibold">
+              {t(`anomalies.severity.${status === 'danger' ? 'critical' : 'warn'}`)}
+            </span>
+          </span>
+        ) : null}
       </p>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -83,6 +98,7 @@ export default function StatDelta({
               </span>
             </span>
           ) : null}
+          {note ? <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{note}</p> : null}
         </div>
         {spark ? <ZtdSparkline values={spark} color={sparkColor} /> : null}
       </div>

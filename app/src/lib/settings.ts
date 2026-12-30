@@ -76,7 +76,12 @@ export function useSettings(): {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
 
   useEffect(() => {
-    setSettings(parseSettings(localStorage.getItem(SETTINGS_KEY)));
+    // Storage access throws when the browser blocks it; the defaults stay.
+    try {
+      setSettings(parseSettings(localStorage.getItem(SETTINGS_KEY)));
+    } catch {
+      // Keep the defaults.
+    }
   }, []);
 
   const setSetting = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
