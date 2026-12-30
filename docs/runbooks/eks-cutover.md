@@ -29,7 +29,8 @@ For each step: tell the approver what changes and how to undo it, get approval, 
 ## Facts that apply to every step
 - **From step 1a on, `NfmDash-App` and `NfmDash-Ops` are deployed only from this branch (`feat/eks-migration`) until it is merged.** Other branches, such as `feat/operator-home`, have neither the alias, the certificate nor `originTarget`: a deployment of `NfmDash-App` from there removes the alias and moves the origin back to ECS.
 - **Rollbacks run from the last executed step backwards.** Before the rollback of a step, roll back every later step that was executed. One exception: to undo steps 4 and 5, move the origin back first (step 4, users are affected) and the alarms afterwards (step 5). `NfmDash-App` and `NfmDash-Ops` do not depend on each other.
-- Every `smoke.sh` run has `--trace off`: a trace of a failed login would hold the password. Remove `e2e/.auth.json` (it holds the session cookie) when a step is done, also when you stop halfway.
+- Every `smoke.sh` run has `--trace off`: a trace of a failed login would hold the password. Remove `e2e/.auth.json` (it holds the session cookie) and `e2e/test-results/*/error-context.md` when a step is done, also when you stop halfway. Playwright writes `error-context.md` for a failed test even without a trace, and it can hold the password. A failed `fill` also prints the value in the terminal: do not copy the output of a failed login anywhere before you have checked it.
+- Every `cdk diff` here has `--method=template`, which compares templates only. By default the CLI builds a change set and also lists resources that change only through a reference, so a normal result would look like a reason to stop. Those resources are judged in the change set.
 - `originTarget` decides both the CloudFront origin and the ALB that Ops watches. It has no default in code and `infra/cdk.json` holds `ecs`. `-c originTarget=eks` affects that one command only: a later deployment without it moves the origin back.
 - `NfmDash-Eks` exports five values from its first deployment: ALB DNS name, VPC origin id, ALB full name, target group full name and listener ARN. While a consumer (`NfmDash-App`, `NfmDash-Ops`, `NfmDash-EksTest`) is deployed with them, CloudFormation refuses to replace the ALB, target group, listener or VPC origin.
 - The image stays `a40ef7e` until the cutover is over.
@@ -106,7 +107,7 @@ Compare these live values with what 1a will apply. Stop if one differs:
 
 #### 1a: alias, certificate and Cognito addresses
 **Changes:** the distribution (the template now holds the alias and certificate it already has) and the Cognito client (the `nfm.whchoi.net` addresses are added). The login address stays on `cloudfront.net`.
-**User impact:** none expected. No ECS task is replaced.
+**User impact:** none expected. No ECS task is expected to be replaced.
 
 Set the login address back to `cloudfront.net` for this deployment only (do not commit), then look at what changes:
 
@@ -115,7 +116,7 @@ sed -i -e 's/APP_URL: appUrl,/APP_URL: cloudFrontUrl,/' \
   -e "s/'AppUrl', { value: appUrl });/'AppUrl', { value: cloudFrontUrl });/" infra/lib/app-stack.ts
 git diff infra/lib/app-stack.ts     # exactly these two lines
 git status --short                  # no other file
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag=a40ef7e)
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag=a40ef7e)
 ```
 
 **Expected `cdk diff`:** `Aliases` and `ViewerCertificate` of the distribution, `CallbackURLs` and `LogoutURLs` of the user pool client. No task definition, no service, no other property. Stop otherwise.
@@ -127,7 +128,20 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 ```
 
-**Expected change set:** the distribution and the user pool client `Modify` without replacement. No task definition and no service. Execute only after this check:
+**Expected change set:** the distribution and the user pool client `Modify` without replacement. The task definition may also be listed, as `Modify` with replacement `Conditional`, because its `APP_URL` references the domain name of the distribution (`Fn::GetAtt`), and then the service as `Modify`, because it references the task definition. This has not been observed on a real change set. Look at the details of every resource except the distribution:
+
+```bash
+aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage1a --output json \
+  --query "Changes[?ResourceChange.ResourceType!='AWS::CloudFront::Distribution'].ResourceChange.{id:LogicalResourceId,replacement:Replacement,details:Details[].[ChangeSource,Evaluation,CausingEntity,Target.Name]}"
+```
+
+Accept these resources only under these conditions, and stop otherwise:
+
+- Task definition and service: every detail line says `Dynamic` and names the distribution (its `DomainName`) or the task definition as the cause.
+- User pool client: the same, except for the lines of its own `CallbackURLs` and `LogoutURLs`, which this deployment changes in the template.
+- A `Replacement` of `True`, a `Static` line on the task definition or the service, or any other resource means stop.
+
+Execute only after this check:
 
 ```bash
 aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name eks-stage1a
@@ -141,9 +155,21 @@ done
 APP_URL=https://dv4r4bnlhlpcx.cloudfront.net bash scripts/smoke.sh -g login --trace off
 jq -r '.cookies[] | select(.name == "nfm_id_token") | .domain' e2e/.auth.json   # dv4r4bnlhlpcx.cloudfront.net
 rm -f e2e/.auth.json
+rm -f e2e/test-results/*/error-context.md
 git checkout -- infra/lib/app-stack.ts
 git status --short                  # clean
 ```
+
+Then confirm that no task was replaced:
+
+```bash
+# $TD was read under "Check first", before 1a
+NOW="$(aws ecs describe-services --cluster nfm-dashboard --services nfm-dashboard-app \
+  --query 'services[0].taskDefinition' --output text)"
+if [[ -n $TD && $NOW == "$TD" ]]; then echo "same task definition"; else echo "before: $TD  now: $NOW"; fi
+```
+
+**Expected:** `same task definition`. A different one means that a task was replaced after all (running chat answers were cut and the cache starts empty). No rollback is needed for that: go on with the checks.
 
 **Expected:** 200 on `/api/health` of both addresses and a working login on `cloudfront.net`. To drop 1a before the execution, delete the change set and run the `git checkout` line.
 
@@ -161,7 +187,7 @@ for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
 done
 ```
 
-Find the cause in the events and run 1a again from the `cdk diff` (the two-line edit stays until 1a has succeeded).
+Find the cause in the events. The rollback can register a new revision of the task definition, so run the block under "Check first" again (it sets `$TD`), then run 1a again from the `cdk diff` (the two-line edit stays until 1a has succeeded).
 
 #### 1b: the login address
 **Changes:** the ECS task definition and service of `NfmDash-App`. `APP_URL` becomes `https://nfm.whchoi.net`.
@@ -169,10 +195,10 @@ Find the cause in the events and run 1a again from the `cdk diff` (the two-line 
 
 ```bash
 git status --short                  # clean: the two lines say appUrl again
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag=a40ef7e)
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag=a40ef7e)
 ```
 
-**Expected `cdk diff`:** the `APP_URL` environment variable in the task definition (which is replaced) and the output `AppUrl`. Stop otherwise.
+**Expected `cdk diff`:** the `APP_URL` environment variable in the task definition (which is replaced) and the output `AppUrl`. The service does not appear in a template diff; it is in the change set. Stop otherwise.
 
 ```bash
 (cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e \
@@ -198,6 +224,7 @@ APP_URL=https://dv4r4bnlhlpcx.cloudfront.net bash scripts/smoke.sh -g login --tr
 # where that login ended: the domain of the session cookie, not its value
 jq -r '.cookies[] | select(.name == "nfm_id_token") | .domain' e2e/.auth.json   # nfm.whchoi.net
 rm -f e2e/.auth.json
+rm -f e2e/test-results/*/error-context.md
 ```
 
 **Expected:** both health checks 200, all three smoke tests pass, the login started on `cloudfront.net` passes and ends on `nfm.whchoi.net`. Do not run the other two tests against `cloudfront.net`: the session cookie exists only for the new address.
@@ -231,6 +258,7 @@ done
 bash scripts/smoke.sh -g login --trace off       # AppUrl is the cloudfront.net address again
 jq -r '.cookies[] | select(.name == "nfm_id_token") | .domain' e2e/.auth.json   # dv4r4bnlhlpcx.cloudfront.net
 rm -f e2e/.auth.json
+rm -f e2e/test-results/*/error-context.md
 # set the expected login address in infra/test/app-stack.test.ts, then commit both files
 npm -w infra run test
 git commit -m "fix(infra): return the login address to cloudfront.net" \
@@ -440,6 +468,7 @@ kubectl --context icn-eks-01 -n nfm-dashboard rollout status deployment/nfm-dash
 ```bash
 (cd infra && npx cdk destroy NfmDash-EksTest --exclusively -c testDistribution=true -c imageTag=unused)
 rm -f e2e/.auth.json
+rm -f e2e/test-results/*/error-context.md
 ```
 
 ### Step 4: switch the production origin (Task 10)
@@ -465,7 +494,19 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query "Changes[?ResourceChange.ResourceType=='AWS::Cognito::UserPoolClient'].ResourceChange.Details[].[ChangeSource,Evaluation,CausingEntity,Target.Name]"
 ```
 
-**Right before the switch.** Stop if one of these checks fails, and do not execute the change set:
+**If you stop before the execution**, because of this change set or of a check below, delete the change set and revert the commit that set `originTarget` to `eks`. Otherwise the next deployment of `NfmDash-App` moves the origin.
+
+```bash
+aws cloudformation delete-change-set --stack-name NfmDash-App --change-set-name eks-stage4
+COMMIT="$(git log -1 --format=%H --grep='^feat(infra): serve production from EKS$')"
+git log -1 --oneline "$COMMIT"            # feat(infra): serve production from EKS
+git revert --no-edit "$COMMIT"
+grep -n '"originTarget"' infra/cdk.json   # "ecs"
+```
+
+If the revert stops, run `git revert --abort`, set the value to `ecs` by hand and commit.
+
+**Right before the switch.** If one of these checks fails, do not execute the change set and stop as described above:
 
 ```bash
 kube -n nfm-dashboard get pods                  # 2 pods, READY 1/1
@@ -534,6 +575,7 @@ jq -r 'first(.cookies[] | select(.name == "nfm_id_token")) | "cookie = \"nfm_id_
   | curl -q -sS -X POST -K - https://nfm.whchoi.net/api/nfm/refresh; echo     # {"triggered":true}
 sleep 90; last_cycle                                                          # newer
 rm -f e2e/.auth.json
+rm -f e2e/test-results/*/error-context.md
 # traffic, 5xx and response time of both ALBs
 aws cloudformation list-exports --output table \
   --query "Exports[?contains(Name, 'LoadBalancerFullName')].[Name,Value]"
@@ -598,7 +640,7 @@ aws cloudformation wait stack-update-complete --stack-name NfmDash-Ops
 # the alarms evaluate the new metrics only after their periods: read them 15 minutes after the deployment
 aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
   --query 'MetricAlarms[].[AlarmName,StateValue,Dimensions[].Value]'
-(cd infra && npx cdk diff NfmDash-App NfmDash-Eks NfmDash-Ops --exclusively -c imageTag=a40ef7e)
+(cd infra && npx cdk diff --method=template NfmDash-App NfmDash-Eks NfmDash-Ops --exclusively -c imageTag=a40ef7e)
 ```
 
 **Expected:** the three alarms are `OK`, the ALB alarm dimensions name the new ALB, `cdk diff` shows no difference. Then change the current state in `docs/architecture.md`, `docs/reference/`, `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, the root `CLAUDE.md`, `README.md` and `.claude/commands/deploy.md` (until that command is changed, `/deploy` updates only ECS and the smoke test passes against the old pods), and commit `docs: production runs on EKS`.
@@ -619,7 +661,7 @@ aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
 4. Repeat the checks of step 4 (without the old ALB).
 
 ```bash
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag=a40ef7e)   # the deletion list to approve
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag=a40ef7e)   # the deletion list to approve
 ```
 
 Only after the list is approved:
@@ -680,14 +722,14 @@ kube -n nfm-dashboard get deployment nfm-dashboard -o jsonpath='{.spec.template.
 TAG=<that-tag>
 ECS_TAG=a40ef7e   # the image of the ECS task definition, while it exists
 # C. precondition: the deployed stack and this checkout are the same
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
 ```
 
 Now make the distribution resource differ. **Go on only if** `cdk diff` shows the distribution comment as the only difference and the dry run shows none. The secret is still unchanged.
 
 ```bash
 # infra/lib/app-stack.ts:  comment: 'nfm-dashboard',  ->  comment: 'nfm-dashboard (origin secret 2)',
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # only the distribution comment
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # only the distribution comment
 bash scripts/deploy-eks.sh --dry-run "$TAG"                                   # no difference
 ```
 
@@ -704,7 +746,7 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 ```
 
-**Go on only if** the change set holds the distribution, and at most the user pool client as `Modify` without replacement whose details all say `ResourceAttribute` and `Dynamic` (not observed on a real change set). Otherwise stop as described below. `cdk diff` above may list the client for the same reason.
+**Go on only if** the change set holds the distribution, and at most the user pool client as `Modify` without replacement whose details all say `ResourceAttribute` and `Dynamic` (not observed on a real change set). Otherwise stop as described below. The client appears only in the change set, not in the template diff above.
 
 ```bash
 aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name origin-secret --output table \
@@ -755,7 +797,7 @@ for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
 done
 # drop the comment edit
 git checkout -- infra/lib/app-stack.ts
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
 ```
 
 **The CloudFront update failed and was rolled back after the origin was restarted:** CloudFront still sends the old value, so put the old value back on the origin. No second CloudFront propagation is needed.
@@ -778,7 +820,7 @@ for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
 done
 # drop the comment edit
 git checkout -- infra/lib/app-stack.ts
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
 ```
 
 Only if `/login` still returns 403 after the wait, CloudFront holds the new value: move `AWSCURRENT` to `<new-id>` again, run `deploy-eks.sh` and restart the origin.
@@ -811,7 +853,8 @@ CloudFront 배포판과 도메인은 그대로 두고 운영을 ECS Fargate에�
 ## 모든 단계에 적용되는 사실
 - **1a단계부터 이 브랜치가 병합될 때까지 `NfmDash-App`과 `NfmDash-Ops`는 이 브랜치(`feat/eks-migration`)에서만 배포합니다.** `feat/operator-home` 같은 다른 브랜치에는 별칭, 인증서, `originTarget`이 없습니다. 거기서 `NfmDash-App`을 배포하면 별칭이 지워지고 원본이 ECS로 돌아갑니다.
 - **되돌리기는 마지막에 실행한 단계부터 거꾸로 합니다.** 어떤 단계를 되돌리기 전에 그 뒤에 실행한 단계를 모두 먼저 되돌립니다. 예외가 하나 있습니다. 4단계와 5단계를 되돌릴 때는 사용자에게 영향이 있는 원본(4단계)을 먼저 되돌리고 경보(5단계)를 나중에 옮깁니다. `NfmDash-App`과 `NfmDash-Ops`는 서로 의존하지 않습니다.
-- `smoke.sh`는 항상 `--trace off`로 실행합니다. 실패한 로그인의 trace에는 비밀번호가 남습니다. 단계를 마치면(중간에 멈춘 경우에도) 세션 쿠키가 든 `e2e/.auth.json`을 삭제합니다.
+- `smoke.sh`는 항상 `--trace off`로 실행합니다. 실패한 로그인의 trace에는 비밀번호가 남습니다. 단계를 마치면(중간에 멈춘 경우에도) 세션 쿠키가 든 `e2e/.auth.json`과 `e2e/test-results/*/error-context.md`를 삭제합니다. Playwright는 trace를 꺼도 실패한 테스트의 `error-context.md`를 남기며 이 파일에 비밀번호가 들어갈 수 있습니다. `fill`이 실패하면 터미널에도 값이 출력됩니다. 실패한 로그인의 출력은 확인하기 전에 어디에도 복사하지 않습니다.
+- 이 문서의 `cdk diff`는 모두 `--method=template`으로 템플릿만 비교합니다. CLI는 기본으로 변경 세트를 만들어 참조 때문에만 바뀌는 리소스도 함께 보여 주므로, 정상 결과가 멈춰야 하는 결과처럼 보입니다. 그런 리소스는 변경 세트에서 판단합니다.
 - `originTarget`은 CloudFront 원본과 Ops가 보는 ALB를 함께 정합니다. 코드에 기본값이 없고 `infra/cdk.json`의 값은 `ecs`입니다. `-c originTarget=eks`는 그 명령 하나에만 적용되므로, 이후에 이 값 없이 배포하면 원본이 다시 돌아갑니다.
 - `NfmDash-Eks`는 첫 배포부터 값 다섯 개(ALB DNS 이름, VPC Origin id, ALB full name, 대상 그룹 full name, 리스너 ARN)를 내보냅니다. 이 값을 쓰는 스택(`NfmDash-App`, `NfmDash-Ops`, `NfmDash-EksTest`)이 배포돼 있는 동안에는 CloudFormation이 ALB, 대상 그룹, 리스너, VPC Origin의 교체를 거부합니다.
 - 전환이 끝날 때까지 이미지는 `a40ef7e`를 씁니다.
@@ -888,7 +931,7 @@ aws ecs describe-task-definition --task-definition "$TD" \
 
 #### 1a: 별칭, 인증서, Cognito 주소
 **바뀌는 것:** 배포판(이미 갖고 있는 별칭과 인증서가 템플릿에 들어갑니다)과 Cognito 클라이언트(`nfm.whchoi.net` 주소 추가). 로그인 주소는 `cloudfront.net` 그대로입니다.
-**사용자 영향:** 없을 것으로 예상합니다. ECS 태스크는 교체되지 않습니다.
+**사용자 영향:** 없을 것으로 예상합니다. ECS 태스크도 교체되지 않을 것으로 예상합니다.
 
 이번 배포에서만 로그인 주소를 `cloudfront.net`으로 두고(커밋하지 않음) 바뀌는 내용을 봅니다.
 
@@ -897,7 +940,7 @@ sed -i -e 's/APP_URL: appUrl,/APP_URL: cloudFrontUrl,/' \
   -e "s/'AppUrl', { value: appUrl });/'AppUrl', { value: cloudFrontUrl });/" infra/lib/app-stack.ts
 git diff infra/lib/app-stack.ts     # exactly these two lines
 git status --short                  # no other file
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag=a40ef7e)
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag=a40ef7e)
 ```
 
 **기대하는 `cdk diff`:** 배포판의 `Aliases`와 `ViewerCertificate`, 사용자 풀 클라이언트의 `CallbackURLs`와 `LogoutURLs`입니다. 작업 정의, 서비스, 다른 속성은 없어야 합니다. 다르면 멈춥니다.
@@ -909,7 +952,20 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 ```
 
-**기대하는 변경 세트:** 배포판과 사용자 풀 클라이언트가 교체 없는 `Modify`입니다. 작업 정의와 서비스는 없습니다. 이를 확인한 뒤에만 실행합니다.
+**기대하는 변경 세트:** 배포판과 사용자 풀 클라이언트가 교체 없는 `Modify`입니다. 작업 정의의 `APP_URL`이 배포판의 도메인 이름을 참조(`Fn::GetAtt`)하므로 작업 정의가 교체 여부 `Conditional`인 `Modify`로 나올 수 있고 이때 작업 정의를 참조하는 서비스도 `Modify`로 나옵니다. 실제 변경 세트에서 관찰한 것은 아닙니다. 배포판을 뺀 모든 리소스의 상세를 봅니다.
+
+```bash
+aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage1a --output json \
+  --query "Changes[?ResourceChange.ResourceType!='AWS::CloudFront::Distribution'].ResourceChange.{id:LogicalResourceId,replacement:Replacement,details:Details[].[ChangeSource,Evaluation,CausingEntity,Target.Name]}"
+```
+
+이 리소스들은 아래 조건을 만족할 때만 허용하고 아니면 멈춥니다.
+
+- 작업 정의와 서비스: 상세의 모든 줄이 `Dynamic`이고 원인이 배포판(`DomainName`) 또는 작업 정의입니다.
+- 사용자 풀 클라이언트: 위와 같습니다. 다만 이번 배포가 템플릿에서 직접 바꾸는 `CallbackURLs`와 `LogoutURLs`의 줄은 예외입니다.
+- `Replacement`가 `True`이거나 작업 정의나 서비스에 `Static` 줄이 있거나 다른 리소스가 있으면 멈춥니다.
+
+이를 확인한 뒤에만 실행합니다.
 
 ```bash
 aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name eks-stage1a
@@ -923,9 +979,21 @@ done
 APP_URL=https://dv4r4bnlhlpcx.cloudfront.net bash scripts/smoke.sh -g login --trace off
 jq -r '.cookies[] | select(.name == "nfm_id_token") | .domain' e2e/.auth.json   # dv4r4bnlhlpcx.cloudfront.net
 rm -f e2e/.auth.json
+rm -f e2e/test-results/*/error-context.md
 git checkout -- infra/lib/app-stack.ts
 git status --short                  # clean
 ```
+
+이어서 태스크가 교체되지 않았는지 확인합니다.
+
+```bash
+# $TD was read under "Check first", before 1a
+NOW="$(aws ecs describe-services --cluster nfm-dashboard --services nfm-dashboard-app \
+  --query 'services[0].taskDefinition' --output text)"
+if [[ -n $TD && $NOW == "$TD" ]]; then echo "same task definition"; else echo "before: $TD  now: $NOW"; fi
+```
+
+**기대 결과:** `same task definition`입니다. 다르면 태스크가 교체된 것입니다(진행 중인 채팅 응답이 끊겼고 캐시가 비었습니다). 이 때문에 되돌릴 필요는 없으며 확인을 계속합니다.
 
 **기대 결과:** 두 주소의 `/api/health`가 200이고 `cloudfront.net` 로그인이 동작합니다. 실행 전에 1a를 그만두려면 변경 세트를 삭제하고 `git checkout` 줄을 실행합니다.
 
@@ -943,7 +1011,7 @@ for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
 done
 ```
 
-이벤트에서 원인을 찾고 `cdk diff`부터 1a를 다시 실행합니다(두 줄 수정은 1a가 성공할 때까지 유지합니다).
+이벤트에서 원인을 찾습니다. 롤백이 작업 정의의 새 리비전을 등록할 수 있으므로 "먼저 확인"의 블록을 다시 실행해 `$TD`를 새로 읽은 뒤 `cdk diff`부터 1a를 다시 실행합니다(두 줄 수정은 1a가 성공할 때까지 유지합니다).
 
 #### 1b: 로그인 주소
 **바뀌는 것:** `NfmDash-App`의 ECS 작업 정의와 서비스. `APP_URL`이 `https://nfm.whchoi.net`이 됩니다.
@@ -951,10 +1019,10 @@ done
 
 ```bash
 git status --short                  # clean: the two lines say appUrl again
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag=a40ef7e)
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag=a40ef7e)
 ```
 
-**기대하는 `cdk diff`:** 작업 정의(교체)의 환경 변수 `APP_URL`과 출력 `AppUrl`입니다. 다르면 멈춥니다.
+**기대하는 `cdk diff`:** 작업 정의(교체)의 환경 변수 `APP_URL`과 출력 `AppUrl`입니다. 서비스는 템플릿 비교에 나오지 않고 변경 세트에 있습니다. 다르면 멈춥니다.
 
 ```bash
 (cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e \
@@ -980,6 +1048,7 @@ APP_URL=https://dv4r4bnlhlpcx.cloudfront.net bash scripts/smoke.sh -g login --tr
 # where that login ended: the domain of the session cookie, not its value
 jq -r '.cookies[] | select(.name == "nfm_id_token") | .domain' e2e/.auth.json   # nfm.whchoi.net
 rm -f e2e/.auth.json
+rm -f e2e/test-results/*/error-context.md
 ```
 
 **기대 결과:** 두 상태 확인이 200이고 스모크 테스트 세 개가 통과합니다. `cloudfront.net`에서 시작한 로그인이 통과하고 `nfm.whchoi.net`에서 끝납니다. 세션 쿠키는 새 주소에만 있으므로 나머지 두 테스트는 `cloudfront.net`으로 실행하지 않습니다.
@@ -1013,6 +1082,7 @@ done
 bash scripts/smoke.sh -g login --trace off       # AppUrl is the cloudfront.net address again
 jq -r '.cookies[] | select(.name == "nfm_id_token") | .domain' e2e/.auth.json   # dv4r4bnlhlpcx.cloudfront.net
 rm -f e2e/.auth.json
+rm -f e2e/test-results/*/error-context.md
 # set the expected login address in infra/test/app-stack.test.ts, then commit both files
 npm -w infra run test
 git commit -m "fix(infra): return the login address to cloudfront.net" \
@@ -1222,6 +1292,7 @@ kubectl --context icn-eks-01 -n nfm-dashboard rollout status deployment/nfm-dash
 ```bash
 (cd infra && npx cdk destroy NfmDash-EksTest --exclusively -c testDistribution=true -c imageTag=unused)
 rm -f e2e/.auth.json
+rm -f e2e/test-results/*/error-context.md
 ```
 
 ### 4단계: 운영 원본 전환 (Task 10)
@@ -1247,7 +1318,19 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query "Changes[?ResourceChange.ResourceType=='AWS::Cognito::UserPoolClient'].ResourceChange.Details[].[ChangeSource,Evaluation,CausingEntity,Target.Name]"
 ```
 
-**전환 직전 확인.** 하나라도 실패하면 멈추고 변경 세트를 실행하지 않습니다.
+이 변경 세트나 아래 확인 때문에 **실행 전에 멈추면** 변경 세트를 삭제하고 `originTarget`을 `eks`로 바꾼 커밋을 되돌립니다. 그러지 않으면 다음 `NfmDash-App` 배포가 원본을 옮깁니다.
+
+```bash
+aws cloudformation delete-change-set --stack-name NfmDash-App --change-set-name eks-stage4
+COMMIT="$(git log -1 --format=%H --grep='^feat(infra): serve production from EKS$')"
+git log -1 --oneline "$COMMIT"            # feat(infra): serve production from EKS
+git revert --no-edit "$COMMIT"
+grep -n '"originTarget"' infra/cdk.json   # "ecs"
+```
+
+revert가 멈추면 `git revert --abort`를 실행하고 값을 직접 `ecs`로 바꿔 커밋합니다.
+
+**전환 직전 확인.** 하나라도 실패하면 변경 세트를 실행하지 않고 위의 방법으로 멈춥니다.
 
 ```bash
 kube -n nfm-dashboard get pods                  # 2 pods, READY 1/1
@@ -1316,6 +1399,7 @@ jq -r 'first(.cookies[] | select(.name == "nfm_id_token")) | "cookie = \"nfm_id_
   | curl -q -sS -X POST -K - https://nfm.whchoi.net/api/nfm/refresh; echo     # {"triggered":true}
 sleep 90; last_cycle                                                          # newer
 rm -f e2e/.auth.json
+rm -f e2e/test-results/*/error-context.md
 # traffic, 5xx and response time of both ALBs
 aws cloudformation list-exports --output table \
   --query "Exports[?contains(Name, 'LoadBalancerFullName')].[Name,Value]"
@@ -1380,7 +1464,7 @@ aws cloudformation wait stack-update-complete --stack-name NfmDash-Ops
 # the alarms evaluate the new metrics only after their periods: read them 15 minutes after the deployment
 aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
   --query 'MetricAlarms[].[AlarmName,StateValue,Dimensions[].Value]'
-(cd infra && npx cdk diff NfmDash-App NfmDash-Eks NfmDash-Ops --exclusively -c imageTag=a40ef7e)
+(cd infra && npx cdk diff --method=template NfmDash-App NfmDash-Eks NfmDash-Ops --exclusively -c imageTag=a40ef7e)
 ```
 
 **기대 결과:** 경보 세 개가 `OK`이고 ALB 경보의 차원이 새 ALB를 가리키며 `cdk diff`에 차이가 없습니다. 이어서 `docs/architecture.md`, `docs/reference/`, `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, 루트 `CLAUDE.md`, `README.md`, `.claude/commands/deploy.md`의 현재 상태를 고치고(이 명령을 고치기 전에는 `/deploy`가 ECS만 갱신하고 스모크 테스트는 이전 버전 Pod에서 통과합니다) `docs: production runs on EKS`로 커밋합니다.
@@ -1401,7 +1485,7 @@ aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
 4. 4단계의 확인을 반복합니다(기존 ALB 제외).
 
 ```bash
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag=a40ef7e)   # the deletion list to approve
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag=a40ef7e)   # the deletion list to approve
 ```
 
 목록을 승인받은 뒤에만 실행합니다.
@@ -1462,14 +1546,14 @@ kube -n nfm-dashboard get deployment nfm-dashboard -o jsonpath='{.spec.template.
 TAG=<that-tag>
 ECS_TAG=a40ef7e   # the image of the ECS task definition, while it exists
 # C. precondition: the deployed stack and this checkout are the same
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
 ```
 
 이제 배포판 리소스에 차이를 만듭니다. `cdk diff`에 배포판 comment 하나만 나오고 dry run에 차이가 없을 때만 **다음으로 넘어갑니다**. 비밀값은 아직 바꾸지 않았습니다.
 
 ```bash
 # infra/lib/app-stack.ts:  comment: 'nfm-dashboard',  ->  comment: 'nfm-dashboard (origin secret 2)',
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # only the distribution comment
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # only the distribution comment
 bash scripts/deploy-eks.sh --dry-run "$TAG"                                   # no difference
 ```
 
@@ -1486,7 +1570,7 @@ aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-nam
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
 ```
 
-변경 세트에 배포판이 있고 그 밖에는 상세가 모두 `ResourceAttribute`와 `Dynamic`인 사용자 풀 클라이언트의 교체 없는 `Modify`만 있을 수 있습니다(실제 변경 세트에서 관찰한 것은 아님). 이때만 **다음으로 넘어갑니다**. 아니면 아래의 방법으로 중단합니다. 위의 `cdk diff`에도 같은 이유로 클라이언트가 나올 수 있습니다.
+변경 세트에 배포판이 있고 그 밖에는 상세가 모두 `ResourceAttribute`와 `Dynamic`인 사용자 풀 클라이언트의 교체 없는 `Modify`만 있을 수 있습니다(실제 변경 세트에서 관찰한 것은 아님). 이때만 **다음으로 넘어갑니다**. 아니면 아래의 방법으로 중단합니다. 클라이언트는 변경 세트에만 나오고 위의 템플릿 비교에는 나오지 않습니다.
 
 ```bash
 aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name origin-secret --output table \
@@ -1537,7 +1621,7 @@ for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
 done
 # drop the comment edit
 git checkout -- infra/lib/app-stack.ts
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
 ```
 
 **원본을 재시작한 뒤 CloudFront 갱신이 실패해 롤백된 경우:** CloudFront는 계속 이전 값을 보내므로 원본 쪽을 이전 값으로 되돌립니다. CloudFront 전파를 다시 기다릴 필요는 없습니다.
@@ -1560,7 +1644,7 @@ for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
 done
 # drop the comment edit
 git checkout -- infra/lib/app-stack.ts
-(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
+(cd infra && npx cdk diff --method=template NfmDash-App --exclusively -c imageTag="$ECS_TAG")   # no difference
 ```
 
 기다린 뒤에도 `/login`이 403일 때만 CloudFront가 새 값을 갖고 있는 것입니다. `AWSCURRENT`를 다시 `<new-id>`로 옮기고 `deploy-eks.sh`를 실행한 뒤 원본을 재시작합니다.
