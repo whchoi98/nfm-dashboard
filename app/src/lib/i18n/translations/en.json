@@ -638,6 +638,7 @@
   "home.view.kubernetes": "Kubernetes",
   "home.attention.title": "Needs attention now",
   "home.basis.hourPair": "Last hour vs. the hour before",
+  "home.basis.attention": "Last hour vs. the hour before, {min} or more transferred",
   "home.attention.empty": "Nothing needs attention",
   "home.attention.failed": "Could not check",
   "home.attention.stale": "Could not check because collection is delayed",

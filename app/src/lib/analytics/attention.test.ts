@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { AlertEvent } from '../alerts';
 import type { FlowEdge } from '../types';
 import {
-  attentionItems, buildAttentionView, MISSING_MIN_BYTES, type AlertsPayload, type AttentionItem,
+  ATTENTION_MIN_BYTES, attentionItems, buildAttentionView, MISSING_MIN_BYTES,
+  type AlertsPayload, type AttentionItem,
 } from './attention';
 
 const OPTS = { retransThreshold: 10, timeoutThreshold: 5, sigma: 3 };
@@ -54,6 +55,44 @@ describe('attentionItems', () => {
     ];
     expect(attentionItems(current, [], OPTS).map((i) => i.name))
       .toEqual(['shop/crit', 'shop/two', 'shop/big-warn', 'shop/a-warn', 'shop/b-warn']);
+  });
+
+  it('minimum traffic: an entity below 10 MB in both hours is not listed, at 10 MB it is', () => {
+    expect(ATTENTION_MIN_BYTES).toBe(10e6);
+    const at = (moved: number) => attentionItems(
+      [bytes(svc('cart'), moved), retrans(svc('cart'), 1)],
+      [bytes(svc('cart'), moved)],
+      OPTS,
+    ).map((i) => i.name);
+    expect(at(9.9e6)).toEqual([]);
+    expect(at(10e6)).toEqual(['shop/cart']);
+  });
+
+  it('minimum traffic: applies to timeouts, spikes and IPs as well', () => {
+    const ip = { ip: '10.0.0.1' };
+    expect(attentionItems([
+      bytes(ip, 5e6), retrans(ip, 5),
+      bytes(svc('slow'), 5e6), flow({ metric: 'TIMEOUTS', value: 5, a: svc('slow'), b: svc('slow') }),
+      bytes(svc('grew'), 9e6),
+    ], [bytes(svc('grew'), 1e6)], OPTS)).toEqual([]);
+  });
+
+  it('minimum traffic: an entity whose traffic fell from above 10 MB stays listed', () => {
+    const items = attentionItems(
+      [bytes(svc('cart'), 1e6), retrans(svc('cart'), 1)],
+      [bytes(svc('cart'), 4e9)],
+      OPTS,
+    );
+    expect(items.map((i) => [i.name, i.signals.map((s) => s.kind)])).toEqual([['shop/cart', ['retrans', 'composite']]]);
+  });
+
+  it('minimum traffic: an instance counts the bytes of all its IPs', () => {
+    const at = (ip: string) => ({ instanceId: 'i-1', ip });
+    const items = attentionItems([
+      bytes(at('10.0.0.1'), 6e6), retrans(at('10.0.0.1'), 1),
+      bytes(at('10.0.0.2'), 6e6),
+    ], [], OPTS);
+    expect(items.map((i) => i.name)).toEqual(['i-1']);
   });
 
   it('missing: a service with 60 MB before and 0 now is a warn item with value 0 and baseline 60e6', () => {

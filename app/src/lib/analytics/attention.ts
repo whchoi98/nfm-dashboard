@@ -20,6 +20,12 @@ export interface AttentionItem {
   severity: 'critical' | 'warn'; magnitude: number; signals: AttentionSignal[];
 }
 
+/**
+ * Bytes an entity must have moved in one of the two hours for its rates and changes
+ * to be reported: over a few MB, a single event already breaks a per-GB threshold.
+ */
+export const ATTENTION_MIN_BYTES = 10e6;
+
 /** Bytes an entity must have moved in the prior window for its absence to be reported. */
 export const MISSING_MIN_BYTES = 50e6;
 
@@ -118,15 +124,24 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Ano
     item.magnitude = Math.max(item.magnitude, magnitudeOf(signal));
   };
 
+  const own = (e: EndpointInfo) => refs.get(entityKey(e, 'service'))?.key;
+  const moved = bytesByRef(current, (e) => [own(e)]);
+  const before = bytesByRef(prior, (e) => [own(e)]);
+  /** The larger of the two hours, so that a collapse of traffic does not hide the entity. */
+  const busy = (label: string) => {
+    const ref = refs.get(label);
+    return ref && Math.max(moved.get(ref.key) ?? 0, before.get(ref.key) ?? 0) >= ATTENTION_MIN_BYTES ? ref : undefined;
+  };
+
   for (const a of detectAnomalies(current, prior, opts)) {
-    add(refs.get(a.label), {
+    add(busy(a.label), {
       kind: a.kind, metric: a.metric, severity: a.severity, value: a.value, baseline: a.baseline,
       // A spike requires a prior above 0.
       changePct: a.kind === 'spike' ? ((a.value - a.baseline) / a.baseline) * 100 : null,
     });
   }
   for (const row of compositeConditions(current, prior)) {
-    add(refs.get(row.label), {
+    add(busy(row.label), {
       kind: 'composite', metric: null, severity: row.severity,
       value: row.retransRate, baseline: RETRANS_RATE_DANGER, changePct: row.volumeDeltaPct,
     });
@@ -134,13 +149,11 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Ano
 
   // An empty current window means collection stopped, not that everything vanished.
   if (current.length > 0) {
-    const own = (e: EndpointInfo) => refs.get(entityKey(e, 'service'))?.key;
     const carried = servicesOfUnnamed(prior);
     // A named flow is labelled by its name, yet its instance is still moving bytes.
     const instance = (e: EndpointInfo) =>
       e.instanceId ? entityRef({ instanceId: e.instanceId }).key : undefined;
     const now = bytesByRef(current, (e) => [own(e), instance(e), ...carried(e)]);
-    const before = bytesByRef(prior, (e) => [own(e)]);
     for (const ref of new Map([...refs.values()].map((r) => [r.key, r])).values()) {
       // Pod names change on a rollout and IPs are reused, so their absence says nothing.
       if (ref.kind !== 'service' && ref.kind !== 'instance') continue;

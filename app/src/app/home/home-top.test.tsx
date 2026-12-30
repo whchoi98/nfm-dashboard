@@ -196,7 +196,7 @@ describe('attention list', () => {
     expect(rows()).toHaveLength(5);
     const more = button(card(), '모두 보기');
     // In the header, where it costs no height: the KPIs below must stay in view.
-    expect(more.parentElement!.textContent).toContain('최근 1시간과 직전 1시간');
+    expect(more.parentElement!.textContent).toContain('최근 1시간과 직전 1시간, 전송량 10 MB 이상');
     expect(more.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(more);
     expect(rows()).toHaveLength(7);
@@ -217,7 +217,7 @@ describe('attention list', () => {
         }),
     ]);
     await renderHome();
-    expect(within(card()).getByText('최근 1시간과 직전 1시간')).toBeTruthy();
+    expect(within(card()).getByText('최근 1시간과 직전 1시간, 전송량 10 MB 이상')).toBeTruthy();
     const critical = row('shop/cart');
     expect(critical.textContent).toContain('심각');
     expect(critical.textContent).toContain('재전송 12.3/GB, 기준 10.0/GB');

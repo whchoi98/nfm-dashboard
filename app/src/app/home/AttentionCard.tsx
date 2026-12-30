@@ -3,13 +3,14 @@
 // alarms and degraded monitors. It does not follow the range filter.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ATTENTION_MIN_BYTES,
   buildAttentionView,
   type AlertsPayload,
   type AttentionItem,
   type SourceState,
 } from '@/lib/analytics/attention';
 import { isStale, neverCollected, type StatusPayload } from '@/lib/collection-status';
-import { clockTime } from '@/lib/format';
+import { clockTime, formatBytes } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useSettings } from '@/lib/settings';
 import { usePolling, type Polling } from '@/lib/use-polling';
@@ -101,7 +102,9 @@ export default function AttentionCard({
           {t('home.attention.title')}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs text-ink/60 dark:text-white/60">{t('home.basis.hourPair')}</p>
+          <p className="text-xs text-ink/60 dark:text-white/60">
+            {t('home.basis.attention', { min: formatBytes(ATTENTION_MIN_BYTES) })}
+          </p>
           {view.items.length > COLLAPSED_ROWS ? (
             <button
               type="button"

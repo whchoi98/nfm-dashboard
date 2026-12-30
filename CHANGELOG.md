@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Operations home at `/`, in place of the overview. Role tabs (infrastructure, network, Kubernetes) show a summary and three rankings for that role. The chosen role stays in `?view=` and in the browser.
-- "Needs attention now" on the home: the last hour against the hour before (thresholds and sigma from Settings, traffic no longer observed, composite conditions), CloudWatch alarms and degraded monitors. Each row has a cause view and an "Ask AI" button that types a question into the chat without sending it. Late collection and failed reads are reported as such, not as "nothing to check".
+- "Needs attention now" on the home: the last hour against the hour before (thresholds and sigma from Settings, traffic no longer observed, composite conditions), CloudWatch alarms and degraded monitors. Rates and changes are listed only for a target that transferred at least 10 MB in one of the two hours, because a single retransmission over a few MB already breaks a per-GB threshold. Each row has a cause view and an "Ask AI" button that types a question into the chat without sending it. Late collection and failed reads are reported as such, not as "nothing to check".
 - The four KPIs and the traffic trend on the home follow the selected range (15m to 7d).
 - Quick jump (`Ctrl+K` or `Cmd+K`, or the button in the top bar) finds menus and network entities from any page.
 - The top bar shows when data was last collected and warns after 15 minutes without a new cycle.
@@ -239,7 +239,7 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 
 ### Added
 - `/`의 개요 화면을 운영 홈으로 교체. 관점 탭(인프라, 네트워크, 쿠버네티스)마다 요약과 순위 세 개를 표시하고 고른 관점은 `?view=`와 브라우저에 남음.
-- 홈의 "지금 확인할 것": 최근 1시간을 직전 1시간과 비교한 신호(설정의 임곗값과 σ, 전송량 미관측, 복합 조건), CloudWatch 경보, 상태가 나빠진 모니터를 표시. 줄마다 원인 보기와 "AI에 질문" 버튼이 있으며 질문은 채팅 입력란에 채우기만 하고 보내지 않음. 수집 지연과 조회 실패는 "확인할 항목이 없습니다"와 구분해 표시.
+- 홈의 "지금 확인할 것": 최근 1시간을 직전 1시간과 비교한 신호(설정의 임곗값과 σ, 전송량 미관측, 복합 조건), CloudWatch 경보, 상태가 나빠진 모니터를 표시. 비율과 증감 신호는 두 시간 중 한 시간이라도 10 MB 이상 전송한 대상만 표시. 전송량이 몇 MB이면 재전송 1건만으로도 GB당 임곗값을 넘기 때문. 줄마다 원인 보기와 "AI에 질문" 버튼이 있으며 질문은 채팅 입력란에 채우기만 하고 보내지 않음. 수집 지연과 조회 실패는 "확인할 항목이 없습니다"와 구분해 표시.
 - 홈의 핵심 지표 네 개와 전송량 추이가 선택한 기간(15분에서 7일)을 따름.
 - 빠른 이동(`Ctrl+K`, `Cmd+K` 또는 상단 버튼) 추가. 어느 화면에서나 메뉴와 네트워크 대상을 검색.
 - 상단 막대에 마지막 수집 시각을 표시하고 15분 넘게 새 수집이 없으면 지연을 알림.
