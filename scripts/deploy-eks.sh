@@ -37,8 +37,11 @@ server="$(kube config view --minify -o 'jsonpath={.clusters[0].cluster.server}')
 repository="$(awsr ecr describe-repositories --repository-names "$REPO" \
   --query 'repositories[0].repositoryUri' --output text)"
 awsr ecr describe-images --repository-name "$REPO" --image-ids "imageTag=$TAG" >/dev/null \
-  || die "image tag $TAG is not in ECR repository $REPO"
+  || die "image tag $TAG not found or not readable in ECR repository $REPO"
 [[ -n $repository && $repository != None ]] || die "APP_IMAGE: no uri for ECR repository $REPO"
+# The value is read only after the Namespace is applied: fail before any change.
+awsr secretsmanager describe-secret --secret-id "$ORIGIN_SECRET_ID" >/dev/null \
+  || die "secret $ORIGIN_SECRET_ID not found or not readable"
 
 APP_IMAGE="$repository:$TAG"
 APP_URL="$(stack_output NfmDash-App AppUrl)"

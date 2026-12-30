@@ -77,12 +77,13 @@ async function run({ override, cookie = TOKEN, expires = Date.now() / 1000 + 360
     failed: output.split('\n').filter((l) => l.startsWith('FAIL')) };
 }
 
-const today = new Date().toISOString().slice(0, 10);
 const on = (match: (s: Seen) => boolean, answer: Answer): Override => (s) => (match(s) ? answer : undefined);
-const get = (url: string, cookie: boolean) => (s: Seen) => s.method === 'GET' && s.url === url && s.cookie === cookie;
+const get = (url: string | RegExp, cookie: boolean) => (s: Seen) => s.method === 'GET' && s.cookie === cookie
+  && (typeof url === 'string' ? s.url === url : url.test(s.url));
 const SCORECARD = '/api/analytics/scorecard?buckets=12';
 const COST = '/api/analytics/cost?buckets=2016';
-const HISTORY = `/api/history?from=${today}&to=${today}&limit=1`;
+// The script takes the date when it runs, which can be a day later than this module was loaded.
+const HISTORY = /^\/api\/history\?from=(\d{4}-\d{2}-\d{2})&to=\1&limit=1$/;
 const chat = (s: Seen) => s.method === 'POST';
 
 describe('verify-origin.sh', () => {
@@ -91,7 +92,9 @@ describe('verify-origin.sh', () => {
     expect(r.status, r.output).toBe(0);
     expect(r.seen.map((s) => `${s.method} ${s.url} ${s.cookie}`)).toEqual([
       'GET /api/health false', 'GET /login false', `GET ${SCORECARD} false`, `GET ${SCORECARD} true`,
-      `GET ${COST} true`, `GET ${HISTORY} true`, 'POST /api/ai true']);
+      `GET ${COST} true`, expect.any(String), 'POST /api/ai true']);
+    expect(r.seen[5].url).toMatch(HISTORY);
+    expect(r.seen[5]).toMatchObject({ method: 'GET', cookie: true });
     const body = JSON.parse(r.seen.at(-1)!.body);
     expect(body.messages).toEqual([{ role: 'user', content: expect.any(String) }]);
     expect(r.output.split('\n').filter((l) => l.startsWith('ok '))).toHaveLength(7);
@@ -129,7 +132,7 @@ describe('verify-origin.sh', () => {
     ['open API', get(SCORECARD, false), { status: 200 }, `GET ${SCORECARD} (no cookie)`],
     ['scorecard', get(SCORECARD, true), { status: 401 }, `GET ${SCORECARD} (cookie)`],
     ['cost', get(COST, true), { status: 500 }, `GET ${COST} (cookie)`],
-    ['history', get(HISTORY, true), { status: 500 }, `GET ${HISTORY} (cookie)`],
+    ['history', get(HISTORY, true), { status: 500 }, 'GET /api/history?from='],
     ['chat status', chat, { status: 502 }, 'POST /api/ai'],
     ['one chunk', chat, { status: 200, body: answered('chunk', 'done') }, 'POST /api/ai'],
     ['no done', chat, { status: 200, body: answered('chunk', 'chunk') }, 'POST /api/ai'],

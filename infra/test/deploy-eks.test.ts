@@ -30,6 +30,7 @@ case "$1 $2" in
   'ecr describe-images') [[ "$*" == *imageTag=good* ]] || { echo ImageNotFoundException >&2; exit 254; } ;;
   'cloudformation describe-stacks')
     output "$(sed -n "s/.*OutputKey=='\\([A-Za-z]*\\)'.*/\\1/p" <<< "$*")" ;;
+  'secretsmanager describe-secret') [[ -z "\${FAKE_DESCRIBE_FAILS-}" ]] || exit 254; echo '{"Name":"described-secret-metadata"}' ;;
   'secretsmanager get-secret-value') [[ -z "\${FAKE_SECRET_FAILS-}" ]] || exit 255; cat "$FAKE_DIR/secret.json" ;;
   'elbv2 describe-target-health')
     n=$(cat "$FAKE_DIR/polls" 2>/dev/null || echo 0); echo $((n + 1)) > "$FAKE_DIR/polls"
@@ -51,7 +52,12 @@ case " $* " in
   *' config view '*) [[ -n "$FAKE_SERVER" ]] || { echo 'error: context not found' >&2; exit 1; }; printf '%s' "$FAKE_SERVER" ;;
   *' get namespace '*) printf '%s' "$FAKE_NAMESPACE" ;;
   *' diff '*) echo 'fake diff'; exit "$FAKE_DIFF_EXIT" ;;
-  *' apply '*) echo applied ;;
+  *' apply '*)
+    case "\${FAKE_APPLY_FAILS-}" in
+      secret) [[ " $* " != *' --server-side '* ]] || { echo 'error: forbidden' >&2; exit 1; } ;;
+      manifest) ! grep -q '^kind: Deployment' "$FAKE_DIR/stdin.$n" || { echo 'error: forbidden' >&2; exit 1; } ;;
+    esac
+    echo applied ;;
   *' rollout status '*) exit "$FAKE_ROLLOUT_EXIT" ;;
   *) echo "unexpected kubectl call: $*" >&2; exit 2 ;;
 esac
@@ -85,6 +91,9 @@ const changes = (calls: string[]) =>
 const secretObject = (stdins: string[]) =>
   stdins.filter((s) => s.startsWith('{')).map((s) => JSON.parse(s)).find((o) => o.kind === 'Secret');
 
+/** Client-side applies: the Namespace first, the full manifest second. */
+const clientApplies = (calls: string[]) => calls.filter((c) => c.startsWith('kubectl') && c.endsWith(' apply -f -'));
+
 describe('deploy-eks.sh', () => {
   it.each([
     ['the server differs', { FAKE_SERVER: 'https://OTHER.gr7.ap-northeast-2.eks.amazonaws.com' }],
@@ -101,7 +110,7 @@ describe('deploy-eks.sh', () => {
   it('stops when the image tag is not in ECR', () => {
     const r = run(['missing']);
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toContain('missing');
+    expect(r.stderr).toContain('image tag missing not found or not readable in ECR repository nfm-dashboard-app');
     expect(r.calls.at(-1)).toContain('ecr describe-images');
     expect(changes(r.calls)).toEqual([]);
   });
@@ -124,7 +133,35 @@ describe('deploy-eks.sh', () => {
     expect(r.output).toContain('fake diff');
     expect(r.status).toBe(0);
     expect(changes(r.calls)).toEqual([]);
-    expect(r.calls.some((c) => c.includes('secretsmanager'))).toBe(false);
+    // Metadata only: the value is never read in a dry run.
+    expect(r.calls.filter((c) => c.includes('secretsmanager'))).toEqual([
+      'aws secretsmanager describe-secret --secret-id nfm-dashboard/origin-verify --region ap-northeast-2']);
+    expect(r.output).not.toContain('described-secret-metadata');
+  });
+
+  it.each([[['--dry-run', 'good']], [['good']]])(
+    'stops before any change when the origin-verify secret cannot be described (%o)', (args) => {
+      const r = run(args, { FAKE_DESCRIBE_FAILS: '1' });
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain('secret nfm-dashboard/origin-verify not found or not readable');
+      expect(r.calls.at(-1)).toContain('secretsmanager describe-secret');
+      expect(changes(r.calls)).toEqual([]);
+    });
+
+  it('a failed Secret apply stops before the manifest', () => {
+    const r = run(['good'], { FAKE_APPLY_FAILS: 'secret' });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('Secret not applied');
+    expect(clientApplies(r.calls)).toHaveLength(1);
+    expect(r.calls.some((c) => c.includes('rollout'))).toBe(false);
+  });
+
+  it('a failed manifest apply exits non-zero without waiting for a rollout', () => {
+    const r = run(['good'], { FAKE_APPLY_FAILS: 'manifest' });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('the manifest was not applied completely');
+    expect(clientApplies(r.calls)).toHaveLength(2);
+    expect(r.calls.some((c) => c.includes('rollout'))).toBe(false);
   });
 
   it('--dry-run lists the resources while the namespace does not exist', () => {
@@ -192,6 +229,7 @@ describe('deploy-eks.sh', () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain('nfm-dashboard/origin-verify');
     expect(secretObject(r.stdins)).toBeUndefined();
+    expect(clientApplies(r.calls)).toHaveLength(1); // the Namespace only, not the full manifest
     expect(r.calls.some((c) => c.includes('rollout'))).toBe(false);
   });
 
