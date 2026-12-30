@@ -3,6 +3,8 @@
 const RANDOM = '[bcdfghjklmnpqrstvwxz2456789]';
 const SUFFIXES = [
   new RegExp(`-${RANDOM}{8,10}-${RANDOM}{5}$`), // ReplicaSet hash and pod suffix
+  // CronJob: the scheduled minute since 1970. Without this every run would be a workload of its own.
+  new RegExp(`-\\d{8}-${RANDOM}{5}$`),
   new RegExp(`-${RANDOM}{5}$`), // DaemonSet
   /-\d+$/, // StatefulSet ordinal
 ];

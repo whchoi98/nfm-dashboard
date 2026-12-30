@@ -31,6 +31,17 @@
 4. `?focus=` with a name that is not on the map, or with a pod or instance ID: the page says it was not found, or selects the card that holds the member. (Task 6)
 5. Two clusters with the same namespace and service name: two boxes, two cards, values not merged. (Task 1, Task 2)
 
+## Rulings after Tasks 1 to 4 (2026-12-30)
+
+Measured on live data: 35 cards and 57 links for 1 hour, map 812 x 750 px, 0.6 s; 38 cards for 7 days once the pods of a CronJob share a card. The totals equal `/api/network`.
+
+1. The page translates the codes in `MapCard.name` of the outside cards (`AMAZON_S3`, `AMAZON_DYNAMODB`, `INTER_REGION`, `ip`, `unclassified`; `out:vpc:*` holds the VPC ID and reads "다른 VPC" with the ID in the second line of the detail) and of the node cards (AZ, '' is unknown).
+2. A card is `CARD_W` x `CARD_H` (132 x 52). Its name is drawn from `nameLines`, never by CSS wrapping: padding and border take 8 px on each side, line heights 15, 15 and 14 px, the status icon sits in the last line.
+3. `useMapLayout`: names are learned from the window, so the ID of a card can change between two polls (the cluster of a workload becomes known, a service name appears). A new card replaces a gone card of the same box name when both have the same name or share a member. It takes over the place at once and is in neither `gone` nor `fresh`. Test this.
+4. `lib/topology-graph.ts` also holds `DEFAULT_HEALTH_THRESHOLD` and `DEFAULT_HEALTH_WARN_THRESHOLD`, which the matrix view needs: use `RETRANS_RATE_DANGER` and `RETRANS_RATE_WARN` instead.
+5. `members` ends at 50, so `findCard` falls back to the namespace and `workloadName` of a searched pod name.
+6. Task 7 also describes `topology-map/` in `app/src/lib/CLAUDE.md`.
+
 ---
 
 ### Task 1: Cards and links from flows
@@ -47,7 +58,7 @@
 
 - [ ] **Step 1: Failing tests for `workloadName`** (table test): `api-7d9f8b6c5d-x2k4p` gives `api`; `node-agent-x2k4p` gives `node-agent`; `db-0` gives `db`; `web` gives `web`; `my-app-prod` stays `my-app-prod`; `cache-10` gives `cache`.
 - [ ] **Step 2: Run** `nice -n 10 npx -w app vitest run src/lib/topology-map` and see them fail because the module is missing.
-- [ ] **Step 3: Implement `workloadName`.** Strip, in this order, `-<8 to 10 chars of bcdfghjklmnpqrstvwxz2456789>-<5 of the same>`, then `-<5 of the same>` when it holds a digit or no vowel, then `-<digits>`.
+- [ ] **Step 3: Implement `workloadName`.** Strip, in this order, `-<8 to 10 chars of bcdfghjklmnpqrstvwxz2456789>-<5 of the same>`, then `-<5 of the same>` when it holds a digit or no vowel, then `-<digits>`. The pods of a CronJob end in `-<8 digits>-<5 of the same>`; each run would otherwise be a card of its own.
 - [ ] **Step 4: Failing tests for the six rules of 5.1**, one test each, with ends built by a small helper: (1) service name or pod name gives `ns:<cluster>/<namespace>/<workload>`; (2) an unnamed end without instance ID whose IP and VPC belong to a named pod in another flow joins that workload, and with an instance ID it does not; (3) instance ID in a cluster VPC gives `node:<az>`; (4) category `AMAZON_S3` and `AMAZON_DYNAMODB` give `out:<category>`; (5) a VPC that is not a cluster VPC gives `out:vpc:<vpcId>`, the cluster VPC gives `out:ip`; (6) `INTER_REGION` gives `out:INTER_REGION`, everything else `out:unclassified`.
 - [ ] **Step 5: More failing tests:** a pod whose service name appears in another flow uses that service name; two clusters keep apart (Review Focus 5); no Kubernetes names at all (Review Focus 1); traffic between two pods of one card goes to `inside` and makes no link; the sum of all link bytes plus all `inside` bytes equals the sum of the flows; `members` are sorted by bytes and cut at 50 while `memberCount` counts all; `ports` holds at most 5 by bytes; `topEdge` is the edge with the most bytes, ties by the smaller hash; with `namespace` only its cards and their direct peers remain; the result does not depend on the order of the flows.
 - [ ] **Step 6: Implement `buildTopologyMap`.** Two passes: the first collects cluster VPCs, pod to service names and pod names by VPC and IP; the second sums. Sort cards and links by `id`.
