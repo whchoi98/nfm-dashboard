@@ -186,6 +186,59 @@ describe('which payload is shown', () => {
   });
 });
 
+describe('a response answers only its own filters', () => {
+  const FILTERS = [['namespace', '네임스페이스', 'shop'], ['category', '카테고리', 'INTER_AZ']] as const;
+  const loading = (id: string) => within(card(id)).queryByRole('status');
+  /** Replies at once without the filter; with it, `filtered` decides. */
+  const onFilter = (path: string, key: string, filtered: () => unknown) => {
+    const plain = replies[path];
+    replies[path] = (url: string) =>
+      param(url, key) ? filtered() : typeof plain === 'function' ? plain(url) : plain;
+  };
+
+  it.each(FILTERS)('changing the %s shows loading in the ranking cards until the new response', async (key, label, value) => {
+    let release!: (v: unknown) => void;
+    onFilter('/api/home', key, () => new Promise((r) => { release = r; }));
+    await renderHome('/?view=network');
+    expect(text('rank-components')).toContain('nat-1');
+    await select(label, value);
+    for (const id of ['rank-retrans-paths', 'rank-components', 'rank-categories']) {
+      expect(loading(id)).toBeTruthy();
+    }
+    expect(text('rank-components')).not.toContain('nat-1');
+    expect(text('summary-card-concentration')).not.toContain('37%');
+    await act(async () => release(network()));
+    expect(text('rank-components')).toContain('nat-1');
+    expect(loading('rank-components')).toBeNull();
+  });
+
+  it.each(FILTERS)('changing the %s shows loading in the service changes until the new response', async (key, label, value) => {
+    let release!: (v: unknown) => void;
+    onFilter('/api/analytics/movers', key, () => new Promise((r) => { release = r; }));
+    await renderHome('/?view=kubernetes');
+    expect(text('rank-changes')).toContain('shop/cart');
+    await select(label, value);
+    expect(loading('rank-changes')).toBeTruthy();
+    expect(text('rank-changes')).not.toContain('shop/cart');
+    await act(async () => release({
+      dataTransferred: [mover('pay/api')], retransmissions: [], timeouts: [], silent: [] }));
+    expect(text('rank-changes')).toContain('pay/api');
+  });
+
+  it.each(FILTERS)('a failing request after a %s change shows the error and no old value', async (key, label, value) => {
+    onFilter('/api/home', key, failed);
+    onFilter('/api/analytics/movers', key, failed);
+    await renderHome('/?view=kubernetes');
+    expect(text('rank-namespaces')).toContain('74%');
+    await select(label, value);
+    for (const id of ['rank-namespaces', 'rank-changes']) {
+      expect(text(id)).toContain('오류가 발생했습니다');
+    }
+    expect(text('rank-namespaces')).not.toContain('74%');
+    expect(text('rank-changes')).not.toContain('shop/cart');
+  });
+});
+
 describe('view contents', () => {
   it('infra: monthly cost, billed ratio, healthy monitors x/y, instances, AZ heatmap, billed paths with a translated hint', async () => {
     await renderHome('/?view=infra');

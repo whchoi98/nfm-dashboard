@@ -154,3 +154,22 @@ it.each([
   }
   expect(result.current.loading).toBe(true);
 });
+
+it('names the url of the held data and keeps it until the next response arrives', async () => {
+  let release!: (r: Response) => void;
+  fetchMock.mockImplementation((url) =>
+    url === '/a' ? ok() : new Promise<Response>((r) => { release = r; }));
+  const { result, rerender } = renderHook(({ url }) => usePolling<{ n: number }>(url), {
+    initialProps: { url: '/a' as string | null },
+  });
+  expect(result.current.dataUrl).toBeNull();
+  await waitFor(() => expect(result.current.dataUrl).toBe('/a'));
+
+  rerender({ url: '/b' });
+  expect(result.current).toMatchObject({ data: { n: 1 }, dataUrl: '/a' });
+  await act(async () => release(Response.json({ n: 2 })));
+  expect(result.current).toMatchObject({ data: { n: 2 }, dataUrl: '/b' });
+
+  rerender({ url: null });
+  expect(result.current).toMatchObject({ data: null, dataUrl: null });
+});

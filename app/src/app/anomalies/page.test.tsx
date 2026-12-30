@@ -39,7 +39,7 @@ const polled: string[] = [];
 vi.mock('@/lib/use-polling', () => ({
   usePolling: (url: string | null) => {
     if (url?.startsWith('/api/anomalies')) polled.push(url);
-    return { data: pollData, error: null, loading: false };
+    return { data: pollData, dataUrl: url, error: null, loading: false };
   },
 }));
 // Settings hook provides thresholds/σ read into the query string.

@@ -14,7 +14,7 @@ const urls: string[] = [];
 vi.mock('@/lib/use-polling', () => ({
   usePolling: (url: string) => {
     urls.push(url);
-    return { data: null, error: null, loading: true };
+    return { data: null, dataUrl: null, error: null, loading: true };
   },
 }));
 

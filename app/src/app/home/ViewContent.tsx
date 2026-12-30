@@ -1,7 +1,7 @@
 'use client';
 // The lower half of the home page: the selected role view, then the cards common to all views.
 import type { HomePayload, HomeView } from '@/lib/analytics/entity-ranking';
-import { lensQuery, rangeToBuckets, type AnalyticsFilters } from '@/lib/analytics/filters';
+import { lensQuery, type AnalyticsFilters } from '@/lib/analytics/filters';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { KpisPayload } from '@/lib/overview-metrics';
 import { usePolling } from '@/lib/use-polling';
@@ -31,12 +31,10 @@ export default function ViewContent({
   kpisFailed: boolean;
 }) {
   const { t } = useLanguage();
-  const home = usePolling<HomePayload>(
-    ready && view ? `/api/home?view=${view}&${lensQuery(filters).slice(1)}` : null,
-  );
-  // usePolling keeps the previous view's or range's response while the new one loads.
-  const data =
-    home.data?.view === view && home.data.buckets === rangeToBuckets(filters.range) ? home.data : null;
+  const url = ready && view ? `/api/home?view=${view}&${lensQuery(filters).slice(1)}` : null;
+  const home = usePolling<HomePayload>(url);
+  // usePolling keeps the previous request's response while the new one loads.
+  const data = home.dataUrl === url ? home.data : null;
   const { error } = home;
 
   return (

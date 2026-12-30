@@ -4,6 +4,8 @@ import { onRefresh, trackRequest } from './refresh-bus';
 
 export interface Polling<T> {
   data: T | null;
+  /** The url `data` came from; null while there is none. */
+  dataUrl: string | null;
   error: string | null;
   loading: boolean;
   refresh: () => void;
@@ -23,7 +25,8 @@ export interface Polling<T> {
  * interval polls run in the background.
  */
 export function usePolling<T>(url: string | null, ms = 30000, enabled = true): Polling<T> {
-  const [data, setData] = useState<T | null>(null);
+  // One state, so that data and its url never disagree.
+  const [held, setHeld] = useState<{ data: T | null; dataUrl: string | null }>({ data: null, dataUrl: null });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   // Bumping this restarts the polling effect (used by refresh()).
@@ -31,7 +34,7 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
 
   useEffect(() => {
     if (url === null) {
-      setData(null);
+      setHeld({ data: null, dataUrl: null });
       setError(null);
       setLoading(true);
       return;
@@ -55,7 +58,7 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
         if (!res.ok) {
           setError(body?.error ?? `HTTP ${res.status}`);
         } else {
-          setData(body);
+          setHeld({ data: body, dataUrl: url });
           setError(null);
         }
       } catch (e) {
@@ -83,6 +86,6 @@ export function usePolling<T>(url: string | null, ms = 30000, enabled = true): P
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
   // The effect clears after paint; mask here so that no render shows the old target.
-  if (url === null) return { data: null, error: null, loading, refresh };
-  return { data, error, loading, refresh };
+  if (url === null) return { data: null, dataUrl: null, error: null, loading, refresh };
+  return { ...held, error, loading, refresh };
 }

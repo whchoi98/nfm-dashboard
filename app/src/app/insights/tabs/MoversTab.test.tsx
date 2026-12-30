@@ -9,7 +9,7 @@ import MoversTab from './MoversTab';
 
 let pollData: MoversResult;
 vi.mock('@/lib/use-polling', () => ({
-  usePolling: () => ({ data: pollData, error: null, loading: false }),
+  usePolling: (url: string) => ({ data: pollData, dataUrl: url, error: null, loading: false }),
 }));
 
 afterEach(cleanup);
