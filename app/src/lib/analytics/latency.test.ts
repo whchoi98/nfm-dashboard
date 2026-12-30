@@ -24,6 +24,11 @@ it('slowestByTail ranks by p95 and reports jitter', () => {
   expect(paths[0].jitter).toBe(paths[0].p95 - paths[0].p50);
   expect(paths.find((p) => p.edgeHash === 'e2')!.jitter).toBe(0);
 });
+it('slowestByTail names an endpoint without a service name by its address', () => {
+  const f = { edgeHash: 'e1', monitor: 'm', metric: 'ROUND_TRIP_TIME', category: 'INTRA_AZ', bucket: 'b', value: 1,
+    unit: 'ms', a: { serviceName: '', ip: '10.0.0.1' }, b: { serviceName: '', ip: '' }, traversedConstructs: [] } as FlowEdge;
+  expect(slowestByTail([f])[0].label).toBe('10.0.0.1 → ?');
+});
 it('latencyLens splits intra/inter + trend', () => {
   const flows = [
     { metric:'ROUND_TRIP_TIME', category:'INTRA_AZ', bucket:'2026-07-08T11:45:00Z', value:100, edgeHash:'e1', a:{}, b:{} },

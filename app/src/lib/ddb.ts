@@ -1,6 +1,7 @@
 import { Agent as HttpsAgent } from 'node:https';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { clusterMonitorsFirst, countOnce } from './count-once';
 import { listMonitorNames } from './cw-metrics';
 import { GRAIN_SWITCH_BUCKETS } from './analytics/filters';
 import type { CollectionStatus, Coverage, CycleStats, DnsAggregate, FlowEdge, TopologySnapshot,
@@ -221,6 +222,14 @@ export interface WindowOptions {
   paths?: boolean;
 }
 
+export interface FlowsWindowOptions extends WindowOptions {
+  /**
+   * true: a flow comes once per monitor that reports it, for a table per monitor.
+   * By default it comes once, because the monitors overlap (count-once.ts).
+   */
+  everyMonitor?: boolean;
+}
+
 // Every field but traversedConstructs; the type makes a new FlowEdge field fail here.
 const FIELDS_WITHOUT_PATHS: Record<Exclude<keyof FlowEdge, 'traversedConstructs'>, true> = {
   edgeHash: true, monitor: true, metric: true, category: true, bucket: true, value: true, unit: true,
@@ -237,9 +246,16 @@ function partRead(n: number, { paths = true }: WindowOptions = {}): PartRead {
 }
 const cacheSuffix = (read: PartRead) => (read.paths ? '' : ':nopaths');
 
-async function fetchParts(parts: WindowPart[], read: PartRead): Promise<FlowEdge[][]> {
+/** The rows of one part: as the monitors reported them, and each flow once. */
+interface PartRows { reports: FlowEdge[]; once: FlowEdge[] }
+
+async function fetchParts(parts: WindowPart[], read: PartRead): Promise<PartRows[]> {
   const monitors = await monitorNames();
-  return mapPool(parts, BUCKET_QUERY_CONCURRENCY, (p) => queryPart(p, monitors, read));
+  return mapPool(parts, BUCKET_QUERY_CONCURRENCY, async (p) => {
+    const reports = await queryPart(p, monitors, read);
+    // Per part, not over the whole window: 7 days in one go would hold up other requests.
+    return { reports, once: countOnce(reports) };
+  });
 }
 
 // ── Flows cache versioning ────────────────────────────────────────────────
@@ -358,15 +374,18 @@ export function lensCacheKey(route: string, url: string): string {
   return `${route}?${new URLSearchParams(params).toString()}`;
 }
 
-/** All flows across the n most-recent 5-min buckets (all monitors), concatenated. */
-export async function getFlowsWindow(n = 12, options?: WindowOptions): Promise<FlowEdge[]> {
+/** All flows across the n most-recent 5-min buckets (all monitors), concatenated, each flow once. */
+export async function getFlowsWindow(n = 12, options?: FlowsWindowOptions): Promise<FlowEdge[]> {
   const read = partRead(n, options);
-  return cachedFetch(`w:${n}${cacheSuffix(read)}`,
-    async () => (await fetchParts(windowPlan(n).parts, read)).flat());
+  const rows = await cachedFetch(`w:${n}${cacheSuffix(read)}`, async (): Promise<PartRows> => {
+    const parts = await fetchParts(windowPlan(n).parts, read);
+    return { reports: parts.flatMap((p) => p.reports), once: parts.flatMap((p) => p.once) };
+  });
+  return options?.everyMonitor ? rows.reports : rows.once;
 }
 
 /**
- * Current + prior flow windows for window-over-window lenses (movers), planned
+ * Current + prior flow windows (each flow once) for window-over-window lenses (movers), planned
  * from ONE clock read via windowPairPlan — two separately-clocked plans could
  * overlap/skip a part if a grid boundary rolled between them. n <= 36: the 2n
  * most-recent 5-min buckets split in half; n > 36: 2H closed hours split
@@ -384,8 +403,8 @@ export async function getFlowsWindowPair(
   return cachedFetch(`p:${n}${cacheSuffix(read)}`, async () => {
     const plan = windowPairPlan(n);
     const perPart = await fetchParts([...plan.current, ...plan.prior], read);
-    return { current: perPart.slice(0, plan.current.length).flat(),
-      prior: perPart.slice(plan.current.length).flat() };
+    return { current: perPart.slice(0, plan.current.length).flatMap((p) => p.once),
+      prior: perPart.slice(plan.current.length).flatMap((p) => p.once) };
   });
 }
 
@@ -407,9 +426,9 @@ let monitorCache: { names: string[]; at: number } | undefined;
 async function monitorNames(): Promise<string[]> {
   const fromEnv = (process.env.MONITORS ?? '').split(',').filter(Boolean)
     .map(s => s.split('=')[0]).filter(Boolean);
-  if (fromEnv.length) return fromEnv;
+  if (fromEnv.length) return clusterMonitorsFirst(fromEnv);
   if (monitorCache && Date.now() - monitorCache.at < 300000) return monitorCache.names;
-  const names = await listMonitorNames();
+  const names = clusterMonitorsFirst(await listMonitorNames());
   monitorCache = { names, at: Date.now() };
   return names;
 }

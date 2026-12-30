@@ -42,9 +42,16 @@ it('buildHealthMatrix: default thresholds map a 12/GB retrans edge to danger, 0/
 // bucketed under an 'unknown' row/col like entityKey's default fallback).
 it('buildHealthMatrix: skips flows missing either side\'s key for the level', () => {
   const flows: FlowEdge[] = [
-    { ...f('a', 'b', 'DATA_TRANSFERRED', 1e6), a: { serviceName: 'a' }, b: {} },
+    { ...f('a', 'b', 'DATA_TRANSFERRED', 1e6), edgeHash: 'a-', b: {} },
     f('a', 'b', 'DATA_TRANSFERRED', 2e6),
   ];
   const m = buildHealthMatrix(flows, 'service');
   expect(m.cells.find((c) => c.row === 'a' && c.col === 'b')!.bytes).toBe(2e6);
+});
+
+it('buildHealthMatrix counts a flow once that two monitors report', () => {
+  const bytes = f('a', 'b', 'DATA_TRANSFERRED', 100);
+  const retrans = f('a', 'b', 'RETRANSMISSIONS', 3);
+  const m = buildHealthMatrix([bytes, { ...bytes, monitor: 'n' }, retrans, { ...retrans, monitor: 'n' }], 'service');
+  expect(m.cells[0].bytes).toBe(100);
 });

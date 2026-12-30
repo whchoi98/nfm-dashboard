@@ -29,6 +29,8 @@ const routes = {
   home: () => import('./home/route'),
 };
 const NEEDS_PATHS = ['analytics/dependencies', 'home'];
+/** Routes with a table per monitor: only that table may count a flow once per monitor. */
+const PER_MONITOR = ['analytics/scorecard', 'cost-explorer'];
 
 describe('flow windows of the routes', () => {
   beforeEach(() => { window7d.mockClear(); pair7d.mockClear(); });
@@ -38,6 +40,26 @@ describe('flow windows of the routes', () => {
     const res = await GET(new Request(`http://localhost/api/${name}?buckets=2016`));
     expect(res.status).toBe(200);
     const calls = [...window7d.mock.calls, ...pair7d.mock.calls];
-    expect(calls).toEqual([NEEDS_PATHS.includes(name) ? [2016] : [2016, { paths: false }]]);
+    const own = NEEDS_PATHS.includes(name) ? [2016] : [2016, { paths: false }];
+    expect(calls).toEqual(PER_MONITOR.includes(name) ? [own, [2016, { paths: false, everyMonitor: true }]] : [own]);
+  });
+
+  it.each(['src', 'dst'])('network reads every report for a table per monitor (%s)', async (side) => {
+    const { GET } = await routes.network();
+    await GET(new Request(`http://localhost/api/network?buckets=2016&${side}=monitor`));
+    expect(window7d.mock.calls).toEqual([[2016, { paths: false }], [2016, { paths: false, everyMonitor: true }]]);
+  });
+
+  // The second read has to join the first one: after a new cycle in between it would load the window again.
+  it.each(['cost-explorer', 'analytics/scorecard', 'network'] as const)('%s asks for both windows at once', async (name) => {
+    let release!: () => void;
+    const loading = new Promise<never[]>((resolve) => { release = () => resolve([]); });
+    window7d.mockReturnValueOnce(loading);
+    const { GET } = await routes[name]();
+    const res = GET(new Request(`http://localhost/api/${name}?buckets=2016&src=monitor`));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(window7d).toHaveBeenCalledTimes(2);
+    release();
+    expect((await res).status).toBe(200);
   });
 });

@@ -12,7 +12,8 @@ import { SortableHeader } from '@/components/SortableHeader';
 
 export function endpointLabel(e: EndpointInfo): string {
   if (e.podName) return e.podNamespace ? `${e.podNamespace}/${e.podName}` : e.podName;
-  return e.serviceName ?? e.instanceId ?? e.ip ?? '—';
+  // The collector stores a missing name as an empty text.
+  return e.serviceName || e.instanceId || e.ip || '—';
 }
 
 // Sort on the RAW field (e.g. `f.value`, `f.targetPort`), never the formatted

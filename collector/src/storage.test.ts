@@ -39,16 +39,25 @@ it('buildTopology merges metrics per edge and classifies nodes', () => {
   expect(topo.edges[0].metrics.ROUND_TRIP_TIME).toBe(900);
 });
 
-it('buildTopology duplicate observations: RTT takes max, count metrics still sum', () => {
-  // Same physical flow observed by two cluster monitors (dedupeEdges keys on
-  // monitor+category, so both survive into topology): latency must not sum.
+it('buildTopology counts a flow once that two monitors report', () => {
+  // Overlapping monitors measure the same traffic (dedupeEdges keys on the
+  // monitor, so both rows survive into topology): no metric may add up.
   const rtt1 = { ...edge, metric: 'ROUND_TRIP_TIME' as const, value: 900 };
   const rtt2 = { ...edge, monitor: 'nfm-eks-other', metric: 'ROUND_TRIP_TIME' as const, value: 700 };
   const bytes2 = { ...edge, monitor: 'nfm-eks-other', value: 40 };
   const topo = buildTopology([edge, rtt1, rtt2, bytes2], {}, '2026-07-08T11:50:00Z');
   expect(topo.edges).toHaveLength(1);
   expect(topo.edges[0].metrics.ROUND_TRIP_TIME).toBe(900); // max(900, 700), not 1600
-  expect(topo.edges[0].metrics.DATA_TRANSFERRED).toBe(140); // 100 + 40 (counts sum)
+  expect(topo.edges[0].metrics.DATA_TRANSFERRED).toBe(100); // max(100, 40), not 140
+});
+
+it('buildTopology adds up the categories of an edge', () => {
+  const intra = { ...edge, category: 'INTRA_AZ' as const, value: 40 };
+  const intraAgain = { ...intra, monitor: 'nfm-vpc-all' };
+  const rtt = { ...edge, metric: 'ROUND_TRIP_TIME' as const, value: 900 };
+  const topo = buildTopology([edge, intra, intraAgain, rtt, { ...rtt, category: 'INTRA_AZ' as const, value: 300 }],
+    {}, '2026-07-08T11:50:00Z');
+  expect(topo.edges[0].metrics).toEqual({ DATA_TRANSFERRED: 140, ROUND_TRIP_TIME: 900 }); // a time never adds up
 });
 
 it('flowItem key precedence: colliding FlowEdge fields cannot clobber computed keys', () => {

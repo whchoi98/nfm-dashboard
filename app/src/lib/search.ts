@@ -81,7 +81,7 @@ export function searchEntities(
       add({ type: 'service', label: e.serviceName, sublabel: e.podNamespace, href: '/flows' });
     }
     if (e.ip != null && hit(e.ip)) {
-      add({ type: 'ip', label: e.ip, sublabel: e.podName ?? e.instanceId, href: '/flows' });
+      add({ type: 'ip', label: e.ip, sublabel: e.podName || e.instanceId, href: '/flows' });
     }
     if (e.subnetId != null && hit(e.subnetId)) {
       add({ type: 'subnet', label: e.subnetId, sublabel: [e.az, e.vpcId].filter(Boolean).join(' · '), href: '/topology' });

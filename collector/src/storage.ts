@@ -50,6 +50,9 @@ export function buildTopology(edges: FlowEdge[], monitorToCluster: Record<string
     now: string): TopologySnapshot {
   const nodes = new Map<string, TopoNode>();
   const merged = new Map<string, TopologySnapshot['edges'][number]>();
+  // Overlapping monitors (a cluster and its VPC) report the same flow with the
+  // same value: one report per metric and category, the largest, may count.
+  const once = new Map<string, number>();
   for (const e of edges) {
     const cluster = monitorToCluster[e.monitor];
     for (const ep of [e.a, e.b]) { const n = nodeOf(ep, ep.podName ? cluster : undefined);
@@ -57,11 +60,13 @@ export function buildTopology(edges: FlowEdge[], monitorToCluster: Record<string
     const key = e.edgeHash;
     const cur = merged.get(key) ?? { id: key, source: endpointKey(e.a), target: endpointKey(e.b),
       metrics: {}, category: e.category, targetPort: e.targetPort };
-    // Duplicate observations of the same flow (two cluster monitors) must not
-    // inflate latency: RTT merges with MAX; counts (bytes/retrans/timeouts) sum.
-    const prev = cur.metrics[e.metric];
-    cur.metrics[e.metric] = e.metric === 'ROUND_TRIP_TIME'
-      ? Math.max(prev ?? 0, e.value) : (prev ?? 0) + e.value;
+    const report = `${key}|${e.metric}|${e.category}`;
+    const seen = once.get(report) ?? 0;
+    const value = Math.max(seen, e.value);
+    once.set(report, value);
+    const sum = cur.metrics[e.metric] ?? 0;
+    // The categories of an edge add up; a round trip time never does.
+    cur.metrics[e.metric] = e.metric === 'ROUND_TRIP_TIME' ? Math.max(sum, value) : sum + value - seen;
     merged.set(key, cur);
   }
   const top = [...merged.values()]

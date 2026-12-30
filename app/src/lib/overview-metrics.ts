@@ -8,6 +8,7 @@ import type { NfmSeries } from './cw-metrics';
 import type { CollectionStatus, Coverage, DnsAggregate, FlowEdge } from './types';
 import { percentile, ratePerGb, type Series } from './analytics/aggregate';
 import { GRAIN_SWITCH_BUCKETS } from './analytics/filters';
+import { isClusterMonitor, isVpcMonitor } from './count-once';
 
 export type OverviewKpiKey = 'dataTransferred' | 'retransmissions' | 'timeouts' | 'rtt';
 export interface OverviewKpi {
@@ -93,6 +94,11 @@ const mean = (xs: number[]) => (xs.length === 0 ? 0 : sum(xs) / xs.length);
  * One value per time bucket for `metric`, combined across ALL monitors and
  * sorted by timestamp asc. Counters (bytes/retrans/timeouts) combine with
  * 'sum' (fleet total per bucket); RTT combines with 'min' (§15.4 best-case).
+ * A sum leaves out a cluster monitor where the VPC monitor has a value: it
+ * contains the cluster's traffic. A cluster monitor that counts more is outside
+ * of it (its VPC is newer than the VPC monitor) and is added. The names and the
+ * values are all there is to decide by: a cluster outside of the VPC monitor
+ * that counts less than it is left out.
  */
 export function combineAcrossMonitors(
   metrics: Record<string, NfmSeries>,
@@ -100,10 +106,15 @@ export function combineAcrossMonitors(
   combine: 'sum' | 'min',
 ): number[] {
   const byBucket = new Map<string, number>();
-  for (const s of Object.values(metrics)) {
-    if (s.metric !== metric) continue;
+  const all = Object.values(metrics).filter((s) => s.metric === metric);
+  const wide = new Map<string, number>();
+  if (combine === 'sum') {
+    for (const s of all) if (isVpcMonitor(s.monitor)) s.timestamps.forEach((t, i) => wide.set(t, s.values[i]));
+  }
+  for (const s of all) {
     s.timestamps.forEach((t, i) => {
       const v = s.values[i];
+      if (isClusterMonitor(s.monitor) && v <= (wide.get(t) ?? -1)) return;
       const prev = byBucket.get(t);
       byBucket.set(t, prev == null ? v : combine === 'sum' ? prev + v : Math.min(prev, v));
     });

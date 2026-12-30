@@ -3,6 +3,7 @@
 // than by raw metric magnitude. Pure, no I/O. Consumed by
 // components/topology/AdjacencyMatrix.tsx in 'health' mode.
 import type { EndpointInfo, FlowEdge } from '../types';
+import { countOnce } from '../count-once';
 import {
   ratePerGb,
   RETRANS_RATE_WARN, RETRANS_RATE_DANGER,
@@ -57,7 +58,8 @@ const pairKey = (row: string, col: string) => `${row}\x1f${col}`;
 /**
  * Per source→dest (at `level`) sums of bytes/retransmissions/timeouts, reduced
  * to a worst-of-retrans/timeout HealthStatus. Flows missing either side's
- * `level` key are skipped entirely (not bucketed under 'unknown'). Thresholds
+ * `level` key are skipped entirely (not bucketed under 'unknown'), and a flow
+ * that several monitors report counts once. Thresholds
  * default to the shared per-GB rate consts (aggregate.ts) — NOT the
  * overview-metrics.ts count thresholds. rows/cols are unique, ascending.
  */
@@ -75,7 +77,7 @@ export function buildHealthMatrix(
   const rowSet = new Set<string>();
   const colSet = new Set<string>();
 
-  for (const f of flows) {
+  for (const f of countOnce(flows)) {
     const row = levelKey(f.a, level);
     const col = levelKey(f.b, level);
     if (!row || !col) continue; // missing either side's key for this level → skip

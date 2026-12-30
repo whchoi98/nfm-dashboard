@@ -23,13 +23,19 @@ export async function GET(req: Request) {
     const metric = parseMetric(url.searchParams.get('metric'));
     const data = await cachedLens(lensCacheKey('network', req.url), async () => {
       const plan = windowPlan(buckets);
-      const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false }), { namespace, category });
+      // Both monitors of a flow list it in their own row; asked for together, the two reads share one load.
+      const byMonitor = sourceScope === 'monitor' || destScope === 'monitor';
+      const [flows, reports] = (await Promise.all([
+        getFlowsWindow(buckets, { paths: false }),
+        ...(byMonitor ? [getFlowsWindow(buckets, { paths: false, everyMonitor: true })] : []),
+      ])).map((rows) => applyFlowFilters(rows, { namespace, category }));
       return networkAnalyticsLens(flows, {
         sourceScope,
         destScope,
         metric,
         windowSeconds: plan.windowSeconds,
         buckets: plan.buckets,
+        reports,
       });
     });
     return Response.json(data);

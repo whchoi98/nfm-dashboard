@@ -175,3 +175,9 @@ describe('searchEntities', () => {
     expect(searchEntities('api-pod', { flows }, { limit: 5 })).toHaveLength(5);
   });
 });
+
+it('names the instance of an address that belongs to no pod', () => {
+  const flows = [edge({ podName: '', serviceName: '', ip: '10.0.9.9', instanceId: 'i-0abc' })];
+  const r = searchEntities('10.0.9.9', { flows });
+  expect(r.find((x: SearchResult) => x.type === 'ip')?.sublabel).toBe('i-0abc');
+});

@@ -134,6 +134,7 @@ function CostExplorerPageInner() {
               sortable
               valueHeader={t('common.usd')}
             />
+            <p className="mt-2 text-xs text-ink/60 dark:text-white/60">{t('cost.byMonitorNote')}</p>
           </LensState>
         </Widget>
 

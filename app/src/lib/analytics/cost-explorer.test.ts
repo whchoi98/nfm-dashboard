@@ -171,3 +171,14 @@ describe('costExplorerLens', () => {
     }
   });
 });
+
+describe('costExplorerLens with overlapping monitors', () => {
+  it('takes only the table per monitor from the reports of every monitor', () => {
+    const once = [flow({ monitor: 'nfm-eks-demo', category: 'INTER_AZ', value: 1e9 })];
+    const reports = [...once, flow({ monitor: 'nfm-vpc-all', category: 'INTER_AZ', value: 1e9 })];
+    const r = costExplorerLens(once, { reports });
+    expect(r.totalUsd).toBeCloseTo(0.01);
+    expect(r.byCluster.map((c) => c.label)).toEqual(['demo']);
+    expect(r.byMonitor.map((m) => [m.label, m.bytes])).toEqual([['nfm-eks-demo', 1e9], ['nfm-vpc-all', 1e9]]);
+  });
+});

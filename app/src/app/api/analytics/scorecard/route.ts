@@ -9,7 +9,12 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   try {
     const { buckets, namespace, category } = parseLensParams(req);
-    const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false }), { namespace, category });
+    const filters = { namespace, category };
+    // Asked for together, the two reads share one load even when a new cycle arrives.
+    const [flows, reports] = (await Promise.all([
+      getFlowsWindow(buckets, { paths: false }),
+      getFlowsWindow(buckets, { paths: false, everyMonitor: true }),
+    ])).map((rows) => applyFlowFilters(rows, filters));
     let byMonitor: Record<string, Series> = {};
     try {
       byMonitor = healthByMonitor(await getNfmMetrics());
@@ -18,7 +23,7 @@ export async function GET(req: Request) {
       // (null availability, empty breach timeline).
       console.error('[api/analytics/scorecard] CloudWatch fetch failed; availability omitted', e);
     }
-    return Response.json(scorecardLens(flows, { byMonitor }));
+    return Response.json(scorecardLens(flows, { byMonitor }, reports));
   } catch (e) {
     console.error('[api/analytics/scorecard]', e);
     return Response.json({ error: 'internal error' }, { status: 500 });

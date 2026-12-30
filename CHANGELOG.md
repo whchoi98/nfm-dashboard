@@ -17,6 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-30
+
+### Fixed
+- Traffic inside the clusters was counted twice. The monitor of all VPCs also sees the traffic of the cluster monitor, and the app added both reports. Every page that adds up flows now counts each of them once: Intra-AZ, Inter-AZ and Inter-VPC (bytes, retransmissions, timeouts and cost) show half of what earlier versions showed, Unclassified about half. S3 falls by a few percent, and DynamoDB, which only one monitor reported, stays the same. The health matrix of the topology is corrected in the same way.
+- The KPIs from CloudWatch on the home and in reports leave out a cluster monitor where the VPC monitor, which contains it, has a value at least as large.
+- The topology snapshot takes the larger of two reports instead of their sum. This part needs the new collector.
+- Endpoints without a pod or service name were blank in the flow lists. They show their instance ID or IP address.
+- The assistant is told that the monitors overlap, so that it does not add up their values.
+
+### Changed
+- "Cost by monitor" says that its rows can add up to more than the total.
+
 ## [0.12.1] - 2026-12-30
 
 ### Added
@@ -225,7 +237,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.10.0...v0.11.0
@@ -255,6 +268,18 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다 — 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.12.2] - 2026-12-30
+
+### Fixed
+- 클러스터 안의 통신을 두 번 세던 문제를 고쳤습니다. VPC 전체 모니터는 클러스터 모니터의 통신도 함께 보는데 앱이 두 보고를 더했습니다. 이제 흐름을 더하는 모든 화면에서 한 번만 셉니다. AZ 내부, AZ 간, VPC 간의 전송량, 재전송, 타임아웃, 비용은 이전 버전의 절반으로, 미분류는 절반 정도로 표시됩니다. S3는 몇 퍼센트 줄고, 한 모니터만 보고하던 DynamoDB는 바뀌지 않습니다. 토폴로지의 상태 매트릭스도 같은 방식으로 고쳤습니다.
+- 홈과 리포트의 CloudWatch 지표에서, VPC 모니터의 값이 같거나 크면 그 안에 포함된 클러스터 모니터를 더하지 않습니다.
+- 토폴로지 스냅샷은 두 보고를 더하지 않고 큰 값을 씁니다. 이 부분은 새 수집기를 배포해야 적용됩니다.
+- 플로우 목록에서 Pod와 서비스 이름이 없는 엔드포인트가 빈칸으로 보이던 문제를 고쳤습니다. 인스턴스 ID나 IP 주소를 표시합니다.
+- 어시스턴트가 모니터의 값을 더하지 않도록 범위가 겹친다는 사실을 알려 줍니다.
+
+### Changed
+- "모니터별 비용"에 더한 값이 전체보다 클 수 있다는 안내를 표시합니다.
 
 ## [0.12.1] - 2026-12-30
 
@@ -464,7 +489,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.2...HEAD
+[0.12.2]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.1...v0.12.2
 [0.12.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.10.0...v0.11.0

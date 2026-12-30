@@ -80,10 +80,12 @@ function makeAccumulator() {
  * savings recommendations for the top billed contributors and a per-bucket
  * billed-USD trend. Only DATA_TRANSFERRED flows carry bytes, so everything
  * derives from those; a flow spanning two namespaces counts toward both.
+ * `flows` has each flow once. `reports` has it once per monitor and feeds only
+ * byMonitor, whose rows can add up to more than the total: monitors overlap.
  */
 export function costExplorerLens(
   flows: FlowEdge[],
-  opts?: { windowSeconds?: number; clusterOf?: (monitor: string) => string },
+  opts?: { windowSeconds?: number; clusterOf?: (monitor: string) => string; reports?: FlowEdge[] },
 ): CostExplorerResult {
   const windowSeconds =
     opts?.windowSeconds && Number.isFinite(opts.windowSeconds) && opts.windowSeconds > 0
@@ -109,7 +111,6 @@ export function costExplorerLens(
     if (usd > 0) billedFlows.push(f);
 
     clusters.add(clusterOf(f.monitor), f.value, usd);
-    monitors.add(f.monitor, f.value, usd);
     for (const ns of namespacesOf(f)) namespaces.add(ns, f.value, usd);
 
     const slot = byCategory[f.category] ?? (byCategory[f.category] = { bytes: 0, usd: 0 });
@@ -118,6 +119,10 @@ export function costExplorerLens(
 
     // 0-fill free-only buckets so the trend keeps a point per bucket.
     usdByBucket.set(f.bucket, (usdByBucket.get(f.bucket) ?? 0) + usd);
+  }
+
+  for (const f of opts?.reports ?? flows) {
+    if (f.metric === 'DATA_TRANSFERRED') monitors.add(f.monitor, f.value, bytesToUsd(f.value, f.category));
   }
 
   // Savings = top billed pairs (cost.ts CostRow) with a t()-able hint per
