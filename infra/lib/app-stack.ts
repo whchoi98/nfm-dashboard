@@ -12,6 +12,7 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import { appRuntimeStatements } from './app-permissions';
 
 const VPC_ID = 'vpc-0dfa5610180dfa628'; // cc-on-bedrock-vpc (existing, reuse NAT)
 const CLOUDFRONT_ORIGIN_FACING_PL = 'pl-22a6434b'; // com.amazonaws.global.cloudfront.origin-facing
@@ -203,51 +204,9 @@ export class AppStack extends cdk.Stack {
     }));
 
     // Task role — least privilege per runtime needs of the app.
-    const task = taskDef.taskRole;
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // Converse(Stream) on global inference profile
-      actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
-      resources: ['*'] })); // global profile fans out to multi-region foundation-model ARNs
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // SigV4 MCP calls to the AgentCore gateway
-      actions: ['bedrock-agentcore:InvokeGateway'],
-      resources: [`arn:aws:bedrock-agentcore:${region}:${this.account}:gateway/*`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({
-      actions: ['dynamodb:GetItem', 'dynamodb:Query', 'dynamodb:Scan', 'dynamodb:BatchGetItem',
-        'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:BatchWriteItem'],
-      resources: [`arn:aws:dynamodb:${region}:${this.account}:table/nfm-dashboard-*`,
-        `arn:aws:dynamodb:${region}:${this.account}:table/nfm-dashboard-*/index/*`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({
-      actions: ['lambda:InvokeFunction'],
-      resources: [`arn:aws:lambda:${region}:${this.account}:function:nfm-dashboard-collector`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({
-      actions: ['cloudwatch:GetMetricData', 'cloudwatch:ListMetrics', 'cloudwatch:DescribeAlarms'],
-      resources: ['*'] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({
-      actions: ['ssm:GetParameter'],
-      resources: [`arn:aws:ssm:${region}:${this.account}:parameter/nfm-dashboard/*`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // SecureString /nfm-dashboard/gateway-url (aws/ssm key)
-      actions: ['kms:Decrypt'], resources: ['*'],
-      conditions: { StringEquals: { 'kms:ViaService': `ssm.${region}.amazonaws.com` } } }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // /api/history: run Athena queries against the flow archive
-      actions: ['athena:StartQueryExecution', 'athena:GetQueryExecution', 'athena:GetQueryResults',
-        'athena:StopQueryExecution'],
-      resources: [`arn:aws:athena:${region}:${this.account}:workgroup/nfm-dashboard`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // Glue: resolve the flows_archive table schema/partitions
-      actions: ['glue:GetTable', 'glue:GetDatabase', 'glue:GetPartitions', 'glue:GetTableVersions'],
-      resources: [
-        `arn:aws:glue:${region}:${this.account}:catalog`,
-        `arn:aws:glue:${region}:${this.account}:database/nfm_dashboard`,
-        `arn:aws:glue:${region}:${this.account}:table/nfm_dashboard/flows_archive`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // S3: read Parquet objects from the flow archive bucket
-      actions: ['s3:GetObject', 's3:ListBucket', 's3:GetBucketLocation'],
-      resources: [
-        `arn:aws:s3:::nfm-dashboard-flow-archive-${this.account}`,
-        `arn:aws:s3:::nfm-dashboard-flow-archive-${this.account}/*`] }));
-    task.addToPrincipalPolicy(new iam.PolicyStatement({ // S3: Athena writes/reads query results in this bucket
-      // GetBucketLocation is required for Athena to verify the query-output bucket.
-      actions: ['s3:GetObject', 's3:PutObject', 's3:ListBucket', 's3:GetBucketLocation'],
-      resources: [
-        `arn:aws:s3:::nfm-dashboard-athena-results-${this.account}`,
-        `arn:aws:s3:::nfm-dashboard-athena-results-${this.account}/*`] }));
+    for (const statement of appRuntimeStatements(this, { dynamoWrite: true })) {
+      taskDef.taskRole.addToPrincipalPolicy(statement);
+    }
 
     const service = new ecs.FargateService(this, 'Service', {
       cluster, taskDefinition: taskDef, serviceName: 'nfm-dashboard-app',
