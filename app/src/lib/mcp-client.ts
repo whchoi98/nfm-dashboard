@@ -105,6 +105,19 @@ export async function listTools(url: string): Promise<McpTool[]> {
   return tools;
 }
 
+/**
+ * The tool Lambdas in tools/ report a failure as `{"statusCode": 4xx|5xx, "body": ...}`,
+ * which the gateway passes on as an ordinary result.
+ */
+function isErrorResponse(text: string): boolean {
+  try {
+    const status = (JSON.parse(text) as { statusCode?: unknown } | null)?.statusCode;
+    return typeof status === 'number' && status >= 400;
+  } catch {
+    return false;
+  }
+}
+
 /** Call a gateway tool; returns the first text content block and whether the tool reported an error. */
 export async function callTool(
   url: string,
@@ -117,7 +130,8 @@ export async function callTool(
   });
   const content = result.content as Array<{ type?: string; text?: string }> | undefined;
   const textItem = content?.find((c) => typeof c.text === 'string');
-  return { text: textItem?.text ?? JSON.stringify(result), isError: result.isError === true };
+  const text = textItem?.text ?? JSON.stringify(result);
+  return { text, isError: result.isError === true || isErrorResponse(text) };
 }
 
 // Bedrock tool names must match [a-zA-Z0-9_-]{1,64}. Gateway names are

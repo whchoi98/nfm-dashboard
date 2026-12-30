@@ -198,6 +198,9 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
   const log: AskLogRow[] = [];
   let open = null as AskLogRow | null; // the row of what is under way
   let firstText: SegmentText | null = null;
+  const results = new Map<string, boolean>(); // the latest result of each tool, by its full name
+  /** Failed while the latest result of any of these tools is a failure. */
+  const resultOf = (tools: [string, boolean][]): SegmentState => (tools.every(([, ok]) => ok) ? 'ok' : 'failed');
   const seconds = (ms: number) => Math.round(ms / 100) / 10;
 
   /** Replaces one state on every node, edge and step. */
@@ -217,7 +220,7 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
     const { nodes, edges } = part ?? FLOWS.ask.steps.find((s) => s.id === stepId)!;
     close(true);
     replace('active', 'ok');
-    for (const id of nodes) view.nodes[id] = { state: 'active', value: null };
+    for (const id of nodes) view.nodes[id] = { state: 'active', value: view.nodes[id].value };
     for (const id of edges) view.edges[id] = 'active';
     view.steps[stepId] = { state: 'active', value: null, note: null };
     open = { at, text: label, ok: null, ms: null };
@@ -260,16 +263,17 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
       if (node) view.nodes[node].value = value;
     } else if (e.type === 'tool_end') {
       const { node } = toolName(e.name);
-      const state: SegmentState = e.ok ? 'ok' : 'failed';
+      results.set(e.name, e.ok);
       const value = text('system.v.ms', { ms: e.ms });
       if (open) open.ms = e.ms;
       close(e.ok);
-      view.steps.tool = { state, value, note: null };
+      replace('active', 'ok'); // the model starts again with `analyzing`, after all tools of the turn
+      view.steps.tool = { state: resultOf([...results]), value, note: null };
       if (node) {
+        const state = resultOf([...results].filter(([name]) => toolName(name).node === node));
         view.nodes[node] = { state, value };
         view.edges[`gateway-${node}`] = state;
       }
-      think(e.at);
     } else if (e.type === 'chunk') {
       if (view.steps.answer.state === 'active') continue;
       firstText ??= text('system.v.firstChunk', { s: seconds(e.at) });
@@ -287,6 +291,11 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
       close(false);
       replace('active', 'failed');
       replace('idle', 'unknown');
+      // The answer was cut off, also when a tool or the model had followed its first text.
+      if (firstText) {
+        view.steps.answer.state = 'failed';
+        log.findLast((r) => r.text.key === 'system.step.ask.answer')!.ok = false;
+      }
     }
   }
   return { ...view, log };

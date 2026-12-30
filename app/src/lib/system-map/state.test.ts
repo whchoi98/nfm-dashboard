@@ -369,9 +369,9 @@ describe('askState', () => {
       THINKING,
       ANSWERING,
       ['app-gateway', 'gateway', 'gateway-toolNfm', 'step:tool', 'toolNfm'],
-      THINKING,
+      [],
       ['app-gateway', 'gateway', 'gateway-toolDdb', 'step:tool', 'toolDdb'],
-      THINKING,
+      [],
       THINKING,
       ANSWERING,
       ANSWERING,
@@ -412,9 +412,8 @@ describe('askState', () => {
       row(450, think, true),
       row(2100, reply, true),
       row(2500, text('system.v.tool', { name: 'list_monitors' }), true, 1200),
-      row(3700, think, true),
       row(3710, text('system.v.tool', { name: 'get_top_talkers' }), false, 290),
-      row(4000, think, true),
+      row(4001, think, true),
       row(8500, reply, true),
     ]);
     // The step under way has no result yet.
@@ -493,7 +492,9 @@ describe('askState', () => {
 
   it('an error fails what was in progress; what was not reached is unknown', () => {
     const v = askState([...recorded.slice(0, 5), broken(3000)]);
-    expect(inState(v, 'failed')).toEqual(['app-gateway', 'gateway', 'gateway-toolNfm', 'step:tool', 'toolNfm']);
+    // The text before the tool was not the whole answer.
+    expect(inState(v, 'failed'))
+      .toEqual(['app-gateway', 'gateway', 'gateway-toolNfm', 'step:answer', 'step:tool', 'toolNfm']);
     expect(v.nodes.toolDdb).toEqual({ state: 'unknown', value: null });
     expect(v.log.at(-1)!.ok).toBe(false);
   });
@@ -514,6 +515,70 @@ describe('askState', () => {
     const name = text('system.v.tool', { name: 'get_top_talkers' });
     expect(v.log.filter((r) => r.text.key === 'system.v.tool'))
       .toEqual([{ at: 3, text: name, ok: false, ms: 7 }, { at: 12, text: name, ok: true, ms: 20 }]);
+  });
+
+  const NET_TOOL = 'network-mcp-target___list_vpcs';
+  const OTHER_NFM_TOOL = 'nfm-mcp-target___get_monitor';
+  /** A prepared question followed by one call per [tool, ok], all in one turn. */
+  const calls = (...results: [name: string, ok: boolean][]): AskEvent[] => [sent, status(1, 'connecting'), ready(2),
+    ...results.flatMap(([name, ok], i) => [status(10 + i * 10, `tool:${name}`), end(15 + i * 10, name, ok, 5)])];
+
+  it('a working tool of another target does not hide a failed one', () => {
+    const v = askState(calls([NFM_TOOL, false], [DDB_TOOL, true]));
+    expect(v.steps.tool.state).toBe('failed');
+    expect(v.nodes.toolNfm.state).toBe('failed');
+    expect(v.edges['gateway-toolNfm']).toBe('failed');
+    expect(v.nodes.toolDdb.state).toBe('ok');
+    expect(v.edges['gateway-toolDdb']).toBe('ok');
+    expect(askState([...calls([NFM_TOOL, false], [DDB_TOOL, true]), finished(99)]).steps.tool.state).toBe('failed');
+  });
+
+  it('a working tool does not hide a failed tool of the same target', () => {
+    const v = askState(calls([NFM_TOOL, false], [OTHER_NFM_TOOL, true]));
+    expect(v.nodes.toolNfm.state).toBe('failed');
+    expect(v.edges['gateway-toolNfm']).toBe('failed');
+    expect(v.steps.tool.state).toBe('failed');
+    expect(v.log.filter((r) => r.text.key === 'system.v.tool').map((r) => r.ok)).toEqual([false, true]);
+  });
+
+  it('a retry of the same tool that works clears its failure, and only its own', () => {
+    const v = askState(calls([NFM_TOOL, false], [NFM_TOOL, true]));
+    expect(v.nodes.toolNfm.state).toBe('ok');
+    expect(v.edges['gateway-toolNfm']).toBe('ok');
+    expect(v.steps.tool.state).toBe('ok');
+    const other = askState(calls([NFM_TOOL, false], [NET_TOOL, false], [NFM_TOOL, true]));
+    expect(other.nodes.toolNfm.state).toBe('ok');
+    expect(other.nodes.toolNetwork.state).toBe('failed');
+    expect(other.steps.tool.state).toBe('failed');
+  });
+
+  it('a failed tool of an unknown target counts for the step', () => {
+    expect(askState(calls(['other___thing', false], [DDB_TOOL, true])).steps.tool.state).toBe('failed');
+  });
+
+  it('two tools of one turn have no think row between them', () => {
+    const v = askState([...calls([NFM_TOOL, true], [DDB_TOOL, true]), status(40, 'analyzing')]);
+    expect(v.log.map((r) => r.text.key)).toEqual(['system.step.ask.send', 'system.v.toolList',
+      'system.step.ask.think', 'system.v.tool', 'system.v.tool', 'system.step.ask.think']);
+    expect(inState(v, 'active')).toEqual(THINKING);
+  });
+
+  it('the gateway keeps the time of the tool list through the tool calls', () => {
+    const value = text('system.v.ms', { ms: 400 });
+    const events = calls([NFM_TOOL, true]);
+    for (let n = 3; n <= events.length; n++) {
+      expect(askState(events.slice(0, n)).nodes.gateway.value, `after ${n}`).toEqual(value);
+    }
+  });
+
+  it.each([
+    ['while it arrives', []],
+    ['after a tool that followed it', [status(3000, `tool:${NFM_TOOL}`), end(3500, NFM_TOOL, true, 500),
+      status(3501, 'analyzing')]],
+  ])('an error %s marks the answer as cut off', (_, between) => {
+    const v = askState([sent, status(1, 'connecting'), ready(2), chunk(2100), ...between, broken(4000)]);
+    expect(v.steps.answer).toEqual({ state: 'failed', value: text('system.v.firstChunk', { s: 2.1 }), note: null });
+    expect(v.log.find((r) => r.text.key === 'system.step.ask.answer')!.ok).toBe(false);
   });
 
   it('every text is translated and gets all its placeholders', () => {

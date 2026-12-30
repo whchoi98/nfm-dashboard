@@ -36,7 +36,10 @@ beforeEach(() => {
 
 // No vitest globals in this repo, so testing-library's auto-cleanup does not
 // register itself — clean the DOM between tests explicitly.
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function renderPanel() {
   return render(
@@ -183,7 +186,6 @@ describe('ChatPanel', () => {
     const without = await chatAfter([tool, chunk]);
     const withNew = await chatAfter([frame('tools_ready', { count: 27, ms: 5 }), tool,
       frame('tool_end', { name: 'nfm', ok: false, ms: 9 }), chunk]);
-    vi.unstubAllGlobals();
     expect(withNew).toBe(without);
   });
 

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { sendConverseStream } from '@/lib/bedrock';
 import { callTool, listTools } from '@/lib/mcp-client';
@@ -42,6 +42,10 @@ const delta = (contentBlockIndex: number, d: unknown) => ({ contentBlockDelta: {
 
 describe('POST /api/ai', () => {
   beforeEach(() => { vi.clearAllMocks(); });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.mocked(callTool).mockReset().mockImplementation(async () => ({ text: 'tool output', isError: false }));
+  });
 
   it('echoes reasoning blocks unmodified, in order, with the tool results', async () => {
     const redacted = new Uint8Array([1, 2]);
@@ -148,8 +152,6 @@ describe('POST /api/ai', () => {
     });
     mockTurns(toolsTurn(['first', '{}'], ['second', '{}']), answer);
     const sent = events(await ask());
-    vi.useRealTimers();
-    vi.mocked(callTool).mockImplementation(async () => ({ text: 'tool output', isError: false }));
 
     expect(sent.filter((e) => e.event === 'tool_end' || String(e.data.stage).startsWith('tool:'))
       .map((e) => e.data.stage ?? e.data)).toEqual([
