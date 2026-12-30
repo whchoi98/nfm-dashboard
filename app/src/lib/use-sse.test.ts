@@ -196,3 +196,25 @@ it('reports one error only when the server sent an error event', async () => {
   await sendSse('/api/ai', {}, { onError }).done;
   expect(onError.mock.calls).toEqual([[{ message: 'boom' }]]);
 });
+
+it('dispatches tools_ready and tool_end; a stream without handlers for them behaves as before', async () => {
+  const stream =
+    'event: tools_ready\ndata: {"count":27,"ms":120}\n\n' +
+    'event: tool_end\ndata: {"name":"t","ok":false,"ms":40}\n\n' +
+    'event: chunk\ndata: {"delta":"a"}\n\n' +
+    'event: done\ndata: {"content":"a","elapsedMs":5,"model":"m"}\n\n';
+  vi.stubGlobal('fetch', vi.fn(async () => sseResponse([stream])));
+  const onToolsReady = vi.fn();
+  const onToolEnd = vi.fn();
+  await sendSse('/api/ai', {}, { onToolsReady, onToolEnd }).done;
+  expect(onToolsReady.mock.calls).toEqual([[{ count: 27, ms: 120 }]]);
+  expect(onToolEnd.mock.calls).toEqual([[{ name: 't', ok: false, ms: 40 }]]);
+
+  const onChunk = vi.fn();
+  const onDone = vi.fn();
+  const onError = vi.fn();
+  await sendSse('/api/ai', {}, { onChunk, onDone, onError }).done;
+  expect(onChunk).toHaveBeenCalledTimes(1);
+  expect(onDone).toHaveBeenCalledTimes(1);
+  expect(onError).not.toHaveBeenCalled();
+});

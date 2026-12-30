@@ -60,9 +60,11 @@ export async function POST(req: NextRequest) {
         // gateway outage degrades to a tool-less answer, never a hard error.
         let gatewayUrl = '';
         let tools: ReturnType<typeof toBedrockTools> = [];
+        const setupStart = Date.now();
         try {
           gatewayUrl = await getParam('/nfm-dashboard/gateway-url');
           tools = toBedrockTools(await listTools(gatewayUrl));
+          send('tools_ready', { count: tools.length, ms: Date.now() - setupStart });
         } catch (e) {
           console.error('[api/ai] gateway setup failed — tool-less fallback:', e);
           send('status', { stage: 'fallback' });
@@ -142,6 +144,8 @@ export async function POST(req: NextRequest) {
           for (const [idx, tu] of toolUses) {
             usedTools.push(tu.name);
             send('status', { stage: `tool:${tu.name}` });
+            const toolStart = Date.now();
+            let ok = false;
             // Per-tool isolation: parse the input once, reuse it for both the
             // assistant toolUse block and the call; any failure becomes a
             // toolResult error for THIS tool only — never abort the stream.
@@ -154,11 +158,16 @@ export async function POST(req: NextRequest) {
               input: input as ToolUseBlock['input'] } });
             if (out === undefined) {
               // callTool restores the original MCP name if Bedrock's was truncated.
-              try { out = await callTool(gatewayUrl, tu.name, input); }
+              try {
+                const result = await callTool(gatewayUrl, tu.name, input);
+                out = result.text;
+                ok = !result.isError;
+              }
               catch (e) { out = `tool error: ${(e as Error).message}`; }
             }
             results.push({ toolResult: { toolUseId: tu.toolUseId,
               content: [{ text: out.slice(0, 40000) }] } });
+            send('tool_end', { name: tu.name, ok, ms: Date.now() - toolStart });
           }
           convo.push({ role: 'assistant', content: [...echoByIndex.entries()]
             .sort(([a], [b]) => a - b)

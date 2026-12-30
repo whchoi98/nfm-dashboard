@@ -26,6 +26,15 @@ export interface TracePayload {
 export type TraceInput = { status: 'idle' | 'running' | 'failed' }
   | { status: 'done'; totalMs: number; pop: string | null; server: TracePayload };
 
+/** What the page heard about one question; `at` is milliseconds since it was sent. */
+export type AskEvent = { at: number } & (
+  | { type: 'sent' } | { type: 'status'; stage: string } | { type: 'tools_ready'; count: number; ms: number }
+  | { type: 'tool_end'; name: string; ok: boolean; ms: number } | { type: 'chunk' }
+  | { type: 'done'; elapsedMs: number; model: string; usedTools: string[] }
+  | { type: 'error'; reason: 'auth' | 'cut' | 'server' });
+/** One part of the answer, in the order they began; `ok` is null while it is under way. */
+export interface AskLogRow { at: number; text: SegmentText; ok: boolean | null; ms: number | null }
+
 const text = (key: string, vars?: SegmentText['vars']): SegmentText => (vars ? { key, vars } : { key });
 
 /** Every part of the flow in the `initial` state and without a value; everything else is unused. */
@@ -171,4 +180,114 @@ export function traceState(input: TraceInput): MapView {
   view.edges['app-dynamodb'] = db.state;
   view.edges['app-cloudwatch'] = metrics.state;
   return view;
+}
+
+// The gateway names a tool `<target>___<tool>`; the targets are set in tools/create_gateway.py.
+const TOOL_NODES: Record<string, 'toolNetwork' | 'toolNfm' | 'toolDdb'> = {
+  'network-mcp-target': 'toolNetwork', 'nfm-mcp-target': 'toolNfm', 'ddb-mcp-target': 'toolDdb',
+};
+
+const toolName = (full: string) => {
+  const [first, ...rest] = full.split('___');
+  return rest.length ? { node: TOOL_NODES[first], name: rest.join('___') } : { node: undefined, name: first };
+};
+
+/** The AI question flow: the events of one question, replayed into what is under way now. */
+export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
+  const view = blankView('ask', 'idle');
+  const log: AskLogRow[] = [];
+  let open = null as AskLogRow | null; // the row of what is under way
+  let firstText: SegmentText | null = null;
+  const seconds = (ms: number) => Math.round(ms / 100) / 10;
+
+  /** Replaces one state on every node, edge and step. */
+  const replace = (from: SegmentState, to: SegmentState) => {
+    for (const part of [...Object.values(view.nodes), ...Object.values(view.steps)]) {
+      if (part.state === from) part.state = to;
+    }
+    for (const { id } of EDGES) if (view.edges[id] === from) view.edges[id] = to;
+  };
+  const close = (ok: boolean) => {
+    if (open) open.ok = ok;
+    open = null;
+  };
+  /** Ends what was under way and starts the next part, by default with all of its step. */
+  const begin = (at: number, stepId: string, label: SegmentText,
+    part?: { nodes: NodeId[]; edges: EdgeId[] }) => {
+    const { nodes, edges } = part ?? FLOWS.ask.steps.find((s) => s.id === stepId)!;
+    close(true);
+    replace('active', 'ok');
+    for (const id of nodes) view.nodes[id] = { state: 'active', value: null };
+    for (const id of edges) view.edges[id] = 'active';
+    view.steps[stepId] = { state: 'active', value: null, note: null };
+    open = { at, text: label, ok: null, ms: null };
+    log.push(open);
+  };
+  const think = (at: number) => {
+    if (view.steps.think.state !== 'active') begin(at, 'think', text('system.step.ask.think'));
+  };
+
+  for (const e of events) {
+    if (e.type === 'sent') {
+      begin(e.at, 'send', text('system.step.ask.send'));
+    } else if (e.type === 'status' && e.stage === 'connecting') {
+      const value = text('system.v.toolList');
+      begin(e.at, 'prepare', value);
+      view.steps.prepare.value = value;
+      view.nodes.gateway.value = value;
+    } else if (e.type === 'tools_ready') {
+      if (open) open.ms = e.ms;
+      think(e.at);
+      view.steps.prepare.value = text('system.v.toolCount', { n: e.count });
+      view.nodes.gateway.value = text('system.v.ms', { ms: e.ms });
+    } else if (e.type === 'status' && e.stage === 'fallback') {
+      const value = text('system.v.noTools');
+      if (open) open.text = value;
+      close(false);
+      view.nodes.gateway = { state: 'failed', value };
+      view.edges['app-gateway'] = 'failed';
+      view.steps.prepare = { state: 'failed', value, note: null };
+      think(e.at);
+    } else if (e.type === 'status' && e.stage === 'analyzing') {
+      think(e.at);
+    } else if (e.type === 'status' && e.stage.startsWith('tool:')) {
+      const { node, name } = toolName(e.stage.slice('tool:'.length));
+      const value = text('system.v.tool', { name });
+      begin(e.at, 'tool', value, node
+        ? { nodes: ['gateway', node], edges: ['app-gateway', `gateway-${node}`] }
+        : { nodes: ['gateway'], edges: ['app-gateway'] });
+      view.steps.tool.value = value;
+      if (node) view.nodes[node].value = value;
+    } else if (e.type === 'tool_end') {
+      const { node } = toolName(e.name);
+      const state: SegmentState = e.ok ? 'ok' : 'failed';
+      const value = text('system.v.ms', { ms: e.ms });
+      if (open) open.ms = e.ms;
+      close(e.ok);
+      view.steps.tool = { state, value, note: null };
+      if (node) {
+        view.nodes[node] = { state, value };
+        view.edges[`gateway-${node}`] = state;
+      }
+      think(e.at);
+    } else if (e.type === 'chunk') {
+      if (view.steps.answer.state === 'active') continue;
+      firstText ??= text('system.v.firstChunk', { s: seconds(e.at) });
+      begin(e.at, 'answer', text('system.step.ask.answer'));
+      view.steps.answer.value = firstText;
+      view.nodes.browser.value = firstText;
+    } else if (e.type === 'done') {
+      const total = text('system.v.seconds', { s: seconds(e.elapsedMs) });
+      close(true);
+      replace('active', 'ok');
+      replace('idle', 'unused');
+      view.steps.answer = { state: 'ok', value: total, note: firstText };
+      view.nodes.browser = { state: 'ok', value: total };
+    } else if (e.type === 'error') {
+      close(false);
+      replace('active', 'failed');
+      replace('idle', 'unknown');
+    }
+  }
+  return { ...view, log };
 }

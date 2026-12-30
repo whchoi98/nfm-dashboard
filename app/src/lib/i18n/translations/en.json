@@ -779,6 +779,8 @@
   "system.v.cacheMiss": "Not in cache",
   "system.v.cacheUsed": "Cache used",
   "system.v.toolList": "Listing tools",
+  "system.v.tool": "{name}",
+  "system.v.toolCount": "{n} tools",
   "system.v.noTools": "No tools used",
   "system.v.firstChunk": "First text {s} s",
   "system.stepBody.collect.start": "Shows the time since the last completed collection started. The scheduler runs the collector Lambda every 5 minutes. Over 900 seconds counts as delayed. A delay means collection did not start, or stopped before saving.",

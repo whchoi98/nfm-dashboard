@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { sendConverseStream } from '@/lib/bedrock';
-import { callTool } from '@/lib/mcp-client';
+import { callTool, listTools } from '@/lib/mcp-client';
 import { generateFollowups } from '@/lib/followups';
 import { POST } from './route';
 
@@ -12,7 +12,7 @@ vi.mock('@/lib/followups', () => ({ generateFollowups: vi.fn(async () => []) }))
 vi.mock('@/lib/mcp-client', () => ({
   listTools: vi.fn(async () => []),
   toBedrockTools: () => [{ toolSpec: { name: 'nfm', description: 'd', inputSchema: { json: {} } } }],
-  callTool: vi.fn(async () => 'tool output'),
+  callTool: vi.fn(async () => ({ text: 'tool output', isError: false })),
 }));
 
 type Params = Parameters<typeof sendConverseStream>[0];
@@ -33,6 +33,10 @@ const ask = async () => {
     method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: 'q' }], lang: 'en' }) }));
   return res.text();
 };
+
+/** The events of the stream in order, keepalives included. */
+const events = (sse: string) => [...sse.matchAll(/^event: (.+)\ndata: (.+)$/gm)]
+  .map((m) => ({ event: m[1], data: JSON.parse(m[2]) as Record<string, unknown> }));
 
 const delta = (contentBlockIndex: number, d: unknown) => ({ contentBlockDelta: { contentBlockIndex, delta: d } });
 
@@ -110,6 +114,81 @@ describe('POST /api/ai', () => {
     const order = ['"tool:nfm"', '"analyzing"', '"delta":"Answer."'].map((part) => sse.indexOf(part));
     expect(order).toEqual([...order].sort((x, y) => x - y));
     expect(order[0]).toBeGreaterThan(-1);
+  });
+
+  it('sends tools_ready once, after the tool list and before the first model call', async () => {
+    const order: string[] = [];
+    vi.mocked(listTools).mockImplementationOnce(async () => { order.push('list'); return []; });
+    mockTurns(toolTurn('t1'), answer);
+    const model = vi.mocked(sendConverseStream).getMockImplementation()!;
+    vi.mocked(sendConverseStream).mockImplementation((params) => { order.push('model'); return model(params); });
+    const sent = events(await ask());
+
+    expect(order).toEqual(['list', 'model', 'model']);
+    const ready = sent.filter((e) => e.event === 'tools_ready');
+    expect(ready.map((e) => e.data)).toEqual([{ count: 1, ms: expect.any(Number) }]);
+    // Before anything the model caused.
+    expect(sent.slice(0, 3).map((e) => e.data.stage ?? e.event)).toEqual(['connecting', 'tools_ready', 'tool:nfm']);
+  });
+
+  /** One model turn that asks for a tool per name, with the given input text. */
+  const toolsTurn = (...tools: [name: string, input: string][]) => [
+    ...tools.flatMap(([name, input], i) => [
+      { contentBlockStart: { contentBlockIndex: i, start: { toolUse: { toolUseId: `t${i}`, name } } } },
+      delta(i, { toolUse: { input } }),
+    ]),
+    { messageStop: { stopReason: 'tool_use' } },
+  ];
+
+  it('sends tool_end after each tool with ok and ms, in call order', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.mocked(callTool).mockImplementation(async (_url, name) => {
+      vi.advanceTimersByTime(name === 'first' ? 1200 : 300);
+      return { text: 'ok', isError: false };
+    });
+    mockTurns(toolsTurn(['first', '{}'], ['second', '{}']), answer);
+    const sent = events(await ask());
+    vi.useRealTimers();
+    vi.mocked(callTool).mockImplementation(async () => ({ text: 'tool output', isError: false }));
+
+    expect(sent.filter((e) => e.event === 'tool_end' || String(e.data.stage).startsWith('tool:'))
+      .map((e) => e.data.stage ?? e.data)).toEqual([
+      'tool:first', { name: 'first', ok: true, ms: 1200 },
+      'tool:second', { name: 'second', ok: true, ms: 300 },
+    ]);
+  });
+
+  it('ok is false when the call throws, when the MCP result has isError and when the tool input is not JSON; the answer continues', async () => {
+    vi.mocked(callTool)
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce({ text: 'no such pod', isError: true });
+    mockTurns(toolsTurn(['throws', '{}'], ['iserror', '{}'], ['badjson', '{"a":']), answer);
+    const sent = events(await ask());
+
+    expect(sent.filter((e) => e.event === 'tool_end').map((e) => [e.data.name, e.data.ok]))
+      .toEqual([['throws', false], ['iserror', false], ['badjson', false]]);
+    expect(callTool).toHaveBeenCalledTimes(2);
+    expect(sent.at(-1)).toMatchObject({ event: 'done', data: { content: 'Answer.' } });
+    // The event carries no error text.
+    expect(JSON.stringify(sent.filter((e) => e.event === 'tool_end'))).not.toMatch(/boom|no such pod|JSON/);
+  });
+
+  it('the text of an isError result still reaches the model', async () => {
+    vi.mocked(callTool).mockResolvedValueOnce({ text: 'no such pod', isError: true });
+    const requests = mockTurns(toolTurn('t1'), answer);
+    await ask();
+    expect(requests[1].messages![2]).toEqual(
+      { role: 'user', content: [{ toolResult: { toolUseId: 't1', content: [{ text: 'no such pod' }] } }] });
+  });
+
+  it('fallback sends no tools_ready', async () => {
+    vi.mocked(listTools).mockRejectedValueOnce(new Error('gateway down'));
+    mockTurns(answer);
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sent = events(await ask());
+    err.mockRestore();
+    expect(sent.some((e) => e.data.stage === 'fallback')).toBe(true);
+    expect(sent.some((e) => e.event === 'tools_ready')).toBe(false);
   });
 
   it('reports an error when the model still wants tools at the last turn', async () => {

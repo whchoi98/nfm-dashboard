@@ -779,6 +779,8 @@
   "system.v.cacheMiss": "캐시 없음",
   "system.v.cacheUsed": "캐시 사용",
   "system.v.toolList": "도구 목록 준비",
+  "system.v.tool": "{name}",
+  "system.v.toolCount": "도구 {n}개",
   "system.v.noTools": "도구 없이 답변",
   "system.v.firstChunk": "첫 글자 {s}초",
   "system.stepBody.collect.start": "마지막으로 완료된 수집이 시작된 뒤 지난 시간을 표시합니다. 스케줄러는 5분마다 수집 Lambda를 실행합니다. 900초를 넘으면 지연입니다. 지연이면 수집이 시작되지 않았거나 저장하기 전에 멈춘 것입니다.",

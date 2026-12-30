@@ -161,6 +161,32 @@ describe('ChatPanel', () => {
     expect(screen.getByTestId('chat-retry')).toBeTruthy();
   });
 
+  it('tools_ready and tool_end do not change the chat', async () => {
+    const real = await vi.importActual<typeof import('@/lib/use-sse')>('@/lib/use-sse');
+    const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    /** The chat after a stream of these frames, read by the real sendSse; the stream stays open. */
+    const chatAfter = async (frames: string[]) => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream({
+        start(c) { c.enqueue(new TextEncoder().encode(frames.join(''))); },
+      }))));
+      sendSseMock.mockImplementation(real.sendSse);
+      sessionStorage.clear();
+      renderPanel();
+      typeAndSend('q');
+      await screen.findByText('half');
+      const text = document.body.textContent;
+      cleanup();
+      return text;
+    };
+    const tool = frame('status', { stage: 'tool:nfm' });
+    const chunk = frame('chunk', { delta: 'half' });
+    const without = await chatAfter([tool, chunk]);
+    const withNew = await chatAfter([frame('tools_ready', { count: 27, ms: 5 }), tool,
+      frame('tool_end', { name: 'nfm', ok: false, ms: 9 }), chunk]);
+    vi.unstubAllGlobals();
+    expect(withNew).toBe(without);
+  });
+
   it('applies each draft id once, under StrictMode effects and re-renders', () => {
     const panel = (id: number) => (
       <StrictMode>

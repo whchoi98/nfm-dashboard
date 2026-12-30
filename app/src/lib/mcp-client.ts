@@ -105,20 +105,19 @@ export async function listTools(url: string): Promise<McpTool[]> {
   return tools;
 }
 
-/** Call a gateway tool; returns the first text content block. */
+/** Call a gateway tool; returns the first text content block and whether the tool reported an error. */
 export async function callTool(
   url: string,
   name: string,
   args: Record<string, unknown>,
-): Promise<string> {
+): Promise<{ text: string; isError: boolean }> {
   const result = await mcpCall(url, 'tools/call', {
     name: restoreToolName(name),
     arguments: args,
   });
   const content = result.content as Array<{ type?: string; text?: string }> | undefined;
   const textItem = content?.find((c) => typeof c.text === 'string');
-  if (textItem?.text !== undefined) return textItem.text;
-  return JSON.stringify(result);
+  return { text: textItem?.text ?? JSON.stringify(result), isError: result.isError === true };
 }
 
 // Bedrock tool names must match [a-zA-Z0-9_-]{1,64}. Gateway names are

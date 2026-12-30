@@ -2,11 +2,13 @@
  * Client-side SSE-over-POST reader for /api/ai and /api/diagnose.
  * EventSource cannot send a POST body, so we fetch + read the stream manually.
  * Event contract (see /api/ai, /api/diagnose):
- * `event: status|chunk|followups|done|error`.
+ * `event: status|tools_ready|tool_end|chunk|followups|done|error`.
  */
 
 export interface SseStatus { stage: string; message?: string }
 export interface SseChunk { delta: string }
+export interface SseToolsReady { count: number; ms: number }
+export interface SseToolEnd { name: string; ok: boolean; ms: number }
 export interface SseDone {
   content: string;
   usedTools?: string[];
@@ -19,6 +21,8 @@ export interface SseError { message: string }
 
 export interface SseHandlers {
   onStatus?: (s: SseStatus) => void;
+  onToolsReady?: (e: SseToolsReady) => void;
+  onToolEnd?: (e: SseToolEnd) => void;
   onChunk?: (c: SseChunk) => void;
   onFollowups?: (questions: string[]) => void;
   onDone?: (d: SseDone) => void;
@@ -62,6 +66,8 @@ function dispatchFrame(frame: string, handlers: SseHandlers): boolean {
   }
   switch (event) {
     case 'status': handlers.onStatus?.(data as SseStatus); break;
+    case 'tools_ready': handlers.onToolsReady?.(data as SseToolsReady); break;
+    case 'tool_end': handlers.onToolEnd?.(data as SseToolEnd); break;
     case 'chunk': handlers.onChunk?.(data as SseChunk); break;
     case 'followups': {
       const questions = (data as { questions?: unknown }).questions;

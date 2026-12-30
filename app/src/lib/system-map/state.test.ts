@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../i18n/translations/en.json';
 import ko from '../i18n/translations/ko.json';
 import { EDGES, FLOWS, NODE_IDS, type EdgeId, type NodeId } from './map';
-import { collectState, traceState, type MapView, type SegmentText, type SystemPayload, type TracePayload } from './state';
+import { askState, collectState, traceState, type AskEvent, type MapView, type SegmentText, type SystemPayload, type TracePayload } from './state';
 
 const stats = { started: 60, succeeded: 60, failed: 0, throttled: 0, rows: 332 };
 const archive = { errors: 0, iteratorAgeMs: 2400, incomingRecords: 332, freshnessSeconds: 330 };
@@ -326,5 +326,204 @@ describe('traceState', () => {
     const v = done({ pop: null });
     expect(v.steps.connect.note).toBeNull();
     expect(v.nodes.cloudfront).toEqual({ state: 'ok', value: null });
+  });
+});
+
+const ASK_NODES: NodeId[] = ['browser', 'cloudfront', 'alb', 'app', 'gateway', 'bedrock',
+  'toolNetwork', 'toolNfm', 'toolDdb'];
+const NFM_TOOL = 'nfm-mcp-target___list_monitors';
+const DDB_TOOL = 'ddb-mcp-target___get_top_talkers';
+
+const sent: AskEvent = { type: 'sent', at: 0 };
+const status = (at: number, stage: string): AskEvent => ({ type: 'status', stage, at });
+const ready = (at: number): AskEvent => ({ type: 'tools_ready', count: 27, ms: 400, at });
+const end = (at: number, name: string, ok: boolean, ms: number): AskEvent => ({ type: 'tool_end', name, ok, ms, at });
+const chunk = (at: number): AskEvent => ({ type: 'chunk', at });
+const finished = (at: number): AskEvent =>
+  ({ type: 'done', at, elapsedMs: 12_340, model: 'm', usedTools: [NFM_TOOL] });
+const broken = (at: number): AskEvent => ({ type: 'error', reason: 'cut', at });
+
+/** The ids of the nodes, edges and steps in a state. */
+const inState = (v: MapView, state: string) => [
+  ...Object.entries(v.nodes).filter(([, n]) => n.state === state).map(([id]) => id),
+  ...Object.entries(v.edges).filter(([, s]) => s === state).map(([id]) => id),
+  ...Object.entries(v.steps).filter(([, s]) => s.state === state).map(([id]) => `step:${id}`),
+].sort();
+
+const PATH = ['alb', 'alb-app', 'app', 'browser', 'browser-cloudfront', 'cloudfront', 'cloudfront-alb'];
+const PREPARING = ['app', 'app-gateway', 'gateway', 'step:prepare'];
+const THINKING = ['app', 'app-bedrock', 'bedrock', 'step:think'];
+const ANSWERING = [...PATH, 'app-bedrock', 'bedrock', 'step:answer'].sort();
+
+describe('askState', () => {
+  // A question with two tools, the second failing, and text before the first tool.
+  const recorded: AskEvent[] = [sent, status(20, 'connecting'), ready(450), chunk(2100),
+    status(2500, `tool:${NFM_TOOL}`), end(3700, NFM_TOOL, true, 1200), status(3710, `tool:${DDB_TOOL}`),
+    end(4000, DDB_TOOL, false, 290), status(4001, 'analyzing'), chunk(8500), chunk(8600), finished(12_400)];
+  const after = (n: number) => askState(recorded.slice(0, n));
+
+  it('follows a recorded question with two tools, one of them failing, state by state', () => {
+    const active = [
+      [...PATH, 'step:send'].sort(),
+      PREPARING,
+      THINKING,
+      ANSWERING,
+      ['app-gateway', 'gateway', 'gateway-toolNfm', 'step:tool', 'toolNfm'],
+      THINKING,
+      ['app-gateway', 'gateway', 'gateway-toolDdb', 'step:tool', 'toolDdb'],
+      THINKING,
+      THINKING,
+      ANSWERING,
+      ANSWERING,
+      [],
+    ];
+    active.forEach((ids, i) => expect(inState(after(i + 1), 'active'), `after ${recorded[i].type} ${i}`).toEqual(ids));
+
+    expect(after(2).steps.prepare.value).toEqual(text('system.v.toolList'));
+    expect(after(2).nodes.gateway.value).toEqual(text('system.v.toolList'));
+    expect(after(3).steps.prepare).toEqual({ state: 'ok', value: text('system.v.toolCount', { n: 27 }), note: null });
+    expect(after(3).nodes.gateway.value).toEqual(text('system.v.ms', { ms: 400 }));
+    expect(after(5).nodes.toolNfm.value).toEqual(text('system.v.tool', { name: 'list_monitors' }));
+    expect(after(5).steps.tool.value).toEqual(text('system.v.tool', { name: 'list_monitors' }));
+    expect(after(6).nodes.toolNfm).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 1200 }) });
+    expect(after(6).edges['gateway-toolNfm']).toBe('ok');
+
+    const failed = after(8);
+    expect(failed.nodes.toolDdb).toEqual({ state: 'failed', value: text('system.v.ms', { ms: 290 }) });
+    expect(failed.edges['gateway-toolDdb']).toBe('failed');
+    expect(failed.steps.tool).toEqual({ state: 'failed', value: text('system.v.ms', { ms: 290 }), note: null });
+    expect(failed.nodes.toolNfm.state).toBe('ok');
+
+    const v = after(recorded.length);
+    expect(inState(v, 'failed')).toEqual(['gateway-toolDdb', 'step:tool', 'toolDdb']);
+    // What the question never used.
+    expect(v.nodes.toolNetwork).toEqual({ state: 'unused', value: null });
+    expect(v.edges['gateway-toolNetwork']).toBe('unused');
+    expect(v.steps.answer).toEqual({ state: 'ok', value: text('system.v.seconds', { s: 12.3 }),
+      note: text('system.v.firstChunk', { s: 2.1 }) });
+    expect(v.nodes.browser.value).toEqual(text('system.v.seconds', { s: 12.3 }));
+
+    const row = (at: number, t: SegmentText, ok: boolean, ms: number | null = null) => ({ at, text: t, ok, ms });
+    const think = text('system.step.ask.think');
+    const reply = text('system.step.ask.answer');
+    expect(v.log).toEqual([
+      row(0, text('system.step.ask.send'), true),
+      row(20, text('system.v.toolList'), true, 400),
+      row(450, think, true),
+      row(2100, reply, true),
+      row(2500, text('system.v.tool', { name: 'list_monitors' }), true, 1200),
+      row(3700, think, true),
+      row(3710, text('system.v.tool', { name: 'get_top_talkers' }), false, 290),
+      row(4000, think, true),
+      row(8500, reply, true),
+    ]);
+    // The step under way has no result yet.
+    expect(after(5).log.at(-1)).toEqual({ at: 2500, text: text('system.v.tool', { name: 'list_monitors' }),
+      ok: null, ms: null });
+  });
+
+  it('before a question every part of the flow is idle and the rest unused', () => {
+    const v = askState([]);
+    for (const id of NODE_IDS) {
+      expect(v.nodes[id], id).toEqual({ state: ASK_NODES.includes(id) ? 'idle' : 'unused', value: null });
+    }
+    expect(Object.keys(v.steps)).toEqual(FLOWS.ask.steps.map((s) => s.id));
+    for (const s of Object.values(v.steps)) expect(s).toEqual({ state: 'idle', value: null, note: null });
+    expect(v.log).toEqual([]);
+  });
+
+  it('while the model thinks after tools_ready the gateway is ok, not active', () => {
+    const v = askState([sent, status(1, 'connecting'), ready(2)]);
+    expect(v.nodes.gateway.state).toBe('ok');
+    expect(v.edges['app-gateway']).toBe('ok');
+    expect(v.nodes.bedrock.state).toBe('active');
+  });
+
+  it('after fallback the gateway stays failed while the model answers without tools', () => {
+    const events = [sent, status(1, 'connecting'), status(2, 'fallback')];
+    const v = askState(events);
+    expect(inState(v, 'failed')).toEqual(['app-gateway', 'gateway', 'step:prepare']);
+    expect(inState(v, 'active')).toEqual(THINKING);
+    expect(v.steps.prepare.value).toEqual(text('system.v.noTools'));
+    expect(v.log[1]).toEqual({ at: 1, text: text('system.v.noTools'), ok: false, ms: null });
+    const after = askState([...events, chunk(3), finished(4)]);
+    expect(inState(after, 'failed')).toEqual(['app-gateway', 'gateway', 'step:prepare']);
+    expect(after.steps.tool.state).toBe('unused');
+  });
+
+  it('a tool of an unknown target lights the gateway only', () => {
+    const events = [sent, status(1, 'connecting'), ready(2), status(3, 'tool:other___thing')];
+    const v = askState(events);
+    expect(inState(v, 'active')).toEqual(['app-gateway', 'gateway', 'step:tool']);
+    expect(v.steps.tool.value).toEqual(text('system.v.tool', { name: 'thing' }));
+    const ended = askState([...events, end(4, 'other___thing', false, 7)]);
+    expect(ended.steps.tool.state).toBe('failed');
+    expect(ended.nodes.gateway.state).toBe('ok');
+  });
+
+  it('the first chunk gives the time to the first text; later chunks do not change it', () => {
+    const events = [sent, status(1, 'connecting'), ready(2), chunk(2149)];
+    const first = askState(events);
+    const value = text('system.v.firstChunk', { s: 2.1 });
+    expect(first.steps.answer.value).toEqual(value);
+    expect(first.nodes.browser.value).toEqual(value);
+    expect(askState([...events, chunk(5000), chunk(9000)])).toEqual(first);
+    // Not even when a tool runs between the two texts.
+    const later = askState([...events, status(3000, `tool:${NFM_TOOL}`), end(4000, NFM_TOOL, true, 1), chunk(5000)]);
+    expect(later.steps.answer.value).toEqual(value);
+  });
+
+  it('keepalive and unknown stages change nothing', () => {
+    for (const n of [1, 2, 3, 5, recorded.length]) {
+      const events = recorded.slice(0, n);
+      expect(askState([...events, status(20_000, 'keepalive'), status(20_001, 'something-new')])).toEqual(after(n));
+    }
+  });
+
+  it('no active segment remains after done or error', () => {
+    for (let n = 1; n < recorded.length; n++) {
+      for (const last of [finished(20_000), broken(20_000)]) {
+        const v = askState([...recorded.slice(0, n), last]);
+        expect(inState(v, 'active'), `${last.type} after ${n}`).toEqual([]);
+        expect(inState(v, 'idle'), `${last.type} after ${n}`).toEqual([]);
+        expect(v.log.filter((r) => r.ok === null)).toEqual([]);
+      }
+    }
+  });
+
+  it('an error fails what was in progress; what was not reached is unknown', () => {
+    const v = askState([...recorded.slice(0, 5), broken(3000)]);
+    expect(inState(v, 'failed')).toEqual(['app-gateway', 'gateway', 'gateway-toolNfm', 'step:tool', 'toolNfm']);
+    expect(v.nodes.toolDdb).toEqual({ state: 'unknown', value: null });
+    expect(v.log.at(-1)!.ok).toBe(false);
+  });
+
+  it('error before any status fails the path from browser to app', () => {
+    const v = askState([sent, { type: 'error', reason: 'auth', at: 30 }]);
+    expect(inState(v, 'failed')).toEqual([...PATH, 'step:send'].sort());
+    expect(inState(v, 'unknown')).toContain('step:prepare');
+  });
+
+  it('a second call of the same tool keeps the last result and both log rows', () => {
+    const v = askState([sent, status(1, 'connecting'), ready(2),
+      status(3, `tool:${DDB_TOOL}`), end(10, DDB_TOOL, false, 7), status(11, 'analyzing'),
+      status(12, `tool:${DDB_TOOL}`), end(32, DDB_TOOL, true, 20)]);
+    expect(v.nodes.toolDdb).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 20 }) });
+    expect(v.edges['gateway-toolDdb']).toBe('ok');
+    expect(v.steps.tool.state).toBe('ok');
+    const name = text('system.v.tool', { name: 'get_top_talkers' });
+    expect(v.log.filter((r) => r.text.key === 'system.v.tool'))
+      .toEqual([{ at: 3, text: name, ok: false, ms: 7 }, { at: 12, text: name, ok: true, ms: 20 }]);
+  });
+
+  it('every text is translated and gets all its placeholders', () => {
+    const views = [...recorded.map((_, i) => after(i + 1)), askState([sent, status(1, 'connecting'), status(2, 'fallback')])];
+    for (const dict of [ko, en] as Record<string, string>[]) {
+      for (const t of views.flatMap((v) => [...texts(v), ...v.log.map((r) => r.text)])) {
+        const filled = dict[t.key]?.replace(/\{(\w+)\}/g, (m, name) => String(t.vars?.[name] ?? m));
+        expect(filled, t.key).toBeTruthy();
+        expect(filled, t.key).not.toContain('{');
+      }
+    }
   });
 });
