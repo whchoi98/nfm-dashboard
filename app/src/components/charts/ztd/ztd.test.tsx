@@ -31,6 +31,10 @@ const drawnText = (root: HTMLElement) => [...root.querySelectorAll('svg text')].
 describe.each(['light', 'dark'] as const)('ztdTheme(%s)', (mode) => {
   const th = ztdTheme(mode);
 
+  it('draws text in the page font', () => {
+    expect(th.fontFamily).toBe('var(--font-sans)');
+  });
+
   it('uses the card background of the app', () => {
     expect(th.panel).toBe(CARD_BG[mode]);
   });
