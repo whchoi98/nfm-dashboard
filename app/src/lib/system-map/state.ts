@@ -21,7 +21,7 @@ export interface SystemPayload {
 export interface TracePayload {
   serverMs: number;
   dynamodb: { ok: boolean; ms: number; cached: boolean };
-  cloudwatch: { ok: boolean; ms: number };
+  cloudwatch: { ok: boolean; ms: number; cached: boolean };
 }
 export type TraceInput = { status: 'idle' | 'running' | 'failed' }
   | { status: 'done'; totalMs: number; pop: string | null; server: TracePayload };
@@ -145,19 +145,21 @@ export function traceState(input: TraceInput): MapView {
   const cache = text(dynamodb.cached ? 'system.v.cacheHit' : 'system.v.cacheMiss');
   const source = (ok: boolean, value: SegmentText): SegmentView =>
     (ok ? { state: 'ok', value } : { state: 'failed', value: null });
-  const db = source(dynamodb.ok, dynamodb.cached ? text('system.v.cacheUsed') : ms(dynamodb.ms));
-  const metrics = source(cloudwatch.ok, ms(cloudwatch.ms));
+  const used = text('system.v.cacheUsed');
+  const reading = (s: { ms: number; cached: boolean }) => (s.cached ? used : ms(s.ms));
+  const db = source(dynamodb.ok, reading(dynamodb));
+  const metrics = source(cloudwatch.ok, reading(cloudwatch));
   const failed = !dynamodb.ok || !cloudwatch.ok;
 
   const view = blankView('trace', 'ok');
   view.steps.connect = { state: 'ok', value: network, note: location };
   view.steps.cache = { state: 'ok', value: cache, note: text('system.note.onePod') };
-  // The two sources are read side by side, so the step takes as long as the slower one.
-  view.steps.read = {
-    state: failed ? 'failed' : 'ok',
-    value: failed ? null : dynamodb.cached ? db.value : ms(Math.max(dynamodb.ms, cloudwatch.ms)),
-    note: null,
-  };
+  // The sources are read side by side, so the step takes as long as the slowest one. A reused
+  // answer was not read, so its time does not count.
+  const readMs = [dynamodb, cloudwatch].filter((s) => !s.cached).map((s) => s.ms);
+  view.steps.read = failed ? { state: 'failed', value: null, note: null }
+    : readMs.length === 0 ? { state: 'ok', value: used, note: null }
+      : { state: 'ok', value: ms(Math.max(...readMs)), note: readMs.length === 1 ? used : null };
   view.steps.respond = { state: 'ok', value: total, note: null };
 
   view.nodes.browser = { state: 'ok', value: total };

@@ -183,7 +183,8 @@ describe('collectState', () => {
   it('every text is translated and gets all its placeholders', () => {
     const views = [view({ age: 901, stats: { throttled: 1 } }), view({ stats: { failed: 1, succeeded: 59 } }),
       view({ archive: { errors: 1 } }), view({ archive: { incomingRecords: 0 } }), view({ stats: { throttled: 1 } }),
-      done(), done({ dynamodb: { cached: true } })];
+      done(), done({ dynamodb: { cached: true } }),
+      done({ dynamodb: { cached: true }, cloudwatch: { cached: true } })];
     for (const dict of [ko, en] as Record<string, string>[]) {
       for (const t of views.flatMap(texts)) {
         const filled = dict[t.key]?.replace(/\{(\w+)\}/g, (m, name) => String(t.vars?.[name] ?? m));
@@ -210,7 +211,7 @@ function done(over: {
     server: {
       serverMs: over.serverMs ?? 180,
       dynamodb: { ok: true, ms: 170, cached: false, ...over.dynamodb },
-      cloudwatch: { ok: true, ms: 90, ...over.cloudwatch },
+      cloudwatch: { ok: true, ms: 90, cached: false, ...over.cloudwatch },
     },
   });
 }
@@ -244,8 +245,29 @@ describe('traceState', () => {
     expect(v.nodes.app.value).toEqual(text('system.v.cacheHit'));
     expect(v.steps.cache.value).toEqual(text('system.v.cacheHit'));
     expect(v.nodes.dynamodb).toEqual({ state: 'ok', value: text('system.v.cacheUsed') });
-    expect(v.steps.read.value).toEqual(text('system.v.cacheUsed'));
     expect(v.nodes.cloudwatch.value).toEqual(text('system.v.ms', { ms: 90 }));
+  });
+
+  // [flows cached, CloudWatch cached, value of the read step, its note]
+  it.each([
+    [false, false, text('system.v.ms', { ms: 170 }), null],
+    [true, false, text('system.v.ms', { ms: 90 }), text('system.v.cacheUsed')],
+    [false, true, text('system.v.ms', { ms: 170 }), text('system.v.cacheUsed')],
+    [true, true, text('system.v.cacheUsed'), null],
+  ])('the read step times only what was read (flows cached %s, CloudWatch cached %s)', (db, cw, value, note) => {
+    const v = done({ dynamodb: { cached: db }, cloudwatch: { cached: cw } });
+    expect(v.steps.read).toEqual({ state: 'ok', value, note });
+    expect(v.nodes.dynamodb.value).toEqual(db ? text('system.v.cacheUsed') : text('system.v.ms', { ms: 170 }));
+    expect(v.nodes.cloudwatch).toEqual(
+      { state: 'ok', value: cw ? text('system.v.cacheUsed') : text('system.v.ms', { ms: 90 }) });
+    expect(v.edges['app-cloudwatch']).toBe('ok');
+    // The app node tells about the flows only.
+    expect(v.nodes.app.value).toEqual(text(db ? 'system.v.cacheHit' : 'system.v.cacheMiss'));
+  });
+
+  it('a reused CloudWatch answer that was quicker than the flows is not the step time', () => {
+    const v = done({ dynamodb: { ms: 40 }, cloudwatch: { ms: 90, cached: true } });
+    expect(v.steps.read.value).toEqual(text('system.v.ms', { ms: 40 }));
   });
 
   it('a failed source is failed without a value, and so is the read step', () => {

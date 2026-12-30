@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { getNfmMetrics } from '@/lib/cw-metrics';
+import { getNfmMetrics, isNfmMetricsCached } from '@/lib/cw-metrics';
 import { getCollectionStatus, getFlowsWindow, isFlowsWindowCached } from '@/lib/ddb';
 import { GET } from './route';
 
@@ -8,12 +8,13 @@ import { GET } from './route';
 vi.mock('@/lib/ddb', () => ({
   getCollectionStatus: vi.fn(), getFlowsWindow: vi.fn(), isFlowsWindowCached: vi.fn(),
 }));
-vi.mock('@/lib/cw-metrics', () => ({ getNfmMetrics: vi.fn() }));
+vi.mock('@/lib/cw-metrics', () => ({ getNfmMetrics: vi.fn(), isNfmMetricsCached: vi.fn() }));
 
 const status = vi.mocked(getCollectionStatus);
 const flows = vi.mocked(getFlowsWindow);
 const metrics = vi.mocked(getNfmMetrics);
 const isCached = vi.mocked(isFlowsWindowCached);
+const isKept = vi.mocked(isNfmMetricsCached);
 // What AWS could put into an error. Made up, and none of it may reach the body.
 const ARN = 'arn:aws:dynamodb:ap-northeast-2:000000000000:table/example';
 
@@ -30,6 +31,7 @@ const answer = async () => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   isCached.mockImplementation(() => after(5, false));
+  isKept.mockReturnValue(false);
   status.mockImplementation(() => after(20, null));
   flows.mockImplementation(() => after(300, []));
   metrics.mockImplementation(() => after(100, {}));
@@ -55,7 +57,7 @@ it('answers with the times of both sources, the DynamoDB one up to its last read
   expect(await (await answer()).json()).toEqual({
     serverMs: 305,
     dynamodb: { ok: true, ms: 300, cached: false },
-    cloudwatch: { ok: true, ms: 100 },
+    cloudwatch: { ok: true, ms: 100, cached: false },
   });
 });
 
@@ -69,6 +71,14 @@ it('checks the cache before it reads', async () => {
   expect((await (await res).json()).dynamodb.cached).toBe(true);
 });
 
+it('checks for a kept CloudWatch answer before it reads', async () => {
+  isKept.mockReturnValue(true);
+  const body = await (await answer()).json();
+  expect(isKept.mock.calls).toEqual([[60]]);
+  expect(isKept.mock.invocationCallOrder[0]).toBeLessThan(metrics.mock.invocationCallOrder[0]);
+  expect(body.cloudwatch).toEqual({ ok: true, ms: 100, cached: true });
+});
+
 it('one failing source: 200, ok false for it, the other keeps its time', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   // The status read fails first; the time still runs until the flows are in.
@@ -77,7 +87,7 @@ it('one failing source: 200, ok false for it, the other keeps its time', async (
   expect(res.status).toBe(200);
   let text = await res.text();
   expect(JSON.parse(text).dynamodb).toEqual({ ok: false, ms: 300, cached: false });
-  expect(JSON.parse(text).cloudwatch).toEqual({ ok: true, ms: 100 });
+  expect(JSON.parse(text).cloudwatch).toEqual({ ok: true, ms: 100, cached: false });
   expect(text).not.toContain('arn:');
 
   status.mockImplementation(() => after(20, null));
@@ -86,7 +96,7 @@ it('one failing source: 200, ok false for it, the other keeps its time', async (
   expect(res.status).toBe(200);
   text = await res.text();
   expect(JSON.parse(text).dynamodb).toEqual({ ok: true, ms: 300, cached: false });
-  expect(JSON.parse(text).cloudwatch).toEqual({ ok: false, ms: 40 });
+  expect(JSON.parse(text).cloudwatch).toEqual({ ok: false, ms: 40, cached: false });
   expect(text).not.toContain('arn:');
   expect(log).toHaveBeenCalledTimes(2);
 });

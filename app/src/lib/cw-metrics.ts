@@ -90,6 +90,19 @@ export function resetNfmMetricsCache(): void {
   kept.clear();
 }
 
+const keptKey = (minutes: number, periodSeconds: 300 | 3600, now: number) =>
+  `${minutes}|${periodSeconds}|${Math.floor(now / 300_000)}`;
+
+/**
+ * True when getNfmMetrics(minutes), without opts, would answer from a kept answer:
+ * not for a request in flight. Only looks; asks nothing and drops nothing.
+ */
+export function isNfmMetricsCached(minutes = 60): boolean {
+  const now = Date.now();
+  const until = kept.get(keptKey(minutes, 300, now))?.until;
+  return until !== undefined && until !== Infinity && until > now;
+}
+
 /**
  * Time series for every AWS/NetworkFlowMonitor metric over the last `minutes`,
  * keyed by `<MetricName>:<monitorName>`. Returns {} when no metrics exist.
@@ -104,7 +117,7 @@ export async function getNfmMetrics(
 ): Promise<Record<string, NfmSeries>> {
   const { periodSeconds = 300, now = Date.now() } = opts;
   for (const [k, v] of kept) if (v.until <= Date.now()) kept.delete(k);
-  const key = `${minutes}|${periodSeconds}|${Math.floor(now / 300_000)}`;
+  const key = keptKey(minutes, periodSeconds, now);
   let entry = kept.get(key);
   if (!entry) {
     const fresh: Kept = { p: readNfmMetrics(minutes, periodSeconds, now), until: Infinity };

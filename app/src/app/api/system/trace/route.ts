@@ -1,4 +1,4 @@
-import { getNfmMetrics } from '@/lib/cw-metrics';
+import { getNfmMetrics, isNfmMetricsCached } from '@/lib/cw-metrics';
 import { getCollectionStatus, getFlowsWindow, isFlowsWindowCached } from '@/lib/ddb';
 import type { TracePayload } from '@/lib/system-map/state';
 
@@ -21,11 +21,13 @@ async function timed(reads: Promise<unknown>[]): Promise<{ ok: boolean; ms: numb
  */
 export async function GET() {
   const start = performance.now();
-  const cached = await isFlowsWindowCached(12); // before the read below fills the cache
+  const cached = await isFlowsWindowCached(12); // before the reads below fill the caches
+  const metricsCached = isNfmMetricsCached(60);
   const [dynamodb, cloudwatch] = await Promise.all([
     timed([getCollectionStatus(), getFlowsWindow(12)]),
     timed([getNfmMetrics(60)]),
   ]);
-  const body: TracePayload = { serverMs: elapsed(start), dynamodb: { ...dynamodb, cached }, cloudwatch };
+  const body: TracePayload = { serverMs: elapsed(start), dynamodb: { ...dynamodb, cached },
+    cloudwatch: { ...cloudwatch, cached: metricsCached } };
   return Response.json(body, { headers: { 'Cache-Control': 'no-store' } });
 }

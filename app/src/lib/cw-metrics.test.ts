@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
 import { CloudWatchClient, ListMetricsCommand, GetMetricDataCommand } from '@aws-sdk/client-cloudwatch';
-import { getNfmMetrics, hourlyToFiveMinuteMean, resetNfmMetricsCache, type NfmSeries } from './cw-metrics';
+import { getNfmMetrics, hourlyToFiveMinuteMean, isNfmMetricsCached, resetNfmMetricsCache,
+  type NfmSeries } from './cw-metrics';
 
 const cwMock = mockClient(CloudWatchClient);
 
@@ -142,6 +143,34 @@ describe('getNfmMetrics sharing', () => {
     await expect(getNfmMetrics()).rejects.toThrow('throttled');
     await expect(getNfmMetrics()).resolves.toEqual({});
     expect(reads()).toBe(2);
+  });
+
+  it('says an answer is kept from the first one until 30 s later, without asking itself', async () => {
+    expect(isNfmMetricsCached(60)).toBe(false);
+    expect(cwMock.calls()).toHaveLength(0);
+
+    await getNfmMetrics(60);
+    const calls = cwMock.calls().length;
+    expect(isNfmMetricsCached(60)).toBe(true);
+    expect(isNfmMetricsCached(180)).toBe(false); // another window is another answer
+    vi.setSystemTime(now + 29_999);
+    expect(isNfmMetricsCached(60)).toBe(true);
+    vi.setSystemTime(now + 30_000);
+    expect(isNfmMetricsCached(60)).toBe(false);
+    expect(cwMock.calls()).toHaveLength(calls);
+  });
+
+  it('does not call a request in flight or a failed one kept', async () => {
+    cwMock.on(GetMetricDataCommand).rejectsOnce(new Error('throttled')).resolves({ MetricDataResults: [] });
+    const failing = getNfmMetrics(60);
+    expect(isNfmMetricsCached(60)).toBe(false);
+    await expect(failing).rejects.toThrow('throttled');
+    expect(isNfmMetricsCached(60)).toBe(false);
+
+    const pending = getNfmMetrics(60);
+    expect(isNfmMetricsCached(60)).toBe(false);
+    await pending;
+    expect(isNfmMetricsCached(60)).toBe(true);
   });
 
   it('gives each caller its own copy', async () => {
