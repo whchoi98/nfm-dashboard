@@ -35,8 +35,9 @@ function Home() {
   const kpisFailed = kpis.error !== null;
   const neverCollected = !status.error && status.data !== null && status.data.cycleTs === null;
 
+  // The bottom padding lets the last card scroll clear of the chat button (and the bottom tabs).
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 pb-[calc(3rem+env(safe-area-inset-bottom))] lg:pb-20">
       <Heading />
       <PageIntro page="overview" />
       <ViewTabs view={view} onSelect={setView} />
