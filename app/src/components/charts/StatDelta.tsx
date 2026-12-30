@@ -1,9 +1,8 @@
 'use client';
 
-import { useMemo } from 'react';
-import { Line, LineChart, ResponsiveContainer } from 'recharts';
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
+import ZtdSparkline from './ztd/ZtdSparkline';
 
 export type StatStatus = keyof typeof STATUS;
 export type StatTrend = 'up' | 'down' | 'flat';
@@ -50,7 +49,6 @@ export default function StatDelta({
     trend ?? (deltaPct == null || deltaPct === 0 ? 'flat' : deltaPct > 0 ? 'up' : 'down');
   const TrendIcon = TREND_ICONS[effectiveTrend];
   const sparkColor = status ? STATUS[status] : SERIES_COLORS[0];
-  const sparkRows = useMemo(() => (spark ?? []).map((v, i) => ({ i, v })), [spark]);
 
   return (
     <div
@@ -86,22 +84,7 @@ export default function StatDelta({
             </span>
           ) : null}
         </div>
-        {sparkRows.length > 1 ? (
-          <div className="h-10 w-24" aria-hidden>
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={sparkRows} margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
-                <Line
-                  type="monotone"
-                  dataKey="v"
-                  stroke={sparkColor}
-                  strokeWidth={2}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        ) : null}
+        {spark ? <ZtdSparkline values={spark} color={sparkColor} /> : null}
       </div>
     </div>
   );

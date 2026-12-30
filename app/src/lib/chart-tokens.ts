@@ -100,3 +100,15 @@ export const CHROME = {
   },
   focus: TOKENS.chartViolet,
 } as const;
+
+/** The card background charts sit on: `bg-surface`, and `dark:bg-white/5` composited over `ink`. */
+export const CARD_BG = { light: TOKENS.surface, dark: '#272727' } as const;
+
+/**
+ * ztd-charts minimal theme tokens replaced for CARD_BG. The stock `neutral` grays are below 3:1
+ * on it, so they are darkened (light) or lightened (dark) just past that bar.
+ */
+export const ZTD_OVERRIDES: Record<'light' | 'dark', { panel: string; neutral: string; dim: string }> = {
+  light: { panel: CARD_BG.light, neutral: '#86909E', dim: '#87919E' },
+  dark: { panel: CARD_BG.dark, neutral: '#6A727D', dim: '#6B7480' },
+};

@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Lang } from '@/lib/i18n/lang';
 import { ThemeProvider } from '@/lib/theme/ThemeContext';
+import ZtdProvider from '@/components/charts/ztd/ZtdProvider';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import MobileTabs from './MobileTabs';
@@ -20,7 +21,9 @@ export default function AppShell({ children, initialLang }: {
   if (pathname === '/chat-popup') {
     return (
       <LanguageProvider initialLang={initialLang}>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <ZtdProvider>{children}</ZtdProvider>
+        </ThemeProvider>
       </LanguageProvider>
     );
   }
@@ -28,16 +31,18 @@ export default function AppShell({ children, initialLang }: {
   return (
     <LanguageProvider initialLang={initialLang}>
       <ThemeProvider>
-        <div className="flex min-h-screen">
-          <Sidebar />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <Topbar />
-            <main className="w-full flex-1 p-4 pb-20 lg:pb-4">{children}</main>
+        <ZtdProvider>
+          <div className="flex min-h-screen">
+            <Sidebar />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <Topbar />
+              <main className="w-full flex-1 p-4 pb-20 lg:pb-4">{children}</main>
+            </div>
+            <MobileTabs />
+            {/* /login is unauthenticated — /api/ai calls would just 401 there. */}
+            {pathname !== '/login' && <FloatingChat />}
           </div>
-          <MobileTabs />
-          {/* /login is unauthenticated — /api/ai calls would just 401 there. */}
-          {pathname !== '/login' && <FloatingChat />}
-        </div>
+        </ZtdProvider>
       </ThemeProvider>
     </LanguageProvider>
   );
