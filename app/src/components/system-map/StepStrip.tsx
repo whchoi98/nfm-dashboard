@@ -5,11 +5,11 @@ import { Pause, Play } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { FLOWS, type FlowId } from '@/lib/system-map/map';
 import type { MapView } from '@/lib/system-map/state';
-import { StateLabel, textOf } from './segment';
+import { StateLabel, namesState, textOf } from './segment';
 
 const PLAY_MS = 2600;
 
-/** Give it `key={flow}`, so that playback ends with the flow. `onSelect` has to be stable while playing. */
+/** Give it a key of the flow and its request, so that a new one ends the playback. `onSelect` has to be stable while playing. */
 export function StepStrip({ flow, view, step, onSelect }: {
   flow: FlowId; view: MapView; step: string; onSelect: (id: string) => void;
 }) {
@@ -69,9 +69,9 @@ export function StepStrip({ flow, view, step, onSelect }: {
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
                   <span className="text-ink/60 tabular-nums dark:text-white/60">{i + 1}</span>
                   <span>{t(s.labelKey)}</span>
-                  {state === 'ok' ? null : <StateLabel state={state} />}
+                  {namesState(view.steps[s.id]) ? <StateLabel state={state} /> : null}
                 </span>
-                {value ? <span className="text-sm tabular-nums">{textOf(t, value)}</span> : null}
+                {value ? <span className="text-sm tabular-nums [overflow-wrap:anywhere]">{textOf(t, value)}</span> : null}
                 {note ? <span className="text-xs text-ink/70 dark:text-white/70">{textOf(t, note)}</span> : null}
               </button>
             </li>

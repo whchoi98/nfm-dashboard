@@ -26,7 +26,7 @@ const rows = () => screen.getAllByRole('row').slice(1).map((r) =>
 
 describe('StepDetail', () => {
   it('the detail of a step shows its text, its values, where they come from and when they were read', () => {
-    show(<StepDetail flow="collect" view={collectState(payload, false)} step="archive" checkedAt={CHECKED} />);
+    show(<StepDetail flow="collect" view={collectState(payload, false)} step="archive" at={CHECKED} />);
     const detail = screen.getByTestId('step-detail');
     expect(within(detail).getByRole('heading').textContent).toBe('4. 보관');
     expect(detail.textContent).toContain('변환 Lambda가 DynamoDB의 변경을 Firehose로 보내고');
@@ -43,7 +43,7 @@ describe('StepDetail', () => {
 
   it('shows the note of a step, and no time when nothing was read', () => {
     const late = { ...payload, collect: { ...payload.collect, ageSeconds: 1500 } };
-    show(<StepDetail flow="collect" view={collectState(late, false)} step="query" checkedAt={null} />, 'en');
+    show(<StepDetail flow="collect" view={collectState(late, false)} step="query" at={null} />, 'en');
     const text = screen.getByTestId('step-detail').textContent!;
     expect(text).toContain('Not available');
     expect(text).toContain('60/60, 332 rows');

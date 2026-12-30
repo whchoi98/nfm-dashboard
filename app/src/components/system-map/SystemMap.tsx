@@ -22,9 +22,6 @@ const ICONS: Record<NodeId, LucideIcon> = {
 };
 const STATUS_ICONS = { warn: TriangleAlert, danger: OctagonAlert };
 
-/** The steps that bring something back: their lines run against the request direction. */
-const BACKWARDS = new Set(['respond', 'answer']);
-
 const PAD = 10;
 const ARROW = 8;
 
@@ -114,14 +111,15 @@ export function SystemMap({ flow, view, step }: { flow: FlowId; view: MapView; s
   const selected = steps.find((s) => s.id === step);
   const active = steps.find((s) => view.steps[s.id].state === 'active');
 
-  // Where the drawing is wider than its box, bring the step into view.
+  // Where the drawing is wider than its box, bring the step into view, from its first value on.
   const box = useRef<HTMLDivElement>(null);
-  const shown = selected ?? steps[0];
+  const shown = selected ?? active ?? steps[0];
+  const parts = NODES.filter((n) => shown.nodes.includes(n.id));
+  const valued = parts.filter((n) => view.nodes[n.id].value !== null);
+  const left = Math.min(...(valued.length ? valued : parts).map((n) => n.x));
   useEffect(() => {
-    if (!box.current) return;
-    const left = Math.min(...NODES.filter((n) => shown.nodes.includes(n.id)).map((n) => n.x));
-    box.current.scrollLeft = (left / VIEW_BOX.width) * box.current.scrollWidth - 8;
-  }, [shown]);
+    if (box.current) box.current.scrollLeft = (left / VIEW_BOX.width) * box.current.scrollWidth - 8;
+  }, [shown, left]);
 
   const edges = EDGES.map((edge) => {
     const state: SegmentState = view.edges[edge.id];
@@ -130,7 +128,7 @@ export function SystemMap({ flow, view, step }: { flow: FlowId; view: MapView; s
     return {
       edge, state, mover,
       faint: !mover && (state === 'unused' || selected !== undefined),
-      points: mover && BACKWARDS.has(mover.id) ? [...edge.points].reverse() : edge.points,
+      points: mover?.backwards ? [...edge.points].reverse() : edge.points,
     };
   });
   const lines = (list: typeof edges) => list.map(({ edge, state, mover, points }) => (
@@ -147,9 +145,10 @@ export function SystemMap({ flow, view, step }: { flow: FlowId; view: MapView; s
     </g>
   ));
 
-  // Drawn at 0.8 to 1.2 times its size on a desktop. Below that it keeps its full size and scrolls.
+  // Drawn at 0.92 to 1.2 times its size on a desktop, so that values have 11 px or more. In a
+  // narrower box, and at its full size below `lg`, it scrolls.
   return (
-    <div ref={box} className="overflow-x-auto">
+    <div ref={box} role="group" aria-label={t('system.map.box')} tabIndex={0} className="overflow-x-auto">
       <svg
         role="img"
         aria-label={t('system.map.summary', {
@@ -157,7 +156,7 @@ export function SystemMap({ flow, view, step }: { flow: FlowId; view: MapView; s
           steps: steps.map((s) => `${t(s.labelKey)}: ${stepSummary(t, view.steps[s.id])}`).join('; '),
         })}
         viewBox={`0 0 ${VIEW_BOX.width} ${VIEW_BOX.height}`}
-        className="mx-auto block h-auto w-full min-w-[1188px] max-w-[1426px] text-ink lg:min-w-[960px] dark:text-white"
+        className="mx-auto block h-auto w-full min-w-[1188px] max-w-[1426px] text-ink lg:min-w-[1090px] dark:text-white"
       >
         {edges.map(({ edge, state, faint }) => {
           const status = STATE_STATUS[state];

@@ -5,7 +5,7 @@ import { clockTime } from '@/lib/format';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import { requestRefresh } from '@/lib/refresh-bus';
 import { FLOWS } from '@/lib/system-map/map';
-import type { SystemPayload } from '@/lib/system-map/state';
+import type { SystemPayload, TracePayload } from '@/lib/system-map/state';
 import SystemPage from './page';
 
 const CYCLE = '2026-12-30T03:05:00Z';
@@ -18,10 +18,22 @@ const payload = (collect: Partial<SystemPayload['collect']> = {}): SystemPayload
   archive: { errors: 0, iteratorAgeMs: 3000, incomingRecords: 664, freshnessSeconds: 330 },
 });
 
+const trace: TracePayload = {
+  serverMs: 240, dynamodb: { ok: true, ms: 31, cached: false }, cloudwatch: { ok: true, ms: 220, cached: false },
+};
+/** The answer to an AI question, which stays open until the test closes it. */
+let answer: ReadableStreamDefaultController<Uint8Array>;
+
 let reply: () => Response | Promise<Response>;
-const fetchMock = vi.fn(async (_url: string) => reply());
+const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => {
+  if (url === '/api/system/trace') return Response.json(trace);
+  if (url === '/api/ai') return new Response(new ReadableStream<Uint8Array>({ start: (c) => { answer = c; } }));
+  return reply();
+});
 
 beforeEach(() => {
+  sessionStorage.clear();
+  localStorage.clear();
   reply = () => Response.json(payload());
   fetchMock.mockClear();
   vi.stubGlobal('fetch', fetchMock);
@@ -42,6 +54,13 @@ const node = (id: string) => map().querySelector<SVGGElement>(`[data-node="${id}
 const dimmed = () => [...map().querySelectorAll('[data-dimmed]')].map((n) => n.getAttribute('data-node')).filter(Boolean);
 const steps = () => within(screen.getByRole('list', { name: '단계' })).getAllByRole('button');
 const current = () => steps().filter((b) => b.getAttribute('aria-current') === 'step').map((b) => b.textContent);
+const press = async (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name }));
+  await act(async () => {});
+};
+const hear = (event: string, data: unknown) => act(async () => {
+  answer.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+});
 const tab = (name: string) => screen.getByRole('tab', { name });
 const collectNodes = [...new Set(FLOWS.collect.steps.flatMap((s) => s.nodes))];
 
@@ -179,6 +198,78 @@ describe('/system', () => {
     fireEvent.click(tab('AI 질문'));
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(current()).toEqual([expect.stringContaining('전송')]);
+    expect(screen.getByRole('button', { name: '재생' })).toBeTruthy();
+  });
+
+  it('leaving the page aborts the question; switching the flow does not', async () => {
+    const { unmount } = await open();
+    fireEvent.click(tab('AI 질문'));
+    await press('질문 보내기');
+    const { signal } = fetchMock.mock.calls.find(([url]) => url === '/api/ai')![1]!;
+    fireEvent.click(tab('화면 조회'));
+    expect(node('app').getAttribute('data-state')).toBe('idle');
+    expect(screen.queryByRole('button', { name: '질문 보내기' })).toBeNull();
+    await hear('status', { stage: 'connecting' });
+    expect(signal!.aborted).toBe(false);
+
+    fireEvent.click(tab('AI 질문'));
+    expect(node('gateway').getAttribute('data-state')).toBe('active');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '질문 보내기' }).disabled).toBe(true);
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/ai')).toHaveLength(1);
+    unmount();
+    expect(signal!.aborted).toBe(true);
+  });
+
+  it('the question is not written to the chat history', async () => {
+    await open();
+    fireEvent.click(tab('AI 질문'));
+    await press('질문 보내기');
+    await hear('chunk', { delta: '가' });
+    await hear('done', { content: '가', elapsedMs: 900, model: 'test-model', usedTools: [] });
+    expect(screen.getByText('test-model')).toBeTruthy();
+    expect(sessionStorage).toHaveLength(0);
+    expect(localStorage).toHaveLength(0);
+  });
+
+  it('a page load stays when the flow changes and tells when it was sent', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-30T03:10:00Z') });
+    await open();
+    fireEvent.click(tab('화면 조회'));
+    const detail = () => screen.getByTestId('step-detail').textContent;
+    expect(detail()).not.toContain('보낸 시각');
+    await press('요청 보내기');
+    fireEvent.click(tab('수집'));
+    expect(node('collector').textContent).toContain('3분 전');
+    await act(() => vi.advanceTimersByTimeAsync(600_000));
+    fireEvent.click(tab('화면 조회'));
+    expect(node('dynamodb').textContent).toContain('31 ms');
+    expect(detail()).toContain(`보낸 시각${clockTime('2026-12-30T03:10:00Z')}`);
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/system/trace')).toHaveLength(1);
+  });
+
+  it('a new request shows the whole flow again', async () => {
+    await open();
+    for (const [flow, send] of [['화면 조회', '요청 보내기'], ['AI 질문', '질문 보내기']]) {
+      fireEvent.click(tab(flow));
+      fireEvent.click(steps()[2]);
+      expect(dimmed().length).toBeGreaterThan(0);
+      await press(send);
+      expect(dimmed()).toEqual([]);
+    }
+    // A step chosen while the answer comes in stays chosen.
+    fireEvent.click(steps()[2]);
+    await hear('status', { stage: 'connecting' });
+    expect(current()).toEqual([expect.stringContaining('추론')]);
+  });
+
+  it('a new request ends the playback, which would dim it again', async () => {
+    vi.useFakeTimers();
+    await open();
+    fireEvent.click(tab('AI 질문'));
+    fireEvent.click(screen.getByRole('button', { name: '재생' }));
+    await press('질문 보내기');
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(dimmed()).toEqual([]);
     expect(screen.getByRole('button', { name: '재생' })).toBeTruthy();
   });
 });

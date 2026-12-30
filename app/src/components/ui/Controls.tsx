@@ -30,6 +30,24 @@ export function Card({
   );
 }
 
+/** The one action of a card or a page. Disabled it stays readable. */
+export function PrimaryButton({ onClick, disabled, children }: {
+  onClick: () => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="min-h-9 rounded-lg bg-ink px-4 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 dark:bg-white dark:text-ink"
+    >
+      {children}
+    </button>
+  );
+}
+
 const fieldCls =
   'h-9 max-w-full rounded-lg border border-black/10 bg-white px-2.5 text-xs text-ink outline-none focus:border-chartViolet dark:border-white/15 dark:bg-ink dark:text-white';
 

@@ -10,9 +10,9 @@ import { StateLabel, nodeName, textOf } from './segment';
 const sourceKey = (flow: FlowId, step: string) =>
   `system.source.${flow !== 'collect' ? flow : step === 'archive' ? 'metrics' : 'record'}`;
 
-/** `checkedAt`: when the values were read; null while there are none. */
-export function StepDetail({ flow, view, step, checkedAt }: {
-  flow: FlowId; view: MapView; step: string; checkedAt: string | null;
+/** `at`: when the collection was read or the request was sent; null while there is no answer or request. */
+export function StepDetail({ flow, view, step, at }: {
+  flow: FlowId; view: MapView; step: string; at: string | null;
 }) {
   const { t } = useLanguage();
   const { steps } = FLOWS[flow];
@@ -27,7 +27,7 @@ export function StepDetail({ flow, view, step, checkedAt }: {
       return text ? [[nodeName(t, id), text]] : [];
     }),
     [t('system.detail.source'), t(sourceKey(flow, step))],
-    ...(checkedAt ? [[t('system.detail.checkedAt'), clockTime(checkedAt)] as [string, string]] : []),
+    ...(at ? [[t(flow === 'collect' ? 'system.detail.checkedAt' : 'system.detail.sentAt'), clockTime(at)] as [string, string]] : []),
   ];
 
   return (

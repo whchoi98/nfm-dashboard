@@ -1,0 +1,125 @@
+'use client';
+// Sends one prepared question to the AI and records what the server reports about it. The page
+// holds the events, so that the drawing can follow them. The answer is not kept anywhere.
+import { useEffect, useRef, useState } from 'react';
+import { Card, PrimaryButton } from '@/components/ui/Controls';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { askState, seconds, toolName, type AskEvent } from '@/lib/system-map/state';
+import { sendSse, type SseRequest } from '@/lib/use-sse';
+import { StateLabel, textOf } from './segment';
+
+/** Two that need tools, of different targets, and one that the model answers by itself. */
+const QUESTION_KEYS = ['retransmissions', 'monitors', 'concept'].map((q) => `system.ask.question.${q}`);
+
+type Failure = Extract<AskEvent, { type: 'error' }>['reason'];
+// The messages that sendSse makes itself; any other one comes from the server or the network.
+const REASONS: Record<string, Failure> = { unauthorized: 'auth', 'stream ended': 'cut' };
+const FAILURE_KEYS: Record<Failure, string> = {
+  auth: 'chat.errAuth', cut: 'system.ask.cut', server: 'chat.errGeneric',
+};
+
+/** Unmounting it aborts the question, so the page only hides it while another flow is shown. */
+export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (events: AskEvent[]) => void }) {
+  const { t, lang } = useLanguage();
+  const [question, setQuestion] = useState(QUESTION_KEYS[0]);
+  const request = useRef<SseRequest | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  const last = events.at(-1);
+  const running = last !== undefined && last.type !== 'done' && last.type !== 'error';
+
+  const send = () => {
+    const start = performance.now();
+    const at = () => Math.round(performance.now() - start);
+    let heard: AskEvent[] = [];
+    const add = (event: AskEvent) => {
+      heard = [...heard, event];
+      onChange(heard);
+    };
+    add({ type: 'sent', at: 0 });
+    request.current = sendSse('/api/ai', { messages: [{ role: 'user', content: t(question) }], lang }, {
+      onStatus: ({ stage }) => add({ type: 'status', stage, at: at() }),
+      onToolsReady: ({ count, ms }) => add({ type: 'tools_ready', count, ms, at: at() }),
+      onToolEnd: ({ name, ok, ms }) => add({ type: 'tool_end', name, ok, ms, at: at() }),
+      onChunk: () => {
+        if (heard.at(-1)?.type !== 'chunk') add({ type: 'chunk', at: at() });
+      },
+      onDone: ({ elapsedMs, model, usedTools = [] }) => add({ type: 'done', elapsedMs, model, usedTools, at: at() }),
+      onError: ({ message }) => add({ type: 'error', reason: REASONS[message] ?? 'server', at: at() }),
+    });
+  };
+
+  const message = last === undefined ? 'system.ask.hint'
+    : last.type === 'done' ? 'system.ask.done'
+    : last.type === 'error' ? FAILURE_KEYS[last.reason]
+    : 'system.waiting';
+
+  return (
+    <Card>
+      <fieldset disabled={running} className="mb-3">
+        <legend className="mb-1.5 text-xs font-medium text-ink/70 dark:text-white/70">{t('system.ask.questions')}</legend>
+        <div className="flex flex-col gap-x-6 gap-y-2 lg:flex-row lg:flex-wrap">
+          {QUESTION_KEYS.map((key) => (
+            <label key={key} className="flex items-baseline gap-2 text-sm">
+              <input
+                type="radio" name="system-ask-question" checked={key === question} onChange={() => setQuestion(key)}
+                className="translate-y-0.5 accent-ink dark:accent-white dark:[color-scheme:dark]"
+              />
+              {t(key)}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <PrimaryButton onClick={send} disabled={running}>{t('system.ask.send')}</PrimaryButton>
+        <p className="text-sm font-medium">{t('system.ask.cost')}</p>
+        <p role="status" className="text-sm">{t(message)}</p>
+      </div>
+    </Card>
+  );
+}
+
+/** What happened to the question, in order, and the figures of the finished answer. Nothing before a question. */
+export function AskLog({ events }: { events: AskEvent[] }) {
+  const { t } = useLanguage();
+  const last = events.at(-1);
+  if (last === undefined) return null;
+  const facts = last.type === 'done' ? [
+    [t('system.ask.total'), `${t('system.v.seconds', { s: seconds(last.elapsedMs) })}, ${t('system.ask.followups')}`],
+    [t('system.ask.model'), last.model],
+    [t('chat.usedTools'), last.usedTools.map((name) => toolName(name).name).join(', ') || t('system.ask.noTools')],
+  ] : [];
+
+  return (
+    <Card title={t('system.ask.log')}>
+      <div role="log" aria-label={t('system.ask.log')}>
+        <ol className="flex flex-col gap-1.5 text-sm tabular-nums">
+          {askState(events).log.map(({ at, text, ok, ms }, i) => (
+            <li key={i} className="flex items-baseline gap-2 sm:gap-3">
+              <span className="w-11 shrink-0 text-right text-ink/70 dark:text-white/70">
+                {t('system.v.seconds', { s: seconds(at) })}
+              </span>
+              {/* A long tool name keeps its line and the duration goes below it. */}
+              <span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-3">
+                <span className="min-w-0 [overflow-wrap:anywhere]">{textOf(t, text)}</span>
+                {ms === null ? null : <span>{t('system.v.ms', { ms })}</span>}
+              </span>
+              <span className="w-18 shrink-0"><StateLabel state={ok === null ? 'active' : ok ? 'ok' : 'failed'} /></span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      {facts.length ? (
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-black/10 pt-3 text-sm dark:border-white/15">
+          {facts.map(([term, text]) => (
+            <div key={term} className="contents">
+              <dt className="text-ink/60 dark:text-white/60">{term}</dt>
+              <dd className="tabular-nums [overflow-wrap:anywhere]">{text}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      <p className="mt-3 text-xs text-ink/70 dark:text-white/70">{t('system.ask.log.basis')}</p>
+    </Card>
+  );
+}

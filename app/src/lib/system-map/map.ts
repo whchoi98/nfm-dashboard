@@ -15,7 +15,11 @@ export type EdgeId =
 export interface MapNode { id: NodeId; labelKey: string; x: number; y: number; w: number; h: number }
 /** points: the polyline from the border of `from` to the border of `to`. */
 export interface MapEdge { id: EdgeId; from: NodeId; to: NodeId; points: [number, number][] }
-export interface MapStep { id: string; labelKey: string; bodyKey: string; nodes: NodeId[]; edges: EdgeId[] }
+export interface MapStep {
+  id: string; labelKey: string; bodyKey: string; nodes: NodeId[]; edges: EdgeId[];
+  /** It brings something back: its lines run against the request direction. */
+  backwards: boolean;
+}
 export interface MapFlow { id: FlowId; labelKey: string; steps: MapStep[]; optional: NodeId[] }
 
 export const LABEL_PX = 14;
@@ -97,8 +101,8 @@ export const EDGES: readonly MapEdge[] = [
   edge('collector', 'dynamodb', [728, mid(4) + 10], [760, mid(4) + 10]),
 ];
 
-const step = (flow: FlowId, id: string, nodes: NodeId[], edges: EdgeId[]): MapStep =>
-  ({ id, labelKey: `system.step.${flow}.${id}`, bodyKey: `system.stepBody.${flow}.${id}`, nodes, edges });
+const step = (flow: FlowId, id: string, nodes: NodeId[], edges: EdgeId[], backwards = false): MapStep =>
+  ({ id, labelKey: `system.step.${flow}.${id}`, bodyKey: `system.stepBody.${flow}.${id}`, nodes, edges, backwards });
 const flow = (id: FlowId, steps: MapStep[], optional: NodeId[] = []): MapFlow =>
   ({ id, labelKey: `system.flow.${id}`, steps, optional });
 
@@ -118,7 +122,7 @@ export const FLOWS: Record<FlowId, MapFlow> = {
     step('trace', 'connect', REQUEST_NODES, REQUEST_EDGES),
     step('trace', 'cache', ['app'], []),
     step('trace', 'read', ['app', 'dynamodb', 'cloudwatch'], ['app-dynamodb', 'app-cloudwatch']),
-    step('trace', 'respond', REQUEST_NODES, REQUEST_EDGES),
+    step('trace', 'respond', REQUEST_NODES, REQUEST_EDGES, true),
   ], ['cognito', 'athena']),
   ask: flow('ask', [
     step('ask', 'send', REQUEST_NODES, REQUEST_EDGES),
@@ -126,6 +130,6 @@ export const FLOWS: Record<FlowId, MapFlow> = {
     step('ask', 'think', ['app', 'bedrock'], ['app-bedrock']),
     step('ask', 'tool', ['app', 'gateway', 'toolNetwork', 'toolNfm', 'toolDdb'],
       ['app-gateway', 'gateway-toolNetwork', 'gateway-toolNfm', 'gateway-toolDdb']),
-    step('ask', 'answer', ['bedrock', 'app', 'alb', 'cloudfront', 'browser'], ['app-bedrock', ...REQUEST_EDGES]),
+    step('ask', 'answer', ['bedrock', 'app', 'alb', 'cloudfront', 'browser'], ['app-bedrock', ...REQUEST_EDGES], true),
   ]),
 };

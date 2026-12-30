@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { STATUS } from '@/lib/chart-tokens';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
-import { EDGES, FLOWS, type FlowId } from '@/lib/system-map/map';
+import { EDGES, FLOWS, NODES, VIEW_BOX, type FlowId } from '@/lib/system-map/map';
 import { askState, collectState, traceState, type MapView, type SystemPayload } from '@/lib/system-map/state';
 import { SystemMap } from './SystemMap';
 
@@ -23,7 +23,10 @@ const traceDone = traceState({
   server: { serverMs: 240, dynamodb: { ok: true, ms: 31, cached: false }, cloudwatch: { ok: true, ms: 220, cached: false } },
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 const draw = (flow: FlowId, view: MapView, step: string | null = null, lang: 'ko' | 'en' = 'ko') => {
   render(<LanguageProvider initialLang={lang}><SystemMap flow={flow} view={view} step={step} /></LanguageProvider>);
   return screen.getByRole('img');
@@ -144,6 +147,38 @@ describe('SystemMap', () => {
     draw('ask', askState([{ at: 0, type: 'sent' }, { at: 900, type: 'chunk' }]));
     expect(moving().sort()).toEqual([...FLOWS.ask.steps[4].edges].sort());
     for (const id of FLOWS.ask.steps[4].edges) expect(ends(id), id).toEqual(backwards(id));
+  });
+
+  it('the scroll box can be focused and has a name in both languages', () => {
+    for (const [lang, name] of [['ko', '시스템 구조 그림'], ['en', 'System map drawing']] as const) {
+      const box = draw('collect', collectState(payload(), false), null, lang).parentElement!;
+      expect(screen.getByRole('group', { name })).toBe(box);
+      expect(box.tabIndex).toBe(0);
+      cleanup();
+    }
+  });
+
+  it('scrolls to the first part of the step that has a value, or else to its first part', () => {
+    // jsdom has no layout: the drawing is as wide as its view box, so 1 px is one unit.
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(VIEW_BOX.width);
+    const ui = (flow: FlowId, view: MapView, step: string | null) =>
+      <LanguageProvider><SystemMap flow={flow} view={view} step={step} /></LanguageProvider>;
+    const at = (id: string) => NODES.find((n) => n.id === id)!.x - 8;
+    const known = collectState(payload(), false);
+    const { rerender } = render(ui('collect', known, 'query'));
+    const box = screen.getByRole('img').parentElement!;
+    // Not the NFM agent, which never has one.
+    expect(box.scrollLeft).toBe(at('nfm'));
+    // The same place again after a poll does not undo what the visitor scrolled by hand.
+    box.scrollLeft = 20;
+    rerender(ui('collect', collectState(payload(), false), 'query'));
+    expect(box.scrollLeft).toBe(20);
+    rerender(ui('collect', collectState(null, true), 'query'));
+    expect(box.scrollLeft).toBe(at('nfmAgent'));
+
+    // Without a chosen step it follows what is under way.
+    rerender(ui('ask', askState([{ at: 0, type: 'sent' }, { at: 20, type: 'status', stage: 'connecting' }]), null));
+    expect(box.scrollLeft).toBe(at('gateway'));
   });
 
   it('with prefers-reduced-motion nothing moves', () => {

@@ -128,6 +128,11 @@ describe('system map', () => {
     }
   });
 
+  it('only the steps that bring something back run against the request direction', () => {
+    const backwards = Object.values(FLOWS).flatMap((f) => f.steps.filter((s) => s.backwards).map((s) => `${f.id}.${s.id}`));
+    expect(backwards).toEqual(['trace.respond', 'ask.answer']);
+  });
+
   it.each(['ko', 'en'] as const)('every name and explanation is translated in %s', (lang) => {
     const keys = [
       ...NODES.map((n) => n.labelKey),

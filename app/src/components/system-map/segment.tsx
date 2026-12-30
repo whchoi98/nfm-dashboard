@@ -12,9 +12,13 @@ export const nodeName = (t: T, id: NodeId) => t(LABEL_KEYS.get(id)!);
 export const textOf = (t: T, text: SegmentText | null) => (text ? t(text.key, text.vars) : null);
 export const stateWord = (t: T, state: SegmentState) => t(`system.state.${state}`);
 
-/** A step in one line: its state, its value and its note. A value alone says that the step is in order. */
-export const stepSummary = (t: T, { state, value, note }: StepView) =>
-  [state === 'ok' && value ? null : stateWord(t, state), textOf(t, value), textOf(t, note)].filter(Boolean).join(', ');
+/** Whether a step has to name its state: a value alone says that it is in order. */
+export const namesState = ({ state, value }: StepView) => state !== 'ok' || value === null;
+
+/** A step in one line: its state, its value and its note. */
+export const stepSummary = (t: T, step: StepView) =>
+  [namesState(step) ? stateWord(t, step.state) : null, textOf(t, step.value), textOf(t, step.note)]
+    .filter(Boolean).join(', ');
 
 /** The STATUS color of the states that have one; words, borders and lines tell the others apart. */
 export const STATE_STATUS: Partial<Record<SegmentState, 'warn' | 'danger'>> = { delayed: 'warn', failed: 'danger' };

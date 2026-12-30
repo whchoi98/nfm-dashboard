@@ -23,7 +23,8 @@ export interface TracePayload {
   dynamodb: { ok: boolean; ms: number; cached: boolean };
   cloudwatch: { ok: boolean; ms: number; cached: boolean };
 }
-export type TraceInput = { status: 'idle' | 'running' | 'failed' }
+export type TraceInput = { status: 'idle' | 'running' }
+  | { status: 'failed'; reason?: 'auth' | 'timeout' } // where it is known
   | { status: 'done'; totalMs: number; pop: string | null; server: TracePayload };
 
 /** What the page heard about one question; `at` is milliseconds since it was sent. */
@@ -187,10 +188,13 @@ const TOOL_NODES: Record<string, 'toolNetwork' | 'toolNfm' | 'toolDdb'> = {
   'network-mcp-target': 'toolNetwork', 'nfm-mcp-target': 'toolNfm', 'ddb-mcp-target': 'toolDdb',
 };
 
-const toolName = (full: string) => {
+export const toolName = (full: string) => {
   const [first, ...rest] = full.split('___');
   return rest.length ? { node: TOOL_NODES[first], name: rest.join('___') } : { node: undefined, name: first };
 };
+
+/** Milliseconds as seconds with at most one decimal. */
+export const seconds = (ms: number) => Math.round(ms / 100) / 10;
 
 /** The AI question flow: the events of one question, replayed into what is under way now. */
 export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
@@ -201,7 +205,6 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
   const results = new Map<string, boolean>(); // the latest result of each tool, by its full name
   /** Failed while the latest result of any of these tools is a failure. */
   const resultOf = (tools: [string, boolean][]): SegmentState => (tools.every(([, ok]) => ok) ? 'ok' : 'failed');
-  const seconds = (ms: number) => Math.round(ms / 100) / 10;
 
   /** Replaces one state on every node, edge and step. */
   const replace = (from: SegmentState, to: SegmentState) => {
