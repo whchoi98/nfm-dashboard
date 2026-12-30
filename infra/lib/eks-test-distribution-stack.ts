@@ -1,7 +1,9 @@
 import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
-import { dashboardBehaviors, dashboardVpcOrigin, EksOrigin } from './dashboard-distribution';
+import {
+  dashboardBehaviors, dashboardVpcOrigin, EksOrigin, ORIGIN_VERIFY_SECRET_NAME,
+} from './dashboard-distribution';
 
 export interface EksTestDistributionStackProps extends cdk.StackProps {
   readonly eksOrigin: EksOrigin;
@@ -17,7 +19,7 @@ export class EksTestDistributionStack extends cdk.Stack {
     super(scope, id, props);
 
     // By name: the secret belongs to NfmDash-App and is only read here.
-    const originVerify = cdk.SecretValue.secretsManager('nfm-dashboard/origin-verify').unsafeUnwrap();
+    const originVerify = cdk.SecretValue.secretsManager(ORIGIN_VERIFY_SECRET_NAME).unsafeUnwrap();
     const distribution = new cloudfront.Distribution(this, 'Dist', {
       comment: 'nfm-dashboard EKS test (temporary, delete after the cutover)',
       ...dashboardBehaviors(dashboardVpcOrigin(props.eksOrigin, originVerify)) });

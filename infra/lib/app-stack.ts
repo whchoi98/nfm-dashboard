@@ -13,7 +13,9 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { appRuntimeStatements } from './app-permissions';
-import { dashboardBehaviors, dashboardVpcOrigin, EksOrigin } from './dashboard-distribution';
+import {
+  dashboardBehaviors, dashboardVpcOrigin, EksOrigin, ORIGIN_VERIFY_SECRET_NAME, originOptions,
+} from './dashboard-distribution';
 
 const VPC_ID = 'vpc-0dfa5610180dfa628'; // cc-on-bedrock-vpc (existing, reuse NAT)
 const CLOUDFRONT_ORIGIN_FACING_PL = 'pl-22a6434b'; // com.amazonaws.global.cloudfront.origin-facing
@@ -75,7 +77,7 @@ export class AppStack extends cdk.Stack {
 
     // ── Origin-verify shared secret (CloudFront ↔ middleware) ─────────────
     const originVerify = new secretsmanager.Secret(this, 'OriginVerify', {
-      secretName: 'nfm-dashboard/origin-verify',
+      secretName: ORIGIN_VERIFY_SECRET_NAME,
       description: 'X-Origin-Verify header shared between CloudFront and the app middleware',
       generateSecretString: { passwordLength: 48, excludePunctuation: true, includeSpace: false } });
 
@@ -86,8 +88,7 @@ export class AppStack extends cdk.Stack {
       ? dashboardVpcOrigin(props.eksOrigin, originVerifyValue)
       : new origins.HttpOrigin(alb.loadBalancerDnsName, {
         protocolPolicy: cloudfront.OriginProtocolPolicy.HTTP_ONLY,
-        readTimeout: cdk.Duration.seconds(60), keepaliveTimeout: cdk.Duration.seconds(60),
-        customHeaders: { 'X-Origin-Verify': originVerifyValue } });
+        ...originOptions(originVerifyValue) });
     const distribution = new cloudfront.Distribution(this, 'Dist', {
       comment: 'nfm-dashboard',
       ...dashboardBehaviors(origin),

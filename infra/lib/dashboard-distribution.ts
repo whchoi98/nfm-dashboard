@@ -9,12 +9,20 @@ export interface EksOrigin {
   readonly vpcOrigin: cloudfront.IVpcOrigin;
 }
 
+/** Secrets Manager secret holding the X-Origin-Verify value; NfmDash-App creates it. */
+export const ORIGIN_VERIFY_SECRET_NAME = 'nfm-dashboard/origin-verify';
+
+/** Timeouts and origin-verify header shared by the public ALB origin and the VPC origin. */
+export function originOptions(originVerify: string) {
+  return {
+    readTimeout: cdk.Duration.seconds(60), keepaliveTimeout: cdk.Duration.seconds(60),
+    customHeaders: { 'X-Origin-Verify': originVerify } };
+}
+
 /** The internal ALB behind the CloudFront VPC origin, with the same header and timeouts as the public one. */
 export function dashboardVpcOrigin(eks: EksOrigin, originVerify: string): cloudfront.IOrigin {
   return origins.VpcOrigin.withVpcOrigin(eks.vpcOrigin, {
-    domainName: eks.alb.loadBalancerDnsName,
-    readTimeout: cdk.Duration.seconds(60), keepaliveTimeout: cdk.Duration.seconds(60),
-    customHeaders: { 'X-Origin-Verify': originVerify } });
+    domainName: eks.alb.loadBalancerDnsName, ...originOptions(originVerify) });
 }
 
 /** Behaviors of the production distribution and of the temporary test distribution. */
