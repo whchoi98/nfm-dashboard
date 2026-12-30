@@ -6,7 +6,7 @@ NFM Dashboard의 계층별 구현 상세 문서 목록.
 <!-- AUTO-MANAGED:reference-index -->
 | Layer | Doc | Scope |
 |---|---|---|
-| Infrastructure | [infrastructure.md](infrastructure.md) | CloudFront + ALB + ECS Fargate runtime, image build/deploy, ops alarms |
+| Infrastructure | [infrastructure.md](infrastructure.md) | CloudFront + VPC origin + internal ALB + EKS pods, image build/deploy, ops alarms |
 | Data | [data.md](data.md) | DynamoDB tables (`nfm-dashboard-flows`/`-meta`), collector write / app read paths, CloudWatch metrics |
 | API | [api.md](api.md) | Next.js route handlers under `app/src/app/api/` |
 | IaC | [iac.md](iac.md) | CDK stacks NfmDash-Data / Onboarding / AgentCore / App / Ops / Dns |

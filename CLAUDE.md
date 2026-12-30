@@ -48,12 +48,13 @@ npm -w collector run test          # collector tests
 bash scripts/build-push.sh <sha>   # build + push container image to ECR
 cd infra && npx cdk deploy <Stack> --require-approval never -c imageTag=<sha>
 #   ALL cdk commands need -c imageTag; non-App stacks may use -c imageTag=unused
+bash scripts/deploy-eks.sh <sha>   # roll the image out to the production pods (--dry-run first)
 bash scripts/smoke.sh              # e2e smoke test
 ```
 
 <!-- AUTO-MANAGED:references -->
 ## Implementation References
-- [Infrastructure](docs/reference/infrastructure.md) — CloudFront + ALB + ECS Fargate runtime, image build/deploy
+- [Infrastructure](docs/reference/infrastructure.md) — CloudFront + VPC origin + internal ALB + EKS pods, image build/deploy
 - [Data](docs/reference/data.md) — DynamoDB single-table (flows/meta) + CloudWatch metrics
 - [API](docs/reference/api.md) — Next.js route handlers under `app/src/app/api/`
 - [IaC](docs/reference/iac.md) — CDK stacks in `infra/`

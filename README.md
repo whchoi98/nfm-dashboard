@@ -18,7 +18,7 @@ An AWS-native network observability dashboard with an AI chatbot and LLM diagnos
 NFM Dashboard is an AWS-native network observability dashboard built on CloudWatch Network Flow Monitor. It onboards NFM across the whole account/region (4 EKS clusters + standalone EC2), collects flow data every 5 minutes, and identifies EKS Pod-to-Pod communication in detail, including the traversed network path. It also ships an AI chatbot and LLM diagnosis powered by Bedrock and 27 MCP tools behind an AgentCore Gateway. The UI is organized as a grouped left-sidebar layout with at-a-glance overview summary cards, analytics ranges up to 7 days, and a History page that queries an S3/Parquet flow archive through Athena for arbitrary date ranges beyond the 7-day DynamoDB retention.
 
 - Account & Region: `<ACCOUNT_ID>` / `ap-northeast-2`
-- Live URL: https://dv4r4bnlhlpcx.cloudfront.net (Cognito login required — initial admin `admin@whchoi.net`)
+- Live URL: https://nfm.whchoi.net or https://dv4r4bnlhlpcx.cloudfront.net (Cognito login required — initial admin `admin@whchoi.net`)
 - LLM: `global.anthropic.claude-sonnet-5-6` (Bedrock cross-region global inference profile, fallback: `global.anthropic.claude-sonnet-5-5`)
 
 ### Architecture
@@ -27,13 +27,15 @@ NFM Dashboard is an AWS-native network observability dashboard built on CloudWat
 User (desktop / iPhone)
    │ HTTPS
    ▼
-CloudFront (E2H1U7CDVRIL9Q, *.cloudfront.net)
+CloudFront (E2H1U7CDVRIL9Q, nfm.whchoi.net and *.cloudfront.net)
    │  X-Origin-Verify custom header (validated in Next.js middleware)
-   │  ALB SG ingress allows only the CloudFront origin-facing prefix list pl-22a6434b
    ▼
-ALB (internet-facing, public subnets)
-   ▼ :3000 (app SG accepts ingress only from the ALB SG)
-ECS Fargate (arm64, private subnets, cc-on-bedrock-vpc vpc-0dfa5610180dfa628)
+CloudFront VPC origin
+   │  ALB SG ingress allows port 80 only from the CloudFront VPC origin SG
+   ▼
+ALB (internal, icn-vpc-01)
+   ▼ :3000 (node SG accepts it only from the ALB SG)
+EKS pods ×2 (arm64, cluster icn-eks-01, k8s/nfm-dashboard.yaml)
  └─ Next.js 16 full stack (7 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
      ├─ /api/overview /flows /topology /paths /insights /agents   ← DynamoDB · CloudWatch reads
      ├─ /api/ai        ← agent loop: Bedrock ConverseStream + nfm-gateway (MCP, SigV4) [SSE]
@@ -144,6 +146,8 @@ bash scripts/build-push.sh "$TAG"   # → prints "Pushed image tag: <sha>"
 npx -w infra cdk deploy NfmDash-App -c imageTag=$TAG --require-approval never
 ```
 
+CloudFront serves the EKS pods. They need the `NfmDash-Eks` stack and the manifest in `k8s/`; a new account follows the [EKS cutover runbook](docs/runbooks/eks-cutover.md).
+
 **6. Operations alarm stack** (3 CloudWatch alarms + SNS)
 
 ```bash
@@ -167,12 +171,12 @@ bash scripts/smoke.sh
 
 ## Configuration
 
-Container (ECS Task) environment variables — **injected automatically by the NfmDash-App stack at deploy time** (no manual setup required):
+Container environment variables — **filled in by `scripts/deploy-eks.sh` from the stack outputs** (`k8s/nfm-dashboard.yaml`; no manual setup required). The ECS task, which still runs without user traffic, gets the same values from the NfmDash-App stack:
 
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `NODE_ENV` | Production build mode | `production` |
-| `AUTH_DISABLED` | Present only when the `authDisabled` CDK context is on — disables the Cognito session gate (origin-verify stays; ADR-005) | absent (auth enforced) |
+| `AUTH_DISABLED` | Present only when the `authDisabled` CDK context is on — disables the Cognito session gate (origin-verify stays; ADR-005). ECS task only: the pods do not have it | absent (auth enforced) |
 | `AWS_REGION` | AWS SDK region | `ap-northeast-2` |
 | `APP_URL` | OAuth redirect_uri and absolute URL assembly | CloudFront distribution URL |
 | `COGNITO_USER_POOL_ID` | JWT verification (`aws-jwt-verify`) | `ap-northeast-2_xJEbOZ95O` |
@@ -182,7 +186,7 @@ Container (ECS Task) environment variables — **injected automatically by the N
 | `TABLE_META` | Topology/status reads | `nfm-dashboard-meta` |
 | `COLLECTOR_FUNCTION` | Manual collection via `/api/nfm/refresh` | `nfm-dashboard-collector` |
 | `MONITORS` | Monitor-to-cluster mapping | cdk context `nfmMonitors` (`monitor=cluster,...`) |
-| `ORIGIN_VERIFY_SECRET` | Verifies traffic came through CloudFront — blocks direct ALB access | Secrets Manager (ECS `secrets`) |
+| `ORIGIN_VERIFY_SECRET` | Verifies traffic came through CloudFront — blocks direct ALB access | Secrets Manager, copied into a Kubernetes Secret by `deploy-eks.sh` |
 
 Other runtime settings (not env vars):
 
@@ -246,7 +250,7 @@ The E2E suite verifies login-to-KPI flow, a real chat SSE response, and no horiz
 
 ## API Documentation
 
-Next.js API routes (Cognito JWT required; served by the ECS app):
+Next.js API routes (Cognito JWT required; served by the app pods):
 
 | Endpoint | Description |
 |----------|-------------|
@@ -289,8 +293,8 @@ Proprietary — no open-source license file is included in this repository; all 
 
 - **E2E smoke**: `bash scripts/smoke.sh` (all 3 specs) / `bash scripts/smoke.sh -g login` (filtered). Verifies login-to-KPI, a real chat SSE response, and no horizontal scrolling on an iPhone viewport against the live URL.
 - **Collection cycle**: EventBridge Scheduler every 5 minutes. Up to 60 NFM queries per cycle (5 monitors × 4 metrics × 3 categories) plus Workload Insights, concurrency 5 with exponential backoff, partial failures tolerated. Data TTL is 7 days. Collection status is visible in `nfm-dashboard-meta` and on the `/agents` page.
-- **Redeploy**: after app changes, capture `TAG=$(git rev-parse --short HEAD)`, then `bash scripts/build-push.sh "$TAG"` → `cdk deploy NfmDash-App -c imageTag=$TAG`. Tags are immutable, so task restarts never swap the image.
-- **Cost notes** (rough): always-on cost is 1 ECS Fargate task (1 vCPU/4GB, arm64) + ALB + NAT GW traffic. Usage-based cost is DynamoDB on-demand, Collector/tool Lambdas (5-minute cycle), CloudFront, NFM queries, and Bedrock tokens when chat/diagnosis is used. Bedrock cost is 0 when unused.
+- **Redeploy**: after app changes, capture `TAG=$(git rev-parse --short HEAD)`, then `bash scripts/build-push.sh "$TAG"` → `bash scripts/deploy-eks.sh --dry-run "$TAG"` → `bash scripts/deploy-eks.sh "$TAG"`. Tags are immutable, so pod restarts never swap the image. See the [deploy runbook](docs/runbooks/deploy.md).
+- **Cost notes** (rough): always-on cost is the node capacity of two pods (two c6g.large as of 2026-12-30) + internal ALB + NAT GW traffic, and until the cutover ends also 1 ECS Fargate task (1 vCPU/4GB, arm64) + public ALB. Usage-based cost is DynamoDB on-demand, Collector/tool Lambdas (5-minute cycle), CloudFront, NFM queries, and Bedrock tokens when chat/diagnosis is used. Bedrock cost is 0 when unused.
 
 ## Attribution
 
@@ -323,7 +327,7 @@ Proprietary — no open-source license file is included in this repository; all 
 NFM Dashboard는 CloudWatch Network Flow Monitor 기반의 AWS 네이티브 네트워크 관측 대시보드입니다. 계정/리전 전체(EKS 클러스터 4개 + 독립형 EC2)에 NFM을 온보딩하고, 5분마다 플로우 데이터를 수집하며, 통과하는 네트워크 경로를 포함해 EKS Pod-to-Pod 통신을 상세히 식별합니다. 또한 Bedrock과 AgentCore Gateway 뒤의 27개 MCP 도구로 구동되는 AI 챗봇과 LLM 진단을 제공합니다. UI는 그룹화된 좌측 사이드바 레이아웃으로 구성되며, 한눈에 보는 개요 요약 카드, 최대 7일 분석 범위, 그리고 7일 DynamoDB 보존 기간을 넘어 임의 기간을 Athena로 조회하는 S3/Parquet 플로우 아카이브 기반 History 페이지를 제공합니다.
 
 - 계정 & 리전: `<ACCOUNT_ID>` / `ap-northeast-2`
-- 라이브 URL: https://dv4r4bnlhlpcx.cloudfront.net (Cognito 로그인 필요 — 초기 관리자 `admin@whchoi.net`)
+- 라이브 URL: https://nfm.whchoi.net 또는 https://dv4r4bnlhlpcx.cloudfront.net (Cognito 로그인 필요 — 초기 관리자 `admin@whchoi.net`)
 - LLM: `global.anthropic.claude-sonnet-5-6` (Bedrock 교차 리전 글로벌 추론 프로파일, 폴백: `global.anthropic.claude-sonnet-5-5`)
 
 ### 아키텍처
@@ -332,13 +336,15 @@ NFM Dashboard는 CloudWatch Network Flow Monitor 기반의 AWS 네이티브 네�
 User (desktop / iPhone)
    │ HTTPS
    ▼
-CloudFront (E2H1U7CDVRIL9Q, *.cloudfront.net)
+CloudFront (E2H1U7CDVRIL9Q, nfm.whchoi.net and *.cloudfront.net)
    │  X-Origin-Verify custom header (validated in Next.js middleware)
-   │  ALB SG ingress allows only the CloudFront origin-facing prefix list pl-22a6434b
    ▼
-ALB (internet-facing, public subnets)
-   ▼ :3000 (app SG accepts ingress only from the ALB SG)
-ECS Fargate (arm64, private subnets, cc-on-bedrock-vpc vpc-0dfa5610180dfa628)
+CloudFront VPC origin
+   │  ALB SG ingress allows port 80 only from the CloudFront VPC origin SG
+   ▼
+ALB (internal, icn-vpc-01)
+   ▼ :3000 (node SG accepts it only from the ALB SG)
+EKS pods ×2 (arm64, cluster icn-eks-01, k8s/nfm-dashboard.yaml)
  └─ Next.js 16 full stack (7 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
      ├─ /api/overview /flows /topology /paths /insights /agents   ← DynamoDB · CloudWatch reads
      ├─ /api/ai        ← agent loop: Bedrock ConverseStream + nfm-gateway (MCP, SigV4) [SSE]
@@ -449,6 +455,8 @@ bash scripts/build-push.sh "$TAG"   # → "Pushed image tag: <sha>" 출력
 npx -w infra cdk deploy NfmDash-App -c imageTag=$TAG --require-approval never
 ```
 
+CloudFront는 EKS Pod에 연결됩니다. Pod에는 `NfmDash-Eks` 스택과 `k8s/`의 매니페스트가 필요하며, 새 계정에서는 [EKS 전환 런북](docs/runbooks/eks-cutover.md)을 따릅니다.
+
 **6. 운영 알람 스택** (CloudWatch 알람 3종 + SNS)
 
 ```bash
@@ -472,12 +480,12 @@ bash scripts/smoke.sh
 
 ## 구성
 
-컨테이너(ECS Task) 환경 변수 — **배포 시 NfmDash-App 스택이 자동 주입**(수동 설정 불필요):
+컨테이너 환경 변수 — **`scripts/deploy-eks.sh`가 스택 출력에서 읽어 채움**(`k8s/nfm-dashboard.yaml`, 수동 설정 불필요). 사용자 요청 없이 계속 동작하는 ECS 태스크에는 NfmDash-App 스택이 같은 값을 주입합니다:
 
 | 변수 | 설명 | 기본값 |
 |----------|-------------|---------|
 | `NODE_ENV` | 프로덕션 빌드 모드 | `production` |
-| `AUTH_DISABLED` | `authDisabled` CDK 컨텍스트가 켜진 경우에만 존재 — Cognito 세션 게이트 비활성(origin-verify는 유지; ADR-005) | 없음(인증 강제) |
+| `AUTH_DISABLED` | `authDisabled` CDK 컨텍스트가 켜진 경우에만 존재 — Cognito 세션 게이트 비활성(origin-verify는 유지; ADR-005). ECS 태스크에만 적용되고 Pod에는 없음 | 없음(인증 강제) |
 | `AWS_REGION` | AWS SDK 리전 | `ap-northeast-2` |
 | `APP_URL` | OAuth redirect_uri 및 절대 URL 구성 | CloudFront 배포 URL |
 | `COGNITO_USER_POOL_ID` | JWT 검증(`aws-jwt-verify`) | `ap-northeast-2_xJEbOZ95O` |
@@ -487,7 +495,7 @@ bash scripts/smoke.sh
 | `TABLE_META` | 토폴로지/상태 읽기 | `nfm-dashboard-meta` |
 | `COLLECTOR_FUNCTION` | `/api/nfm/refresh` 통한 수동 수집 | `nfm-dashboard-collector` |
 | `MONITORS` | 모니터↔클러스터 매핑 | cdk 컨텍스트 `nfmMonitors`(`monitor=cluster,...`) |
-| `ORIGIN_VERIFY_SECRET` | CloudFront 경유 트래픽 검증 — 직접 ALB 접근 차단 | Secrets Manager(ECS `secrets`) |
+| `ORIGIN_VERIFY_SECRET` | CloudFront 경유 트래픽 검증 — 직접 ALB 접근 차단 | Secrets Manager. `deploy-eks.sh`가 Kubernetes Secret으로 복사 |
 
 기타 런타임 설정(환경 변수 아님):
 
@@ -551,7 +559,7 @@ E2E 스위트는 로그인→KPI 흐름, 실제 챗 SSE 응답, iPhone 뷰포트
 
 ## API 문서
 
-Next.js API 라우트(Cognito JWT 필요, ECS 앱이 서빙):
+Next.js API 라우트(Cognito JWT 필요, 앱 Pod가 서빙):
 
 | 엔드포인트 | 설명 |
 |----------|-------------|
@@ -594,8 +602,8 @@ Proprietary — 이 저장소에는 오픈소스 라이선스 파일이 포함�
 
 - **E2E 스모크**: `bash scripts/smoke.sh`(spec 3개 전체) / `bash scripts/smoke.sh -g login`(필터링). 라이브 URL 대상으로 로그인→KPI, 실제 챗 SSE 응답, iPhone 뷰포트 가로 스크롤 없음을 검증합니다.
 - **수집 주기**: EventBridge Scheduler가 5분마다. 주기당 최대 60개 NFM 쿼리(모니터 5개 × 지표 4개 × 카테고리 3개) + Workload Insights, 동시성 5 + 지수 백오프, 부분 실패 허용. 데이터 TTL은 7일. 수집 상태는 `nfm-dashboard-meta`와 `/agents` 페이지에서 확인 가능합니다.
-- **재배포**: 앱 변경 후 `TAG=$(git rev-parse --short HEAD)`를 캡처한 뒤 `bash scripts/build-push.sh "$TAG"` → `cdk deploy NfmDash-App -c imageTag=$TAG`. 태그는 불변이므로 태스크 재시작이 이미지를 바꾸지 않습니다.
-- **비용 참고**(대략): 상시 비용은 ECS Fargate 태스크 1개(1 vCPU/4GB, arm64) + ALB + NAT GW 트래픽. 사용량 기반 비용은 DynamoDB 온디맨드, Collector/도구 Lambda(5분 주기), CloudFront, NFM 쿼리, 그리고 챗/진단 사용 시 Bedrock 토큰. 미사용 시 Bedrock 비용은 0입니다.
+- **재배포**: 앱 변경 후 `TAG=$(git rev-parse --short HEAD)`를 캡처한 뒤 `bash scripts/build-push.sh "$TAG"` → `bash scripts/deploy-eks.sh --dry-run "$TAG"` → `bash scripts/deploy-eks.sh "$TAG"`. 태그는 불변이므로 Pod 재시작이 이미지를 바꾸지 않습니다. [배포 런북](docs/runbooks/deploy.md) 참고.
+- **비용 참고**(대략): 상시 비용은 Pod 2개가 쓰는 노드(2026-12-30 기준 c6g.large 2대) + 내부 ALB + NAT GW 트래픽이며, 전환이 끝날 때까지 ECS Fargate 태스크 1개(1 vCPU/4GB, arm64)와 공개 ALB도 더해집니다. 사용량 기반 비용은 DynamoDB 온디맨드, Collector/도구 Lambda(5분 주기), CloudFront, NFM 쿼리, 그리고 챗/진단 사용 시 Bedrock 토큰. 미사용 시 Bedrock 비용은 0입니다.
 
 ## 저작자 표시
 

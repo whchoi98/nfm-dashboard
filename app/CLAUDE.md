@@ -1,7 +1,7 @@
 # app — Next.js Dashboard Module
 
 ## Role
-Next.js 16 (App Router) + React 19 dashboard workspace. Serves the UI pages, the entire API surface (`src/app/api/*` route handlers), and all server-side data access for the NFM dashboard. Shipped as a standalone container (see `Dockerfile`) to ECS Fargate.
+Next.js 16 (App Router) + React 19 dashboard workspace. Serves the UI pages, the entire API surface (`src/app/api/*` route handlers), and all server-side data access for the NFM dashboard. Shipped as a standalone container (see `Dockerfile`) to EKS pods (`../k8s/`).
 
 ## Key Files
 - `src/app/` — App Router pages: overview (`/`), topology, network, flows, paths, workload, monitors, insights, history, alerts, anomalies, diagnose, agents, cost, reports, search, settings, chat-popup, login

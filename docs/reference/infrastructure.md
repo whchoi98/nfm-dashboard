@@ -7,7 +7,7 @@
 ## English
 
 ### 1. Overview
-Runtime infrastructure for the dashboard: a Next.js container image (linux/arm64) runs on ECS Fargate behind an ALB, fronted by CloudFront with Cognito Hosted UI auth, plus CloudWatch operational alarms. Live at https://dv4r4bnlhlpcx.cloudfront.net (account `<ACCOUNT_ID>`, `ap-northeast-2`).
+Runtime infrastructure for the dashboard: a Next.js container image (linux/arm64) runs as two pods on EKS behind an internal ALB, reached by CloudFront through a VPC origin, with Cognito Hosted UI auth and CloudWatch operational alarms. Live at https://nfm.whchoi.net and https://dv4r4bnlhlpcx.cloudfront.net (account `<ACCOUNT_ID>`, `ap-northeast-2`).
 
 Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, two pods on `icn-eks-01`. The ECS service and its public ALB described below still run without user traffic until they are deleted; see [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md) and the [cutover runbook](../runbooks/eks-cutover.md).
 
@@ -16,7 +16,7 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 |---|---|---|
 | App container image | `app/Dockerfile` | Next.js standalone build; linux/arm64 image consumed by `NfmDash-App` |
 | App stack | `infra/lib/app-stack.ts` | `NfmDash-App`: ECR image → ECS Fargate (arm64) behind ALB, fronted by CloudFront, Cognito Hosted UI (PKCE); login can be temporarily disabled via the `authDisabled` context but is currently OFF — login enforced (ADR-005) |
-| Ops alarms stack | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: CloudWatch alarms on the ALB / target group from AppStack |
+| Ops alarms stack | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: CloudWatch alarms on the collector and on the ALB / target group of the selected origin (`NfmDash-Eks`) |
 | Image build script | `scripts/build-push.sh` | Builds and pushes the app image to ECR (tag = git sha) |
 | Smoke test | `scripts/smoke.sh`, `e2e/smoke.spec.ts` | Playwright e2e smoke against the live CloudFront URL |
 | EKS stack (production) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: internal ALB in `icn-vpc-01`, CloudFront VPC origin, pod role |
@@ -29,7 +29,7 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
 - `infra/lib/app-stack.ts` — header comment documents the ALB → CloudFront → Cognito circular-dependency resolution and the origin-verify secret wiring; ALB ingress is restricted to the CloudFront origin-facing managed prefix list
-- `app/Dockerfile` — image built by `scripts/build-push.sh <sha>` and deployed via `npx cdk deploy NfmDash-App -c imageTag=<sha>`
+- `app/Dockerfile` — image built by `scripts/build-push.sh <sha>` and deployed to the pods with `scripts/deploy-eks.sh <sha>`
 - `infra/lib/ops-alarms.ts` — takes `alb` / `targetGroup` props from AppStack (see `infra/bin/nfm-dashboard.ts`)
 - `app/src/app/api/health/route.ts` — unauthenticated ALB target-group healthcheck endpoint
 
@@ -43,7 +43,7 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 ## 한국어
 
 ### 1. 개요
-대시보드 런타임 인프라: Next.js 컨테이너 이미지(linux/arm64)가 ALB 뒤 ECS Fargate에서 실행되고, CloudFront + Cognito Hosted UI 인증으로 프론팅되며, CloudWatch 운영 알람이 붙는다. 라이브: https://dv4r4bnlhlpcx.cloudfront.net (계정 `<ACCOUNT_ID>`, `ap-northeast-2`).
+대시보드 런타임 인프라: Next.js 컨테이너 이미지(linux/arm64)가 내부 ALB 뒤 EKS Pod 2개에서 실행된다. CloudFront는 VPC Origin으로 그 ALB에 연결하고, 인증은 Cognito Hosted UI가 맡으며, CloudWatch 운영 알람이 붙는다. 라이브: https://nfm.whchoi.net, https://dv4r4bnlhlpcx.cloudfront.net (계정 `<ACCOUNT_ID>`, `ap-northeast-2`).
 
 2026-12-30부터 운영은 EKS에서 동작한다(CloudFront, VPC Origin, 내부 ALB, `icn-eks-01`의 Pod 2개). 아래에 적은 ECS 서비스와 공개 ALB는 삭제하기 전까지 사용자 요청 없이 계속 동작한다. [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md)와 [전환 런북](../runbooks/eks-cutover.md) 참조.
 
@@ -52,7 +52,7 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 |---|---|---|
 | 앱 컨테이너 이미지 | `app/Dockerfile` | Next.js standalone 빌드; `NfmDash-App`이 사용하는 linux/arm64 이미지 |
 | App 스택 | `infra/lib/app-stack.ts` | `NfmDash-App`: ECR 이미지 → ALB 뒤 ECS Fargate(arm64), CloudFront 프론팅, Cognito Hosted UI(PKCE); 로그인은 `authDisabled` 컨텍스트로 임시 비활성화할 수 있으나 현재는 OFF — 로그인 강제 상태(ADR-005) |
-| Ops 알람 스택 | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: AppStack의 ALB/타깃그룹에 대한 CloudWatch 알람 |
+| Ops 알람 스택 | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: 컬렉터와 선택한 원본(`NfmDash-Eks`)의 ALB/타깃그룹을 보는 CloudWatch 알람 |
 | 이미지 빌드 스크립트 | `scripts/build-push.sh` | 앱 이미지를 ECR에 빌드/푸시 (태그 = git sha) |
 | 스모크 테스트 | `scripts/smoke.sh`, `e2e/smoke.spec.ts` | 라이브 CloudFront URL 대상 Playwright e2e 스모크 |
 | EKS 스택(운영) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: `icn-vpc-01`의 내부 ALB, CloudFront VPC Origin, Pod 역할 |

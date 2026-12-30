@@ -6,7 +6,7 @@
 
 - [ ] Node.js 20+ installed (the `infra` workspace warns for node < 22 during build; Node 22 recommended)
 - [ ] npm (workspaces-aware, ships with Node 20+)
-- [ ] Docker with `linux/arm64` build support (the app image is arm64 for ECS Fargate Graviton)
+- [ ] Docker with `linux/arm64` build support (the app image is arm64 for Graviton nodes)
 - [ ] AWS CLI v2 configured with credentials for account `<ACCOUNT_ID>` (region `ap-northeast-2`)
 - [ ] Python 3.11+ (only for `tools/` MCP Lambda dev and `scripts/setup-gateway.sh` which runs `tools/create_gateway.py` via boto3)
 - [ ] Repository access granted
@@ -117,7 +117,7 @@ Read next:
 
 - Branch naming: `feat/`, `fix/`, `docs/`, `refactor/`
 - Commit convention: Conventional Commits
-- Redeploy after app changes: `TAG=$(git rev-parse --short HEAD)` → `bash scripts/build-push.sh "$TAG"` → `npx -w infra cdk deploy NfmDash-App -c imageTag=$TAG`. Image tags are immutable (per-commit SHA), so a task restart can never silently pull a different image.
+- Redeploy after app changes: `TAG=$(git rev-parse --short HEAD)` → `bash scripts/build-push.sh "$TAG"` → `bash scripts/deploy-eks.sh --dry-run "$TAG"` → `bash scripts/deploy-eks.sh "$TAG"`. Image tags are immutable (per-commit SHA), so a pod restart can never silently pull a different image.
 - Tests first: collector and app logic are vitest-covered; add tests alongside `*.ts` sources (`*.test.ts`).
 
 ## Key Concepts

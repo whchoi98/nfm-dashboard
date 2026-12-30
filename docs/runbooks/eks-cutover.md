@@ -12,7 +12,7 @@
 ## Overview
 Moves production from ECS Fargate to pods on `icn-eks-01`, keeping the same CloudFront distribution and domain.
 
-**Production runs on the pods since 2026-12-30 09:40 UTC (steps 1 to 4). ECS and the public ALB still run without user traffic, as the way back, and the ALB alarms still watch the public ALB until step 5. Every step changes AWS or the cluster and needs its own approval.**
+**Production runs on the pods since 2026-12-30 09:40 UTC (steps 1 to 5 are done; the ALB alarms watch the ALB of the pods). ECS and the public ALB still run without user traffic, as the way back, until step 6. Every step changes AWS or the cluster and needs its own approval.**
 
 For each step: tell the approver what changes and how to undo it, get approval, create the change set, inspect it, execute it, verify, report the result. Background: [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md), [design](../superpowers/specs/2026-12-30-eks-migration-design.md), [implementation plan](../superpowers/plans/2026-12-30-eks-migration.md). Scripts: [scripts/CLAUDE.md](../../scripts/CLAUDE.md), manifests: [k8s/CLAUDE.md](../../k8s/CLAUDE.md).
 
@@ -850,7 +850,7 @@ Only if `/login` still returns 403 after the wait, CloudFront holds the new valu
 ## 개요
 CloudFront 배포판과 도메인은 그대로 두고 운영을 ECS Fargate에서 `icn-eks-01`의 Pod로 옮깁니다.
 
-**2026-12-30 09:40(UTC)부터 운영은 Pod에서 동작합니다(1~4단계 완료). ECS와 공개 ALB는 되돌릴 때 쓰려고 사용자 요청 없이 계속 동작하며, ALB 경보는 5단계 전까지 공개 ALB를 봅니다. 모든 단계는 AWS나 클러스터를 변경하므로 단계마다 따로 승인을 받습니다.**
+**2026-12-30 09:40(UTC)부터 운영은 Pod에서 동작합니다(1~5단계 완료, ALB 경보는 Pod의 ALB를 봄). ECS와 공개 ALB는 6단계 전까지 되돌릴 때 쓰려고 사용자 요청 없이 계속 동작합니다. 모든 단계는 AWS나 클러스터를 변경하므로 단계마다 따로 승인을 받습니다.**
 
 단계마다 바꿀 대상과 되돌리는 방법을 알리고 승인을 받은 뒤, 변경 세트를 만들어 확인하고 실행한 다음 결과를 점검해 보고합니다. 배경은 [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md), [설계 문서](../superpowers/specs/2026-12-30-eks-migration-design.md), [구현 계획](../superpowers/plans/2026-12-30-eks-migration.md)에 있습니다. 스크립트는 [scripts/CLAUDE.md](../../scripts/CLAUDE.md), 매니페스트는 [k8s/CLAUDE.md](../../k8s/CLAUDE.md)를 봅니다.
 
