@@ -48,14 +48,17 @@ export class EksAppStack extends cdk.Stack {
     albSg.addIngressRule(
       ec2.SecurityGroup.fromSecurityGroupId(this, 'VpcOriginSg', VPC_ORIGIN_SG_ID),
       ec2.Port.tcp(80), 'CloudFront VPC origin');
-    ec2.SecurityGroup.fromSecurityGroupId(this, 'NodeSg', NODE_SG_ID)
-      .addIngressRule(albSg, ec2.Port.tcp(3000), 'nfm-dashboard: internal ALB to app pods');
+    const nodeSg = ec2.SecurityGroup.fromSecurityGroupId(this, 'NodeSg', NODE_SG_ID);
+    nodeSg.addIngressRule(albSg, ec2.Port.tcp(3000), 'nfm-dashboard: internal ALB to app pods');
 
     this.alb = new elbv2.ApplicationLoadBalancer(this, 'Alb', {
       vpc, internetFacing: false, securityGroup: albSg,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
       deletionProtection: true,
       idleTimeout: cdk.Duration.seconds(120) }); // SSE streams idle longer than default 60s
+    // A stack deletion fails on the protected ALB. Without this dependency the
+    // ingress rules are deleted before that and the ALB stops serving.
+    this.alb.node.addDependency(albSg, nodeSg);
 
     this.targetGroup = new elbv2.ApplicationTargetGroup(this, 'TargetGroup', {
       vpc, targetType: elbv2.TargetType.IP,

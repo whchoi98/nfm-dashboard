@@ -68,6 +68,14 @@ it('only CloudFront VPC origins reach the ALB and only this ALB reaches the pods
   expect(JSON.stringify(t.toJSON()).split(NODE_SG)).toHaveLength(2);
 });
 
+it('the ALB depends on both ingress rules, so a failed stack deletion leaves them in place', () => {
+  const t = template();
+  const rules = Object.keys(t.findResources('AWS::EC2::SecurityGroupIngress'));
+  const alb = Object.values(t.findResources('AWS::ElasticLoadBalancingV2::LoadBalancer'))[0];
+  expect(rules).toHaveLength(2);
+  expect(alb.DependsOn).toEqual(expect.arrayContaining(rules));
+});
+
 it('target group: ip, 3000, /api/health, 15 s x 5, healthy 2, deregistration 300 s', () => {
   const t = template();
   const tg = only(t, 'AWS::ElasticLoadBalancingV2::TargetGroup');
