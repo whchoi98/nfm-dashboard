@@ -12,7 +12,7 @@
 ## Overview
 Moves production from ECS Fargate to pods on `icn-eks-01`, keeping the same CloudFront distribution and domain.
 
-**Production runs on the pods since 2026-12-30 09:40 UTC (steps 1 to 4). ECS and the public ALB still run without user traffic, as the way back, and the ALB alarms still watch the public ALB until step 5. Every step changes AWS or the cluster and needs its own approval.**
+**Production runs on the pods since 2026-12-30 09:40 UTC (steps 1 to 5 are done; the ALB alarms watch the ALB of the pods). ECS and the public ALB still run without user traffic, as the way back, until step 6. Every step changes AWS or the cluster and needs its own approval.**
 
 For each step: tell the approver what changes and how to undo it, get approval, create the change set, inspect it, execute it, verify, report the result. Background: [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md), [design](../superpowers/specs/2026-12-30-eks-migration-design.md), [implementation plan](../superpowers/plans/2026-12-30-eks-migration.md). Scripts: [scripts/CLAUDE.md](../../scripts/CLAUDE.md), manifests: [k8s/CLAUDE.md](../../k8s/CLAUDE.md).
 
@@ -659,6 +659,8 @@ aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
 
 **Expected:** the three alarms are `OK`, the ALB alarm dimensions name the new ALB, `cdk diff` shows no difference. Then change the current state in `docs/architecture.md`, `docs/reference/`, `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, the root `CLAUDE.md`, `README.md` and `.claude/commands/deploy.md` (until that command is changed, `/deploy` updates only ECS and the smoke test passes against the old pods), and commit `docs: production runs on EKS`.
 
+**Observed on 2026-12-30:** the change set held the two alarms and `AWS::CDK::Metadata`, executed from 10:30:24 to 10:30:56 UTC. The three alarms stayed `OK` until 10:47 and `cdk diff` showed no difference for the three stacks. The topic `nfm-dashboard-alarms` had no subscription at that time, so an alarm reaches nobody until one is added ([incident runbook](incident-response.md), section 1).
+
 **Rollback:**
 
 ```bash
@@ -850,7 +852,7 @@ Only if `/login` still returns 403 after the wait, CloudFront holds the new valu
 ## 개요
 CloudFront 배포판과 도메인은 그대로 두고 운영을 ECS Fargate에서 `icn-eks-01`의 Pod로 옮깁니다.
 
-**2026-12-30 09:40(UTC)부터 운영은 Pod에서 동작합니다(1~4단계 완료). ECS와 공개 ALB는 되돌릴 때 쓰려고 사용자 요청 없이 계속 동작하며, ALB 경보는 5단계 전까지 공개 ALB를 봅니다. 모든 단계는 AWS나 클러스터를 변경하므로 단계마다 따로 승인을 받습니다.**
+**2026-12-30 09:40(UTC)부터 운영은 Pod에서 동작합니다(1~5단계 완료, ALB 경보는 Pod의 ALB를 봄). ECS와 공개 ALB는 6단계 전까지 되돌릴 때 쓰려고 사용자 요청 없이 계속 동작합니다. 모든 단계는 AWS나 클러스터를 변경하므로 단계마다 따로 승인을 받습니다.**
 
 단계마다 바꿀 대상과 되돌리는 방법을 알리고 승인을 받은 뒤, 변경 세트를 만들어 확인하고 실행한 다음 결과를 점검해 보고합니다. 배경은 [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md), [설계 문서](../superpowers/specs/2026-12-30-eks-migration-design.md), [구현 계획](../superpowers/plans/2026-12-30-eks-migration.md)에 있습니다. 스크립트는 [scripts/CLAUDE.md](../../scripts/CLAUDE.md), 매니페스트는 [k8s/CLAUDE.md](../../k8s/CLAUDE.md)를 봅니다.
 
@@ -1496,6 +1498,8 @@ aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
 ```
 
 **기대 결과:** 경보 세 개가 `OK`이고 ALB 경보의 차원이 새 ALB를 가리키며 `cdk diff`에 차이가 없습니다. 이어서 `docs/architecture.md`, `docs/reference/`, `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, 루트 `CLAUDE.md`, `README.md`, `.claude/commands/deploy.md`의 현재 상태를 고치고(이 명령을 고치기 전에는 `/deploy`가 ECS만 갱신하고 스모크 테스트는 이전 버전 Pod에서 통과합니다) `docs: production runs on EKS`로 커밋합니다.
+
+**2026-12-30 결과:** 변경 세트에는 경보 2개와 `AWS::CDK::Metadata`만 있었고 10:30:24부터 10:30:56(UTC)까지 실행했습니다. 경보 3개는 10:47까지 계속 `OK`였고 세 스택의 `cdk diff`에는 차이가 없었습니다. 이때 `nfm-dashboard-alarms` 주제의 구독은 0건이었으므로, 구독을 등록하기 전에는 경보가 아무에게도 전달되지 않습니다([장애 대응 런북](incident-response.md) 1절).
 
 **되돌리기:**
 

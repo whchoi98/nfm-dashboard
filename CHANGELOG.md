@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The transfer KPI says that it is a 5-minute average, the KPI row and traffic trend that they cover all namespaces, the breach count its thresholds, and the DNS cards the age of their aggregate.
 - A page shows only the data of its current filters and shows loading until they are answered.
 - NFM CloudWatch reads are shared between pollers and kept for 30 seconds.
+- Production moved from ECS Fargate to two EKS pods: CloudFront reaches them through a VPC origin and an internal ALB in `icn-vpc-01` (ADR-012). The distribution and its address stay, `nfm.whchoi.net` is the official address, and the ALB alarms watch the new ALB. New images are rolled out with `scripts/deploy-eks.sh`.
 - Move the AI chat, diagnosis and follow-up questions to Claude Sonnet 5.6 with an explicit effort (`medium`, follow-ups `low`), and the fallback model to Claude Sonnet 5.5. The chat tool loop now sends reasoning blocks back with the tool results.
 
 ### Removed
@@ -256,6 +257,7 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 - 전송량 KPI에 5분 평균, 핵심 지표와 전송량 추이에 전체 네임스페이스 기준, 임계값 초과 수에 기준, DNS 카드에 집계 시각을 표시.
 - 화면은 현재 필터의 데이터만 표시하고 응답 전에는 불러오는 중으로 표시.
 - NFM CloudWatch 조회를 화면 사이에 공유하고 30초 동안 보관.
+- 운영을 ECS Fargate에서 EKS Pod 2개로 옮겼습니다. CloudFront는 VPC Origin과 `icn-vpc-01`의 내부 ALB를 거쳐 Pod에 연결합니다(ADR-012). 배포판과 기존 주소는 그대로이고 공식 주소는 `nfm.whchoi.net`이며, ALB 경보는 새 ALB를 봅니다. 새 이미지는 `scripts/deploy-eks.sh`로 배포합니다.
 - AI 채팅, 진단, 후속 질문의 모델을 Claude Sonnet 5.6으로 변경하고 effort를 명시(`medium`, 후속 질문은 `low`), 폴백 모델은 Claude Sonnet 5.5로 변경. 채팅 툴 루프가 추론 블록을 툴 결과와 함께 되돌려 보냄.
 
 ### Removed

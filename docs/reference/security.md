@@ -7,7 +7,7 @@
 ## English
 
 ### 1. Overview
-Defense in depth: CloudFront is the only public entry (ALB ingress limited to CloudFront origin-facing IPs + `x-origin-verify` shared secret), users authenticate via Cognito Hosted UI (PKCE) with a session cookie enforced by Next.js middleware, and server-to-gateway calls are SigV4-signed (AWS_IAM).
+Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC origin + `x-origin-verify` shared secret), users authenticate via Cognito Hosted UI (PKCE) with a session cookie enforced by Next.js middleware, and server-to-gateway calls are SigV4-signed (AWS_IAM).
 
 > **Auth toggle (ADR-005):** the Cognito session gate can be temporarily disabled via the `authDisabled` CDK context (`infra/cdk.json`) → task env `AUTH_DISABLED=1`; the `x-origin-verify` perimeter and all Cognito resources stay active either way. **Currently the toggle is OFF — login is enforced.**
 
@@ -20,7 +20,8 @@ Defense in depth: CloudFront is the only public entry (ALB ingress limited to Cl
 | Auth library | `app/src/lib/auth.ts` | Cognito ID-token verification, `SESSION_COOKIE_NAME`, `safeEqual` |
 | Auth routes | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Hosted UI + PKCE login/callback/logout |
 | SigV4 MCP client | `app/src/lib/mcp-client.ts` | Signs AgentCore gateway requests (service `bedrock-agentcore`); unsigned requests get 401 |
-| Network perimeter | `infra/lib/app-stack.ts` | ALB SG allows only the CloudFront origin-facing managed prefix list; origin-verify secret generated into Secrets Manager |
+| Network perimeter | `infra/lib/eks-app-stack.ts` | Internal ALB; its SG allows port 80 only from the CloudFront VPC origin SG |
+| Former perimeter (ECS, no user traffic) | `infra/lib/app-stack.ts` | Public ALB whose SG allows only the CloudFront origin-facing managed prefix list; also generates the origin-verify secret into Secrets Manager |
 | Admin secret script | `scripts/save-cognito-secret.sh` | Stores Cognito admin credentials in Secrets Manager |
 
 ### 3. Key Decisions
@@ -43,7 +44,7 @@ Defense in depth: CloudFront is the only public entry (ALB ingress limited to Cl
 ## 한국어
 
 ### 1. 개요
-심층 방어: 공개 진입점은 CloudFront뿐이며(ALB 인그레스는 CloudFront origin-facing IP + `x-origin-verify` 공유 시크릿으로 제한), 사용자는 Cognito Hosted UI(PKCE)로 인증하고 Next.js 미들웨어가 세션 쿠키를 강제한다. 서버→게이트웨이 호출은 SigV4 서명(AWS_IAM)으로 보호된다.
+심층 방어: 진입점은 CloudFront뿐이며(VPC Origin 뒤의 내부 ALB + `x-origin-verify` 공유 시크릿), 사용자는 Cognito Hosted UI(PKCE)로 인증하고 Next.js 미들웨어가 세션 쿠키를 강제한다. 서버→게이트웨이 호출은 SigV4 서명(AWS_IAM)으로 보호된다.
 
 > **인증 토글 (ADR-005):** Cognito 세션 게이트는 `authDisabled` CDK 컨텍스트(`infra/cdk.json`) → 태스크 env `AUTH_DISABLED=1`로 임시 비활성화할 수 있다(`x-origin-verify` 경계와 Cognito 리소스는 어느 경우든 유지). **현재 토글은 OFF — 로그인 강제 상태.**
 
@@ -56,7 +57,8 @@ Defense in depth: CloudFront is the only public entry (ALB ingress limited to Cl
 | 인증 라이브러리 | `app/src/lib/auth.ts` | Cognito ID 토큰 검증, `SESSION_COOKIE_NAME`, `safeEqual` |
 | 인증 라우트 | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Hosted UI + PKCE 로그인/콜백/로그아웃 |
 | SigV4 MCP 클라이언트 | `app/src/lib/mcp-client.ts` | AgentCore 게이트웨이 요청 서명(서비스 `bedrock-agentcore`); 미서명 요청은 401 |
-| 네트워크 경계 | `infra/lib/app-stack.ts` | ALB SG는 CloudFront origin-facing 관리형 prefix list만 허용; origin-verify 시크릿은 Secrets Manager 생성 |
+| 네트워크 경계 | `infra/lib/eks-app-stack.ts` | 내부 ALB. 보안 그룹은 CloudFront VPC Origin 보안 그룹에서 오는 80번만 허용 |
+| 이전 경계(ECS, 사용자 요청 없음) | `infra/lib/app-stack.ts` | 공개 ALB. 보안 그룹은 CloudFront origin-facing 관리형 prefix list만 허용. origin-verify 시크릿도 이 스택이 Secrets Manager에 생성 |
 | 관리자 시크릿 스크립트 | `scripts/save-cognito-secret.sh` | Cognito 관리자 자격증명을 Secrets Manager에 저장 |
 
 ### 3. 주요 결정

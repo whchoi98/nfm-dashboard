@@ -15,10 +15,10 @@ The procedure for shipping a change to the live NFM Dashboard
 `ap-northeast-2`). Covers building the artifacts, deploying the affected CDK
 stack(s), verifying the rollout, running the smoke test, and rolling back.
 
-Production runs on EKS pods since 2026-12-30. The app steps below still update the ECS
-service, which gets no user traffic: users see a new image only after
-`bash scripts/deploy-eks.sh <image-tag>` (order in [scripts/CLAUDE.md](../../scripts/CLAUDE.md)).
-The image stays `a40ef7e` until the [EKS cutover](eks-cutover.md) is over.
+Production runs on EKS pods since 2026-12-30 (CloudFront, VPC origin, internal ALB, pods).
+Users see a new image only after `bash scripts/deploy-eks.sh <image-tag>`. The ECS service in
+`NfmDash-App` still runs without user traffic until step 6 of the
+[EKS cutover](eks-cutover.md); the image stays `a40ef7e` until that is over.
 
 > **Warning:** until `feat/eks-migration` is merged, deploy `NfmDash-App` and
 > `NfmDash-Ops` only from that branch. Other branches have neither the alias, the
@@ -26,7 +26,7 @@ The image stays `a40ef7e` until the [EKS cutover](eks-cutover.md) is over.
 > `nfm.whchoi.net` alias and moves the origin back to ECS.
 
 ## When to Use
-- Deploying an app (Next.js) change → rebuild + push the image, deploy `NfmDash-App`.
+- Deploying an app (Next.js) change → rebuild + push the image, run `scripts/deploy-eks.sh`.
 - Deploying a collector or data-tier change (collector Lambda, flows/meta tables,
   the flow-archive pipeline) → rebuild the collector bundle, deploy `NfmDash-Data`.
 - Deploying infra-only changes to Ops / Dns / AgentCore / Onboarding stacks.
@@ -66,6 +66,11 @@ tag; every other stack may pass `-c imageTag=unused`.
 cd infra
 
 # App change (image was built/pushed in step 1 as $SHA):
+bash ../scripts/deploy-eks.sh --dry-run "$SHA"     # read the diff first
+bash ../scripts/deploy-eks.sh "$SHA"               # waits for the rollout and two healthy targets
+
+# CloudFront, Cognito or other code of the App stack (also replaces the idle ECS task
+# when the tag differs from the running one):
 npx cdk deploy NfmDash-App --exclusively --require-approval never -c imageTag="$SHA"
 
 # Data-tier change (collector bundle rebuilt in step 1):
@@ -75,7 +80,7 @@ npx cdk deploy NfmDash-Data --require-approval never -c imageTag=unused
 npx cdk deploy NfmDash-Ops --exclusively --require-approval never -c imageTag=unused
 ```
 Deploy only the stack(s) you changed. If both app and data changed, deploy
-`NfmDash-Data` first, then `NfmDash-App`.
+`NfmDash-Data` first, then the app.
 
 `infra/cdk.json` sets `originTarget` to `eks`, which keeps CloudFront on the
 internal ALB of the pods. Do not change it outside the [EKS cutover](eks-cutover.md). Add
@@ -97,9 +102,9 @@ cd infra
 aws cloudformation describe-stacks --stack-name NfmDash-App \
   --query "Stacks[0].StackStatus" --output text          # UPDATE_COMPLETE (or CREATE_COMPLETE)
 
-# b) ECS rollout finished (app deploys only):
-aws ecs describe-services --cluster nfm-dashboard --services nfm-dashboard-app \
-  --query "services[0].deployments[?rolloutState=='COMPLETED'].rolloutState" --output text
+# b) Pods rolled out (app deploys only; deploy-eks.sh already waits for this):
+kubectl --context icn-eks-01 -n nfm-dashboard rollout status deployment/nfm-dashboard
+kubectl --context icn-eks-01 -n nfm-dashboard get pods          # 2 pods, READY 1/1
 
 # c) ALB has a healthy target:
 #    (HealthyHostCount >= 1 — same signal the NfmDash-Ops alarm watches)
@@ -118,8 +123,8 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 
 ## Verification
 - [ ] Target stack status is `UPDATE_COMPLETE` / `CREATE_COMPLETE`.
-- [ ] (App) ECS rollout state is `COMPLETED`.
-- [ ] ALB `HealthyHostCount >= 1`.
+- [ ] (App) Two pods are `READY 1/1`.
+- [ ] ALB `HealthyHostCount` is 2.
 - [ ] CloudFront `/login` → `200` and `/` → `302` (auth on) / `200` (`authDisabled` toggle).
 - [ ] `bash scripts/smoke.sh` → 3/3 passing.
 - [ ] No new `NfmDash-Ops` alarm (collector-errors / no-healthy-hosts / alb-5xx) in ALARM.
@@ -128,10 +133,9 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 - **App**: redeploy the previous good image tag — the immutable SHA of the last
   known-good commit is still in ECR:
   ```bash
-  cd infra && npx cdk deploy NfmDash-App --exclusively --require-approval never -c imageTag="<previous-SHA>"
+  bash scripts/deploy-eks.sh "<previous-SHA>"
   ```
-  (ECS performs a rolling replacement back to the old task definition; verify
-  again per step 3–4.)
+  (The pods are replaced one after the other; verify again per step 3–4.)
 - **Data / other stacks**: `git checkout <previous-commit>` the infra change,
   rebuild the collector if it changed (`npm -w collector run build`), and
   redeploy the stack. Note the flows/meta tables and the S3 archive bucket are
@@ -158,17 +162,17 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 `<ACCOUNT_ID>`, 리전 `ap-northeast-2`)에 변경을 배포하는 절차. 아티팩트 빌드,
 영향받는 CDK 스택 배포, 롤아웃 검증, 스모크 테스트 실행, 롤백을 다룬다.
 
-2026-12-30부터 운영은 EKS Pod에서 동작한다. 아래의 앱 배포 단계는 사용자 요청을 받지 않는
-ECS 서비스를 갱신하므로, 새 이미지는 `bash scripts/deploy-eks.sh <image-tag>`를 실행해야
-사용자에게 보인다(순서는 [scripts/CLAUDE.md](../../scripts/CLAUDE.md)). [EKS 전환](eks-cutover.md)이
-끝날 때까지 이미지는 `a40ef7e`로 둔다.
+2026-12-30부터 운영은 EKS Pod에서 동작한다(CloudFront, VPC Origin, 내부 ALB, Pod).
+새 이미지는 `bash scripts/deploy-eks.sh <image-tag>`를 실행해야 사용자에게 보인다.
+`NfmDash-App`의 ECS 서비스는 [EKS 전환](eks-cutover.md) 6단계까지 사용자 요청 없이 계속
+동작하며, 전환이 끝날 때까지 이미지는 `a40ef7e`로 둔다.
 
 > **주의:** `feat/eks-migration`이 병합될 때까지 `NfmDash-App`과 `NfmDash-Ops`는
 > 그 브랜치에서만 배포한다. 다른 브랜치에는 별칭, 인증서, `originTarget`이 없어
 > 거기서 배포하면 `nfm.whchoi.net` 별칭이 지워지고 원본이 ECS로 돌아간다.
 
 ## 사용 시점
-- 앱(Next.js) 변경 배포 → 이미지 재빌드 + 푸시, `NfmDash-App` 배포.
+- 앱(Next.js) 변경 배포 → 이미지 재빌드 + 푸시, `scripts/deploy-eks.sh` 실행.
 - 컬렉터 또는 데이터 계층 변경(컬렉터 Lambda, flows/meta 테이블, flow-archive
   파이프라인) → 컬렉터 번들 재빌드, `NfmDash-Data` 배포.
 - Ops / Dns / AgentCore / Onboarding 스택의 인프라 전용 변경 배포.
@@ -209,6 +213,11 @@ npm -w collector run test              # 선택이지만 권장
 cd infra
 
 # 앱 변경(1단계에서 $SHA로 이미지 빌드/푸시됨):
+bash ../scripts/deploy-eks.sh --dry-run "$SHA"     # 먼저 차이를 읽는다
+bash ../scripts/deploy-eks.sh "$SHA"               # 롤아웃과 정상 대상 2개를 기다린다
+
+# CloudFront, Cognito 등 App 스택의 코드 변경(태그가 실행 중인 것과 다르면
+# 요청을 받지 않는 ECS 태스크도 교체된다):
 npx cdk deploy NfmDash-App --exclusively --require-approval never -c imageTag="$SHA"
 
 # 데이터 계층 변경(1단계에서 컬렉터 번들 재빌드):
@@ -218,7 +227,7 @@ npx cdk deploy NfmDash-Data --require-approval never -c imageTag=unused
 npx cdk deploy NfmDash-Ops --exclusively --require-approval never -c imageTag=unused
 ```
 변경한 스택만 배포한다. 앱과 데이터를 모두 변경했다면 `NfmDash-Data`를 먼저,
-그다음 `NfmDash-App`을 배포한다.
+그다음 앱을 배포한다.
 
 `infra/cdk.json`의 `originTarget`은 `eks`이며 CloudFront가 Pod의 내부 ALB를 쓰게 한다.
 [EKS 전환](eks-cutover.md) 밖에서는 바꾸지 않는다. `NfmDash-App`과 `NfmDash-Ops`를
@@ -239,9 +248,9 @@ cd infra
 aws cloudformation describe-stacks --stack-name NfmDash-App \
   --query "Stacks[0].StackStatus" --output text          # UPDATE_COMPLETE (또는 CREATE_COMPLETE)
 
-# b) ECS 롤아웃 완료(앱 배포만 해당):
-aws ecs describe-services --cluster nfm-dashboard --services nfm-dashboard-app \
-  --query "services[0].deployments[?rolloutState=='COMPLETED'].rolloutState" --output text
+# b) Pod 롤아웃 완료(앱 배포만 해당. deploy-eks.sh가 이미 기다린다):
+kubectl --context icn-eks-01 -n nfm-dashboard rollout status deployment/nfm-dashboard
+kubectl --context icn-eks-01 -n nfm-dashboard get pods          # Pod 2개, READY 1/1
 
 # c) ALB에 정상 타깃 존재:
 #    (HealthyHostCount >= 1 — NfmDash-Ops 알람이 감시하는 것과 동일한 신호)
@@ -260,8 +269,8 @@ Manager에서 Cognito 관리자 비밀번호를 가져온다(디스크에 저장
 
 ## 검증
 - [ ] 대상 스택 상태가 `UPDATE_COMPLETE` / `CREATE_COMPLETE`.
-- [ ] (앱) ECS 롤아웃 상태가 `COMPLETED`.
-- [ ] ALB `HealthyHostCount >= 1`.
+- [ ] (앱) Pod 2개가 `READY 1/1`.
+- [ ] ALB `HealthyHostCount`가 2.
 - [ ] CloudFront `/login` → `200`, `/` → `302`(인증 ON) / `200`(`authDisabled` 토글).
 - [ ] `bash scripts/smoke.sh` → 3/3 통과.
 - [ ] `NfmDash-Ops` 알람(collector-errors / no-healthy-hosts / alb-5xx) 신규 ALARM 없음.
@@ -270,9 +279,9 @@ Manager에서 Cognito 관리자 비밀번호를 가져온다(디스크에 저장
 - **앱**: 직전 정상 이미지 태그를 재배포한다 — 마지막 known-good 커밋의 불변
   SHA가 여전히 ECR에 있다:
   ```bash
-  cd infra && npx cdk deploy NfmDash-App --exclusively --require-approval never -c imageTag="<이전-SHA>"
+  bash scripts/deploy-eks.sh "<이전-SHA>"
   ```
-  (ECS가 이전 태스크 정의로 롤링 교체를 수행; 3~4단계로 재검증.)
+  (Pod를 하나씩 교체한다. 3~4단계로 재검증.)
 - **Data / 기타 스택**: 인프라 변경을 `git checkout <이전-커밋>` 하고, 컬렉터가
   변경되었다면 재빌드(`npm -w collector run build`) 후 스택을 재배포한다.
   flows/meta 테이블과 S3 아카이브 버킷은 `RETAIN`이므로 스택 롤백으로 수집된
