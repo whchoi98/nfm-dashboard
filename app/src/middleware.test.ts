@@ -77,3 +77,31 @@ describe('paths exempt from the session gate in both modes', () => {
     }
   });
 });
+
+describe('files of the installed app (ADR-015)', () => {
+  const FILES = ['/manifest.webmanifest', '/offline.html', '/sw.js', '/icons/192.png'];
+
+  // The browser asks for the manifest without cookies, also when the user is logged in.
+  it.each(FILES)('opens %s without a session', async (path) => {
+    const res = await middleware(req(path));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('location')).toBeNull();
+  });
+
+  it.each(FILES)('still asks for the origin header on %s', async (path) => {
+    vi.stubEnv('ORIGIN_VERIFY_SECRET', 's3cret');
+    expect((await middleware(req(path))).status).toBe(403);
+  });
+
+  it.each(['/offline', '/index.html', '/reports/offline.html', '/manifest.webmanifest/x', '/x.webmanifest'])(
+    'opens nothing beside them: %s', async (path) => {
+      const res = await middleware(req(path));
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('https://app.example/login');
+    });
+
+  it.each(['/api/offline.html', '/api/manifest.webmanifest', '/api/sw.js'])(
+    'keeps the API closed: %s', async (path) => {
+      expect((await middleware(req(path))).status).toBe(401);
+    });
+});

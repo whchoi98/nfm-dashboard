@@ -1,6 +1,7 @@
 // app/src/lib/theme/ThemeContext.test.tsx
 import { it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ThemeProvider, useTheme } from './ThemeContext';
@@ -131,4 +132,28 @@ it('keeps the toggle working when storage is blocked', () => {
   act(() => result.current.toggleTheme());
   expect(result.current.theme).toBe('dark');
   expect(isDarkClass()).toBe(true);
+});
+
+/** The status bar colors in the head, by the OS theme they are for. */
+const barColors = () => Object.fromEntries([...document.head.querySelectorAll('meta[name="theme-color"]')]
+  .map((m) => [m.getAttribute('media')!.match(/light|dark/)![0], m.getAttribute('content')]));
+
+it('gives the status bar the OS theme until the page has started', () => {
+  const html = renderToString(<ThemeProvider>page</ThemeProvider>);
+  expect(html).toContain('<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF"/>');
+  expect(html).toContain('<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1C1C1C"/>');
+});
+
+it('gives the status bar the theme of the page, whatever the OS uses', () => {
+  localStorage.setItem('nfm-theme', 'dark');
+  const os = stubOsTheme(false);
+  runInitScript();
+  const { result } = renderTheme();
+  expect(barColors()).toEqual({ light: '#1C1C1C', dark: '#1C1C1C' });
+  act(() => result.current.toggleTheme());
+  expect(barColors()).toEqual({ light: '#FFFFFF', dark: '#FFFFFF' });
+
+  localStorage.clear();
+  os.change(true);
+  expect(barColors()).toEqual({ light: '#1C1C1C', dark: '#1C1C1C' });
 });

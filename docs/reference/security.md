@@ -26,10 +26,20 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 
 ### 3. Key Decisions
 <!-- TODO: list 3-5 decisions or link to docs/decisions/ADR-*.md -->
+- **Paths that open without a login.** They still need the `x-origin-verify` header, except `/api/health` and the build files under `/_next/static` and `/_next/image`, which the middleware does not see. None of them may name anything of the environment.
+
+  | Path | Why |
+  |---|---|
+  | `/login`, `/api/auth/*` | The login itself |
+  | `/api/health` | Health check of the ALB, which sends no origin header |
+  | `/_next/*`, static files by extension (never under `/api/`) | Scripts, styles, fonts, images, and with them `/sw.js` and `/icons/*.png` |
+  | `/manifest.webmanifest` | Browsers fetch it without cookies, also for a logged-in user |
+  | `/offline.html` | The service worker stores it without cookies and shows it when a page cannot be reached |
+- **The service worker stores no data (ADR-015).** It writes only `/offline.html` to a cache, never a page, an API answer or login data, and a 401, a redirect or a 502 is shown as it is. What the pages keep in the browser themselves (settings, topology positions, the chat of an open tab) is as before.
 
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
-- `app/src/middleware.ts` — public paths: `/login`, `/api/health`, `/favicon.ico`, `/api/auth/*`, `/_next/*`, static assets (never for `/api/*`); origin-verify compare is digest-based to avoid timing leaks
+- `app/src/middleware.ts` — public paths: `/login`, `/api/health`, `/favicon.ico`, `/manifest.webmanifest`, `/offline.html`, `/api/auth/*`, `/_next/*`, static assets (never for `/api/*`); origin-verify compare is digest-based to avoid timing leaks
 - `app/src/app/api/auth/callback/route.ts` — transient/CSRF failures (state/pkce/nonce/code) auto-restart the login once (via `nfm_auth_retry` marker) so a concurrent `/api/auth/login` clobbering the one-shot cookies (stale tabs / double-click) doesn't surface a spurious error; token-exchange / id_token-verification failures are not retried. The failing step is logged (step name only, no secret values)
 - `app/src/lib/auth.ts` — token verification consumed by middleware and auth routes
 - `app/src/lib/mcp-client.ts` — SigV4 signing with `@smithy/signature-v4` + `defaultProvider` credentials
@@ -37,7 +47,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 ### 5. Cross-references
 <!-- TODO -->
 - Related modules: `app/CLAUDE.md`, `infra/CLAUDE.md`
-- Related ADRs: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`
+- Related ADRs: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`, `docs/decisions/ADR-015-pwa-stores-only-an-offline-notice.md`
 - Related runbooks: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, `docs/runbooks/eks-cutover.md`
 
 <a id="korean"></a>
@@ -63,10 +73,20 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 
 ### 3. 주요 결정
 <!-- TODO: 3-5개 결정 나열 또는 docs/decisions/ADR-*.md 링크 -->
+- **로그인 없이 열리는 경로.** `/api/health`와 미들웨어를 거치지 않는 빌드 파일(`/_next/static`, `/_next/image`)을 빼면 이 경로에도 `x-origin-verify` 헤더가 필요하다. 어느 경로도 환경 정보를 포함하면 안 된다.
+
+  | 경로 | 이유 |
+  |---|---|
+  | `/login`, `/api/auth/*` | 로그인 자체 |
+  | `/api/health` | ALB 상태 확인. ALB는 origin 헤더를 보내지 않는다 |
+  | `/_next/*`, 확장자로 정한 정적 파일(`/api/` 아래는 제외) | 스크립트, 스타일, 글꼴, 이미지. `/sw.js`와 `/icons/*.png`도 여기에 속한다 |
+  | `/manifest.webmanifest` | 브라우저는 로그인한 사용자라도 쿠키 없이 요청한다 |
+  | `/offline.html` | 서비스 워커가 쿠키 없이 저장하고 화면에 연결할 수 없을 때 보여 준다 |
+- **서비스 워커는 데이터를 저장하지 않는다(ADR-015).** 캐시에 쓰는 것은 `/offline.html`뿐이고 화면, API 응답, 로그인 정보는 저장하지 않는다. 401, 이동, 502는 그대로 표시한다. 화면이 브라우저에 직접 저장하는 값(설정, 토폴로지 위치, 열린 탭의 대화)은 이전과 같다.
 
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->
-- `app/src/middleware.ts` — 공개 경로: `/login`, `/api/health`, `/favicon.ico`, `/api/auth/*`, `/_next/*`, 정적 자산(`/api/*`에는 미적용); origin-verify 비교는 타이밍 누출 방지를 위해 다이제스트 기반
+- `app/src/middleware.ts` — 공개 경로: `/login`, `/api/health`, `/favicon.ico`, `/manifest.webmanifest`, `/offline.html`, `/api/auth/*`, `/_next/*`, 정적 자산(`/api/*`에는 미적용); origin-verify 비교는 타이밍 누출 방지를 위해 다이제스트 기반
 - `app/src/app/api/auth/callback/route.ts` — transient/CSRF 실패(state/pkce/nonce/code)는 로그인을 1회 자동 재시작(`nfm_auth_retry` 마커)하여, 동시 `/api/auth/login`이 1회성 쿠키를 덮어써도(stale 탭·중복 클릭) 잘못된 에러가 표시되지 않게 한다; 토큰 교환·id_token 검증 실패는 재시도하지 않는다. 실패 단계는 로그로 남긴다(단계명만, 시크릿 값 없음)
 - `app/src/lib/auth.ts` — 미들웨어·인증 라우트가 사용하는 토큰 검증
 - `app/src/lib/mcp-client.ts` — `@smithy/signature-v4` + `defaultProvider` 자격증명으로 SigV4 서명
@@ -74,5 +94,5 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 ### 5. 상호 참조
 <!-- TODO -->
 - 관련 모듈: `app/CLAUDE.md`, `infra/CLAUDE.md`
-- 관련 ADR: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`
+- 관련 ADR: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`, `docs/decisions/ADR-015-pwa-stores-only-an-offline-notice.md`
 - 관련 런북: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, `docs/runbooks/eks-cutover.md`

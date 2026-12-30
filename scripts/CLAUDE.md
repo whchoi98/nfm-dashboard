@@ -10,6 +10,7 @@ Operational shell scripts for building/deploying the app image, running the live
 - `verify-origin.sh <base-url>` — checks a dashboard address: health and login page, one API with and without the cookie, a 7-day lens, one history query (Athena, Glue, S3) and one chat question, which passes only when a tool was called and the gateway fallback did not happen. Reads the `nfm_id_token` cookie from `e2e/.auth.json` (run `smoke.sh` first; `VERIFY_AUTH_FILE` overrides the path) and sends it only to https, or to http on this machine. Exit 1 if any check fails. Test: `infra/test/verify-origin.test.ts` (local HTTP server).
 - `setup-gateway.sh` — AgentCore gateway provisioning: reads `GatewayRoleArn` from the `NfmDash-AgentCore` stack output and runs `python3 tools/create_gateway.py <role-arn>`.
 - `save-cognito-secret.sh` — prompts for the Cognito admin password and stores it in Secrets Manager `nfm-dashboard/cognito-admin` (create-or-put). The AppStack custom resource reads it at deploy time; never echo or commit secrets.
+- `make-icons.mjs` — draws the icons of the installed app (`app/public/icons/`, `app/src/app/{icon,apple-icon}.png`) with the `sharp` of Next.js. Run it only after a change of the letter or the color, and commit the files.
 - `setup.sh` — new-dev setup: `npm install` (all workspaces), builds the collector bundle, seeds `.env` from `.env.example`, then runs `install-hooks.sh`.
 - `install-hooks.sh` — installs a `.git/hooks/commit-msg` hook that strips `Co-Authored-By:` lines from commit messages.
 

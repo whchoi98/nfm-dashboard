@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME, safeEqual, verifyIdToken } from '@/lib/auth';
 
-const PUBLIC_PATHS = ['/login', '/api/health', '/favicon.ico'];
+// The last two belong to the installed app (ADR-015): the browser fetches the manifest without
+// cookies, and the worker fetches its offline page without them. Neither holds any data.
+const PUBLIC_PATHS = ['/login', '/api/health', '/favicon.ico', '/manifest.webmanifest', '/offline.html'];
 const PUBLIC_PREFIXES = ['/api/auth/', '/_next/'];
 // Static assets served from /public (images, fonts, manifest, …).
 const STATIC_FILE = /\.(?:ico|png|svg|jpg|jpeg|gif|webp|css|js|map|txt|xml|json|woff2?)$/;

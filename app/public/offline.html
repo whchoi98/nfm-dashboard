@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<title>NFM Dashboard</title>
+<!-- Shown by sw.js when a page cannot be reached. It stands alone: no other file, no data, no login.
+     After a change, write the new cache name into sw.js (sw.test.ts tells it). -->
+<style>
+  :root { color-scheme: light; --page: #fff; --card: #f7f9fb; --line: rgb(28 28 28 / .08); --ink: #1c1c1c; --soft: rgb(28 28 28 / .8); }
+  .dark { color-scheme: dark; --page: #1c1c1c; --card: #272727; --line: rgb(255 255 255 / .1); --ink: #fff; --soft: rgb(255 255 255 / .8); }
+  html[lang="ko"] body [lang="en"], html[lang="en"] body [lang="ko"] { display: none; }
+  body {
+    margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 16px; box-sizing: border-box;
+    background: var(--page); color: var(--ink); word-break: keep-all;
+    font: 14px/1.6 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+  }
+  main { width: 100%; max-width: 400px; box-sizing: border-box; padding: 32px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+  .name { margin: 0; color: var(--soft); }
+  h1 { margin: 4px 0 12px; font-size: 18px; line-height: 1.4; font-weight: 700; }
+  p { margin: 0; color: var(--soft); }
+  button { margin-top: 24px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: var(--ink); color: var(--page); font: inherit; font-weight: 600; cursor: pointer; }
+  button:hover { opacity: .9; }
+  button:focus-visible { outline: 2px solid #95a4fc; outline-offset: 2px; }
+</style>
+<script>
+  // Language and theme as the app chooses them: the saved choice first, then the browser and the OS.
+  (function () {
+    var root = document.documentElement;
+    var saved = /(?:^|; )nfm-lang=(ko|en)(?:;|$)/.exec(document.cookie);
+    root.lang = saved ? saved[1] : /^ko/i.test(navigator.language) ? 'ko' : 'en';
+    var theme = null;
+    try { theme = localStorage.getItem('nfm-theme'); } catch (e) { /* blocked storage: nothing saved */ }
+    if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+      root.classList.add('dark');
+      document.querySelector('meta[name="theme-color"]').content = '#1C1C1C';
+    }
+  })();
+</script>
+</head>
+<body>
+<main>
+  <p class="name">NFM Dashboard</p>
+  <h1 lang="ko">대시보드에 연결할 수 없습니다</h1>
+  <h1 lang="en">Cannot connect to the dashboard</h1>
+  <p lang="ko">네트워크 연결을 확인한 뒤 다시 불러오세요. 이전에 본 화면은 저장하지 않으므로 지금은 표시할 수 없습니다.</p>
+  <p lang="en">Check your network connection, then reload. Pages you opened earlier are not stored, so they cannot be shown now.</p>
+  <button type="button" lang="ko" onclick="location.reload()">다시 불러오기</button>
+  <button type="button" lang="en" onclick="location.reload()">Reload</button>
+</main>
+</body>
+</html>

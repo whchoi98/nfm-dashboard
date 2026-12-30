@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { cookies, headers } from 'next/headers';
 import AppShell from '@/components/layout/AppShell';
 import RumProvider from '@/components/RumProvider';
+import ServiceWorker from '@/components/ServiceWorker';
 import { LANG_COOKIE, resolveLang } from '@/lib/i18n/lang';
 import { nanumSquare } from './fonts';
 import './globals.css';
@@ -9,6 +10,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'NFM Dashboard',
   description: 'VPC Network Flow Monitoring Dashboard',
+  appleWebApp: { title: 'NFM', statusBarStyle: 'default' },
 };
 
 export const viewport: Viewport = {
@@ -37,6 +39,7 @@ export default async function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <AppShell initialLang={lang}>{children}</AppShell>
         <RumProvider />
+        <ServiceWorker />
       </body>
     </html>
   );

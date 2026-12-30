@@ -12,6 +12,7 @@ import { Card, Select, TextInput } from '@/components/ui/Controls';
 import { TIME_RANGES, type TimeRange } from '@/lib/analytics/filters';
 import { DEFAULT_SETTINGS, useSettings } from '@/lib/settings';
 import PageIntro from '@/components/PageIntro';
+import InstallCard from '@/components/InstallCard';
 
 const SNS_SUBSCRIBE_CMD =
   'aws sns subscribe --topic-arn arn:aws:sns:ap-northeast-2:<account-id>:nfm-dashboard-alarms --protocol email --notification-endpoint you@example.com';
@@ -174,6 +175,8 @@ export default function SettingsPage() {
           <code>{SNS_SUBSCRIBE_CMD}</code>
         </pre>
       </Card>
+
+      <InstallCard />
     </div>
   );
 }

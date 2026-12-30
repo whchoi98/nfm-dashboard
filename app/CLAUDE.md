@@ -11,6 +11,7 @@ Next.js 16 (App Router) + React 19 dashboard workspace. Serves the UI pages, the
 - `src/components/` — presentational components (see `src/components/CLAUDE.md`)
 - Root layout renders the language from the `nfm-lang` cookie (`src/lib/i18n/lang.ts`) and applies the saved or OS theme before hydration.
 - `src/middleware.ts` — Cognito session gate + CloudFront origin-verify
+- Installed app (ADR-015): `src/app/manifest.ts`, `public/sw.js` (stores only `public/offline.html`; its cache name carries the hash of that file, `src/sw.test.ts`), `src/components/ServiceWorker.tsx`, `src/lib/install-prompt.ts` with `src/components/InstallCard.tsx` in the settings
 - `tailwind.config.ts` — Tailwind v4 / SnowUI tokens (mirrored by `src/lib/chart-tokens.ts`)
 - `Dockerfile` — production image (linux/arm64) built by `scripts/build-push.sh`
 - `vitest.config.ts` — test runner config
