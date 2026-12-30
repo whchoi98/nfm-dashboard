@@ -5,6 +5,7 @@ import { CloudWatchClient, GetMetricDataCommand, type Dimension } from '@aws-sdk
 const REGION = process.env.AWS_REGION ?? 'ap-northeast-2';
 const WINDOW_MS = 15 * 60_000;
 const KEEP_MS = 60_000;
+const TIMEOUT_MS = 5_000;
 
 export interface ArchiveMetrics {
   errors: number | null; iteratorAgeMs: number | null; incomingRecords: number | null; freshnessSeconds: number | null;
@@ -38,7 +39,7 @@ async function read(now: number): Promise<{ values: ArchiveMetrics; complete: bo
       MetricDataQueries: METRICS.map((m, i) => ({ Id: `m${i}`, MetricStat: {
         Metric: { Namespace: m.namespace, MetricName: m.name, Dimensions: [m.dimension] },
         Period: 60, Stat: m.stat } })),
-    }));
+    }), { abortSignal: AbortSignal.timeout(TIMEOUT_MS) }); // a hanging call must not hold back the collection status
     let complete = true;
     METRICS.forEach((m, i) => {
       const result = res.MetricDataResults?.find((r) => r.Id === `m${i}`);

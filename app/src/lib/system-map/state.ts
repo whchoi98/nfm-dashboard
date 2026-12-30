@@ -18,6 +18,13 @@ export interface SystemPayload {
   history: { cycleTs: string; stats: CycleStats }[]; // up to 24, oldest first
   archive: ArchiveMetrics;
 }
+export interface TracePayload {
+  serverMs: number;
+  dynamodb: { ok: boolean; ms: number; cached: boolean };
+  cloudwatch: { ok: boolean; ms: number };
+}
+export type TraceInput = { status: 'idle' | 'running' | 'failed' }
+  | { status: 'done'; totalMs: number; pop: string | null; server: TracePayload };
 
 const text = (key: string, vars?: SegmentText['vars']): SegmentText => (vars ? { key, vars } : { key });
 
@@ -110,5 +117,56 @@ export function collectState(payload: SystemPayload | null, failed: boolean): Ma
   if (failed || payload === null) return view;
   applyCycle(view, payload.collect);
   applyArchive(view, payload.archive);
+  return view;
+}
+
+/** One state for the request path from the browser to the app, which the first step stands for. */
+function markRequestPath(view: MapView, state: SegmentState): void {
+  const { id, nodes, edges } = FLOWS.trace.steps[0];
+  view.steps[id] = { state, value: null, note: null };
+  for (const n of nodes) view.nodes[n] = { state, value: null };
+  for (const e of edges) view.edges[e] = state;
+}
+
+/** The page load flow: one request, from before it is sent to its measured times. */
+export function traceState(input: TraceInput): MapView {
+  if (input.status !== 'done') {
+    const view = blankView('trace', input.status === 'failed' ? 'unknown' : 'idle');
+    if (input.status !== 'idle') markRequestPath(view, input.status === 'running' ? 'active' : 'failed');
+    return view;
+  }
+
+  const { totalMs, pop, server: { serverMs, dynamodb, cloudwatch } } = input;
+  const ms = (n: number) => text('system.v.ms', { ms: Math.round(n) });
+  const total = ms(totalMs);
+  const location = pop === null ? null : text('system.v.pop', { pop });
+  // CloudFront and the ALB cannot be timed apart: everything outside the server is one value.
+  const network = text('system.v.network', { ms: Math.max(0, Math.round(totalMs - serverMs)) });
+  const cache = text(dynamodb.cached ? 'system.v.cacheHit' : 'system.v.cacheMiss');
+  const source = (ok: boolean, value: SegmentText): SegmentView =>
+    (ok ? { state: 'ok', value } : { state: 'failed', value: null });
+  const db = source(dynamodb.ok, dynamodb.cached ? text('system.v.cacheUsed') : ms(dynamodb.ms));
+  const metrics = source(cloudwatch.ok, ms(cloudwatch.ms));
+  const failed = !dynamodb.ok || !cloudwatch.ok;
+
+  const view = blankView('trace', 'ok');
+  view.steps.connect = { state: 'ok', value: network, note: location };
+  view.steps.cache = { state: 'ok', value: cache, note: text('system.note.onePod') };
+  // The two sources are read side by side, so the step takes as long as the slower one.
+  view.steps.read = {
+    state: failed ? 'failed' : 'ok',
+    value: failed ? null : dynamodb.cached ? db.value : ms(Math.max(dynamodb.ms, cloudwatch.ms)),
+    note: null,
+  };
+  view.steps.respond = { state: 'ok', value: total, note: null };
+
+  view.nodes.browser = { state: 'ok', value: total };
+  view.nodes.cloudfront = { state: 'ok', value: location };
+  view.nodes.alb = { state: 'ok', value: network };
+  view.nodes.app = { state: 'ok', value: cache };
+  view.nodes.dynamodb = db;
+  view.nodes.cloudwatch = metrics;
+  view.edges['app-dynamodb'] = db.state;
+  view.edges['app-cloudwatch'] = metrics.state;
   return view;
 }

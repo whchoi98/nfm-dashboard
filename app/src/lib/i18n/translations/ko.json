@@ -772,6 +772,7 @@
   "system.v.received": "{n}건 수신",
   "system.v.freshness": "최대 {s}초 대기",
   "system.v.ms": "{ms} ms",
+  "system.v.network": "네트워크 {ms} ms",
   "system.v.seconds": "{s}초",
   "system.v.pop": "위치 {pop}",
   "system.v.cacheHit": "캐시 있음",

@@ -3,7 +3,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { recentBuckets, queryPodFlows, queryEdgeSeries, getFlowsWindow, getFlowsWindowPair,
   flowsCacheSize, ddbSocketAgent, getDns, getCollectionHistory, mapPool,
-  cachedLens, lensCacheKey, windowPlan, windowPairPlan } from './ddb';
+  cachedLens, lensCacheKey, windowPlan, windowPairPlan, isFlowsWindowCached } from './ddb';
 
 const ddbMock = mockClient(DynamoDBDocumentClient);
 
@@ -849,5 +849,55 @@ describe('windows over 3 hours', () => {
     await Promise.all([getFlowsWindow(36), getFlowsWindow(36, { paths: false })]);
     expect(inputs()).toHaveLength(36 * 5);
     expect(inputs().every((i) => i.ProjectionExpression === undefined)).toBe(true);
+  });
+});
+
+describe('isFlowsWindowCached', () => {
+  const prevMonitors = process.env.MONITORS;
+  beforeEach(() => { process.env.MONITORS = 'nfm-eks-demo=eks-demo'; });
+  afterEach(() => {
+    if (prevMonitors === undefined) delete process.env.MONITORS;
+    else process.env.MONITORS = prevMonitors;
+  });
+  const queries = () => ddbMock.commandCalls(QueryCommand).length;
+
+  it('is false before the first read, true after it, false after the 5-minute grid rolls, and never starts a query of its own for flows', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-12T00:00:00.000Z'));
+    ddbMock.on(GetCommand).resolves({ Item: { cycleTs: 'A', stats: {} } });
+    ddbMock.on(QueryCommand).resolves({ Items: [] });
+
+    expect(await isFlowsWindowCached(12)).toBe(false);
+    expect(queries()).toBe(0);
+
+    await getFlowsWindow(12);
+    expect(await isFlowsWindowCached(12)).toBe(true);
+    expect(await isFlowsWindowCached(6)).toBe(false); // another window is another entry
+    expect(queries()).toBe(12);
+
+    const size = flowsCacheSize();
+    vi.setSystemTime(new Date('2026-07-12T00:05:00.001Z'));
+    expect(await isFlowsWindowCached(12)).toBe(false);
+    expect(flowsCacheSize()).toBe(size); // the stale entry is left for the next read to sweep
+    expect(queries()).toBe(12);
+  });
+
+  it('is false for a read still in flight and after the collector wrote a new cycle', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-12T00:10:00.000Z'));
+    ddbMock.on(GetCommand).resolves({ Item: { cycleTs: 'A', stats: {} } });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    ddbMock.on(QueryCommand).callsFake(async () => { await gate; return { Items: [] }; });
+
+    const pending = getFlowsWindow(12);
+    expect(await isFlowsWindowCached(12)).toBe(false);
+    release();
+    await pending;
+    expect(await isFlowsWindowCached(12)).toBe(true);
+
+    vi.setSystemTime(new Date('2026-07-12T00:10:20.000Z')); // same bucket; probe memo expired
+    ddbMock.on(GetCommand).resolves({ Item: { cycleTs: 'B', stats: {} } });
+    expect(await isFlowsWindowCached(12)).toBe(false);
   });
 });

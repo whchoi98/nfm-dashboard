@@ -772,6 +772,7 @@
   "system.v.received": "{n} received",
   "system.v.freshness": "Oldest {s} s",
   "system.v.ms": "{ms} ms",
+  "system.v.network": "Network {ms} ms",
   "system.v.seconds": "{s} s",
   "system.v.pop": "Edge {pop}",
   "system.v.cacheHit": "In cache",

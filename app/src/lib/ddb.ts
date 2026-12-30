@@ -366,6 +366,16 @@ export async function getFlowsWindow(n = 12, options?: WindowOptions): Promise<F
 }
 
 /**
+ * True when getFlowsWindow(n) would answer from a settled entry. Reads nothing
+ * of the flows and leaves the cache as it is; only the memoized cycle probe can run.
+ */
+export async function isFlowsWindowCached(n: number): Promise<boolean> {
+  const version = await flowsVersion();
+  const entry = flowsWindowCache.get(`w:${n}${cacheSuffix(partRead(n))}`);
+  return entry !== undefined && entry.settled && entry.version === version;
+}
+
+/**
  * Current + prior flow windows for window-over-window lenses (movers), planned
  * from ONE clock read via windowPairPlan — two separately-clocked plans could
  * overlap/skip a part if a grid boundary rolled between them. n <= 36: the 2n

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from '../i18n/translations/en.json';
 import ko from '../i18n/translations/ko.json';
 import { EDGES, FLOWS, NODE_IDS, type EdgeId, type NodeId } from './map';
-import { collectState, type MapView, type SegmentText, type SystemPayload } from './state';
+import { collectState, traceState, type MapView, type SegmentText, type SystemPayload, type TracePayload } from './state';
 
 const stats = { started: 60, succeeded: 60, failed: 0, throttled: 0, rows: 332 };
 const archive = { errors: 0, iteratorAgeMs: 2400, incomingRecords: 332, freshnessSeconds: 330 };
@@ -182,7 +182,8 @@ describe('collectState', () => {
 
   it('every text is translated and gets all its placeholders', () => {
     const views = [view({ age: 901, stats: { throttled: 1 } }), view({ stats: { failed: 1, succeeded: 59 } }),
-      view({ archive: { errors: 1 } }), view({ archive: { incomingRecords: 0 } })];
+      view({ archive: { errors: 1 } }), view({ archive: { incomingRecords: 0 } }), view({ stats: { throttled: 1 } }),
+      done(), done({ dynamodb: { cached: true } })];
     for (const dict of [ko, en] as Record<string, string>[]) {
       for (const t of views.flatMap(texts)) {
         const filled = dict[t.key]?.replace(/\{(\w+)\}/g, (m, name) => String(t.vars?.[name] ?? m));
@@ -190,5 +191,118 @@ describe('collectState', () => {
         expect(filled, t.key).not.toContain('{');
       }
     }
+  });
+});
+
+const TRACE_NODES: NodeId[] = ['browser', 'cloudfront', 'alb', 'app', 'dynamodb', 'cloudwatch'];
+const TRACE_EDGES: EdgeId[] = ['browser-cloudfront', 'cloudfront-alb', 'alb-app', 'app-dynamodb', 'app-cloudwatch'];
+const REQUEST_NODES = TRACE_NODES.slice(0, 4);
+const REQUEST_EDGES = TRACE_EDGES.slice(0, 3);
+
+function done(over: {
+  totalMs?: number; pop?: string | null; serverMs?: number;
+  dynamodb?: Partial<TracePayload['dynamodb']>; cloudwatch?: Partial<TracePayload['cloudwatch']>;
+} = {}): MapView {
+  return traceState({
+    status: 'done',
+    totalMs: over.totalMs ?? 250.4,
+    pop: over.pop === undefined ? 'ICN57-P1' : over.pop,
+    server: {
+      serverMs: over.serverMs ?? 180,
+      dynamodb: { ok: true, ms: 170, cached: false, ...over.dynamodb },
+      cloudwatch: { ok: true, ms: 90, ...over.cloudwatch },
+    },
+  });
+}
+
+describe('traceState', () => {
+  it('shows each time, the cache and the location of a finished request', () => {
+    const v = done();
+    const onePod = text('system.note.onePod');
+    expect(v.steps).toEqual({
+      connect: { state: 'ok', value: text('system.v.network', { ms: 70 }), note: text('system.v.pop', { pop: 'ICN57-P1' }) },
+      cache: { state: 'ok', value: text('system.v.cacheMiss'), note: onePod },
+      read: { state: 'ok', value: text('system.v.ms', { ms: 170 }), note: null },
+      respond: { state: 'ok', value: text('system.v.ms', { ms: 250 }), note: null },
+    });
+    expect(v.nodes.browser).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 250 }) });
+    expect(v.nodes.cloudfront).toEqual({ state: 'ok', value: text('system.v.pop', { pop: 'ICN57-P1' }) });
+    expect(v.nodes.alb).toEqual({ state: 'ok', value: text('system.v.network', { ms: 70 }) });
+    expect(v.nodes.app).toEqual({ state: 'ok', value: text('system.v.cacheMiss') });
+    expect(v.nodes.dynamodb).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 170 }) });
+    expect(v.nodes.cloudwatch).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 90 }) });
+    for (const id of TRACE_EDGES) expect(v.edges[id], id).toBe('ok');
+  });
+
+  it('network time is total minus server, never below 0', () => {
+    expect(done({ totalMs: 500, serverMs: 120 }).steps.connect.value).toEqual(text('system.v.network', { ms: 380 }));
+    expect(done({ totalMs: 100, serverMs: 120 }).steps.connect.value).toEqual(text('system.v.network', { ms: 0 }));
+  });
+
+  it('a cached window shows system.v.cacheHit on the app and the DynamoDB read', () => {
+    const v = done({ dynamodb: { cached: true, ms: 4 } });
+    expect(v.nodes.app.value).toEqual(text('system.v.cacheHit'));
+    expect(v.steps.cache.value).toEqual(text('system.v.cacheHit'));
+    expect(v.nodes.dynamodb).toEqual({ state: 'ok', value: text('system.v.cacheUsed') });
+    expect(v.steps.read.value).toEqual(text('system.v.cacheUsed'));
+    expect(v.nodes.cloudwatch.value).toEqual(text('system.v.ms', { ms: 90 }));
+  });
+
+  it('a failed source is failed without a value, and so is the read step', () => {
+    for (const source of ['dynamodb', 'cloudwatch'] as const) {
+      const v = done({ [source]: { ok: false } });
+      const other = source === 'dynamodb' ? 'cloudwatch' : 'dynamodb';
+      expect(v.nodes[source], source).toEqual({ state: 'failed', value: null });
+      expect(v.edges[`app-${source}`]).toBe('failed');
+      expect(v.steps.read).toEqual({ state: 'failed', value: null, note: null });
+      expect(v.nodes[other].state).toBe('ok');
+      expect(v.edges[`app-${other}`]).toBe('ok');
+    }
+  });
+
+  it('running: the path from browser to app is active', () => {
+    const v = traceState({ status: 'running' });
+    expect(v.steps.connect).toEqual({ state: 'active', value: null, note: null });
+    for (const id of REQUEST_NODES) expect(v.nodes[id], id).toEqual({ state: 'active', value: null });
+    for (const id of REQUEST_EDGES) expect(v.edges[id], id).toBe('active');
+    for (const id of ['cache', 'read', 'respond']) expect(v.steps[id].state, id).toBe('idle');
+    for (const id of ['dynamodb', 'cloudwatch'] as const) expect(v.nodes[id].state, id).toBe('idle');
+  });
+
+  it('failed: connect is failed and the rest unknown', () => {
+    const v = traceState({ status: 'failed' });
+    expect(v.steps.connect).toEqual({ state: 'failed', value: null, note: null });
+    for (const id of REQUEST_NODES) expect(v.nodes[id], id).toEqual({ state: 'failed', value: null });
+    for (const id of REQUEST_EDGES) expect(v.edges[id], id).toBe('failed');
+    for (const id of ['cache', 'read', 'respond']) {
+      expect(v.steps[id], id).toEqual({ state: 'unknown', value: null, note: null });
+    }
+    for (const id of ['dynamodb', 'cloudwatch'] as const) expect(v.nodes[id].state, id).toBe('unknown');
+    for (const id of ['app-dynamodb', 'app-cloudwatch'] as const) expect(v.edges[id], id).toBe('unknown');
+  });
+
+  it('idle: every node of the flow is idle', () => {
+    const v = traceState({ status: 'idle' });
+    for (const id of TRACE_NODES) expect(v.nodes[id], id).toEqual({ state: 'idle', value: null });
+    for (const id of TRACE_EDGES) expect(v.edges[id], id).toBe('idle');
+    for (const s of Object.values(v.steps)) expect(s).toEqual({ state: 'idle', value: null, note: null });
+  });
+
+  it('Cognito and Athena are unused', () => {
+    const views = [done(), traceState({ status: 'idle' }), traceState({ status: 'running' }),
+      traceState({ status: 'failed' })];
+    for (const v of views) {
+      for (const id of NODE_IDS.filter((n) => !TRACE_NODES.includes(n))) {
+        expect(v.nodes[id], id).toEqual({ state: 'unused', value: null });
+      }
+      for (const { id } of EDGES.filter((e) => !TRACE_EDGES.includes(e.id))) expect(v.edges[id], id).toBe('unused');
+      expect(Object.keys(v.steps)).toEqual(FLOWS.trace.steps.map((s) => s.id));
+    }
+  });
+
+  it('a missing x-amz-cf-pop shows no location', () => {
+    const v = done({ pop: null });
+    expect(v.steps.connect.note).toBeNull();
+    expect(v.nodes.cloudfront).toEqual({ state: 'ok', value: null });
   });
 });

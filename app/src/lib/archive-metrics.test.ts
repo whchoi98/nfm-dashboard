@@ -91,3 +91,18 @@ it('does not keep an answer in which a metric could not be read', async () => {
   send.mockImplementation(answer(full));
   expect((await getArchiveMetrics(now + 1000)).errors).toBe(3);
 });
+
+it('gives up on a CloudWatch call after 5 s', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const controller = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+  send.mockImplementation((_cmd: unknown, options?: { abortSignal?: AbortSignal }) =>
+    new Promise((_resolve, reject) => {
+      options?.abortSignal?.addEventListener('abort', () => reject(new Error('aborted')));
+    }));
+
+  const values = getArchiveMetrics(now);
+  controller.abort();
+  expect(await values).toEqual(nulls);
+  expect(timeout).toHaveBeenCalledWith(5000);
+});
