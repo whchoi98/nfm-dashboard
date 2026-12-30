@@ -1,0 +1,938 @@
+# Runbook: EKS Cutover
+
+<a href="#english"><img src="https://img.shields.io/badge/lang-English-blue.svg" alt="English"></a>
+<a href="#korean"><img src="https://img.shields.io/badge/lang-한국어-red.svg" alt="Korean"></a>
+
+---
+
+<a id="english"></a>
+
+# English
+
+## Overview
+Moves production from ECS Fargate to pods on `icn-eks-01`, keeping the same CloudFront distribution and domain.
+
+**Production runs on ECS now. Nothing below has been deployed. Every step changes AWS or the cluster and needs its own approval.**
+
+For each step: tell the approver what changes and how to undo it, get approval, create the change set, inspect it, execute it, verify, report the result. Background: [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md), [design](../superpowers/specs/2026-12-30-eks-migration-design.md), [implementation plan](../superpowers/plans/2026-12-30-eks-migration.md). Scripts: [scripts/CLAUDE.md](../../scripts/CLAUDE.md), manifests: [k8s/CLAUDE.md](../../k8s/CLAUDE.md).
+
+| Step | Plan task | Changes | Users affected |
+|---|---|---|---|
+| 1 | 7 | alias, certificate, login address | ECS task replaced |
+| 2 | 8 | EKS resources next to ECS | no |
+| 3 | 9 | temporary test distribution | no |
+| 4 | 10 | production origin | yes |
+| 5 | 11 | ALB alarms | no |
+| 6 | 12 | ECS and the public ALB deleted | should be none |
+
+## Facts that apply to every step
+- `originTarget` has no default in code and `infra/cdk.json` holds `ecs`. `-c originTarget=eks` affects that one command only: a later deployment without it moves the origin back.
+- `NfmDash-Eks` exports five values from its first deployment. While a consumer (`NfmDash-App`, `NfmDash-Ops`, `NfmDash-EksTest`) is deployed with them, CloudFormation refuses to replace the ALB, target group, listener or VPC origin.
+- The image stays `a40ef7e` until the cutover is over.
+- The `authDisabled` context (ADR-005) has no effect on the pods: the manifest has no `AUTH_DISABLED`. `scripts/smoke.sh` still reads it from `infra/cdk.json`, so it must stay off.
+- Stop when a change set holds anything that the step does not list (`AWS::CDK::Metadata` may appear), when a command fails, or when a check does not give the expected result.
+
+## Prerequisites
+Credentials for account `<ACCOUNT_ID>`, `kubectl`, `jq`, `envsubst`, `infra/cdk.context.json` from a checkout that has synthesized the stacks before (or permission for CDK to look up the VPC), and Playwright for `smoke.sh`. Run everything from the repository root in one shell:
+
+```bash
+export AWS_REGION=ap-northeast-2
+stack_output() { # <stack> <output key>
+  aws cloudformation describe-stacks --stack-name "$1" \
+    --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text
+}
+kube() { kubectl --context icn-eks-01 "$@"; }
+npm ci
+npm -w collector run build        # CDK synthesizes every stack and reads collector/dist
+aws eks update-kubeconfig --name icn-eks-01 --alias icn-eks-01
+DIST_ID="$(stack_output NfmDash-App DistributionId)"
+```
+
+The change-set pattern used by the steps:
+
+```bash
+(cd infra && npx cdk deploy <Stack> --exclusively -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name <name>)
+aws cloudformation describe-change-set --stack-name <Stack> --change-set-name <name> \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name <Stack> --change-set-name <name>
+aws cloudformation wait stack-update-complete --stack-name <Stack>   # new stack: stack-create-complete
+# to drop it instead of executing:
+aws cloudformation delete-change-set --stack-name <Stack> --change-set-name <name>
+# a new stack then stays in REVIEW_IN_PROGRESS: aws cloudformation delete-stack --stack-name <Stack>
+```
+
+## Procedure
+
+### Step 1: alias, certificate and login address (Task 7)
+**Changes:** the distribution, the Cognito client, the ECS task definition and service of `NfmDash-App`. The ECS task is replaced once: running chat answers are cut and the new task starts with an empty cache. `APP_URL` becomes `https://nfm.whchoi.net`, so users signed in on `cloudfront.net` sign in once more.
+
+**Check first (read only).** The alias and the certificate exist on the live distribution but not in the deployed template. They must be the only difference; add anything else to CDK first.
+
+```bash
+# Live distribution. The del() keeps the origin-verify header value off the screen.
+aws cloudfront get-distribution-config --id "$DIST_ID" --output json \
+  | jq '.DistributionConfig | del(.Origins.Items[].CustomHeaders)
+        | .ViewerCertificate.ACMCertificateArn |= (. // "" | split("/") | last)'
+# Deployed template, to compare with
+aws cloudformation get-template --stack-name NfmDash-App --query TemplateBody
+# Image the ECS service runs now
+aws ecs describe-task-definition --task-definition nfm-dashboard-app \
+  --query 'taskDefinition.containerDefinitions[].image' --output text | awk -F: '{print $NF}'
+```
+
+Compare these live values with what the change set will apply. Stop if one differs:
+
+| Item | Expected |
+|---|---|
+| Alias | `nfm.whchoi.net` |
+| Certificate id (`us-east-1`) | `7d53182a-2a2a-4225-a319-4f94030561b7` |
+| Minimum TLS version | `TLSv1.2_2021` |
+| `SslSupportMethod` | `sni-only` |
+| Running image tag | `a40ef7e` |
+
+```bash
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage1)
+aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage1 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name eks-stage1
+aws cloudformation wait stack-update-complete --stack-name NfmDash-App
+aws ecs wait services-stable --cluster nfm-dashboard --services nfm-dashboard-app
+```
+
+**Expected change set:** distribution and Cognito user pool client `Modify` without replacement, task definition replaced, service `Modify`. Run `execute-change-set` only after that check.
+
+```bash
+for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
+  curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/api/health"          # 200
+done
+bash scripts/smoke.sh                                                           # AppUrl is now nfm.whchoi.net
+APP_URL=https://dv4r4bnlhlpcx.cloudfront.net bash scripts/smoke.sh -g login
+# where that login ended: the domain of the session cookie, not its value
+jq -r '.cookies[] | select(.name == "nfm_id_token") | .domain' e2e/.auth.json   # nfm.whchoi.net
+```
+
+**Expected:** both health checks 200, all three smoke tests pass, the login started on `cloudfront.net` passes and ends on `nfm.whchoi.net`. Do not run the other two tests against `cloudfront.net`: the session cookie exists only for the new address.
+
+**Rollback:** before execution, delete the change set. After it, return only `APP_URL` to the `cloudfront.net` address and keep the alias and certificate. The unit test for the login address fails with this edit, which is expected for a rollback.
+
+```bash
+# infra/lib/app-stack.ts, two lines:
+#   container environment:  APP_URL: appUrl   ->  APP_URL: cloudFrontUrl
+#   output AppUrl:          value: appUrl     ->  value: cloudFrontUrl
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e --require-approval never)
+```
+
+### Step 2: EKS resources (Task 8)
+**Changes:** new stack `NfmDash-Eks` (internal ALB, target group, VPC origin, pod role), one added rule on the shared node security group `sg-0838bf952d03658e0`, namespace `nfm-dashboard`. User traffic still goes to ECS.
+
+**Check first (read only).** Stop if any answer is not the expected one.
+
+```bash
+VPC=vpc-02639535ebfce45b3
+SUBNETS='subnet-0cf192f7718374fc6 subnet-0559928fa7c135be4 subnet-0657e5cee50ef1644 subnet-096951b8d12a462ee'
+NODE_SG=sg-0838bf952d03658e0
+# 1. internet gateway (a CloudFront VPC origin needs one in the VPC)
+aws ec2 describe-internet-gateways --filters "Name=attachment.vpc-id,Values=$VPC" \
+  --query 'InternetGateways[].InternetGatewayId'
+# 2. free IP addresses in the four private subnets
+aws ec2 describe-subnets --subnet-ids $SUBNETS \
+  --query 'Subnets[].[SubnetId,AvailabilityZone,AvailableIpAddressCount]' --output table
+# 3. network ACLs of those subnets (ephemeral ports 1024-65535 in both directions)
+aws ec2 describe-network-acls --filters "Name=association.subnet-id,Values=$(echo $SUBNETS | tr ' ' ,)" \
+  --query 'NetworkAcls[].[NetworkAclId,Entries]'
+# 4. who manages the shared node security group, and its rules before the change
+aws ec2 describe-security-groups --group-ids "$NODE_SG" --query 'SecurityGroups[0].[GroupName,Description,Tags]'
+aws ec2 describe-security-group-rules --filters "Name=group-id,Values=$NODE_SG" \
+  --query 'SecurityGroupRules[].[SecurityGroupRuleId,IsEgress,IpProtocol,FromPort,ToPort,ReferencedGroupInfo.GroupId,CidrIpv4,Description]' \
+  --output text | sort > ~/node-sg-rules.before.txt
+# 5. Karpenter version of the cluster
+kube get deployments -A -l app.kubernetes.io/name=karpenter \
+  -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.spec.template.spec.containers[0].image}{"\n"}{end}'
+```
+
+| Check | Expected |
+|---|---|
+| Internet gateway of `icn-vpc-01` | one is attached |
+| Free IP addresses | at least 8 in each of the four subnets (3,900 or more on 2026-12-30) |
+| Network ACLs | TCP 80, 3000 and ephemeral ports 1024-65535 allowed between the subnets |
+| Node security group | you know which tool manages its rules and that it does not remove a rule added by another stack |
+| Karpenter | the release notes of the running version say it honours `matchLabelKeys` in topology spread constraints. No output means Karpenter does not run as a deployment with that label; find out who manages it |
+
+```bash
+(cd infra && npx cdk deploy NfmDash-Eks --exclusively -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage2)
+aws cloudformation describe-change-set --stack-name NfmDash-Eks --change-set-name eks-stage2 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name NfmDash-Eks --change-set-name eks-stage2
+aws cloudformation wait stack-create-complete --stack-name NfmDash-Eks
+VPC_ORIGIN_ID="$(aws cloudformation list-exports --output text \
+  --query "Exports[?starts_with(Name, 'NfmDash-Eks:') && contains(Name, 'VpcOrigin')].Value")"
+aws cloudfront get-vpc-origin --id "$VPC_ORIGIN_ID" --query VpcOrigin.Status --output text   # Deployed
+```
+
+**Expected change set:** `Add` only. The VPC origin reaches `Deployed`.
+
+```bash
+stack_output NfmDash-App AppUrl                 # https://nfm.whchoi.net
+bash scripts/deploy-eks.sh --dry-run a40ef7e    # show this output to the approver
+bash scripts/deploy-eks.sh a40ef7e
+```
+
+`deploy-eks.sh` runs only after step 1, because the `AppUrl` output of `NfmDash-App` becomes the login address of the pods. The first real `--dry-run` is also the first check of the `kubectl` syntax in the script: the tests use a fake `kubectl`. On the first run the namespace does not exist, so it prints a resource list instead of a diff.
+
+```bash
+kube -n nfm-dashboard get pods -o wide                  # 2 Ready, on two nodes
+kube get nodes -L topology.kubernetes.io/zone           # the two nodes are in different zones
+TG="$(stack_output NfmDash-Eks TargetGroupArn)"
+aws elbv2 describe-target-health --target-group-arn "$TG" \
+  --query 'TargetHealthDescriptions[].TargetHealth.State'   # healthy, healthy
+kube -n nfm-dashboard port-forward service/nfm-dashboard 3200:80   # leave running, use a second terminal
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3200/api/health   # 200
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3200/             # 403 (no header)
+kube -n nfm-dashboard logs -l app.kubernetes.io/name=nfm-dashboard --prefix --tail=500 \
+  | grep -Ei 'AccessDenied|CredentialsProviderError|EROFS|EACCES'            # no line
+aws ec2 describe-security-group-rules --filters Name=group-id,Values=sg-0838bf952d03658e0 \
+  --query 'SecurityGroupRules[].[SecurityGroupRuleId,IsEgress,IpProtocol,FromPort,ToPort,ReferencedGroupInfo.GroupId,CidrIpv4,Description]' \
+  --output text | sort | diff ~/node-sg-rules.before.txt -                   # one added line, port 3000
+```
+
+**Expected:** as in the comments; the existing node security group rules are unchanged.
+
+**Rollback:** remove the namespace, turn off deletion protection, then delete the stack. No other stack may import from it at that point.
+
+```bash
+kube delete namespace nfm-dashboard
+ALB_ARN="$(aws cloudformation describe-stack-resources --stack-name NfmDash-Eks --output text \
+  --query "StackResources[?ResourceType=='AWS::ElasticLoadBalancingV2::LoadBalancer'].PhysicalResourceId")"
+aws elbv2 modify-load-balancer-attributes --load-balancer-arn "$ALB_ARN" \
+  --attributes Key=deletion_protection.enabled,Value=false --query 'Attributes[0].Key'
+(cd infra && npx cdk destroy NfmDash-Eks --exclusively -c imageTag=unused)
+```
+
+### Step 3: test through a temporary distribution (Task 9)
+**Changes:** temporary stack `NfmDash-EksTest`, deleted at the end. Login does not work through it (no alias, no matching Cognito callback). Production is not changed.
+
+```bash
+(cd infra && npx cdk deploy NfmDash-EksTest --exclusively -c testDistribution=true -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage3)
+aws cloudformation describe-change-set --stack-name NfmDash-EksTest --change-set-name eks-stage3 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name NfmDash-EksTest --change-set-name eks-stage3
+aws cloudformation wait stack-create-complete --stack-name NfmDash-EksTest
+TEST_URL="$(stack_output NfmDash-EksTest TestUrl)"
+```
+
+**Expected change set:** `Add` only.
+
+**API checks**
+
+```bash
+bash scripts/smoke.sh                                    # against production; writes the cookie file
+bash scripts/verify-origin.sh https://nfm.whchoi.net     # today's numbers on ECS
+bash scripts/verify-origin.sh "$TEST_URL"                # the pods
+```
+
+**Expected:** all checks pass. Record the 7-day time of the pods next to production. Baseline, measured once on 2026-12-30 on ECS with `scripts/verify-origin.sh`:
+
+| Request | Time |
+|---|---|
+| scorecard | 0.20 s |
+| 7-day cost | 22.54 s |
+| history | 1.73 s |
+| chat, first chunk | 7.54 s |
+| chat, total | 9.40 s |
+
+`verify-origin.sh` fails when the chat answers without a tool. A tool that fails after it was called is not detected.
+
+**Availability while a pod is deleted**
+
+```bash
+# terminal 1
+for i in $(seq 60); do curl -s -o /dev/null -m 5 -w "%{http_code}\n" "$TEST_URL/api/health"; sleep 1; done | sort | uniq -c
+# terminal 2, while terminal 1 runs
+kube -n nfm-dashboard get pods
+kube -n nfm-dashboard delete pod <one-pod-name>
+kube -n nfm-dashboard rollout status deployment/nfm-dashboard   # then repeat with the other original pod
+```
+
+**Expected:** `60 200` both times.
+
+**Chat while the pods are replaced**
+
+```bash
+# terminal 1: a question that needs a long answer
+jq -r 'first(.cookies[] | select(.name == "nfm_id_token")) | "cookie = \"nfm_id_token=\(.value)\""' e2e/.auth.json \
+  | curl -q -sS -N --max-time 310 -K - -H 'Content-Type: application/json' \
+      --data '{"messages":[{"role":"user","content":"Write a detailed report on the top talkers, retransmissions, cross-AZ traffic and DNS, with a section for each."}],"lang":"en"}' \
+      "$TEST_URL/api/ai"
+# terminal 2, right after the first "event: chunk"
+kube -n nfm-dashboard rollout restart deployment/nfm-dashboard
+kube -n nfm-dashboard rollout status deployment/nfm-dashboard
+```
+
+**Expected:** the stream ends with `event: done` and has no `event: error`. An answer that ends within the 20 s of `preStop` does not test the shutdown; ask for a longer one. If the stream is cut, raise `preStop` to 305 s in `k8s/nfm-dashboard.yaml` and the expected value in `infra/test/k8s-manifest.test.ts`, run `deploy-eks.sh` and test again.
+
+**Delete the temporary stack (this is also the rollback):**
+
+```bash
+(cd infra && npx cdk destroy NfmDash-EksTest --exclusively -c testDistribution=true -c imageTag=unused)
+```
+
+### Step 4: switch the production origin (Task 10)
+**Changes:** the origin of the `NfmDash-App` distribution. ECS and the public ALB keep running. Until step 5 the ALB alarms still watch the public ALB, so watch the new one by hand.
+
+```bash
+# infra/cdk.json: "originTarget": "ecs" -> "originTarget": "eks"
+npm -w infra run test
+git commit -m "feat(infra): serve production from EKS" infra/cdk.json
+```
+
+```bash
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage4)
+aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage4 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+# terminal 2, started before the execution. /api/health skips the header check, /login does not.
+while true; do
+  for u in https://{nfm.whchoi.net,dv4r4bnlhlpcx.cloudfront.net}/{api/health,login}; do
+    echo "$(date -u +%T) $u $(curl -s -o /dev/null -m 10 -w '%{http_code}' "$u")"
+  done
+  sleep 1
+done | tee ~/eks-stage4-health.log
+# terminal 1
+aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name eks-stage4
+aws cloudformation wait stack-update-complete --stack-name NfmDash-App
+aws cloudfront wait distribution-deployed --id "$DIST_ID"
+# stop terminal 2 with Ctrl-C, then
+awk '$3 != 200' ~/eks-stage4-health.log                       # no line
+```
+
+**Expected change set:** the distribution `Modify`, no replacement, nothing else. No failed request in the log. The plan expects no interruption because both origins run the same version; this has not been measured.
+
+```bash
+bash scripts/smoke.sh
+APP_URL=https://dv4r4bnlhlpcx.cloudfront.net bash scripts/smoke.sh -g login
+bash scripts/verify-origin.sh https://nfm.whchoi.net
+# manual collection (the screens have no button for it)
+last_cycle() {
+  aws dynamodb get-item --table-name nfm-dashboard-meta \
+    --key '{"pk":{"S":"STATUS#collect"},"sk":{"S":"latest"}}' --query Item.cycleTs.S --output text
+}
+last_cycle
+jq -r 'first(.cookies[] | select(.name == "nfm_id_token")) | "cookie = \"nfm_id_token=\(.value)\""' e2e/.auth.json \
+  | curl -q -sS -X POST -K - https://nfm.whchoi.net/api/nfm/refresh; echo     # {"triggered":true}
+sleep 90; last_cycle                                                          # newer
+# traffic, 5xx and response time of both ALBs
+aws cloudformation list-exports --output table \
+  --query "Exports[?contains(Name, 'LoadBalancerFullName')].[Name,Value]"
+alb_metric() { # <LoadBalancer dimension> <metric> <statistic>
+  aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name "$2" \
+    --dimensions "Name=LoadBalancer,Value=$1" --statistics "$3" --period 300 \
+    --start-time "$(date -u -d '-30 min' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
+    --query "sort_by(Datapoints, &Timestamp)[].[Timestamp,$3]" --output text
+}
+# for each of the two values above:
+alb_metric <value> RequestCount Sum
+alb_metric <value> HTTPCode_ELB_5XX_Count Sum
+alb_metric <value> HTTPCode_Target_5XX_Count Sum
+alb_metric <value> TargetResponseTime Average
+```
+
+**Expected:**
+- all three scripts pass;
+- `{"triggered":true}` and a newer collection time (the 5-minute schedule also advances it);
+- `RequestCount` of the `NfmDash-Eks` ALB rises and that of the `NfmDash-App` ALB falls to near 0;
+- for 30 minutes no 5xx on the new ALB; report its response time next to the old one;
+- the distribution id is the same and no DNS record was changed.
+
+**Rollback:**
+
+```bash
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e -c originTarget=ecs \
+  --require-approval never)
+git revert --no-edit <commit-of-step-1>
+```
+
+If step 5 is already done, roll it back too.
+
+### Step 5: move the alarms (Task 11)
+**Changes:** what the two ALB alarms of `NfmDash-Ops` watch (5xx and healthy host count).
+
+```bash
+(cd infra && npx cdk deploy NfmDash-Ops --exclusively -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage5)
+aws cloudformation describe-change-set --stack-name NfmDash-Ops --change-set-name eks-stage5 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name NfmDash-Ops --change-set-name eks-stage5
+aws cloudformation wait stack-update-complete --stack-name NfmDash-Ops
+```
+
+**Expected change set:** two alarms `Modify`, nothing else.
+
+```bash
+aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
+  --query 'MetricAlarms[].[AlarmName,StateValue,Dimensions[].Value]'
+(cd infra && npx cdk diff NfmDash-App NfmDash-Eks NfmDash-Ops --exclusively -c imageTag=a40ef7e)
+```
+
+**Expected:** the three alarms are `OK`, the ALB alarm dimensions name the new ALB, `cdk diff` shows no difference. Then change the current state in `docs/architecture.md`, `docs/reference/`, `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md` and the root `CLAUDE.md`, and commit `docs: production runs on EKS`.
+
+**Rollback:**
+
+```bash
+(cd infra && npx cdk deploy NfmDash-Ops --exclusively -c imageTag=a40ef7e -c originTarget=ecs \
+  --require-approval never)
+```
+
+### Step 6: delete ECS and the public ALB (Task 12)
+**Starts when** the user picks the time; 7 days without an alarm after step 5 is recommended.
+
+1. Remove from `AppStack` the ECS cluster, task definition, service, public ALB, security groups, `exportValue` calls and the `eksOrigin` branch, and remove the `originTarget` context. Remove the `imageTag` check. Update the tests (the manifest test compares variable names with the task definition), documents and scripts. Tests must show that Cognito, the distribution, the `origin-verify` secret and the admin user resources remain.
+2. Report the deletion list from `cdk diff` and get it approved. Do not turn off deletion protection before that.
+3. Turn off the protection of the old ALB and deploy.
+4. Repeat the checks of step 4 (without the old ALB).
+
+```bash
+(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag=a40ef7e)   # the deletion list to approve
+# only after the list is approved
+OLD_ALB_ARN="$(aws cloudformation describe-stack-resources --stack-name NfmDash-App --output text \
+  --query "StackResources[?ResourceType=='AWS::ElasticLoadBalancingV2::LoadBalancer'].PhysicalResourceId")"
+aws elbv2 modify-load-balancer-attributes --load-balancer-arn "$OLD_ALB_ARN" \
+  --attributes Key=deletion_protection.enabled,Value=false --query 'Attributes[0].Key'
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=unused \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage6)
+aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage6 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name eks-stage6
+aws cloudformation wait stack-update-complete --stack-name NfmDash-App
+```
+
+**Expected change set:** `Remove` for the listed resources only; no `Remove` or replacement of the distribution, user pool, client or secret.
+
+**Rollback:** revert the commit of step 1 of this list and deploy. ECS and the ALB are created again; the ALB gets a new DNS name.
+
+## Changing the `origin-verify` value
+CloudFront sends one value and the app compares the header with one value (`app/src/middleware.ts`). **No order of updates avoids a window**: while the two differ, requests get 403 `{"error":"forbidden"}`. `/api/health` and `/_next/static` skip the check, so health checks and alarms stay green. Accepting two values would need an app change.
+
+Before you start, `originTarget` in `infra/cdk.json` must match the live origin: the deployment below would otherwise move it.
+
+What has to be updated:
+- **CloudFront** reads the secret only when CloudFormation updates the distribution. A new secret value does not change the template, so a plain `cdk deploy` does nothing. Another property of the distribution has to change (here: the comment). This follows the CloudFormation documentation on dynamic references and has not been tried on this stack.
+- **Pods** read the Kubernetes Secret at start. `deploy-eks.sh` updates the Secret but does not restart pods.
+- **ECS tasks** (until step 6) read Secrets Manager at start. A task or pod that is replaced by chance after its source changed takes the new value early.
+- **`NfmDash-EksTest`**: delete it before the change.
+
+To keep the window short, do it at a quiet time, prepare everything first, and restart the origin as soon as the CloudFront update has started, without waiting for it. The two then run in parallel and the window is about as long as the CloudFront propagation (minutes, not measured). One after the other adds both durations. During a rolling restart old and new pods answer side by side, so 403 responses are partial for that part.
+
+```bash
+# A. record the current version id (no value is printed)
+aws secretsmanager describe-secret --secret-id nfm-dashboard/origin-verify --query VersionIdsToStages
+# B. make the distribution resource differ, locally, before touching the secret
+#    infra/lib/app-stack.ts:  comment: 'nfm-dashboard',  ->  comment: 'nfm-dashboard (origin secret 2)',
+# C. the image in use (pods exist from step 2 on)
+kube -n nfm-dashboard get deployment nfm-dashboard -o jsonpath='{.spec.template.spec.containers[0].image}' | awk -F: '{print $NF}'
+TAG=<that-tag>
+ECS_TAG=a40ef7e   # the image of the ECS task definition, while it exists
+```
+
+```bash
+# 1. new value, through pipes only; tr removes the newline that --output text adds
+aws secretsmanager get-random-password --password-length 48 --exclude-punctuation \
+    --query RandomPassword --output text | tr -d '\n' \
+  | aws secretsmanager put-secret-value --secret-id nfm-dashboard/origin-verify \
+      --secret-string file:///dev/stdin --query VersionId --output text
+# 2. change set of the distribution (only the distribution may change)
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag="$ECS_TAG" \
+  --require-approval never --method=prepare-change-set --change-set-name origin-secret)
+aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name origin-secret \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+# 3. Kubernetes Secret (running pods keep the old value)
+bash scripts/deploy-eks.sh --dry-run "$TAG"    # must show no difference
+bash scripts/deploy-eks.sh "$TAG"
+# 4. CloudFront
+aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name origin-secret
+# 5. immediately: restart the side CloudFront points at
+kube -n nfm-dashboard rollout restart deployment/nfm-dashboard                # origin = pods
+aws ecs update-service --cluster nfm-dashboard --service nfm-dashboard-app \
+  --force-new-deployment --query service.serviceName                          # origin = ECS
+# 6. wait, then check: 200 means CloudFront and the origin agree, 403 means they differ
+aws cloudformation wait stack-update-complete --stack-name NfmDash-App
+aws cloudfront wait distribution-deployed --id "$DIST_ID"
+for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
+  curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/login"
+done
+# 7. restart the other side too (no user traffic there)
+```
+
+Before step 2 of this runbook there are no pods: skip 3 and the `kube` commands. Commit the comment change so that a later deployment does not differ from production.
+
+**Rollback:** move `AWSCURRENT` back with `aws secretsmanager update-secret-version-stage --secret-id nfm-dashboard/origin-verify --version-stage AWSCURRENT --move-to-version-id <old-id> --remove-from-version-id <new-id>`, change the comment again and repeat 2 to 7.
+
+---
+
+<a id="korean"></a>
+
+# 한국어
+
+## 개요
+CloudFront 배포판과 도메인은 그대로 두고 운영을 ECS Fargate에서 `icn-eks-01`의 Pod로 옮깁니다.
+
+**지금 운영은 ECS에서 동작합니다. 아래 작업은 하나도 배포하지 않았습니다. 모든 단계는 AWS나 클러스터를 변경하므로 단계마다 따로 승인을 받습니다.**
+
+단계마다 바꿀 대상과 되돌리는 방법을 알리고 승인을 받은 뒤, 변경 세트를 만들어 확인하고 실행한 다음 결과를 점검해 보고합니다. 배경은 [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md), [설계 문서](../superpowers/specs/2026-12-30-eks-migration-design.md), [구현 계획](../superpowers/plans/2026-12-30-eks-migration.md)에 있습니다. 스크립트는 [scripts/CLAUDE.md](../../scripts/CLAUDE.md), 매니페스트는 [k8s/CLAUDE.md](../../k8s/CLAUDE.md)를 봅니다.
+
+| 단계 | 계획의 작업 | 바뀌는 것 | 사용자 영향 |
+|---|---|---|---|
+| 1 | 7 | 별칭, 인증서, 로그인 주소 | ECS 태스크 교체 |
+| 2 | 8 | ECS 옆에 EKS 리소스 생성 | 없음 |
+| 3 | 9 | 임시 배포판 시험 | 없음 |
+| 4 | 10 | 운영 원본 | 있음 |
+| 5 | 11 | ALB 경보 | 없음 |
+| 6 | 12 | ECS와 공개 ALB 삭제 | 없어야 함 |
+
+## 모든 단계에 적용되는 사실
+- `originTarget`은 코드에 기본값이 없고 `infra/cdk.json`의 값은 `ecs`입니다. `-c originTarget=eks`는 그 명령 하나에만 적용되므로, 이후에 이 값 없이 배포하면 원본이 다시 돌아갑니다.
+- `NfmDash-Eks`는 첫 배포부터 값 다섯 개를 내보냅니다. 이 값을 쓰는 스택(`NfmDash-App`, `NfmDash-Ops`, `NfmDash-EksTest`)이 배포돼 있는 동안에는 CloudFormation이 ALB, 대상 그룹, 리스너, VPC Origin의 교체를 거부합니다.
+- 전환이 끝날 때까지 이미지는 `a40ef7e`를 씁니다.
+- `authDisabled` context(ADR-005)는 Pod에 적용되지 않습니다. 매니페스트에 `AUTH_DISABLED`가 없습니다. `scripts/smoke.sh`는 `infra/cdk.json`에서 이 값을 읽으므로 꺼 둔 상태를 유지합니다.
+- 변경 세트에 그 단계에 없는 항목이 있거나(`AWS::CDK::Metadata`는 나올 수 있음), 명령이 실패하거나, 확인 결과가 기대와 다르면 멈춥니다.
+
+## 사전 요구 사항
+계정 `<ACCOUNT_ID>`의 자격 증명, `kubectl`, `jq`, `envsubst`, 이전에 합성한 체크아웃의 `infra/cdk.context.json`(또는 CDK의 VPC 조회 권한), `smoke.sh`용 Playwright가 필요합니다. 모든 명령은 저장소 루트의 한 셸에서 실행합니다.
+
+```bash
+export AWS_REGION=ap-northeast-2
+stack_output() { # <stack> <output key>
+  aws cloudformation describe-stacks --stack-name "$1" \
+    --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text
+}
+kube() { kubectl --context icn-eks-01 "$@"; }
+npm ci
+npm -w collector run build        # CDK synthesizes every stack and reads collector/dist
+aws eks update-kubeconfig --name icn-eks-01 --alias icn-eks-01
+DIST_ID="$(stack_output NfmDash-App DistributionId)"
+```
+
+각 단계가 쓰는 변경 세트 형식입니다.
+
+```bash
+(cd infra && npx cdk deploy <Stack> --exclusively -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name <name>)
+aws cloudformation describe-change-set --stack-name <Stack> --change-set-name <name> \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name <Stack> --change-set-name <name>
+aws cloudformation wait stack-update-complete --stack-name <Stack>   # new stack: stack-create-complete
+# to drop it instead of executing:
+aws cloudformation delete-change-set --stack-name <Stack> --change-set-name <name>
+# a new stack then stays in REVIEW_IN_PROGRESS: aws cloudformation delete-stack --stack-name <Stack>
+```
+
+## 절차
+
+### 1단계: 별칭, 인증서, 로그인 주소 (Task 7)
+**바뀌는 것:** `NfmDash-App`의 배포판, Cognito 클라이언트, ECS 작업 정의와 서비스. ECS 태스크가 한 번 교체됩니다. 진행 중인 채팅 응답은 끊기고 새 태스크는 빈 캐시로 시작합니다. `APP_URL`이 `https://nfm.whchoi.net`이 되므로 `cloudfront.net`에 로그인해 있던 사용자는 한 번 더 로그인합니다.
+
+**먼저 확인(조회만).** 별칭과 인증서는 운영 배포판에만 있고 배포된 템플릿에는 없습니다. 차이가 이 두 가지뿐이어야 하며 다른 항목이 있으면 CDK에 먼저 추가합니다.
+
+```bash
+# Live distribution. The del() keeps the origin-verify header value off the screen.
+aws cloudfront get-distribution-config --id "$DIST_ID" --output json \
+  | jq '.DistributionConfig | del(.Origins.Items[].CustomHeaders)
+        | .ViewerCertificate.ACMCertificateArn |= (. // "" | split("/") | last)'
+# Deployed template, to compare with
+aws cloudformation get-template --stack-name NfmDash-App --query TemplateBody
+# Image the ECS service runs now
+aws ecs describe-task-definition --task-definition nfm-dashboard-app \
+  --query 'taskDefinition.containerDefinitions[].image' --output text | awk -F: '{print $NF}'
+```
+
+운영의 값과 변경 세트가 적용할 값을 비교합니다. 하나라도 다르면 멈춥니다.
+
+| 항목 | 기대값 |
+|---|---|
+| 별칭 | `nfm.whchoi.net` |
+| 인증서 id (`us-east-1`) | `7d53182a-2a2a-4225-a319-4f94030561b7` |
+| 최소 TLS 버전 | `TLSv1.2_2021` |
+| `SslSupportMethod` | `sni-only` |
+| 동작 중인 이미지 태그 | `a40ef7e` |
+
+```bash
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage1)
+aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage1 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name eks-stage1
+aws cloudformation wait stack-update-complete --stack-name NfmDash-App
+aws ecs wait services-stable --cluster nfm-dashboard --services nfm-dashboard-app
+```
+
+**기대하는 변경 세트:** 배포판과 Cognito 사용자 풀 클라이언트는 교체 없는 `Modify`, 작업 정의는 교체, 서비스는 `Modify`입니다. 이를 확인한 뒤에만 `execute-change-set`을 실행합니다.
+
+```bash
+for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
+  curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/api/health"          # 200
+done
+bash scripts/smoke.sh                                                           # AppUrl is now nfm.whchoi.net
+APP_URL=https://dv4r4bnlhlpcx.cloudfront.net bash scripts/smoke.sh -g login
+# where that login ended: the domain of the session cookie, not its value
+jq -r '.cookies[] | select(.name == "nfm_id_token") | .domain' e2e/.auth.json   # nfm.whchoi.net
+```
+
+**기대 결과:** 두 상태 확인이 200이고 스모크 테스트 세 개가 통과합니다. `cloudfront.net`에서 시작한 로그인이 통과하고 `nfm.whchoi.net`에서 끝납니다. 세션 쿠키는 새 주소에만 있으므로 나머지 두 테스트는 `cloudfront.net`으로 실행하지 않습니다.
+
+**되돌리기:** 실행 전이면 변경 세트를 삭제합니다. 실행 후에는 `APP_URL`만 `cloudfront.net` 주소로 되돌리고 별칭과 인증서는 남깁니다. 이렇게 수정하면 로그인 주소 단위 테스트가 실패하며 되돌리기에서는 예상된 결과입니다.
+
+```bash
+# infra/lib/app-stack.ts, two lines:
+#   container environment:  APP_URL: appUrl   ->  APP_URL: cloudFrontUrl
+#   output AppUrl:          value: appUrl     ->  value: cloudFrontUrl
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e --require-approval never)
+```
+
+### 2단계: EKS 리소스 (Task 8)
+**바뀌는 것:** 새 스택 `NfmDash-Eks`(내부 ALB, 대상 그룹, VPC Origin, Pod 역할), 공용 노드 보안 그룹 `sg-0838bf952d03658e0`에 규칙 하나 추가, 네임스페이스 `nfm-dashboard`. 사용자 트래픽은 그대로 ECS로 갑니다.
+
+**먼저 확인(조회만).** 결과가 기대와 다르면 멈춥니다.
+
+```bash
+VPC=vpc-02639535ebfce45b3
+SUBNETS='subnet-0cf192f7718374fc6 subnet-0559928fa7c135be4 subnet-0657e5cee50ef1644 subnet-096951b8d12a462ee'
+NODE_SG=sg-0838bf952d03658e0
+# 1. internet gateway (a CloudFront VPC origin needs one in the VPC)
+aws ec2 describe-internet-gateways --filters "Name=attachment.vpc-id,Values=$VPC" \
+  --query 'InternetGateways[].InternetGatewayId'
+# 2. free IP addresses in the four private subnets
+aws ec2 describe-subnets --subnet-ids $SUBNETS \
+  --query 'Subnets[].[SubnetId,AvailabilityZone,AvailableIpAddressCount]' --output table
+# 3. network ACLs of those subnets (ephemeral ports 1024-65535 in both directions)
+aws ec2 describe-network-acls --filters "Name=association.subnet-id,Values=$(echo $SUBNETS | tr ' ' ,)" \
+  --query 'NetworkAcls[].[NetworkAclId,Entries]'
+# 4. who manages the shared node security group, and its rules before the change
+aws ec2 describe-security-groups --group-ids "$NODE_SG" --query 'SecurityGroups[0].[GroupName,Description,Tags]'
+aws ec2 describe-security-group-rules --filters "Name=group-id,Values=$NODE_SG" \
+  --query 'SecurityGroupRules[].[SecurityGroupRuleId,IsEgress,IpProtocol,FromPort,ToPort,ReferencedGroupInfo.GroupId,CidrIpv4,Description]' \
+  --output text | sort > ~/node-sg-rules.before.txt
+# 5. Karpenter version of the cluster
+kube get deployments -A -l app.kubernetes.io/name=karpenter \
+  -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.spec.template.spec.containers[0].image}{"\n"}{end}'
+```
+
+| 확인 항목 | 기대 결과 |
+|---|---|
+| `icn-vpc-01`의 인터넷 게이트웨이 | 하나가 연결돼 있음 |
+| 여유 IP 주소 | 서브넷 네 개 모두 8개 이상 (2026-12-30에는 3,900개 이상) |
+| 네트워크 ACL | 서브넷 사이에서 TCP 80, 3000, 임시 포트 1024-65535 허용 |
+| 노드 보안 그룹 | 규칙을 관리하는 도구를 확인했으며 그 도구가 다른 스택이 추가한 규칙을 지우지 않음 |
+| Karpenter | 동작 중인 버전의 릴리스 노트에 topology spread constraints의 `matchLabelKeys` 지원이 있음. 출력이 없으면 그 레이블의 Deployment로 동작하는 것이 아니므로 관리 주체를 확인 |
+
+```bash
+(cd infra && npx cdk deploy NfmDash-Eks --exclusively -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage2)
+aws cloudformation describe-change-set --stack-name NfmDash-Eks --change-set-name eks-stage2 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name NfmDash-Eks --change-set-name eks-stage2
+aws cloudformation wait stack-create-complete --stack-name NfmDash-Eks
+VPC_ORIGIN_ID="$(aws cloudformation list-exports --output text \
+  --query "Exports[?starts_with(Name, 'NfmDash-Eks:') && contains(Name, 'VpcOrigin')].Value")"
+aws cloudfront get-vpc-origin --id "$VPC_ORIGIN_ID" --query VpcOrigin.Status --output text   # Deployed
+```
+
+**기대하는 변경 세트:** `Add`만 있습니다. VPC Origin이 `Deployed`가 됩니다.
+
+```bash
+stack_output NfmDash-App AppUrl                 # https://nfm.whchoi.net
+bash scripts/deploy-eks.sh --dry-run a40ef7e    # show this output to the approver
+bash scripts/deploy-eks.sh a40ef7e
+```
+
+`deploy-eks.sh`는 1단계 이후에만 실행합니다. `NfmDash-App`의 `AppUrl` 출력이 Pod의 로그인 주소가 되기 때문입니다. 첫 실제 `--dry-run`은 스크립트의 `kubectl` 문법을 처음 확인하는 실행이기도 합니다(테스트는 가짜 `kubectl`을 씁니다). 첫 실행에는 네임스페이스가 없어 diff 대신 리소스 목록을 출력합니다.
+
+```bash
+kube -n nfm-dashboard get pods -o wide                  # 2 Ready, on two nodes
+kube get nodes -L topology.kubernetes.io/zone           # the two nodes are in different zones
+TG="$(stack_output NfmDash-Eks TargetGroupArn)"
+aws elbv2 describe-target-health --target-group-arn "$TG" \
+  --query 'TargetHealthDescriptions[].TargetHealth.State'   # healthy, healthy
+kube -n nfm-dashboard port-forward service/nfm-dashboard 3200:80   # leave running, use a second terminal
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3200/api/health   # 200
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3200/             # 403 (no header)
+kube -n nfm-dashboard logs -l app.kubernetes.io/name=nfm-dashboard --prefix --tail=500 \
+  | grep -Ei 'AccessDenied|CredentialsProviderError|EROFS|EACCES'            # no line
+aws ec2 describe-security-group-rules --filters Name=group-id,Values=sg-0838bf952d03658e0 \
+  --query 'SecurityGroupRules[].[SecurityGroupRuleId,IsEgress,IpProtocol,FromPort,ToPort,ReferencedGroupInfo.GroupId,CidrIpv4,Description]' \
+  --output text | sort | diff ~/node-sg-rules.before.txt -                   # one added line, port 3000
+```
+
+**기대 결과:** 주석에 적은 대로이며 노드 보안 그룹의 기존 규칙은 그대로입니다.
+
+**되돌리기:** 네임스페이스를 삭제하고 삭제 방지를 해제한 뒤 스택을 삭제합니다. 이때 이 스택의 값을 가져다 쓰는 스택이 없어야 합니다.
+
+```bash
+kube delete namespace nfm-dashboard
+ALB_ARN="$(aws cloudformation describe-stack-resources --stack-name NfmDash-Eks --output text \
+  --query "StackResources[?ResourceType=='AWS::ElasticLoadBalancingV2::LoadBalancer'].PhysicalResourceId")"
+aws elbv2 modify-load-balancer-attributes --load-balancer-arn "$ALB_ARN" \
+  --attributes Key=deletion_protection.enabled,Value=false --query 'Attributes[0].Key'
+(cd infra && npx cdk destroy NfmDash-Eks --exclusively -c imageTag=unused)
+```
+
+### 3단계: 임시 배포판 시험 (Task 9)
+**바뀌는 것:** 임시 스택 `NfmDash-EksTest`를 만들고 끝나면 삭제합니다. 별칭과 맞는 Cognito 콜백이 없어 로그인은 동작하지 않습니다. 운영은 바뀌지 않습니다.
+
+```bash
+(cd infra && npx cdk deploy NfmDash-EksTest --exclusively -c testDistribution=true -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage3)
+aws cloudformation describe-change-set --stack-name NfmDash-EksTest --change-set-name eks-stage3 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name NfmDash-EksTest --change-set-name eks-stage3
+aws cloudformation wait stack-create-complete --stack-name NfmDash-EksTest
+TEST_URL="$(stack_output NfmDash-EksTest TestUrl)"
+```
+
+**기대하는 변경 세트:** `Add`만 있습니다.
+
+**API 확인**
+
+```bash
+bash scripts/smoke.sh                                    # against production; writes the cookie file
+bash scripts/verify-origin.sh https://nfm.whchoi.net     # today's numbers on ECS
+bash scripts/verify-origin.sh "$TEST_URL"                # the pods
+```
+
+**기대 결과:** 모두 통과합니다. Pod의 7일 조회 시간을 운영 값과 함께 기록합니다. 아래는 2026-12-30에 ECS를 대상으로 `scripts/verify-origin.sh`를 한 번 실행해 측정한 기준값입니다.
+
+| 요청 | 시간 |
+|---|---|
+| scorecard | 0.20 s |
+| 7일 cost | 22.54 s |
+| history | 1.73 s |
+| 채팅 첫 chunk | 7.54 s |
+| 채팅 전체 | 9.40 s |
+
+`verify-origin.sh`는 채팅이 도구 없이 답하면 실패합니다. 호출한 뒤 실패한 도구는 찾아내지 못합니다.
+
+**Pod를 삭제하는 동안의 가용성**
+
+```bash
+# terminal 1
+for i in $(seq 60); do curl -s -o /dev/null -m 5 -w "%{http_code}\n" "$TEST_URL/api/health"; sleep 1; done | sort | uniq -c
+# terminal 2, while terminal 1 runs
+kube -n nfm-dashboard get pods
+kube -n nfm-dashboard delete pod <one-pod-name>
+kube -n nfm-dashboard rollout status deployment/nfm-dashboard   # then repeat with the other original pod
+```
+
+**기대 결과:** 두 번 모두 `60 200`입니다.
+
+**Pod 교체 중 채팅**
+
+```bash
+# terminal 1: a question that needs a long answer
+jq -r 'first(.cookies[] | select(.name == "nfm_id_token")) | "cookie = \"nfm_id_token=\(.value)\""' e2e/.auth.json \
+  | curl -q -sS -N --max-time 310 -K - -H 'Content-Type: application/json' \
+      --data '{"messages":[{"role":"user","content":"Write a detailed report on the top talkers, retransmissions, cross-AZ traffic and DNS, with a section for each."}],"lang":"en"}' \
+      "$TEST_URL/api/ai"
+# terminal 2, right after the first "event: chunk"
+kube -n nfm-dashboard rollout restart deployment/nfm-dashboard
+kube -n nfm-dashboard rollout status deployment/nfm-dashboard
+```
+
+**기대 결과:** 응답이 `event: done`으로 끝나고 `event: error`가 없습니다. `preStop` 20초 안에 끝난 응답은 종료 동작을 시험하지 못하므로 더 긴 답을 요청합니다. 응답이 끊기면 `k8s/nfm-dashboard.yaml`의 `preStop`을 305초로 늘리고 `infra/test/k8s-manifest.test.ts`의 기대값도 바꾼 뒤 `deploy-eks.sh`를 실행해 다시 시험합니다.
+
+**임시 스택 삭제(되돌리기도 같음):**
+
+```bash
+(cd infra && npx cdk destroy NfmDash-EksTest --exclusively -c testDistribution=true -c imageTag=unused)
+```
+
+### 4단계: 운영 원본 전환 (Task 10)
+**바뀌는 것:** `NfmDash-App` 배포판의 원본. ECS와 공개 ALB는 계속 동작합니다. 5단계 전까지 ALB 경보는 공개 ALB를 보고 있으므로 새 ALB는 직접 관찰합니다.
+
+```bash
+# infra/cdk.json: "originTarget": "ecs" -> "originTarget": "eks"
+npm -w infra run test
+git commit -m "feat(infra): serve production from EKS" infra/cdk.json
+```
+
+```bash
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage4)
+aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage4 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+# terminal 2, started before the execution. /api/health skips the header check, /login does not.
+while true; do
+  for u in https://{nfm.whchoi.net,dv4r4bnlhlpcx.cloudfront.net}/{api/health,login}; do
+    echo "$(date -u +%T) $u $(curl -s -o /dev/null -m 10 -w '%{http_code}' "$u")"
+  done
+  sleep 1
+done | tee ~/eks-stage4-health.log
+# terminal 1
+aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name eks-stage4
+aws cloudformation wait stack-update-complete --stack-name NfmDash-App
+aws cloudfront wait distribution-deployed --id "$DIST_ID"
+# stop terminal 2 with Ctrl-C, then
+awk '$3 != 200' ~/eks-stage4-health.log                       # no line
+```
+
+**기대하는 변경 세트:** 배포판 하나만 교체 없는 `Modify`입니다. 로그에 실패한 요청이 없어야 합니다. 양쪽이 같은 버전이라 중단이 없을 것으로 계획에서 예상했지만 측정한 결과는 아닙니다.
+
+```bash
+bash scripts/smoke.sh
+APP_URL=https://dv4r4bnlhlpcx.cloudfront.net bash scripts/smoke.sh -g login
+bash scripts/verify-origin.sh https://nfm.whchoi.net
+# manual collection (the screens have no button for it)
+last_cycle() {
+  aws dynamodb get-item --table-name nfm-dashboard-meta \
+    --key '{"pk":{"S":"STATUS#collect"},"sk":{"S":"latest"}}' --query Item.cycleTs.S --output text
+}
+last_cycle
+jq -r 'first(.cookies[] | select(.name == "nfm_id_token")) | "cookie = \"nfm_id_token=\(.value)\""' e2e/.auth.json \
+  | curl -q -sS -X POST -K - https://nfm.whchoi.net/api/nfm/refresh; echo     # {"triggered":true}
+sleep 90; last_cycle                                                          # newer
+# traffic, 5xx and response time of both ALBs
+aws cloudformation list-exports --output table \
+  --query "Exports[?contains(Name, 'LoadBalancerFullName')].[Name,Value]"
+alb_metric() { # <LoadBalancer dimension> <metric> <statistic>
+  aws cloudwatch get-metric-statistics --namespace AWS/ApplicationELB --metric-name "$2" \
+    --dimensions "Name=LoadBalancer,Value=$1" --statistics "$3" --period 300 \
+    --start-time "$(date -u -d '-30 min' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
+    --query "sort_by(Datapoints, &Timestamp)[].[Timestamp,$3]" --output text
+}
+# for each of the two values above:
+alb_metric <value> RequestCount Sum
+alb_metric <value> HTTPCode_ELB_5XX_Count Sum
+alb_metric <value> HTTPCode_Target_5XX_Count Sum
+alb_metric <value> TargetResponseTime Average
+```
+
+**기대 결과:**
+- 스크립트 세 개가 통과합니다.
+- `{"triggered":true}`가 나오고 수집 시각이 새로워집니다(5분 스케줄로도 바뀝니다).
+- `NfmDash-Eks` ALB의 `RequestCount`가 늘고 `NfmDash-App` ALB는 0에 가까워집니다.
+- 30분 동안 새 ALB에 5xx가 없습니다. 응답 시간을 이전 ALB와 함께 보고합니다.
+- 배포판 ID가 같고 DNS 레코드는 바꾸지 않았습니다.
+
+**되돌리기:**
+
+```bash
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=a40ef7e -c originTarget=ecs \
+  --require-approval never)
+git revert --no-edit <commit-of-step-1>
+```
+
+5단계를 이미 실행했으면 그것도 되돌립니다.
+
+### 5단계: 경보 이동 (Task 11)
+**바뀌는 것:** `NfmDash-Ops`의 ALB 경보 두 개(5xx, 정상 대상 수)가 보는 대상.
+
+```bash
+(cd infra && npx cdk deploy NfmDash-Ops --exclusively -c imageTag=a40ef7e \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage5)
+aws cloudformation describe-change-set --stack-name NfmDash-Ops --change-set-name eks-stage5 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name NfmDash-Ops --change-set-name eks-stage5
+aws cloudformation wait stack-update-complete --stack-name NfmDash-Ops
+```
+
+**기대하는 변경 세트:** 경보 두 개의 `Modify`만 있습니다.
+
+```bash
+aws cloudwatch describe-alarms --alarm-name-prefix nfm-dashboard- \
+  --query 'MetricAlarms[].[AlarmName,StateValue,Dimensions[].Value]'
+(cd infra && npx cdk diff NfmDash-App NfmDash-Eks NfmDash-Ops --exclusively -c imageTag=a40ef7e)
+```
+
+**기대 결과:** 경보 세 개가 `OK`이고 ALB 경보의 차원이 새 ALB를 가리키며 `cdk diff`에 차이가 없습니다. 이어서 `docs/architecture.md`, `docs/reference/`, `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, 루트 `CLAUDE.md`의 현재 상태를 고치고 `docs: production runs on EKS`로 커밋합니다.
+
+**되돌리기:**
+
+```bash
+(cd infra && npx cdk deploy NfmDash-Ops --exclusively -c imageTag=a40ef7e -c originTarget=ecs \
+  --require-approval never)
+```
+
+### 6단계: ECS와 공개 ALB 삭제 (Task 12)
+**시작 조건:** 사용자가 시점을 정합니다. 5단계 이후 7일 동안 경보가 없는 시점을 권고합니다.
+
+1. `AppStack`에서 ECS 클러스터, 작업 정의, 서비스, 공개 ALB, 보안 그룹, `exportValue` 호출, `eksOrigin` 분기를 삭제하고 context `originTarget`도 삭제합니다. `imageTag` 검사를 삭제합니다. 테스트(매니페스트 테스트는 변수 이름을 작업 정의와 비교합니다), 문서, 스크립트를 고칩니다. Cognito, 배포판, `origin-verify` 비밀값, 관리자 사용자 리소스가 남는지 테스트로 확인합니다.
+2. `cdk diff`의 삭제 목록을 보고하고 승인을 받습니다. 그 전에는 삭제 방지를 해제하지 않습니다.
+3. 기존 ALB의 삭제 방지를 해제하고 배포합니다.
+4. 4단계의 확인을 반복합니다(기존 ALB 제외).
+
+```bash
+(cd infra && npx cdk diff NfmDash-App --exclusively -c imageTag=a40ef7e)   # the deletion list to approve
+# only after the list is approved
+OLD_ALB_ARN="$(aws cloudformation describe-stack-resources --stack-name NfmDash-App --output text \
+  --query "StackResources[?ResourceType=='AWS::ElasticLoadBalancingV2::LoadBalancer'].PhysicalResourceId")"
+aws elbv2 modify-load-balancer-attributes --load-balancer-arn "$OLD_ALB_ARN" \
+  --attributes Key=deletion_protection.enabled,Value=false --query 'Attributes[0].Key'
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag=unused \
+  --require-approval never --method=prepare-change-set --change-set-name eks-stage6)
+aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name eks-stage6 \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name eks-stage6
+aws cloudformation wait stack-update-complete --stack-name NfmDash-App
+```
+
+**기대하는 변경 세트:** 목록의 리소스만 `Remove`이고 배포판, 사용자 풀, 클라이언트, 비밀값에는 `Remove`나 교체가 없습니다.
+
+**되돌리기:** 위 1번의 커밋을 되돌려 배포합니다. ECS와 ALB가 다시 만들어지며 ALB의 DNS 이름은 달라집니다.
+
+## `origin-verify` 값 변경
+CloudFront는 값 하나를 보내고 앱은 헤더를 값 하나와 비교합니다(`app/src/middleware.ts`). **어떤 순서로 갱신해도 중단 구간이 생깁니다.** 두 값이 다른 동안 요청은 403 `{"error":"forbidden"}`을 받습니다. `/api/health`와 `/_next/static`은 이 확인을 거치지 않아 상태 확인과 경보는 정상으로 보입니다. 두 값을 함께 받으려면 앱을 변경해야 합니다.
+
+시작하기 전에 `infra/cdk.json`의 `originTarget`이 운영의 원본과 같은지 확인합니다. 다르면 아래 배포가 원본을 옮깁니다.
+
+갱신할 대상은 다음과 같습니다.
+- **CloudFront**는 CloudFormation이 배포판을 갱신할 때만 비밀값을 읽습니다. 비밀값이 바뀌어도 템플릿은 같아서 `cdk deploy`만으로는 아무 일도 일어나지 않습니다. 배포판의 다른 속성(여기서는 comment)을 함께 바꿔야 합니다. CloudFormation의 동적 참조 문서에 따른 방법이며 이 스택에서 시험하지는 않았습니다.
+- **Pod**는 시작할 때 Kubernetes Secret을 읽습니다. `deploy-eks.sh`는 Secret을 갱신하지만 Pod를 재시작하지 않습니다.
+- **ECS 태스크**(6단계 전까지)는 시작할 때 Secrets Manager를 읽습니다. 원천 값이 바뀐 뒤 우연히 교체된 태스크나 Pod는 새 값을 먼저 쓰게 됩니다.
+- **`NfmDash-EksTest`**는 변경 전에 삭제합니다.
+
+중단 구간을 줄이려면 사용자가 적은 시간에 하고, 준비를 모두 끝낸 뒤 CloudFront 갱신이 시작되면 끝나기를 기다리지 않고 원본을 재시작하는 것을 권고합니다. 두 작업이 함께 진행되어 구간은 CloudFront 전파 시간(수 분, 측정하지 않음)과 비슷해집니다. 하나씩 기다리면 두 시간이 더해집니다. 롤링 재시작 중에는 이전 Pod와 새 Pod가 함께 응답하므로 그동안은 일부 요청만 403을 받습니다.
+
+```bash
+# A. record the current version id (no value is printed)
+aws secretsmanager describe-secret --secret-id nfm-dashboard/origin-verify --query VersionIdsToStages
+# B. make the distribution resource differ, locally, before touching the secret
+#    infra/lib/app-stack.ts:  comment: 'nfm-dashboard',  ->  comment: 'nfm-dashboard (origin secret 2)',
+# C. the image in use (pods exist from step 2 on)
+kube -n nfm-dashboard get deployment nfm-dashboard -o jsonpath='{.spec.template.spec.containers[0].image}' | awk -F: '{print $NF}'
+TAG=<that-tag>
+ECS_TAG=a40ef7e   # the image of the ECS task definition, while it exists
+```
+
+```bash
+# 1. new value, through pipes only; tr removes the newline that --output text adds
+aws secretsmanager get-random-password --password-length 48 --exclude-punctuation \
+    --query RandomPassword --output text | tr -d '\n' \
+  | aws secretsmanager put-secret-value --secret-id nfm-dashboard/origin-verify \
+      --secret-string file:///dev/stdin --query VersionId --output text
+# 2. change set of the distribution (only the distribution may change)
+(cd infra && npx cdk deploy NfmDash-App --exclusively -c imageTag="$ECS_TAG" \
+  --require-approval never --method=prepare-change-set --change-set-name origin-secret)
+aws cloudformation describe-change-set --stack-name NfmDash-App --change-set-name origin-secret \
+  --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType,Replacement]' --output table
+# 3. Kubernetes Secret (running pods keep the old value)
+bash scripts/deploy-eks.sh --dry-run "$TAG"    # must show no difference
+bash scripts/deploy-eks.sh "$TAG"
+# 4. CloudFront
+aws cloudformation execute-change-set --stack-name NfmDash-App --change-set-name origin-secret
+# 5. immediately: restart the side CloudFront points at
+kube -n nfm-dashboard rollout restart deployment/nfm-dashboard                # origin = pods
+aws ecs update-service --cluster nfm-dashboard --service nfm-dashboard-app \
+  --force-new-deployment --query service.serviceName                          # origin = ECS
+# 6. wait, then check: 200 means CloudFront and the origin agree, 403 means they differ
+aws cloudformation wait stack-update-complete --stack-name NfmDash-App
+aws cloudfront wait distribution-deployed --id "$DIST_ID"
+for h in nfm.whchoi.net dv4r4bnlhlpcx.cloudfront.net; do
+  curl -s -o /dev/null -w "$h %{http_code}\n" "https://$h/login"
+done
+# 7. restart the other side too (no user traffic there)
+```
+
+이 런북의 2단계 전에는 Pod가 없으므로 3번과 `kube` 명령을 건너뜁니다. 이후 배포가 운영과 달라지지 않도록 comment 변경을 커밋합니다.
+
+**되돌리기:** `aws secretsmanager update-secret-version-stage --secret-id nfm-dashboard/origin-verify --version-stage AWSCURRENT --move-to-version-id <old-id> --remove-from-version-id <new-id>`로 `AWSCURRENT`를 되돌리고 comment를 다시 바꾼 뒤 2번부터 7번까지 반복합니다.

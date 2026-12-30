@@ -11,6 +11,8 @@ Defense in depth: CloudFront is the only public entry (ALB ingress limited to Cl
 
 > **Auth toggle (ADR-005):** the Cognito session gate can be temporarily disabled via the `authDisabled` CDK context (`infra/cdk.json`) → task env `AUTH_DISABLED=1`; the `x-origin-verify` perimeter and all Cognito resources stay active either way. **Currently the toggle is OFF — login is enforced.**
 
+> **EKS target (prepared, not deployed; production runs on ECS):** CloudFront reaches an internal ALB through a VPC origin. The ALB accepts port 80 only from the CloudFront VPC origin security group, and the node security group gets one rule for port 3000 from that ALB. The `x-origin-verify` check is the same. The pods take the value from a Kubernetes Secret that `scripts/deploy-eks.sh` creates from Secrets Manager, and their Pod Identity role has no DynamoDB writes. The `authDisabled` context has no effect on the pods. Changing the secret value interrupts requests for a while; see the [cutover runbook](../runbooks/eks-cutover.md).
+
 ### 2. Components
 | Component | Path | Purpose |
 |---|---|---|
@@ -34,8 +36,8 @@ Defense in depth: CloudFront is the only public entry (ALB ingress limited to Cl
 ### 5. Cross-references
 <!-- TODO -->
 - Related modules: `app/CLAUDE.md`, `infra/CLAUDE.md`
-- Related ADRs: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`
-- Related runbooks: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`
+- Related ADRs: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`
+- Related runbooks: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, `docs/runbooks/eks-cutover.md`
 
 <a id="korean"></a>
 ## 한국어
@@ -44,6 +46,8 @@ Defense in depth: CloudFront is the only public entry (ALB ingress limited to Cl
 심층 방어: 공개 진입점은 CloudFront뿐이며(ALB 인그레스는 CloudFront origin-facing IP + `x-origin-verify` 공유 시크릿으로 제한), 사용자는 Cognito Hosted UI(PKCE)로 인증하고 Next.js 미들웨어가 세션 쿠키를 강제한다. 서버→게이트웨이 호출은 SigV4 서명(AWS_IAM)으로 보호된다.
 
 > **인증 토글 (ADR-005):** Cognito 세션 게이트는 `authDisabled` CDK 컨텍스트(`infra/cdk.json`) → 태스크 env `AUTH_DISABLED=1`로 임시 비활성화할 수 있다(`x-origin-verify` 경계와 Cognito 리소스는 어느 경우든 유지). **현재 토글은 OFF — 로그인 강제 상태.**
+
+> **EKS 구성(준비만 됐고 미배포, 운영은 ECS):** CloudFront는 VPC Origin으로 내부 ALB에 연결한다. ALB는 CloudFront VPC Origin 보안 그룹에서 오는 80번만 받고, 노드 보안 그룹에는 이 ALB에서 오는 3000번 규칙 하나가 추가된다. `x-origin-verify` 확인은 같다. Pod는 `scripts/deploy-eks.sh`가 Secrets Manager의 값으로 만든 Kubernetes Secret을 읽으며, Pod Identity 역할에는 DynamoDB 쓰기 권한이 없다. `authDisabled` 컨텍스트는 Pod에 적용되지 않는다. 비밀값을 바꾸면 한동안 요청이 실패한다. [전환 런북](../runbooks/eks-cutover.md) 참조.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
@@ -68,5 +72,5 @@ Defense in depth: CloudFront is the only public entry (ALB ingress limited to Cl
 ### 5. 상호 참조
 <!-- TODO -->
 - 관련 모듈: `app/CLAUDE.md`, `infra/CLAUDE.md`
-- 관련 ADR: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`
-- 관련 런북: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`
+- 관련 ADR: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`
+- 관련 런북: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, `docs/runbooks/eks-cutover.md`

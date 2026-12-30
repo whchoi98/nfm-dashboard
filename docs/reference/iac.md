@@ -7,12 +7,16 @@
 ## English
 
 ### 1. Overview
-All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScript): six stacks instantiated in `bin/nfm-dashboard.ts`, env pinned to account `<ACCOUNT_ID>` / `ap-northeast-2`.
+All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScript): seven stacks instantiated from `bin/nfm-dashboard.ts` (plus the temporary `NfmDash-EksTest`), env pinned to account `<ACCOUNT_ID>` / `ap-northeast-2`. Production runs on ECS (`NfmDash-App`). The EKS target (`NfmDash-Eks` and `k8s/`) is prepared and not deployed; see the [cutover runbook](../runbooks/eks-cutover.md).
 
 ### 2. Components
 | Component | Path | Purpose |
 |---|---|---|
-| CDK app entry | `infra/bin/nfm-dashboard.ts` | Instantiates the 6 stacks; `NfmDash-Ops` consumes `alb`/`targetGroup` from AppStack |
+| CDK app entry | `infra/bin/nfm-dashboard.ts` | Instantiates the stacks; App, Ops, Eks and EksTest are wired by `buildAppStacks` |
+| Origin selection | `infra/lib/app-stacks.ts` | Context `originTarget` (`ecs` or `eks`, no default in code, `cdk.json` holds `ecs`) picks the CloudFront origin and the ALB that Ops watches |
+| Shared distribution settings | `infra/lib/dashboard-distribution.ts` | Behaviors, origin timeouts, origin-verify header and secret name |
+| EKS stack | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks` (not deployed): internal ALB, target group, CloudFront VPC origin, Pod Identity role |
+| Test distribution stack | `infra/lib/eks-test-distribution-stack.ts` | `NfmDash-EksTest`: temporary, only with `-c testDistribution=true` |
 | Data stack | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB tables + collector Lambda + schedule + flow-archive pipeline (DDB Streams → transform Lambda → Firehose Parquet → S3 + Glue/Athena) |
 | Onboarding stack | `infra/lib/nfm-onboarding-stack.ts` | `NfmDash-Onboarding`: NFM monitor onboarding resources |
 | AgentCore stack | `infra/lib/agentcore-stack.ts` | `NfmDash-AgentCore`: MCP tool Lambdas (Python 3.13, arm64) + gateway IAM role |
@@ -25,29 +29,35 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 <!-- TODO: list 3-5 decisions or link to docs/decisions/ADR-*.md -->
 - Flow archive infra co-located in `NfmDash-Data` (not a separate stack): enabling the DynamoDB stream mutates the `Flows` Table construct and `grantStreamRead`/`DynamoEventSource` need the L2 object in-scope, so this avoids a cross-stack stream-ARN export. Fixed resource names let `NfmDash-App` reference them by ARN.
 - Firehose Parquet conversion, Glue catalog, and Athena workgroup use **L1 `Cfn*`** constructs — the stable L2 `DeliveryStream` does not expose `DataFormatConversionConfiguration`, and Glue/Athena have no L2 in `aws-cdk-lib` (alpha not installed). Glue table columns MUST match the transform Lambda's `FlatFlowRow` exactly or Firehose routes records to the `errors/` prefix.
+- The EKS ALB belongs to CDK and the pods register through a `TargetGroupBinding`: [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md).
 
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
 - `infra/bin/nfm-dashboard.ts` — single source of truth for stack names, ordering, and the pinned env
 - Deploy: `cd infra && npx cdk deploy <Stack> --require-approval never -c imageTag=<sha>` — EVERY cdk command needs `-c imageTag` (non-App stacks: `-c imageTag=unused`); root `package.json` script `deploy:data` builds the collector first
 - `infra/lib/app-stack.ts` — the only stack consuming `imageTag`; read its header comment before changing resource ordering
+- `infra/lib/app-stacks.ts` — how `originTarget` wires App, Ops, Eks and EksTest
 
 ### 5. Cross-references
 <!-- TODO -->
 - Related modules: `infra/CLAUDE.md`
-- Related ADRs:
-- Related runbooks:
+- Related ADRs: `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`
+- Related runbooks: `docs/runbooks/deploy.md`, `docs/runbooks/eks-cutover.md`
 
 <a id="korean"></a>
 ## 한국어
 
 ### 1. 개요
-모든 AWS 리소스는 `infra` 워크스페이스에서 AWS CDK v2(TypeScript)로 정의된다. `bin/nfm-dashboard.ts`에서 6개 스택을 생성하며, env는 계정 `<ACCOUNT_ID>` / `ap-northeast-2`로 고정.
+모든 AWS 리소스는 `infra` 워크스페이스에서 AWS CDK v2(TypeScript)로 정의된다. `bin/nfm-dashboard.ts`에서 7개 스택(임시 `NfmDash-EksTest` 제외)을 생성하며, env는 계정 `<ACCOUNT_ID>` / `ap-northeast-2`로 고정. 운영은 ECS(`NfmDash-App`)에서 동작한다. EKS 구성(`NfmDash-Eks`와 `k8s/`)은 준비만 됐고 배포하지 않았다. [전환 런북](../runbooks/eks-cutover.md) 참조.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
 |---|---|---|
-| CDK 앱 엔트리 | `infra/bin/nfm-dashboard.ts` | 6개 스택 생성; `NfmDash-Ops`는 AppStack의 `alb`/`targetGroup` 사용 |
+| CDK 앱 엔트리 | `infra/bin/nfm-dashboard.ts` | 스택 생성; App, Ops, Eks, EksTest는 `buildAppStacks`가 연결 |
+| 원본 선택 | `infra/lib/app-stacks.ts` | context `originTarget`(`ecs` 또는 `eks`, 코드에 기본값 없음, `cdk.json`의 값은 `ecs`)이 CloudFront 원본과 Ops가 보는 ALB를 정한다 |
+| 공용 배포판 설정 | `infra/lib/dashboard-distribution.ts` | 캐시 동작, 원본 타임아웃, origin-verify 헤더와 비밀값 이름 |
+| EKS 스택 | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`(미배포): 내부 ALB, 대상 그룹, CloudFront VPC Origin, Pod Identity 역할 |
+| 임시 배포판 스택 | `infra/lib/eks-test-distribution-stack.ts` | `NfmDash-EksTest`: `-c testDistribution=true`일 때만 생성하는 임시 스택 |
 | Data 스택 | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB 테이블 + collector Lambda + 스케줄 + flow 아카이브 파이프라인(DDB Streams → transform Lambda → Firehose Parquet → S3 + Glue/Athena) |
 | Onboarding 스택 | `infra/lib/nfm-onboarding-stack.ts` | `NfmDash-Onboarding`: NFM 모니터 온보딩 리소스 |
 | AgentCore 스택 | `infra/lib/agentcore-stack.ts` | `NfmDash-AgentCore`: MCP 툴 Lambda(Python 3.13, arm64) + 게이트웨이 IAM 롤 |
@@ -60,15 +70,17 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 <!-- TODO: 3-5개 결정 나열 또는 docs/decisions/ADR-*.md 링크 -->
 - flow 아카이브 인프라는 `NfmDash-Data`에 함께 배치(별도 스택 아님): DynamoDB 스트림 활성화는 `Flows` 테이블 construct를 변경하고 `grantStreamRead`/`DynamoEventSource`가 L2 객체를 필요로 하므로, 크로스 스택 stream-ARN export를 피한다. 고정 리소스 이름으로 `NfmDash-App`이 ARN으로 참조한다.
 - Firehose Parquet 변환·Glue 카탈로그·Athena 워크그룹은 **L1 `Cfn*`** construct 사용 — 안정 L2 `DeliveryStream`은 `DataFormatConversionConfiguration`을 노출하지 않고, Glue/Athena는 `aws-cdk-lib`에 L2가 없다(alpha 미설치). Glue 테이블 컬럼은 transform Lambda의 `FlatFlowRow`와 정확히 일치해야 하며, 어긋나면 Firehose가 레코드를 `errors/` 프리픽스로 보낸다.
+- EKS용 ALB는 CDK가 관리하고 Pod는 `TargetGroupBinding`으로 등록한다: [ADR-012](../decisions/ADR-012-eks-pods-behind-vpc-origin.md).
 
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->
 - `infra/bin/nfm-dashboard.ts` — 스택 이름·순서·고정 env의 단일 소스
 - 배포: `cd infra && npx cdk deploy <Stack> --require-approval never -c imageTag=<sha>` — 모든 cdk 명령에 `-c imageTag` 필수(비-App 스택은 `-c imageTag=unused`); 루트 `package.json`의 `deploy:data`는 collector 빌드를 선행
 - `infra/lib/app-stack.ts` — `imageTag`를 소비하는 유일한 스택; 리소스 순서 변경 전 헤더 주석 필독
+- `infra/lib/app-stacks.ts` — `originTarget`이 App, Ops, Eks, EksTest를 연결하는 방식
 
 ### 5. 상호 참조
 <!-- TODO -->
 - 관련 모듈: `infra/CLAUDE.md`
-- 관련 ADR:
-- 관련 런북:
+- 관련 ADR: `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`
+- 관련 런북: `docs/runbooks/deploy.md`, `docs/runbooks/eks-cutover.md`

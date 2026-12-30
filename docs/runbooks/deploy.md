@@ -15,6 +15,10 @@ The procedure for shipping a change to the live NFM Dashboard
 `ap-northeast-2`). Covers building the artifacts, deploying the affected CDK
 stack(s), verifying the rollout, running the smoke test, and rolling back.
 
+This runbook covers the ECS deployment, which is what production runs on. An EKS
+target is prepared and not deployed; moving to it is a separate procedure, the
+[EKS cutover runbook](eks-cutover.md).
+
 ## When to Use
 - Deploying an app (Next.js) change → rebuild + push the image, deploy `NfmDash-App`.
 - Deploying a collector or data-tier change (collector Lambda, flows/meta tables,
@@ -66,6 +70,11 @@ npx cdk deploy NfmDash-Ops  --require-approval never -c imageTag=unused
 ```
 Deploy only the stack(s) you changed. If both app and data changed, deploy
 `NfmDash-Data` first, then `NfmDash-App`.
+
+`infra/cdk.json` sets `originTarget` to `ecs`, which keeps CloudFront on the
+ECS ALB. Do not change it outside the [EKS cutover](eks-cutover.md). Add
+`--exclusively` to `NfmDash-App` and `NfmDash-Ops` deployments, so that a
+dependency such as `NfmDash-Eks` is never deployed along with them.
 
 > **Flow-archive note (first Data deploy / TRIM_HORIZON, no backfill):** the
 > archive transform reads the flows DynamoDB Stream from `TRIM_HORIZON`, so
@@ -143,6 +152,9 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 `<ACCOUNT_ID>`, 리전 `ap-northeast-2`)에 변경을 배포하는 절차. 아티팩트 빌드,
 영향받는 CDK 스택 배포, 롤아웃 검증, 스모크 테스트 실행, 롤백을 다룬다.
 
+이 런북은 지금 운영이 동작하는 ECS 배포를 다룬다. EKS 구성은 준비만 됐고
+배포하지 않았으며, 옮기는 절차는 따로 [EKS 전환 런북](eks-cutover.md)에 있다.
+
 ## 사용 시점
 - 앱(Next.js) 변경 배포 → 이미지 재빌드 + 푸시, `NfmDash-App` 배포.
 - 컬렉터 또는 데이터 계층 변경(컬렉터 Lambda, flows/meta 테이블, flow-archive
@@ -195,6 +207,11 @@ npx cdk deploy NfmDash-Ops  --require-approval never -c imageTag=unused
 ```
 변경한 스택만 배포한다. 앱과 데이터를 모두 변경했다면 `NfmDash-Data`를 먼저,
 그다음 `NfmDash-App`을 배포한다.
+
+`infra/cdk.json`의 `originTarget`은 `ecs`이며 CloudFront가 ECS ALB를 쓰게 한다.
+[EKS 전환](eks-cutover.md) 밖에서는 바꾸지 않는다. `NfmDash-App`과 `NfmDash-Ops`를
+배포할 때는 `--exclusively`를 붙여 `NfmDash-Eks` 같은 의존 스택이 함께 배포되지
+않게 하는 것을 권고한다.
 
 > **Flow-archive 주의(첫 Data 배포 / TRIM_HORIZON, 백필 없음):** 아카이브 변환은
 > flows DynamoDB Stream을 `TRIM_HORIZON`부터 읽으므로, 아카이빙은 파이프라인이
