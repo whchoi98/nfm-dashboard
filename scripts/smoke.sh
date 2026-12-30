@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Live E2E smoke against the deployed app.
-#   bash scripts/smoke.sh            # all 7 specs
+#   bash scripts/smoke.sh            # all 9 specs
 #   bash scripts/smoke.sh -g login   # filter, extra args pass through to playwright
 #
 # The Cognito admin password is pulled from Secrets Manager at runtime (only

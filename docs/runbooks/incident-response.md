@@ -190,7 +190,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://dv4r4bnlhlpcx.cloudfront.net/  
 - [ ] The firing alarm has returned to `OK` (an `OK` SNS notice is sent on recovery).
 - [ ] (collector) A subsequent collector run logged no errors / new buckets appear.
 - [ ] (no-healthy-hosts) `HealthyHostCount` is 2 and both pods are `READY 1/1`.
-- [ ] (5xx) CloudFront `/login` → `200`, `/` → `302` (auth on) / `200` (`authDisabled`); `bash scripts/smoke.sh` → 3/3.
+- [ ] (5xx) CloudFront `/login` → `200`, `/` → `302` (auth on) / `200` (`authDisabled`); `bash scripts/smoke.sh` → 9/9.
 
 ## Rollback
 - If a bad deploy caused `no-healthy-hosts` or `alb-5xx`, roll back the app to the
@@ -390,7 +390,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://dv4r4bnlhlpcx.cloudfront.net/  
 - [ ] 발생한 알람이 `OK`로 복귀(복구 시 `OK` SNS 알림 전송).
 - [ ] (컬렉터) 이후 컬렉터 실행에 오류 없음 / 새 버킷 생성 확인.
 - [ ] (no-healthy-hosts) `HealthyHostCount`가 2이고 Pod 2개가 모두 `READY 1/1`.
-- [ ] (5xx) CloudFront `/login` → `200`, `/` → `302`(인증 ON) / `200`(`authDisabled`); `bash scripts/smoke.sh` → 3/3.
+- [ ] (5xx) CloudFront `/login` → `200`, `/` → `302`(인증 ON) / `200`(`authDisabled`); `bash scripts/smoke.sh` → 9/9.
 
 ## 롤백
 - 잘못된 배포가 `no-healthy-hosts` 또는 `alb-5xx`를 유발했다면, `docs/runbooks/deploy.md`

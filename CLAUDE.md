@@ -1,7 +1,7 @@
 # Project Context
 
 ## Overview
-**NFM Dashboard** (v0.12.2, pre-1.0) — Pod-to-Pod network observability dashboard for AWS CloudWatch Network Flow Monitor (NFM), plus a Bedrock AgentCore AI chatbot.
+**NFM Dashboard** (v0.13.0, pre-1.0) — Pod-to-Pod network observability dashboard for AWS CloudWatch Network Flow Monitor (NFM), plus a Bedrock AgentCore AI chatbot.
 Live: https://dv4r4bnlhlpcx.cloudfront.net (Cognito login). AWS account `<ACCOUNT_ID>`, region `ap-northeast-2`.
 
 > The global `~/.claude/CLAUDE.md` (Korean-first responses) and the spec-driven workflow in `docs/superpowers/` take precedence for language and process. This file only adds project-specific context — keep it complementary and concise.
@@ -17,7 +17,7 @@ Live: https://dv4r4bnlhlpcx.cloudfront.net (Cognito login). AWS account `<ACCOUN
 
 ## Project Structure
 ```
-app/          - Next.js 16 dashboard (src/app pages incl. / operations home (+ home/ parts) & /history (+ history-sort.ts col sniffing) & /topology force graph (+ focus-param.ts ?focus= deep-link) & /network (?ns= deep-link), src/app/api incl. history/, src/lib incl. athena.ts + use-sortable.ts (sortable tables) + graph-focus.ts/graph-layout.ts (topology ego-network + deterministic layout) + analytics/composite-conditions.ts (G5 multi-signal breaches) + analytics/port-mix.ts (G1 port labels for the network `port` scope), src/components incl. layout/ left Sidebar+Topbar nav, SortableHeader.tsx, PageIntro.tsx (per-page 개요/기능 intro box on all 17 pages), analytics/AnomalyDetailPanel.tsx (row-select slide-over) & topology/NetworkGraph.tsx; insights/tabs/DnsTab.tsx ResolverCompare (G3 CoreDNS vs Route53 Resolver))
+app/          - Next.js 16 dashboard (src/app pages incl. / operations home (+ home/ parts) & /system map & /history (+ history-sort.ts col sniffing) & /topology force graph (+ focus-param.ts ?focus= deep-link) & /network (?ns= deep-link), src/app/api incl. history/, src/lib incl. athena.ts + use-sortable.ts (sortable tables) + graph-focus.ts/graph-layout.ts (topology ego-network + deterministic layout) + analytics/composite-conditions.ts (G5 multi-signal breaches) + analytics/port-mix.ts (G1 port labels for the network `port` scope), src/components incl. layout/ left Sidebar+Topbar nav, SortableHeader.tsx, PageIntro.tsx (per-page 개요/기능 intro box on all 18 pages), analytics/AnomalyDetailPanel.tsx (row-select slide-over) & topology/NetworkGraph.tsx; insights/tabs/DnsTab.tsx ResolverCompare (G3 CoreDNS vs Route53 Resolver))
 collector/    - NFM data-collector Lambda (5-min cycle → dist/handler.mjs) + archive-transform.ts (DDB Stream → Firehose, → dist/archive-transform.mjs)
 infra/        - CDK stacks: NfmDash-Data (incl. flow-archive pipeline: DDB Stream → Firehose → S3 Parquet → Glue/Athena) / Onboarding / AgentCore / App / Ops / Dns / Eks (production pods: internal ALB, VPC origin, pod role)
 k8s/          - dashboard manifests for icn-eks-01 (production since 2026-12-30; ECS still runs without user traffic, remaining steps: docs/runbooks/eks-cutover.md)
@@ -34,6 +34,7 @@ docs/         - decisions/ (ADRs), reference/ (layer docs), runbooks/, superpowe
 - i18n ko/en: ALL UI strings go through `t()` (`app/src/lib/i18n`, `translations/{ko,en}.json`) — no hardcoded UI strings.
 - Left-sidebar nav is data-driven from `app/src/components/layout/nav.ts` (`NAV_GROUPS` = source of truth, `NAV_ITEMS` = flatMap); add menus there.
 - Operations home `/` (ADR-010): role tabs change summaries and rankings only; "needs attention now" (last 1h vs the hour before) and the CloudWatch KPIs are the same for every role. Range/namespace/category come from `useAnalyticsFilters` (home, insights, network, cost, anomalies).
+- System map `/system` (ADR-013): structure is data in `app/src/lib/system-map/map.ts`, states come only from what was recorded or measured (`state.ts`), and an unknown value never looks normal. A change of the deployed structure must be entered in `map.ts`.
 - `ztd-charts` is imported only under `app/src/components/charts/ztd/`; category-colored and multi-series charts stay on Recharts/custom SVG (ADR-011).
 - Data access via `app/src/lib/ddb.ts` (DynamoDB hot), `app/src/lib/cw-metrics.ts` (CloudWatch), and `app/src/lib/athena.ts` (Parquet archive / long-range history; SQL is injection-guarded). The 5-minute bucket formula in `ddb.ts` MUST match the collector exactly. Flow windows + pure-lens responses are cached in-process, version-aligned to the collector cycle (`cachedLens`; ADR-007); interactive lens ranges cap at 24h — 7d+ goes through Athena `/history` (ADR-008).
 - Sortable data: raw `<table>`s use shared `useSortableRows`/`compareBy` (`app/src/lib/use-sortable.ts`, sorts RAW values not formatted text, null-last) + `SortableHeader` (`app/src/components/SortableHeader.tsx`, `aria-sort`); the ranked `Toplist` (`app/src/components/analytics/Toplist.tsx`) opts in via a `sortable` prop while compact teasers keep a fixed top-N.

@@ -4,7 +4,7 @@
 Next.js 16 (App Router) + React 19 dashboard workspace. Serves the UI pages, the entire API surface (`src/app/api/*` route handlers), and all server-side data access for the NFM dashboard. Shipped as a standalone container (see `Dockerfile`) to EKS pods (`../k8s/`).
 
 ## Key Files
-- `src/app/` — App Router pages: operations home (`/`), topology, network, flows, paths, workload, monitors, insights, history, alerts, anomalies, diagnose, agents, cost, reports, search, settings, chat-popup, login
+- `src/app/` — App Router pages: operations home (`/`), system (the system map), topology, network, flows, paths, workload, monitors, insights, history, alerts, anomalies, diagnose, agents, cost, reports, search, settings, chat-popup, login
 - `src/app/home/` — parts of the operations home at `/` (role tabs, "needs attention now" list and panel, KPI row, per-role summaries and rankings, trend and collection cards, deep links); not a route
 - `src/app/api/` — route handlers (see `src/app/api/CLAUDE.md`)
 - `src/lib/` — data access, Bedrock/MCP clients, i18n, tokens (see `src/lib/CLAUDE.md`)

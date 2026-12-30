@@ -20,6 +20,7 @@ The collector Lambda queries CloudWatch Network Flow Monitor every 5 minutes and
 | Collector entry | `collector/src/handler.ts` | Lambda handler: NFM query matrix, workload insights, DNS collection, hourly rollup per cycle |
 | NFM queries | `collector/src/nfm-query.ts` | `runQueryMatrix` — top-contributor queries per metric |
 | CloudWatch metrics | `app/src/lib/cw-metrics.ts` | Monitor metrics reads (`listMonitorNames`, series) |
+| Archive metrics | `app/src/lib/archive-metrics.ts` | CloudWatch metrics of the transform Lambda and Firehose for the system map, over 15 minutes, kept 60 s |
 | Archive transform | `collector/src/archive-transform.ts` | DDB Stream (`NEW_IMAGE`) → `flattenFlowImage` (→ `FlatFlowRow`) → Firehose `PutRecordBatch` |
 | Data stack | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB tables + collector Lambda + schedule + flow-archive pipeline (Streams + S3×2 + Glue db/table + Athena WG + Firehose + transform Lambda) |
 
@@ -56,6 +57,7 @@ collector Lambda가 5분마다 CloudWatch Network Flow Monitor를 조회해 flow
 | collector 엔트리 | `collector/src/handler.ts` | Lambda 핸들러: 사이클마다 NFM query matrix, workload insights, DNS 수집, 시간별 rollup |
 | NFM 쿼리 | `collector/src/nfm-query.ts` | `runQueryMatrix` — 메트릭별 top-contributor 쿼리 |
 | CloudWatch 메트릭 | `app/src/lib/cw-metrics.ts` | 모니터 메트릭 조회(`listMonitorNames`, 시계열) |
+| 아카이브 지표 | `app/src/lib/archive-metrics.ts` | 시스템 구조 화면이 쓰는 변환 Lambda와 Firehose의 CloudWatch 지표. 최근 15분의 값을 60초 동안 재사용 |
 | 아카이브 transform | `collector/src/archive-transform.ts` | DDB 스트림(`NEW_IMAGE`) → `flattenFlowImage`(→ `FlatFlowRow`) → Firehose `PutRecordBatch` |
 | Data 스택 | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB 테이블 + collector Lambda + 스케줄 + flow 아카이브 파이프라인(Streams + S3×2 + Glue db/table + Athena WG + Firehose + transform Lambda) |
 

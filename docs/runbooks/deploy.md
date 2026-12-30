@@ -117,7 +117,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://dv4r4bnlhlpcx.cloudfront.net/  
 
 ### 4. Smoke
 ```bash
-bash scripts/smoke.sh          # live E2E; expect 3 passed (3/3)
+bash scripts/smoke.sh          # live E2E; expect 9 passed (9/9)
 ```
 The script resolves `APP_URL` from the `NfmDash-App` stack output and pulls the
 Cognito admin password from Secrets Manager at runtime (never on disk).
@@ -127,7 +127,7 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 - [ ] (App) Two pods are `READY 1/1`.
 - [ ] ALB `HealthyHostCount` is 2.
 - [ ] CloudFront `/login` → `200` and `/` → `302` (auth on) / `200` (`authDisabled` toggle).
-- [ ] `bash scripts/smoke.sh` → 3/3 passing.
+- [ ] `bash scripts/smoke.sh` → 9/9 passing.
 - [ ] No new `NfmDash-Ops` alarm (collector-errors / no-healthy-hosts / alb-5xx) in ALARM.
 
 ## Rollback
@@ -264,7 +264,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://dv4r4bnlhlpcx.cloudfront.net/  
 
 ### 4. 스모크
 ```bash
-bash scripts/smoke.sh          # 라이브 E2E; 3 passed(3/3) 기대
+bash scripts/smoke.sh          # 라이브 E2E; 9 passed(9/9) 기대
 ```
 스크립트는 `NfmDash-App` 스택 출력에서 `APP_URL`을 해석하고, 런타임에 Secrets
 Manager에서 Cognito 관리자 비밀번호를 가져온다(디스크에 저장하지 않음).
@@ -274,7 +274,7 @@ Manager에서 Cognito 관리자 비밀번호를 가져온다(디스크에 저장
 - [ ] (앱) Pod 2개가 `READY 1/1`.
 - [ ] ALB `HealthyHostCount`가 2.
 - [ ] CloudFront `/login` → `200`, `/` → `302`(인증 ON) / `200`(`authDisabled` 토글).
-- [ ] `bash scripts/smoke.sh` → 3/3 통과.
+- [ ] `bash scripts/smoke.sh` → 9/9 통과.
 - [ ] `NfmDash-Ops` 알람(collector-errors / no-healthy-hosts / alb-5xx) 신규 ALARM 없음.
 
 ## 롤백

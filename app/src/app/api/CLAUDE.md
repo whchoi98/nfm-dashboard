@@ -4,7 +4,7 @@
 Next.js route handlers — the dashboard's entire API surface. All routes are protected by `app/src/middleware.ts` (Cognito session cookie + CloudFront origin-verify) except `/api/health` and `/api/auth/*`. The session-cookie half can be temporarily disabled via `AUTH_DISABLED=1` (infra `authDisabled` context, ADR-005); origin-verify always applies.
 
 ## Endpoints
-- `ai/route.ts` — AI chat: SSE stream, Bedrock Converse loop with AgentCore MCP tools (`maxDuration = 300`). Every tool result is followed by a short extra turn (`AFTER_TOOLS`): without it Bedrock sends the whole answer at once. The history must keep every turn unchanged, or Bedrock refuses the reasoning blocks and the route falls back to the older model
+- `ai/route.ts` — AI chat: SSE stream, Bedrock Converse loop with AgentCore MCP tools (`maxDuration = 300`). Every tool result is followed by a short extra turn (`AFTER_TOOLS`): without it Bedrock sends the whole answer at once. The history must keep every turn unchanged, or Bedrock refuses the reasoning blocks and the route falls back to the older model. `tools_ready` (`{ count, ms }`, once the tool list is there; not sent after `fallback`) and `tool_end` (`{ name, ok, ms }`, after every tool) are for `/system`; the chat ignores them. `ok` is false for a thrown call, for `isError` and for a result text with `statusCode` 400 or above
 - `auth/{login,callback,logout}/route.ts` — Cognito Hosted UI + PKCE session flow
 - `flows`, `topology`, `paths`, `workload` — DynamoDB-backed dashboard data (via `app/src/lib/ddb.ts`)
 - `kpis/route.ts` — `KpisPayload` for the selected range (`?buckets=`): CloudWatch KPIs, NHI, DataTransferred trend per monitor, collection status and coverage; over 36 buckets it reads hourly points (bytes as a 5-min mean) plus a 1 h 5-min call for the NHI; `metricsAvailable` is false when a CloudWatch call failed; reads no flows, never cached
@@ -21,11 +21,13 @@ Next.js route handlers — the dashboard's entire API surface. All routes are pr
 - `nfm/refresh/route.ts` — manual collection refresh trigger
 - `health/route.ts` — unauthenticated ALB healthcheck
 - `status/route.ts` — last collection cycle for the Topbar: `{ cycleTs, stats, ageSeconds }` (all null before the first cycle); age is computed on the server, never cached
+- `system/route.ts` — `SystemPayload` for the system map: last collection with its age, the last 24 collections (oldest first), four archive metrics (`null` when CloudWatch could not be read); 500 when DynamoDB could not be read
+- `system/trace/route.ts` — runs the collection status, `getFlowsWindow(12)` and `getNfmMetrics(60)` once and returns `{ serverMs, dynamodb, cloudwatch }`, each source with `ok`, `ms` and `cached`; a failed source is `ok: false`, not an error status; `no-store`
 - `history/route.ts` — Athena-backed query over the S3/Parquet flow archive (`nfm_dashboard.flows_archive`) via `app/src/lib/athena.ts`; `?from=&to=&monitor=&namespace=&metric=&limit=`, defaults to the last 7 days
 
 ## Rules
 - Handlers stay thin: parse/validate input, call `app/src/lib/*`, shape the response. No business logic in routes.
-- PURE flow-lens routes (analytics cost/dependencies/efficiency/latency/movers, home, attention, anomalies, network, cost-explorer) wrap their compute in `cachedLens(lensCacheKey(route, req.url), …)` (`app/src/lib/ddb.ts`) — cached until the collector writes a new cycle or the 5-min grid rolls, shared across users. NEVER wrap a route that mixes CloudWatch alarms/metrics or user-specific data (reliability/scorecard/alerts/kpis/reports/search stay unwrapped).
+- PURE flow-lens routes (analytics cost/dependencies/efficiency/latency/movers, home, attention, anomalies, network, cost-explorer) wrap their compute in `cachedLens(lensCacheKey(route, req.url), …)` (`app/src/lib/ddb.ts`) — cached until the collector writes a new cycle or the 5-min grid rolls, shared across users. NEVER wrap a route that mixes CloudWatch alarms/metrics or user-specific data (reliability/scorecard/alerts/kpis/reports/search/system stay unwrapped; `system/trace` must measure its own reads).
 - Streaming responses use `app/src/lib/sse.ts` helpers (`sseEvent`); send keepalives on long streams (see `ai/route.ts`).
 - New endpoint => update this file and `docs/reference/api.md`; UI-facing strings still go through i18n on the client side.
 - Tests for route logic live next to the extracted lib code in `app/src/lib` (keep routes trivially thin).

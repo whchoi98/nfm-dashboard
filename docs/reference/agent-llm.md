@@ -26,6 +26,7 @@ The AI chatbot streams Bedrock Converse responses over SSE and lets the model ca
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
 - `app/src/app/api/ai/route.ts` — the agent loop: `listTools` → `toBedrockTools` → ConverseStream → `callTool` on tool_use blocks; 15s SSE keepalive; ko/en answer language. When a request ends with a `toolResult`, Bedrock holds the answer back and sends it at once (measured 2026-12-30), so every tool result is followed by a short text turn (`AFTER_TOOLS`). Reasoning blocks are bound to the conversation they were made in: never change or drop an earlier turn
+- Events for measuring an answer, used by the system map (`/system`) and ignored by the chat: `tools_ready` (`{ count, ms }`) once the tool list is there, where `ms` includes reading the gateway URL and is short while the list is cached; `tool_end` (`{ name, ok, ms }`) after each tool. `ok` is false when the call throws, when the MCP result has `isError`, or when its text is JSON with `statusCode` 400 or above, which is how the tool Lambdas report a failure. If the tool list cannot be read, `status: fallback` is sent instead of `tools_ready`
 - `app/src/lib/bedrock.ts` — `isModelUnavailable()` decides when to retry with `FALLBACK_MODEL_ID`
 - `app/src/lib/mcp-client.ts` — service `bedrock-agentcore`, region `ap-northeast-2`; TS port of awsops `streamable_http_sigv4.py`
 - `tools/prompts/` — prompt assets for the gateway tools
@@ -59,6 +60,7 @@ AI 챗봇은 Bedrock Converse 응답을 SSE로 스트리밍하며, 모델이 Bed
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->
 - `app/src/app/api/ai/route.ts` — 에이전트 루프: `listTools` → `toBedrockTools` → ConverseStream → tool_use 블록에 `callTool`; 15초 SSE keepalive; 한/영 응답 언어. 요청이 `toolResult`로 끝나면 Bedrock이 답변을 모아 두었다가 한꺼번에 보내므로(2026-12-30 측정) 도구 결과 뒤에 짧은 대화(`AFTER_TOOLS`)를 추가한다. 추론 블록은 그것을 만든 대화에서만 유효하므로 앞의 대화를 바꾸거나 빼지 않는다
+- 답변 과정을 측정하는 이벤트. 시스템 구조 화면(`/system`)이 쓰고 채팅은 무시한다. `tools_ready`(`{ count, ms }`)는 도구 목록이 준비되면 보낸다. `ms`에는 게이트웨이 URL을 읽는 시간도 포함되며 목록이 캐시에 있으면 짧다. `tool_end`(`{ name, ok, ms }`)는 도구가 끝날 때마다 보낸다. 호출이 예외로 끝나거나 MCP 결과에 `isError`가 있거나 결과 텍스트가 `statusCode` 400 이상인 JSON이면 `ok`는 false이다. 도구 Lambda는 실패를 이 JSON으로 알린다. 도구 목록을 읽지 못하면 `tools_ready` 대신 `status: fallback`을 보낸다
 - `app/src/lib/bedrock.ts` — `isModelUnavailable()`이 `FALLBACK_MODEL_ID` 재시도 여부 결정
 - `app/src/lib/mcp-client.ts` — 서비스 `bedrock-agentcore`, 리전 `ap-northeast-2`; awsops `streamable_http_sigv4.py`의 TS 포팅
 - `tools/prompts/` — 게이트웨이 툴용 프롬프트 자산

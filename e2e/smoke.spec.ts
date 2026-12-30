@@ -25,6 +25,11 @@ const kpi = (page: Page) => inMain(page, 'kpi-dataTransferred');
 // The home's filter row: range, namespace, category.
 const filterSelects = (page: Page) => inMain(page, 'filter-bar').locator('select');
 
+// The system map: a service of the drawing, and the next answer of an API.
+const mapNode = (page: Page, id: string) => page.getByRole('main').locator(`[data-node="${id}"]`);
+const answerOf = (page: Page, path: string) =>
+  page.waitForResponse((res) => new URL(res.url()).pathname === path, { timeout: 30_000 });
+
 // Serial: the login spec must succeed first (it writes the storageState);
 // on its failure the dependent specs are skipped instead of failing noisily.
 test.describe.serial('NFM Dashboard smoke', () => {
@@ -137,6 +142,34 @@ test.describe.serial('NFM Dashboard smoke', () => {
       const html = await res.text();
       expect(html).toContain('<html lang="en"');
       expect(html).toContain('Operations home');
+    });
+
+    test('/system shows the last collection without a click', async ({ page }) => {
+      const answer = answerOf(page, '/api/system');
+      await page.goto('/system');
+      const { collect } = await (await answer).json();
+      // Compared with the answer itself, so that no live value is written down here.
+      await expect(mapNode(page, 'collector')).toContainText(new RegExp(`\\D${Math.floor(collect.ageSeconds / 60)}\\D`));
+      await expect(mapNode(page, 'nfm')).toContainText(`${collect.stats.succeeded}/${collect.stats.started}`);
+      // The archive delay in seconds; "S3" itself has a digit.
+      await expect(mapNode(page, 's3')).toContainText(/\d ?(초|s\b)/);
+    });
+
+    test('a page load can be measured and shows the network, DynamoDB and CloudWatch times', async ({ page }) => {
+      const loaded = answerOf(page, '/api/system');
+      await page.goto('/system');
+      await loaded; // the page answers clicks from here on
+      const main = page.getByRole('main');
+      await main.getByRole('tab').nth(1).click();
+      const answer = answerOf(page, '/api/system/trace');
+      await main.getByRole('tabpanel').getByRole('button').first().click();
+      const { dynamodb, cloudwatch } = await (await answer).json();
+      await expect(mapNode(page, 'alb')).toContainText(/\d ms/);
+      for (const [id, source] of Object.entries({ dynamodb, cloudwatch })) {
+        expect(source.ok, id).toBe(true);
+        // What the pod still had in memory was not read, so it has no time.
+        await expect(mapNode(page, id)).toContainText(source.cached ? /캐시 사용|Cache used/ : `${source.ms} ms`);
+      }
     });
 
     test('chat SSE streams tokens', async ({ page }) => {

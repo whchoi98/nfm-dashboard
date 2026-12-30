@@ -1,7 +1,7 @@
 'use client';
 // Per-page intro box: a compact "what this dashboard is (개요) / what it does
 // (기능)" banner rendered directly under each page title, so a viewer grasps
-// each of the 17 sidebar pages at a glance. Copy lives in i18n
+// each of the 18 sidebar pages at a glance. Copy lives in i18n
 // (pageintro.<page>.what / .features); the row labels come from
 // pageintro.overview / pageintro.features. Colors use SnowUI token classes
 // only (no hardcoded hex). Presentational + client-only (uses useLanguage).
