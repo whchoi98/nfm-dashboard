@@ -31,7 +31,7 @@ Approach 2. The overview at `/` became the operations home.
 
 - The role tabs (`?view=infra|network|kubernetes`, remembered in `localStorage`, default `network`) change the summary cards and rankings only. "Needs attention now" and the KPIs are the same in every role, so that a role cannot hide a serious problem.
 - "Needs attention now" always compares the last hour with the hour before, whatever range is selected.
-- Changes (spikes, composite conditions, traffic no longer observed) are reported only when both hours hold at least 80% of their 5-minute parts; otherwise only the threshold signals are listed. The list says "nothing to check" only when it actually looked: not when the last collection's queries failed, the current hour is empty, the hours could not be compared, or a source could not be read.
+- Changes (spikes, composite conditions, traffic no longer observed) are reported only when the hour before holds at least 80% of its 5-minute parts and the last hour does too (up to 3h, the last window may always lack its newest bucket, which is still being collected); otherwise only the threshold signals are listed. The list says "nothing to check" only when it actually looked: not when the last collection's queries failed, the current hour is empty, the hours could not be compared, or a source could not be read.
 - KPIs come from CloudWatch only and therefore do not wait for flow data. Most rankings come from the flow window through `/api/home` and are cached per collector cycle (`cachedLens`, ADR-007). `/api/kpis` mixes in CloudWatch and is not cached. The home also reads `/api/analytics/scorecard` (monitor health and the reliability score), `/api/analytics/dns` (DNS cards and failures) and `/api/analytics/movers?named=1` (changes per service).
 - The home reads flows through `getFlowsWindow` and `getFlowsWindowPair` only, and only for the selected view.
 - The 17 menus and their URLs stay (ADR-003).
@@ -71,7 +71,7 @@ Approach 2. The overview at `/` became the operations home.
 
 - 관점 탭(`?view=infra|network|kubernetes`, `localStorage`에 저장, 기본값 `network`)은 요약 카드와 순위만 바꾼다. "지금 확인할 것"과 핵심 지표는 모든 관점에서 같다. 관점 때문에 심각한 문제가 가려지지 않게 하기 위해서다.
 - "지금 확인할 것"은 선택한 기간과 무관하게 최근 1시간을 직전 1시간과 비교한다.
-- 증감(급증, 복합 조건, 전송량 미관측)은 두 시간 모두 5분 구간의 80% 이상이 있을 때만 알리고, 그렇지 않으면 임곗값 신호만 표시한다. 마지막 수집의 쿼리가 실패했거나 최근 1시간이 비었거나 두 시간을 비교하지 못했거나 읽지 못한 소스가 있으면 "확인할 항목이 없습니다"라고 하지 않는다.
+- 증감(급증, 복합 조건, 전송량 미관측)은 직전 1시간과 최근 1시간에 5분 구간이 80% 이상 있을 때만 알리고(3시간 이하의 최근 창은 수집 중인 마지막 bucket 하나가 없어도 된다), 그렇지 않으면 임곗값 신호만 표시한다. 마지막 수집의 쿼리가 실패했거나 최근 1시간이 비었거나 두 시간을 비교하지 못했거나 읽지 못한 소스가 있으면 "확인할 항목이 없습니다"라고 하지 않는다.
 - 핵심 지표는 CloudWatch에서만 가져오므로 흐름 데이터를 기다리지 않는다. 순위 대부분은 `/api/home`이 흐름 데이터로 계산하고 수집 주기 단위로 캐시한다(`cachedLens`, ADR-007). CloudWatch 값이 섞인 `/api/kpis`는 캐시하지 않는다. 홈은 `/api/analytics/scorecard`(모니터 상태와 신뢰성 점수), `/api/analytics/dns`(DNS 카드와 실패 순위), `/api/analytics/movers?named=1`(서비스별 증감)도 조회한다.
 - 홈의 흐름 조회는 `getFlowsWindow`와 `getFlowsWindowPair`만 쓰고 선택한 관점의 데이터만 조회한다.
 - 메뉴 17개와 URL은 그대로 둔다(ADR-003).

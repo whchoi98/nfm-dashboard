@@ -28,7 +28,7 @@ interface AlertsResponse {
   alarms: AlarmState[];
   events: AlertEvent[];
   composite: CompositeRow[];
-  compositeCompared?: boolean;
+  compared?: boolean;
   /** Sources that could not be read: 'alarms', 'metrics'. */
   unavailable?: string[];
 }
@@ -228,12 +228,13 @@ export default function AlertsPage() {
         </Widget>
 
         <Widget title={t('alerts.events')} testId="alerts-events">
-          {metricsNote && events.length > 0 ? <SourceNote text={metricsNote} /> : null}
+          {metricsNote && (events.length > 0 || data?.compared === false) ? <SourceNote text={metricsNote} /> : null}
           <LensState
             loading={loading && !data}
             error={error}
             empty={events.length === 0}
-            emptyLabel={metricsNote ?? t('alerts.noEvents')}
+            // Spikes were not looked for, so "no events" would claim too much.
+            emptyLabel={data?.compared === false ? t('common.insufficientPrior') : metricsNote ?? t('alerts.noEvents')}
           >
             <ul className="flex flex-col gap-2">
               {events.map((e) => (
@@ -246,7 +247,7 @@ export default function AlertsPage() {
 
       <Widget title={t('alerts.composite.title')} testId="alerts-composite">
         <LensState loading={loading && !data} error={error}>
-          <CompositeConditions rows={composite} compared={data?.compositeCompared} />
+          <CompositeConditions rows={composite} compared={data?.compared} />
         </LensState>
       </Widget>
     </div>

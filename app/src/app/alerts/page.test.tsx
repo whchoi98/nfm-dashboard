@@ -12,7 +12,7 @@ vi.mock('@/lib/use-polling', () => ({
 afterEach(cleanup);
 
 const renderPage = (over: Record<string, unknown>) => {
-  data = { alarms: [], events: [], composite: [], compositeCompared: true, unavailable: [], ...over };
+  data = { alarms: [], events: [], composite: [], compared: true, unavailable: [], ...over };
   render(<LanguageProvider><AlertsPage /></LanguageProvider>);
   return {
     alarms: screen.getByTestId('alerts-alarms').textContent!,
@@ -47,4 +47,16 @@ it('lists none only when everything was read', () => {
   const { alarms, events } = renderPage({});
   expect(alarms).toContain('경보가 없습니다');
   expect(events).toContain('현재 기간에 이벤트가 없습니다');
+});
+
+it('does not say that there are no events when spikes could not be looked for', () => {
+  const { events } = renderPage({ compared: false });
+  expect(events).toContain('비교할 데이터가 부족합니다');
+  expect(events).not.toContain('현재 기간에 이벤트가 없습니다');
+});
+
+it('says both when the metrics are missing and nothing could be compared', () => {
+  const { events } = renderPage({ compared: false, unavailable: ['metrics'] });
+  expect(events).toContain('CloudWatch 지표를 확인하지 못했습니다');
+  expect(events).toContain('비교할 데이터가 부족합니다');
 });

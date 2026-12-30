@@ -69,9 +69,25 @@ it('still answers 500 when DynamoDB fails', async () => {
 it('lists composite conditions only for comparable windows and says when it could not', async () => {
   pair.mockResolvedValue({ current: window_(1e9, 6), prior: window_(10e9, 6) });
   const full = await get();
-  expect(full.body.compositeCompared).toBe(true);
+  expect(full.body.compared).toBe(true);
   expect(full.body.composite).toHaveLength(1);
 
   pair.mockResolvedValue({ current: window_(1e9, 2), prior: window_(10e9, 6) });
-  expect((await get()).body).toMatchObject({ composite: [], compositeCompared: false });
+  expect((await get()).body).toMatchObject({ composite: [], compared: false });
+});
+
+it('derives no spike event from windows it cannot compare; other events stay', async () => {
+  const rising = (parts: number) => [flow('RETRANSMISSIONS', 100, 'b0'),
+    ...window_(1e9, parts).slice(1)];
+  const before = [flow('RETRANSMISSIONS', 10, 'b0'), ...window_(1e9, 6).slice(1)];
+  flows.mockResolvedValue(rising(6));
+  const kinds = async () => (await get()).body.events.map((e: { kind: string }) => e.kind);
+
+  pair.mockResolvedValue({ current: rising(6), prior: before });
+  expect(await kinds()).toContain('spike');
+
+  pair.mockResolvedValue({ current: rising(2), prior: before });
+  const partial = await kinds();
+  expect(partial).not.toContain('spike');
+  expect(partial).toContain('breach');
 });

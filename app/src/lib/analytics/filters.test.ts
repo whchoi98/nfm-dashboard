@@ -140,16 +140,23 @@ describe('windowCoverage and comparable', () => {
     expect(windowCoverage([], 24)).toBe(0);
   });
 
-  it('wants 0.8 of the 5-minute parts in both windows up to 36 buckets', () => {
-    expect(comparable({ current: parts(10), prior: parts(12) }, 12)).toBe(true);
-    expect(comparable({ current: parts(9), prior: parts(12) }, 12)).toBe(false);
-    expect(comparable({ current: parts(12), prior: parts(3) }, 12)).toBe(false);
-    expect(comparable({ current: parts(2), prior: parts(3) }, 3)).toBe(false);
+  const pair = (current: number, prior: number) => ({ current: parts(current), prior: parts(prior) });
+
+  it.each([
+    [3, 2, 3, true], [3, 1, 3, false], [3, 3, 2, false],
+    [6, 5, 5, true], [6, 4, 5, false], [6, 5, 4, false],
+    [12, 10, 10, true], [12, 9, 10, false], [12, 10, 9, false],
+    [1, 1, 1, true], [1, 0, 1, false],
+  ])('n=%i with %i current and %i prior 5-minute parts: %s', (n, current, prior, expected) => {
+    expect(comparable(pair(current, prior), n)).toBe(expected);
   });
 
   it('counts hours above 36 buckets', () => {
     expect(comparable({ current: parts(20), prior: parts(24) }, 288)).toBe(true);
     expect(comparable({ current: parts(24), prior: parts(19) }, 288)).toBe(false);
+    // Closed hours only, so the current window gets no allowance: 3 hours need 3.
+    expect(comparable({ current: parts(3), prior: parts(4) }, 48)).toBe(false);
+    expect(comparable({ current: parts(19), prior: parts(24) }, 288)).toBe(false);
   });
 });
 

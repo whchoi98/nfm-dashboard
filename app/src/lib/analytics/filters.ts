@@ -129,15 +129,22 @@ export function windowCoverage(flows: FlowEdge[], expected: number): number {
 /**
  * Whether a window pair of `buckets` 5-minute buckets can be compared: a window
  * with missing parts (collection gap, outage, short retention) reports spikes,
- * drops and silences that did not happen. Over GRAIN_SWITCH_BUCKETS the parts
- * are hours. Pass the unfiltered windows: a quiet namespace is not a gap.
+ * drops and silences that did not happen. Both windows need 0.8 of their parts.
+ * Up to GRAIN_SWITCH_BUCKETS the current window may also lack one bucket at any
+ * length: the newest one is still being collected for the first minutes of every
+ * cycle, which in a short window is more than 0.2 of it. Over that the parts are
+ * closed hours, so there is no such allowance. Pass the unfiltered windows: a
+ * quiet namespace is not a gap.
  */
 export function comparable(
   pair: { current: FlowEdge[]; prior: FlowEdge[] },
   buckets: number,
 ): boolean {
-  const expected = buckets > GRAIN_SWITCH_BUCKETS ? Math.round(buckets / 12) : buckets;
-  return windowCoverage(pair.current, expected) >= 0.8 && windowCoverage(pair.prior, expected) >= 0.8;
+  const hourly = buckets > GRAIN_SWITCH_BUCKETS;
+  const expected = hourly ? Math.round(buckets / 12) : buckets;
+  const current = windowCoverage(pair.current, expected);
+  const needed = hourly ? 0.8 : Math.min(0.8, (expected - 1) / expected);
+  return current > 0 && current >= needed && windowCoverage(pair.prior, expected) >= 0.8;
 }
 
 /** Query string for /api/analytics/* lens routes derived from the hub filters. */
