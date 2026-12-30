@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import * as path from 'node:path';
 
 // Auth session captured by spec 1, reused by specs 2-3 (gitignored).
@@ -16,6 +16,14 @@ const required = authDisabled
 for (const name of required) {
   if (!process.env[name]) throw new Error(`${name} is not set — run via scripts/smoke.sh`);
 }
+
+// Scoped to <main>: while the server's HTML is still streaming in, a hidden copy
+// of the page can sit outside it.
+const inMain = (page: Page, testId: string) => page.getByRole('main').getByTestId(testId);
+const kpi = (page: Page) => inMain(page, 'kpi-dataTransferred');
+
+// The home's filter row: range, namespace, category.
+const filterSelects = (page: Page) => inMain(page, 'filter-bar').locator('select');
 
 // Serial: the login spec must succeed first (it writes the storageState);
 // on its failure the dependent specs are skipped instead of failing noisily.
@@ -39,7 +47,7 @@ test.describe.serial('NFM Dashboard smoke', () => {
       // PKCE callback → session cookie → overview.
     }
     // KPI card must render (an empty/collecting value still renders the card).
-    await expect(page.getByTestId('kpi-dataTransferred')).toBeVisible({ timeout: 30_000 });
+    await expect(kpi(page)).toBeVisible({ timeout: 30_000 });
     // Always write the storageState — specs 2-3 consume it in both modes
     // (an anonymous state is fine when auth is disabled).
     await page.context().storageState({ path: authFile });
@@ -48,9 +56,87 @@ test.describe.serial('NFM Dashboard smoke', () => {
   test.describe(() => {
     test.use({ storageState: authFile });
 
+    test('role tabs switch the rankings and survive a reload', async ({ page }) => {
+      await page.goto('/');
+      await expect(kpi(page)).toBeVisible({ timeout: 30_000 });
+      // Tabs in the order infrastructure, network, Kubernetes; named by testid, not by language.
+      const tabs = page.getByRole('main').getByRole('tab');
+      const views = [
+        { view: 'infra', ranking: 'rank-instances' },
+        { view: 'network', ranking: 'rank-retrans-paths' },
+        { view: 'kubernetes', ranking: 'rank-namespaces' },
+      ];
+      for (const [i, { view, ranking }] of views.entries()) {
+        await tabs.nth(i).click();
+        await expect(page).toHaveURL(new RegExp(`[?&]view=${view}(&|$)`));
+        await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
+        await expect(inMain(page, ranking)).toBeVisible();
+        for (const other of views) {
+          if (other.view !== view) await expect(inMain(page, other.ranking)).toHaveCount(0);
+        }
+      }
+      await page.reload();
+      await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+      await expect(inMain(page, 'rank-namespaces')).toBeVisible({ timeout: 30_000 });
+    });
+
+    test('24h and a namespace chosen on the home are kept on /network, /cost, /insights and /anomalies', async ({ page }) => {
+      await page.goto('/');
+      await expect(kpi(page)).toBeVisible({ timeout: 30_000 });
+      const [range, namespace] = [filterSelects(page).nth(0), filterSelects(page).nth(1)];
+      // The namespaces come from the live topology; take whichever is listed first.
+      await expect.poll(() => namespace.locator('option').count(), { timeout: 30_000 }).toBeGreaterThan(1);
+      const chosen = (await namespace.locator('option').nth(1).getAttribute('value'))!;
+      await range.selectOption('24h');
+      await namespace.selectOption(chosen);
+
+      // Through the sidebar, whose links carry no query.
+      const open = async (path: string) => {
+        await page.locator(`a[href="${path}"]:visible`).first().click();
+        await page.waitForURL((url) => url.pathname === path);
+      };
+
+      await open('/network');
+      // Source scope, destination scope, range; the namespace is in the facet rail.
+      await expect(inMain(page, 'network-page').locator('select').nth(2)).toHaveValue('24h');
+      await expect(inMain(page, 'facet-rail').locator('input[name="facet-namespace"]:checked'))
+        .toHaveValue(chosen, { timeout: 30_000 });
+
+      for (const path of ['/cost', '/insights', '/anomalies']) {
+        await open(path);
+        await expect(filterSelects(page).nth(0)).toHaveValue('24h');
+        await expect(filterSelects(page).nth(1)).toHaveValue(chosen);
+      }
+    });
+
+    test('the refresh button calls /api/kpis again', async ({ page }) => {
+      const isKpis = (url: string) => new URL(url).pathname === '/api/kpis';
+      const first = page.waitForResponse((res) => isKpis(res.url()));
+      await page.goto('/');
+      await first;
+      await expect(kpi(page)).toBeVisible({ timeout: 30_000 });
+      // The only button with a busy state in the top bar.
+      const refresh = page.getByTestId('topbar').locator('button[aria-busy]');
+      await expect(refresh).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
+      // Far shorter than the 30 s poll interval, so a poll is unlikely to stand in for the click.
+      const again = page.waitForRequest((req) => isKpis(req.url()), { timeout: 3_000 });
+      await refresh.click();
+      await again;
+    });
+
+    test('with nfm-lang=en the server HTML is already English', async ({ page, baseURL }) => {
+      await page.context().addCookies([{ name: 'nfm-lang', value: 'en', url: baseURL! }]);
+      // page.request sends the context's cookies (session and language) and runs no script.
+      const res = await page.request.get('/');
+      expect(res.ok()).toBe(true);
+      const html = await res.text();
+      expect(html).toContain('<html lang="en"');
+      expect(html).toContain('Operations home');
+    });
+
     test('chat SSE streams tokens', async ({ page }) => {
       await page.goto('/');
-      await expect(page.getByTestId('kpi-dataTransferred')).toBeVisible({ timeout: 30_000 });
+      await expect(kpi(page)).toBeVisible({ timeout: 30_000 });
       await page.getByTestId('floating-chat-fab').click();
       await page.getByTestId('chat-input').fill('top talker pod?');
       await page.getByTestId('chat-send').click();
@@ -66,7 +152,7 @@ test.describe.serial('NFM Dashboard smoke', () => {
 
       test('iphone viewport has no horizontal scroll', async ({ page }) => {
         await page.goto('/');
-        await expect(page.getByTestId('kpi-dataTransferred')).toBeVisible({ timeout: 30_000 });
+        await expect(kpi(page)).toBeVisible({ timeout: 30_000 });
         const { scrollWidth, clientWidth } = await page.evaluate(() => ({
           scrollWidth: document.documentElement.scrollWidth,
           clientWidth: document.documentElement.clientWidth,
