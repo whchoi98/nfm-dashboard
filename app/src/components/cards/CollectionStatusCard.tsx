@@ -2,13 +2,13 @@
 
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { CollectionStatus } from '@/lib/types';
-import { formatCount } from '@/lib/format';
+import { formatCount, formatDateTime } from '@/lib/format';
 import { Card } from '@/components/ui/Controls';
 import StatusMark, { STATUS_WORD } from './StatusMark';
 
 /** Last collection cycle stats (started/succeeded/failed/throttled + cycle time). */
 export default function CollectionStatusCard({ status }: { status: CollectionStatus | null }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const stats = status?.stats;
   const cells: { key: string; value: number | undefined; alert?: boolean }[] = [
     { key: 'status.started', value: stats?.started },
@@ -32,7 +32,7 @@ export default function CollectionStatusCard({ status }: { status: CollectionSta
             ))}
           </dl>
           <p className="mt-3 text-xs text-muted">
-            {t('overview.lastCycle')}: {new Date(status.cycleTs).toLocaleString()}
+            {t('overview.lastCycle')}: {formatDateTime(status.cycleTs, lang)}
             {stats?.rows != null ? `, ${t('status.rows')}: ${formatCount(stats.rows)}` : ''}
           </p>
         </>

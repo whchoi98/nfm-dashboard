@@ -48,7 +48,7 @@ describe('deriveEvents', () => {
       href: '/insights?tab=reliability',
     });
     expect(events[0].label).toBe('ns/api');
-    expect(events[0].measured).toEqual({ key: 'alerts.detail.breach', params: { retrans: '15.3', timeout: '0.5' } });
+    expect(events[0].measured).toEqual({ key: 'alerts.detail.breach', params: { retrans: '15.3/GB', timeout: '0.5/GB' } });
   });
 
   it('collection cycle: failed>0 → warn; throttled-only → info; clean → nothing; ts = cycleTs', () => {

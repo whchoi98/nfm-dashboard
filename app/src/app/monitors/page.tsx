@@ -14,7 +14,7 @@ import {
   TIMEOUT_RATE_DANGER,
   TIMEOUT_RATE_WARN,
 } from '@/lib/analytics/aggregate';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatRate } from '@/lib/format';
 import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
 import StatusBadge from '@/components/cards/StatusBadge';
 import PageIntro from '@/components/PageIntro';
@@ -113,12 +113,12 @@ export default function MonitorsPage() {
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <HealthChip
                     testId="monitor-chip-retrans"
-                    label={t('monitors.retransChip', { r: retransRate.toFixed(1) })}
+                    label={t('monitors.retransChip', { rate: formatRate(retransRate) })}
                     status={statusFor(retransRate, RETRANS_RATE_WARN, RETRANS_RATE_DANGER)}
                   />
                   <HealthChip
                     testId="monitor-chip-timeouts"
-                    label={t('monitors.timeoutChip', { r: timeoutRate.toFixed(1) })}
+                    label={t('monitors.timeoutChip', { rate: formatRate(timeoutRate) })}
                     status={statusFor(timeoutRate, TIMEOUT_RATE_WARN, TIMEOUT_RATE_DANGER)}
                   />
                 </div>

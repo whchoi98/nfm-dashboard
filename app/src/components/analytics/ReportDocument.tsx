@@ -4,8 +4,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import StatusMark from '@/components/cards/StatusMark';
 import { STATUS } from '@/lib/chart-tokens';
 import { anomalyText } from '@/lib/analytics/anomalies';
-import { entityLabel, formatBytes, formatCount, formatMicros } from '@/lib/format';
-import { formatUsd } from '@/app/insights/tabs/shared';
+import { entityLabel, formatBytes, formatCount, formatMicros, formatUsd } from '@/lib/format';
 import type { ReportData } from '@/lib/report';
 
 const DASH = '—';
@@ -25,9 +24,11 @@ export default function ReportDocument({
   generatedAt,
 }: {
   data: ReportData;
+  /** When the report was made, as the reader sees it. */
   generatedAt: string;
 }) {
   const { t } = useLanguage();
+  const usd = (n: number) => formatUsd(n, t);
   const { kpis, cost, topTalkers, anomalies } = data;
   const maxBytes = Math.max(1, ...topTalkers.map((tk) => tk.bytes));
 
@@ -53,7 +54,7 @@ export default function ReportDocument({
           <li>{t('report.basis.billed')}</li>
           <li>{t('report.basis.estimate')}</li>
           <li className="font-medium text-secondary">
-            {t('report.basis.runRate')}: {formatUsd(cost.monthlyRunRate)}
+            {t('report.basis.runRate')}: {usd(cost.monthlyRunRate)}
           </li>
         </ul>
       </section>
@@ -90,13 +91,13 @@ export default function ReportDocument({
               >
                 <td className="py-1">{t(`category.${c.category}`)}</td>
                 <td className="py-1 text-right tabular-nums">{formatBytes(c.bytes)}</td>
-                <td className="py-1 text-right tabular-nums">{formatUsd(c.usd)}</td>
+                <td className="py-1 text-right tabular-nums">{usd(c.usd)}</td>
               </tr>
             ))}
             <tr className="border-t border-black/20 font-semibold dark:border-white/25">
               <td className="py-1">{t('report.costTotal')}</td>
               <td className="py-1"></td>
-              <td className="py-1 text-right tabular-nums">{formatUsd(cost.totalUsd)}</td>
+              <td className="py-1 text-right tabular-nums">{usd(cost.totalUsd)}</td>
             </tr>
           </tbody>
         </table>
@@ -111,8 +112,8 @@ export default function ReportDocument({
           <ul className="flex flex-col gap-1.5">
             {topTalkers.map((tk, i) => (
               <li key={tk.label} className="flex items-center gap-3 text-xs">
-                <span className="w-56 shrink-0 truncate" title={tk.label}>{entityLabel(tk.label, t)}</span>
-                <span className="relative h-3 flex-1 overflow-hidden rounded bg-black/5 dark:bg-white/10">
+                <span className="min-w-0 flex-1 truncate sm:w-56 sm:flex-none" title={tk.label}>{entityLabel(tk.label, t)}</span>
+                <span className="relative hidden h-3 flex-1 overflow-hidden rounded bg-black/5 sm:block dark:bg-white/10">
                   <span
                     data-testid={`report-talker-bar-${i}`}
                     className="absolute inset-y-0 left-0 rounded"
@@ -120,7 +121,7 @@ export default function ReportDocument({
                   />
                 </span>
                 <span className="w-20 shrink-0 text-right tabular-nums">{formatBytes(tk.bytes)}</span>
-                <span className="w-16 shrink-0 text-right tabular-nums">{formatUsd(tk.usd)}</span>
+                <span className="w-24 shrink-0 text-right tabular-nums">{usd(tk.usd)}</span>
               </li>
             ))}
           </ul>

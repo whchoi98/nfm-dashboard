@@ -8,7 +8,7 @@ import type { FlowEdge } from '@/lib/types';
 import type { CategoryStreamPoint } from '@/lib/analytics/cost';
 import { flowAggregates } from '@/lib/flow-aggregates';
 import { CATEGORY_ORDER } from '@/lib/chart-tokens';
-import { formatBytes } from '@/lib/format';
+import { clockTime, formatBytes } from '@/lib/format';
 import FlowTable from '@/components/FlowTable';
 import PageIntro from '@/components/PageIntro';
 import Widget from '@/components/analytics/Widget';
@@ -25,9 +25,6 @@ function recentBuckets(n: number): string[] {
     new Date(Math.floor(t / 300000) * 300000 - i * 300000).toISOString().replace(/\.\d+Z/, 'Z'),
   );
 }
-
-const bucketLabel = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
 const LIMITS = ['50', '100', '200', '500'];
 
@@ -49,7 +46,7 @@ function FlowsContent() {
   const linkPod = searchParams.get('pod') ?? '';
   // The 12 most-recent 5-min buckets, refreshed so the list tracks the current grid.
   // Start empty so SSR and the first client render agree (recentBuckets() reads
-  // Date.now() + toLocaleTimeString, which differ between server and client and
+  // the clock and the time zone, which differ between server and client and
   // would trip a hydration mismatch); populated client-side on mount below.
   const [buckets, setBuckets] = useState<string[]>([]);
   // '' = follow the latest complete bucket (the newest one is usually still being written);
@@ -130,7 +127,7 @@ function FlowsContent() {
   // Keep an explicitly selected bucket selectable even after it ages out of the list.
   const bucketOptions = useMemo(() => {
     const list = bucket && !buckets.includes(bucket) ? [...buckets, bucket] : buckets;
-    return list.map((b) => ({ value: b, label: bucketLabel(b) }));
+    return list.map((b) => ({ value: b, label: clockTime(b) }));
   }, [buckets, bucket]);
 
   const podMode = !!(applied.ns && applied.pod);
@@ -163,7 +160,7 @@ function FlowsContent() {
             label={t('flows.bucket')}
             value={bucket}
             onChange={setBucket}
-            allLabel={t('flows.latestBucket', { time: bucketLabel(buckets[1]) })}
+            allLabel={t('flows.latestBucket', { time: clockTime(buckets[1]) })}
             options={bucketOptions}
           />
           <Select

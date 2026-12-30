@@ -2,14 +2,14 @@
 // Infrastructure role: cost and monitor health, instances, AZ pairs and billed paths.
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { formatUsd, LensState } from '@/app/insights/tabs/shared';
+import { LensState } from '@/app/insights/tabs/shared';
 import Widget from '@/components/analytics/Widget';
 import type { StatStatus } from '@/components/charts/StatDelta';
 import AzHeatmap from '@/components/charts/ztd/AzHeatmap';
 import type { RankRow } from '@/lib/analytics/entity-ranking';
 import type { AnalyticsFilters } from '@/lib/analytics/filters';
 import type { ScorecardResult } from '@/lib/analytics/scorecard';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatUsd } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { networkWithFilters, pathsHref, searchHref } from './links';
@@ -40,6 +40,7 @@ function monitorHealth(monitors: ScorecardResult['monitors']): {
 
 export default function InfraView({ data, error, filters }: ViewProps<'infra'> & { filters: AnalyticsFilters }) {
   const { t } = useLanguage();
+  const usd = (n: number) => formatUsd(n, t);
   const router = useRouter();
   const excluded = useExcludedNote();
   const scorecard = usePolling<ScorecardResult>('/api/analytics/scorecard?buckets=12');
@@ -65,7 +66,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
           testId="summary-card-cost"
           href="/cost"
           label={t('overview.summary.monthlyCost')}
-          value={data ? formatUsd(data.monthlyUsd) : pending}
+          value={data ? usd(data.monthlyUsd) : pending}
           error={!data && error !== null}
         />
         <SummaryCard
@@ -121,7 +122,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
           error={error}
           totalHeader={t('home.col.usd')}
           auxHeader={t('home.col.transferred')}
-          formatTotal={formatUsd}
+          formatTotal={usd}
           formatAux={(row) => formatBytes(billedBytes.get(row.key) ?? 0)}
           hrefOf={(row) => (row.edgeHash ? pathsHref(row.edgeHash) : null)}
         />

@@ -7,6 +7,8 @@
 // i18n contract: `title` and `measured.key` are translation KEYS (alerts.event.*,
 // alerts.detail.*) the page resolves via t(); `label` and `measured.params` are data.
 
+import { formatRate } from './format';
+
 export type AlertSeverity = 'critical' | 'warn' | 'info';
 export type AlertKind = 'nhi' | 'breach' | 'collection' | 'spike';
 
@@ -76,7 +78,7 @@ export function deriveEvents(input: AlertsInput): AlertEvent[] {
       kind: 'breach',
       title: 'alerts.event.breach',
       label: b.label,
-      measured: { key: 'alerts.detail.breach', params: { retrans: b.retransRate.toFixed(1), timeout: b.timeoutRate.toFixed(1) } },
+      measured: { key: 'alerts.detail.breach', params: { retrans: formatRate(b.retransRate), timeout: formatRate(b.timeoutRate) } },
       ts: now,
       href: '/insights?tab=reliability',
     });

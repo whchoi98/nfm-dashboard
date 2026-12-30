@@ -1,5 +1,64 @@
-// Number formatting helpers shared by all dashboard pages.
+// The one place that writes dates and numbers for the screen, reports and saved chats.
+// They follow the language of the app; times are in the browser's time zone. The server
+// does not know that zone, so a date may appear only after the first render in the
+// browser (lib/i18n/server-render.test.tsx). A missing or broken value is a dash.
 // formatBytes uses decimal (SI) units: 1 KB = 1000 B (network transfer convention).
+import type { Lang } from './i18n/lang';
+
+const DASH = '—';
+type Amount = number | null | undefined;
+type Time = string | number | null | undefined;
+const isNumber = (n: Amount): n is number => n != null && Number.isFinite(n);
+
+/** Kept, because a formatter is slow to create and a chart axis asks for the same one many times. */
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+function grouped(n: number, lang: Lang, options: Intl.NumberFormatOptions): string {
+  const key = `${lang} ${JSON.stringify(options)}`;
+  let format = numberFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(lang, options);
+    numberFormats.set(key, format);
+  }
+  const text = format.format(n);
+  // A small negative number rounds to "-0".
+  return /[1-9]/.test(text) ? text : text.replace('-', '');
+}
+
+/** Whole numbers with thousands separators: 15552 → "15,552". */
+export function formatInteger(n: Amount, lang: Lang): string {
+  return isNumber(n) ? grouped(n, lang, { maximumFractionDigits: 0 }) : DASH;
+}
+
+/** A number inside a sentence: as it is, with thousands separators. t() writes its parameters with it. */
+export function formatParam(n: number, lang: Lang): string {
+  return isNumber(n) ? grouped(n, lang, { maximumFractionDigits: 20 }) : DASH;
+}
+
+/** A fixed number of decimals and thousands separators, the same in both languages: 15552.6 → "15,552.6". */
+export function formatNumber(n: Amount, decimals = 1): string {
+  return isNumber(n) ? grouped(n, 'en', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }) : DASH;
+}
+
+/** Events per GB: 5025.31 → "5,025.3/GB". Where the heading already says "per GB", use formatNumber. */
+export function formatRate(perGb: Amount): string {
+  return isNumber(perGb) ? `${formatNumber(perGb)}/GB` : DASH;
+}
+
+/** A cost: "$1,234.56", "$0", and in words when it is above zero but below one cent. */
+export function formatUsd(n: Amount, t: (key: string) => string): string {
+  if (!isNumber(n)) return DASH;
+  if (n > 0 && n < 0.01) return t('format.usdBelowCent');
+  const text = formatNumber(Math.abs(n), 2);
+  if (text === '0.00') return '$0';
+  return `${n < 0 ? '-' : ''}$${text}`;
+}
+
+/** A cost on a time chart. In words every tick below one cent would read the same, so two digits stay. */
+export function formatUsdExact(n: number): string {
+  if (n > 0 && n < 0.01) return `$${grouped(n, 'en', { maximumSignificantDigits: 2 })}`;
+  return formatUsd(n, String);
+}
 
 /** 1 significant decimal, trailing ".0" dropped: 1.53 → "1.5", 2.04 → "2". */
 function trim1(n: number): string {
@@ -9,7 +68,7 @@ function trim1(n: number): string {
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const;
 
 export function formatBytes(n: number): string {
-  if (!Number.isFinite(n)) return '—';
+  if (!Number.isFinite(n)) return DASH;
   const neg = n < 0 ? '-' : '';
   let v = Math.abs(n);
   let i = 0;
@@ -22,10 +81,10 @@ export function formatBytes(n: number): string {
 
 /** Compact counts: 999 → "999", 12345 → "12.3K", 1234567 → "1.2M". */
 export function formatCount(n: number): string {
-  if (!Number.isFinite(n)) return '—';
+  if (!Number.isFinite(n)) return DASH;
   const neg = n < 0 ? '-' : '';
   const v = Math.abs(n);
-  if (v < 1000) return `${neg}${Math.round(v).toLocaleString('en-US')}`;
+  if (v < 1000) return `${neg}${Math.round(v)}`;
   if (v < 1_000_000) return `${neg}${trim1(v / 1000)}K`;
   if (v < 1_000_000_000) return `${neg}${trim1(v / 1_000_000)}M`;
   return `${neg}${trim1(v / 1_000_000_000)}B`;
@@ -43,7 +102,7 @@ export function formatMetricValue(
 
 /** Microseconds → human latency: 900 → "900 µs", 1500 → "1.5 ms", 1500000 → "1.5 s". */
 export function formatMicros(n: number): string {
-  if (!Number.isFinite(n)) return '—';
+  if (!Number.isFinite(n)) return DASH;
   const neg = n < 0 ? '-' : '';
   const v = Math.abs(n);
   if (v < 1000) return `${neg}${Math.round(v)} µs`;
@@ -62,13 +121,37 @@ export function timeAgo(ts: string, t: (k: string, p?: Record<string, string | n
   return t('alerts.dayAgo', { d: Math.floor(h / 24) });
 }
 
-/** HH:mm in the browser's time zone. */
-export const clockTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// h23 and not "AM/PM": 24 hours in both languages, starting at 00:00.
+const HOURS_MINUTES = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
+const dayOf = (lang: Lang) => ({ month: lang === 'ko' ? 'numeric' : 'short', day: 'numeric' }) as const;
 
-/** Month and day in the browser's time zone: "12. 30." or "Dec 30". */
-export const shortDate = (iso: string, lang: 'ko' | 'en') =>
-  new Date(iso).toLocaleDateString(lang, { month: lang === 'ko' ? 'numeric' : 'short', day: 'numeric' });
+function timeText(at: Time, locale: string, options: Intl.DateTimeFormatOptions): string {
+  const date = new Date(at ?? Number.NaN);
+  return Number.isNaN(date.getTime()) ? DASH : date.toLocaleString(locale, options);
+}
+
+/** HH:mm, from an ISO text or milliseconds. */
+export const clockTime = (at: Time) => timeText(at, 'en-GB', HOURS_MINUTES);
+
+/** Month and day: "12. 30." or "Dec 30". */
+export const shortDate = (at: Time, lang: Lang) => timeText(at, lang, dayOf(lang));
+
+/** "2026. 12. 30." or "Dec 30, 2026". */
+export const formatDate = (at: Time, lang: Lang) => timeText(at, lang, { year: 'numeric', ...dayOf(lang) });
+
+/**
+ * "2026. 12. 30. 15:45" or "Dec 30, 2026, 15:45". `zone` adds the time zone, for
+ * a report or a saved chat that somebody reads in another place.
+ */
+export const formatDateTime = (at: Time, lang: Lang, { zone = false }: { zone?: boolean } = {}) =>
+  timeText(at, lang, {
+    year: 'numeric', ...dayOf(lang), ...HOURS_MINUTES, ...(zone ? { timeZoneName: 'short' } : {}),
+  });
+
+/** Short names of the weekdays, Sunday first (the order of Date.getUTCDay). */
+export const weekdayNames = (lang: Lang) =>
+  // 2023-01-01 was a Sunday.
+  Array.from({ length: 7 }, (_, day) => timeText(Date.UTC(2023, 0, 1 + day), lang, { weekday: 'short', timeZone: 'UTC' }));
 
 /** An entity or path label for the screen: the `unknown` end of it becomes a word, the label itself stays the key. */
 export function entityLabel(label: string, t: (key: string) => string): string {

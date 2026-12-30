@@ -5,7 +5,7 @@ import { buildReportMarkdown, type ReportData, type ReportTranslate } from './re
 // lets assertions target translation KEYS instead of a locale.
 const t: ReportTranslate = (k, p) => (p ? `${k}(${Object.values(p).join(',')})` : k);
 
-const GENERATED_AT = '2026-07-11T00:00:00.000Z';
+const GENERATED_AT = '2026. 7. 11. 09:00 GMT+9';
 
 const full: ReportData = {
   kpis: {
@@ -72,7 +72,7 @@ describe('buildReportMarkdown', () => {
     expect(md).toContain('900 µs'); // rtt min
     expect(md).toContain('1.5 ms'); // rtt p50
     expect(md).toContain('3 s'); // rtt p95
-    expect(md).toContain('$0.0050'); // tiny non-zero totalUsd keeps 4 decimals
+    expect(md).toContain('report.costTotal: format.usdBelowCent'); // half a cent
     expect(md).toContain('$0.04'); // talker usd
   });
 
@@ -91,7 +91,7 @@ describe('buildReportMarkdown', () => {
     expect(md).toContain('—'); // null KPIs
     expect(md).toContain('report.none');
     expect(md).toContain('report.anomaliesCount(0)');
-    expect(md).toContain('$0.00');
+    expect(md).toContain('report.costTotal: $0\n');
   });
 
   it('says the hours were not compared instead of "none"', () => {
@@ -109,7 +109,8 @@ describe('buildReportMarkdown', () => {
     const b = buildReportMarkdown(full, GENERATED_AT, t);
     expect(a).toBe(b);
     // the only timestamp in the document is the injected one
-    expect(a.match(/\d{4}-\d{2}-\d{2}T/g)).toEqual([GENERATED_AT.slice(0, 11)]);
+    expect(a.match(/\d{2}:\d{2}/g)).toEqual(['09:00']);
+    expect(a).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
   });
 
   it('emits the cost-estimation basis and per-category breakdown', () => {

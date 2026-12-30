@@ -4,15 +4,13 @@ import { useMemo } from 'react';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { AXIS_TEXT, CATEGORY_COLORS, SERIES_COLORS, type DestCategory } from '@/lib/chart-tokens';
+import { clockTime } from '@/lib/format';
 import ChartTooltip from './ChartTooltip';
 
 export interface StreamPoint {
   t: string; // ISO timestamp
   values: Record<string, number>;
 }
-
-const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
 /**
  * Stream graph: stacked areas with a silhouette (centered) baseline. Colors
@@ -77,7 +75,7 @@ export default function StreamGraph({
         <AreaChart data={rows} stackOffset="silhouette" margin={{ top: 8, right: 20, bottom: 0, left: 8 }}>
           <XAxis
             dataKey="t"
-            tickFormatter={timeLabel}
+            tickFormatter={clockTime}
             tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
@@ -90,7 +88,7 @@ export default function StreamGraph({
             content={({ active, payload, label }) =>
               active && payload?.length ? (
                 <ChartTooltip
-                  title={timeLabel(String(label))}
+                  title={clockTime(String(label))}
                   rows={payload.map((p) => ({
                     name: String(p.name),
                     value: valueFormatter(Number(p.value)),

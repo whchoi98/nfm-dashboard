@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import type { WiResult } from '@/lib/types';
-import { formatMetricValue } from '@/lib/format';
+import { formatDateTime, formatMetricValue } from '@/lib/format';
 import { contributorLabel, contributorRows, presentCategories, regionFromAz, type WiContributor } from '@/lib/workload';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import Widget from '@/components/analytics/Widget';
@@ -183,7 +183,7 @@ function MetricSection({
 }
 
 export default function WorkloadPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { data, error, loading } = usePolling<{ rows: WiResult[]; cycleTs?: string }>('/api/workload');
   const results = useMemo(() => data?.rows ?? [], [data]);
   const [category, setCategory] = useState('');
@@ -195,7 +195,7 @@ export default function WorkloadPage() {
     return category && !cats.includes(category) ? [...cats, category] : cats;
   }, [results, category]);
 
-  const asOf = data?.cycleTs ? new Date(data.cycleTs).toLocaleString() : null;
+  const asOf = data?.cycleTs ? formatDateTime(data.cycleTs, lang) : null;
 
   const notice = (text: string) => (
     <Card>

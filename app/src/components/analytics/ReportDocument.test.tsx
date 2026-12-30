@@ -25,7 +25,7 @@ const data: ReportData = {
 };
 
 const renderDoc = (d: ReportData = data) =>
-  render(<LanguageProvider><ReportDocument data={d} generatedAt="2026-07-14T00:00:00.000Z" /></LanguageProvider>);
+  render(<LanguageProvider><ReportDocument data={d} generatedAt="2026. 7. 14. 09:00 GMT+9" /></LanguageProvider>);
 
 describe('ReportDocument', () => {
   it('names the period in words', () => {

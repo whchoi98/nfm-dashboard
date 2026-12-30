@@ -19,7 +19,7 @@ import type { AlarmState } from '@/lib/cw-alarms';
 import type { AlertEvent, AlertKind, AlertSeverity } from '@/lib/alerts';
 import type { CompositeRow } from '@/lib/analytics/composite-conditions';
 import { STATUS, TOKENS } from '@/lib/chart-tokens';
-import { entityLabel, timeAgo } from '@/lib/format';
+import { entityLabel, formatNumber, formatRate, timeAgo } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import { LensState } from '@/app/insights/tabs/shared';
 import PageIntro from '@/components/PageIntro';
@@ -169,8 +169,8 @@ export function CompositeConditions({
                   className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-ink/70 dark:bg-white/10 dark:text-white/70"
                 >
                   {c === 'retrans'
-                    ? t('alerts.condition.retrans', { rate: r.retransRate.toFixed(1) })
-                    : t('alerts.condition.volumeDrop', { pct: Math.abs(r.volumeDeltaPct).toFixed(0) })}
+                    ? t('alerts.condition.retrans', { rate: formatRate(r.retransRate) })
+                    : t('alerts.condition.volumeDrop', { pct: formatNumber(Math.abs(r.volumeDeltaPct), 0) })}
                 </span>
               ))}
             </div>

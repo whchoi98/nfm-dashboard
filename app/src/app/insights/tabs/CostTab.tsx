@@ -7,14 +7,14 @@ import { usePolling } from '@/lib/use-polling';
 import { lensQuery } from '@/lib/analytics/filters';
 import type { CostLensResult } from '@/lib/analytics/cost';
 import { CATEGORY_ORDER } from '@/lib/chart-tokens';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatUsd } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import StatDelta from '@/components/charts/StatDelta';
 import Treemap, { type TreemapDatum } from '@/components/charts/Treemap';
 import StreamGraph from '@/components/charts/StreamGraph';
 import RegionArcMap from '@/components/charts/RegionArcMap';
-import { formatUsd, LensState, type TabProps } from './shared';
+import { LensState, type TabProps } from './shared';
 
 // Status thresholds for the estimated cost of the SELECTED WINDOW (lab-scale
 // heuristic, spec §6.1 calls the value an estimate anyway): under $1 is
@@ -24,6 +24,7 @@ const DANGER_USD = 10;
 
 export default function CostTab({ filters }: TabProps) {
   const { t } = useLanguage();
+  const usd = (n: number) => formatUsd(n, t);
   const { data, error, loading } = usePolling<CostLensResult>(
     `/api/analytics/cost${lensQuery(filters)}`,
   );
@@ -75,7 +76,7 @@ export default function CostTab({ filters }: TabProps) {
         <LensState loading={firstLoad} error={error}>
           <StatDelta
             label={t('insights.cost.estimate')}
-            value={formatUsd(totalUsd)}
+            value={usd(totalUsd)}
             status={status}
             spark={spark}
             testId="stat-cost-total"
@@ -85,7 +86,7 @@ export default function CostTab({ filters }: TabProps) {
 
       <Widget title={t('insights.cost.byCategory')} testId="widget-cost-by-category">
         <LensState loading={firstLoad} error={error}>
-          <Treemap data={treemapData} valueFormatter={formatUsd} height={220} />
+          <Treemap data={treemapData} valueFormatter={usd} height={220} />
         </LensState>
       </Widget>
 
@@ -93,7 +94,7 @@ export default function CostTab({ filters }: TabProps) {
         <LensState loading={firstLoad} error={error}>
           <Toplist
             rows={topRows}
-            valueFormatter={formatUsd}
+            valueFormatter={usd}
             testId="toplist-cost-top"
             sortable
             valueHeader={t('common.usd')}

@@ -134,10 +134,10 @@ it('a slow DynamoDB is seen also when the flows were cached', async () => {
   show();
   await press();
   await pass(4060);
-  expect(node('dynamodb').textContent).toContain('4000 ms');
-  expect(node('app').textContent).toContain('서버 4005 ms');
+  expect(node('dynamodb').textContent).toContain('4,000 ms');
+  expect(node('app').textContent).toContain('서버 4,005 ms');
   expect(node('alb').textContent).toContain('네트워크 55 ms');
-  expect(node('browser').textContent).toContain('4060 ms');
+  expect(node('browser').textContent).toContain('4,060 ms');
   expect(node('cloudwatch').textContent).toContain('캐시 사용');
 });
 

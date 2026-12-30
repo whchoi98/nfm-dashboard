@@ -1,11 +1,10 @@
 // Report assembly (Phase 8 Task 6). PURE — no I/O and no Date.now():
-// `generatedAt` is injected by the caller (the /reports page passes a client
-// timestamp) so the same input always yields the same Markdown.
+// `generatedAt` comes from the caller as the text to print (the /reports page writes
+// it in the UI language), so the same input always yields the same Markdown.
 // ReportData is produced by /api/reports; buildReportMarkdown runs client-side
 // with the page's t() so the document follows the UI language (ko/en).
-import { entityLabel, formatBytes, formatCount, formatMicros } from './format';
+import { entityLabel, formatBytes, formatCount, formatMicros, formatUsd } from './format';
 import { anomalyText, type Anomaly } from './analytics/anomalies';
-import { formatUsd } from '@/app/insights/tabs/shared';
 import type { DestCategory } from './types';
 
 export interface ReportKpis {
@@ -70,6 +69,7 @@ function fmt(v: number | null, f: (n: number) => string): string {
 /** Markdown network-status report: title/timestamp, KPIs, top talkers, anomalies, cost. */
 export function buildReportMarkdown(data: ReportData, generatedAt: string, t: ReportTranslate): string {
   const { kpis, topTalkers, anomalies } = data;
+  const usd = (n: number) => formatUsd(n, t);
   const lines: string[] = [
     `# ${t('report.title')}`,
     '',
@@ -87,7 +87,7 @@ export function buildReportMarkdown(data: ReportData, generatedAt: string, t: Re
     '',
   ];
   if (topTalkers.length === 0) lines.push(t('report.none'));
-  else topTalkers.forEach((tk, i) => lines.push(`${i + 1}. ${entityLabel(tk.label, t)}: ${formatBytes(tk.bytes)} (${formatUsd(tk.usd)})`));
+  else topTalkers.forEach((tk, i) => lines.push(`${i + 1}. ${entityLabel(tk.label, t)}: ${formatBytes(tk.bytes)} (${usd(tk.usd)})`));
   lines.push(
     '',
     `## ${t('report.anomalies')}`,
@@ -110,15 +110,15 @@ export function buildReportMarkdown(data: ReportData, generatedAt: string, t: Re
     `- ${t('report.basis.rate', { rate: cost.ratePerGbPerDirection })}`,
     `- ${t('report.basis.billed')}`,
     `- ${t('report.basis.estimate')}`,
-    `- ${t('report.basis.runRate')}: ${formatUsd(cost.monthlyRunRate)}`,
+    `- ${t('report.basis.runRate')}: ${usd(cost.monthlyRunRate)}`,
     '',
   );
   if (cost.byCategory.length > 0) {
     for (const c of cost.byCategory) {
-      lines.push(`- ${t(`category.${c.category}`)}: ${formatBytes(c.bytes)} (${formatUsd(c.usd)})`);
+      lines.push(`- ${t(`category.${c.category}`)}: ${formatBytes(c.bytes)} (${usd(c.usd)})`);
     }
     lines.push('');
   }
-  lines.push(`${t('report.costTotal')}: ${formatUsd(cost.totalUsd)}`, '');
+  lines.push(`${t('report.costTotal')}: ${usd(cost.totalUsd)}`, '');
   return lines.join('\n');
 }

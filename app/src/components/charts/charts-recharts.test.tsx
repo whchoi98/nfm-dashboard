@@ -24,6 +24,13 @@ function wrap(ui: React.ReactElement) {
 }
 
 describe('StatDelta', () => {
+  it('separates the thousands of a number and makes a long value smaller on a phone', () => {
+    wrap(<StatDelta label="Breaches" value={15552} />);
+    expect(screen.getByText('15,552').className).toMatch(/(^| )text-2xl/);
+    wrap(<StatDelta label="Rate" value="1,234,567.8/GB" />);
+    expect(screen.getByText('1,234,567.8/GB').className).toMatch(/ text-xl sm:text-2xl/);
+  });
+
   it('puts further figures in the label line, so that the trend keeps its room beside the value', () => {
     wrap(<StatDelta label="RTT" value="23 µs" detail="p50 25 µs, p95 33 µs" />);
     expect(screen.getByText('p50 25 µs, p95 33 µs').parentElement!.textContent).toContain('RTT');

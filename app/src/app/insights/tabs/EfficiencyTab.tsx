@@ -8,14 +8,14 @@ import { usePolling } from '@/lib/use-polling';
 import { lensQuery } from '@/lib/analytics/filters';
 import type { EfficiencyResult } from '@/lib/analytics/efficiency';
 import { CATEGORY_ORDER, type DestCategory } from '@/lib/chart-tokens';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatUsd, formatUsdExact } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import Gauge from '@/components/charts/Gauge';
 import StatDelta from '@/components/charts/StatDelta';
 import CategoryDonut from '@/components/charts/CategoryDonut';
 import TimeSeries from '@/components/charts/TimeSeries';
-import { formatUsd, LensState, type TabProps } from './shared';
+import { LensState, type TabProps } from './shared';
 
 // Billed-share heuristics (lab-scale, the USD figures are estimates anyway):
 // under 25% of bytes billed is fine, 25–50% deserves a look, ≥ 50% means most
@@ -25,6 +25,7 @@ const DANGER_RATIO = 0.5;
 
 export default function EfficiencyTab({ filters }: TabProps) {
   const { t } = useLanguage();
+  const usd = (n: number) => formatUsd(n, t);
   const { data, error, loading } = usePolling<EfficiencyResult>(
     `/api/analytics/efficiency${lensQuery(filters)}`,
   );
@@ -80,14 +81,14 @@ export default function EfficiencyTab({ filters }: TabProps) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <StatDelta
               label={t('insights.efficiency.monthly')}
-              value={formatUsd(data?.monthlyUsdRunRate ?? 0)}
+              value={usd(data?.monthlyUsdRunRate ?? 0)}
               status={ratioStatus}
               spark={spark}
               testId="stat-efficiency-monthly"
             />
             <StatDelta
               label={t('insights.efficiency.window')}
-              value={formatUsd(data?.windowUsd ?? 0)}
+              value={usd(data?.windowUsd ?? 0)}
               testId="stat-efficiency-window"
             />
           </div>
@@ -98,7 +99,7 @@ export default function EfficiencyTab({ filters }: TabProps) {
         <LensState loading={firstLoad} error={error}>
           <Toplist
             rows={topRows}
-            valueFormatter={formatUsd}
+            valueFormatter={usd}
             testId="toplist-efficiency-top"
             sortable
             valueHeader={t('common.usd')}
@@ -118,7 +119,7 @@ export default function EfficiencyTab({ filters }: TabProps) {
         className="md:col-span-2"
       >
         <LensState loading={firstLoad} error={error}>
-          <TimeSeries series={trendSeries} valueFormatter={formatUsd} height={240} />
+          <TimeSeries series={trendSeries} valueFormatter={formatUsdExact} height={240} />
         </LensState>
       </Widget>
     </div>

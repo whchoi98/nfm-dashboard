@@ -18,6 +18,7 @@ Presentational React components for the dashboard: chart primitives, topology gr
 
 ## Rules
 - Text roles, sizes, cards and status marks follow `docs/reference/ui.md`; `app/src/lib/ui-rules.test.ts` fails on old classes (`text-ink/60`, `text-[11px]`, `uppercase`, `shadow`). Its list of files that still have some only gets shorter.
+- Dates and numbers only via `app/src/lib/format.ts`, with `lang` or `t` from `useLanguage()`.
 - Colors only via `app/src/lib/chart-tokens.ts` (`TOKENS`, series palettes) — never hardcode hex.
 - Per the `chart-tokens.ts` header: pastel palette is not fully CVD-safe/contrast-safe, so ALWAYS dual-encode (legend + tooltip/value labels/side table).
 - All visible strings through `t()` (`app/src/lib/i18n`), added to both `ko.json` and `en.json`.

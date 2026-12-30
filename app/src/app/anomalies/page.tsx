@@ -18,7 +18,7 @@ import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
 import FilterBar from '@/components/analytics/FilterBar';
 import { anomalyText, formatAnomalyValue, type Anomaly, type AnomalyKind, type AnomalySeverity } from '@/lib/analytics/anomalies';
 import { STATUS } from '@/lib/chart-tokens';
-import { entityLabel, formatCount } from '@/lib/format';
+import { entityLabel, formatCount, formatRate } from '@/lib/format';
 import StatDelta from '@/components/charts/StatDelta';
 import Widget from '@/components/analytics/Widget';
 import AnomalyDetailPanel from '@/components/analytics/AnomalyDetailPanel';
@@ -148,8 +148,8 @@ function AnomaliesPageInner() {
       />
       <p className="text-xs text-ink/60 dark:text-white/60">
         {t('anomalies.hint', {
-          retrans: settings.retransThreshold,
-          timeout: settings.timeoutThreshold,
+          retrans: formatRate(settings.retransThreshold),
+          timeout: formatRate(settings.timeoutThreshold),
           sigma: settings.anomalySigma,
         })}
       </p>

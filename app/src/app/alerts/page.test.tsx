@@ -33,7 +33,7 @@ it('keeps what was read and still says that the list may be short', () => {
     unavailable: ['alarms', 'metrics'],
     alarms: [{ name: 'high-retrans', stateValue: 'ALARM' }],
     events: [{ id: 'e', kind: 'breach', severity: 'warn', title: 'alerts.event.breach', label: 'shop/cart',
-      measured: { key: 'alerts.detail.breach', params: { retrans: '15.3', timeout: '0.5' } }, ts: '2026-12-30T12:00:00Z' }],
+      measured: { key: 'alerts.detail.breach', params: { retrans: '15.3/GB', timeout: '0.5/GB' } }, ts: '2026-12-30T12:00:00Z' }],
   });
   const alarms = screen.getByTestId('alerts-alarms');
   expect(within(alarms).getByText('high-retrans')).toBeTruthy();

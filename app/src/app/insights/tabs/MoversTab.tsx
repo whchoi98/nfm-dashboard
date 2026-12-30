@@ -11,7 +11,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { lensQuery } from '@/lib/analytics/filters';
 import type { Mover, MoversResult } from '@/lib/analytics/movers';
-import { formatBytes, formatCount } from '@/lib/format';
+import { formatBytes, formatCount, formatNumber } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import ChangeDumbbell from '@/components/charts/ztd/ChangeDumbbell';
@@ -50,7 +50,7 @@ export default function MoversTab({ filters }: TabProps) {
     const deltaText = (m: Mover): string => {
       if (m.deltaPct == null) return t('insights.movers.new');
       if (m.direction === 'flat') return t('insights.movers.flat');
-      const pct = Math.abs(m.deltaPct).toFixed(1);
+      const pct = formatNumber(Math.abs(m.deltaPct));
       return t(m.direction === 'up' ? 'insights.movers.up' : 'insights.movers.down', { pct });
     };
     return SECTIONS.map(({ field, badWhenUp }) =>

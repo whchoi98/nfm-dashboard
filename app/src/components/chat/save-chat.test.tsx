@@ -34,6 +34,19 @@ const QUESTIONS = [
 ];
 const FOUR = [1, 2].flatMap((n) => [`${ko['chat.export.question']} ${n}`, `${ko['chat.export.answer']} ${n}`]);
 
+it('says when it was saved in the language of the app, with the time zone', () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 30, 15, 45) });
+  try {
+    for (const [lang, day] of [['ko', '2026. 12. 30. 15:45 '], ['en', 'Dec 30, 2026, 15:45 ']] as const) {
+      saved.mockClear();
+      saveChat([{ role: 'user', content: 'q' }], 'chat', 'md', { t, lang });
+      expect(saved.mock.calls[0][1]).toContain(day);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 describe.each(QUESTIONS)('the question %j', (question) => {
   const messages: ChatMessage[] = [
     { role: 'user', content: question },

@@ -14,14 +14,14 @@ import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
 import type { CostExplorerResult, CostGroupRow } from '@/lib/analytics/cost-explorer';
 import { CATEGORY_ORDER, type DestCategory } from '@/lib/chart-tokens';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatUsd, formatUsdExact } from '@/lib/format';
 import FilterBar from '@/components/analytics/FilterBar';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import StatDelta from '@/components/charts/StatDelta';
 import CategoryDonut from '@/components/charts/CategoryDonut';
 import TimeSeries from '@/components/charts/TimeSeries';
-import { formatUsd, LensState } from '@/app/insights/tabs/shared';
+import { LensState } from '@/app/insights/tabs/shared';
 import PageIntro from '@/components/PageIntro';
 
 /** Toplist rows from a lens group: value = USD, sub = bytes, pre-sorted by the lens. */
@@ -31,6 +31,7 @@ function groupRows(rows: CostGroupRow[] | undefined): ToplistRow[] {
 
 function CostExplorerPageInner() {
   const { t } = useLanguage();
+  const usd = (n: number) => formatUsd(n, t);
   const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters();
   const namespaces = useNamespaceOptions();
   const { data, error, loading } = usePolling<CostExplorerResult>(
@@ -88,12 +89,12 @@ function CostExplorerPageInner() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <StatDelta
                 label={t('cost.windowTotal')}
-                value={formatUsd(data?.totalUsd ?? 0)}
+                value={usd(data?.totalUsd ?? 0)}
                 testId="stat-cost-total"
               />
               <StatDelta
                 label={t('cost.monthly')}
-                value={formatUsd(data?.monthlyRunRate ?? 0)}
+                value={usd(data?.monthlyRunRate ?? 0)}
                 spark={spark}
                 testId="stat-cost-monthly"
               />
@@ -105,7 +106,7 @@ function CostExplorerPageInner() {
           <LensState loading={firstLoad} error={error}>
             <Toplist
               rows={clusterRows}
-              valueFormatter={formatUsd}
+              valueFormatter={usd}
               testId="toplist-cost-cluster"
               sortable
               valueHeader={t('common.usd')}
@@ -117,7 +118,7 @@ function CostExplorerPageInner() {
           <LensState loading={firstLoad} error={error}>
             <Toplist
               rows={namespaceRows}
-              valueFormatter={formatUsd}
+              valueFormatter={usd}
               testId="toplist-cost-namespace"
               sortable
               valueHeader={t('common.usd')}
@@ -129,7 +130,7 @@ function CostExplorerPageInner() {
           <LensState loading={firstLoad} error={error}>
             <Toplist
               rows={monitorRows}
-              valueFormatter={formatUsd}
+              valueFormatter={usd}
               testId="toplist-cost-monitor"
               sortable
               valueHeader={t('common.usd')}
@@ -140,7 +141,7 @@ function CostExplorerPageInner() {
 
         <Widget title={t('cost.byCategory')} testId="widget-cost-category">
           <LensState loading={firstLoad} error={error}>
-            <CategoryDonut values={donutValues} valueFormatter={formatUsd} />
+            <CategoryDonut values={donutValues} valueFormatter={usd} />
           </LensState>
         </Widget>
 
@@ -148,7 +149,7 @@ function CostExplorerPageInner() {
           <LensState loading={firstLoad} error={error}>
             <Toplist
               rows={savingsRows}
-              valueFormatter={formatUsd}
+              valueFormatter={usd}
               testId="toplist-cost-savings"
               sortable
               valueHeader={t('common.usd')}
@@ -162,7 +163,7 @@ function CostExplorerPageInner() {
           className="md:col-span-2 xl:col-span-3"
         >
           <LensState loading={firstLoad} error={error}>
-            <TimeSeries series={trendSeries} valueFormatter={formatUsd} height={240} />
+            <TimeSeries series={trendSeries} valueFormatter={formatUsdExact} height={240} />
           </LensState>
         </Widget>
       </div>

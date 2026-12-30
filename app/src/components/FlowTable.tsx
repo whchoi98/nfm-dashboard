@@ -5,7 +5,7 @@ import { ArrowDown, ArrowRight, Download, X } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { EndpointInfo, FlowEdge } from '@/lib/types';
 import { CATEGORY_COLORS, type DestCategory } from '@/lib/chart-tokens';
-import { formatMetricValue } from '@/lib/format';
+import { formatDateTime, formatMetricValue } from '@/lib/format';
 import { downloadText, toCsv } from '@/lib/csv';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import { SortableHeader } from '@/components/SortableHeader';
@@ -73,7 +73,7 @@ function EndpointDetail({ title, e }: { title: string; e: EndpointInfo }) {
 
 /** Right-side drawer (desktop) / bottom sheet (mobile) with full flow detail. */
 export function FlowDrawer({ flow, onClose }: { flow: FlowEdge; onClose: () => void }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -110,7 +110,7 @@ export function FlowDrawer({ flow, onClose }: { flow: FlowEdge; onClose: () => v
           {formatMetricValue(flow.metric, flow.value)}
         </p>
         <div className="mb-4 flex flex-col gap-1.5">
-          <Field label={t('flow.bucket')} value={new Date(flow.bucket).toLocaleString()} />
+          <Field label={t('flow.bucket')} value={formatDateTime(flow.bucket, lang)} />
           <Field label={t('flow.monitor')} value={flow.monitor} />
           <Field label={t('flow.snat')} value={flow.snatIp} />
           <Field label={t('flow.dnat')} value={flow.dnatIp} />

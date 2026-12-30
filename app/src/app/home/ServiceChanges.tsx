@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import ChangeDumbbell from '@/components/charts/ztd/ChangeDumbbell';
 import type { Mover } from '@/lib/analytics/movers';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatNumber } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { isIpAddress } from '@/lib/overview-metrics';
 import { topologyHref } from './links';
@@ -26,7 +26,7 @@ export default function ServiceChanges({
     if (m.deltaPct == null) return t('insights.movers.new');
     if (m.direction === 'flat') return t('insights.movers.flat');
     const key = m.direction === 'up' ? 'insights.movers.up' : 'insights.movers.down';
-    return t(key, { pct: Math.abs(m.deltaPct).toFixed(1) });
+    return t(key, { pct: formatNumber(Math.abs(m.deltaPct)) });
   };
 
   return (

@@ -9,7 +9,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { lensQuery } from '@/lib/analytics/filters';
 import type { LatencyLensResult, TailPath } from '@/lib/analytics/latency';
-import { entityLabel, formatMicros } from '@/lib/format';
+import { clockTime, entityLabel, formatMicros, weekdayNames } from '@/lib/format';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
@@ -20,9 +20,6 @@ import Distribution from '@/components/charts/Distribution';
 import Heatmap, { type HeatmapCell } from '@/components/charts/Heatmap';
 import { SortableHeader } from '@/components/SortableHeader';
 import { LensState, type TabProps } from './shared';
-
-const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
 // Sort on the RAW numeric fields, never the `formatMicros` display text.
 const TAIL_COLUMNS: SortColumn<TailPath>[] = [
@@ -54,11 +51,7 @@ export default function LatencyTab({ filters }: TabProps) {
   );
 
   // Localized short weekday names, index 0 = Sunday (matches RttHeatmapCell.day).
-  const dayNames = useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(lang, { weekday: 'short', timeZone: 'UTC' });
-    // 2023-01-01 was a Sunday.
-    return Array.from({ length: 7 }, (_, d) => fmt.format(new Date(Date.UTC(2023, 0, 1 + d))));
-  }, [lang]);
+  const dayNames = useMemo(() => weekdayNames(lang), [lang]);
 
   // hourHeatmap cells → Heatmap's row/col/cell shape (only observed days/hours).
   const heat = useMemo(() => {
@@ -219,7 +212,7 @@ export default function LatencyTab({ filters }: TabProps) {
         actions={
           activeT ? (
             <span className="text-[11px] tabular-nums text-ink/50 dark:text-white/50">
-              {timeLabel(activeT)}
+              {clockTime(activeT)}
             </span>
           ) : undefined
         }

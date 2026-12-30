@@ -9,7 +9,7 @@ import { usePolling } from '@/lib/use-polling';
 import { lensQuery } from '@/lib/analytics/filters';
 import type { ReliabilityLensResult, ReliabilityRow } from '@/lib/analytics/reliability';
 import { STATUS } from '@/lib/chart-tokens';
-import { entityLabel, formatBytes, formatCount, formatMicros } from '@/lib/format';
+import { clockTime, entityLabel, formatBytes, formatCount, formatMicros, formatNumber, formatRate } from '@/lib/format';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
@@ -20,9 +20,6 @@ import Swimlane from '@/components/charts/Swimlane';
 import Scatter from '@/components/charts/Scatter';
 import { SortableHeader } from '@/components/SortableHeader';
 import { LensState, type TabProps } from './shared';
-
-const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
 // Sort on the RAW numeric fields, never the `.toFixed(1)` / `formatBytes` display text.
 const BREACH_COLUMNS: SortColumn<ReliabilityRow>[] = [
@@ -84,8 +81,6 @@ export default function ReliabilityTab({ filters }: TabProps) {
     [data, t],
   );
 
-  const rate = (v: number) => `${v.toFixed(1)}/GB`;
-
   // Pearson r badge over the scatter's points (null = <2 points or zero variance).
   // Dual-encoded: numeric r + qualitative word, with a token-hued dot (never color-alone).
   const corr = data?.correlation;
@@ -133,7 +128,7 @@ export default function ReliabilityTab({ filters }: TabProps) {
         <LensState loading={firstLoad} error={error}>
           <Toplist
             rows={hotspotRows}
-            valueFormatter={rate}
+            valueFormatter={formatRate}
             testId="toplist-reliability-hotspots"
             sortable
             valueHeader={t('insights.reliability.colRetransRate')}
@@ -165,8 +160,8 @@ export default function ReliabilityTab({ filters }: TabProps) {
                     <td className="max-w-48 truncate py-1.5 pr-2 font-medium" title={r.label}>
                       {entityLabel(r.label, t)}
                     </td>
-                    <td className="py-1.5 pr-2 tabular-nums">{r.retransRate.toFixed(1)}</td>
-                    <td className="py-1.5 pr-2 tabular-nums">{r.timeoutRate.toFixed(1)}</td>
+                    <td className="py-1.5 pr-2 tabular-nums">{formatNumber(r.retransRate)}</td>
+                    <td className="py-1.5 pr-2 tabular-nums">{formatNumber(r.timeoutRate)}</td>
                     <td className="py-1.5 tabular-nums">{formatBytes(r.bytes)}</td>
                   </tr>
                 ))}
@@ -183,7 +178,7 @@ export default function ReliabilityTab({ filters }: TabProps) {
         actions={
           activeT ? (
             <span className="text-[11px] tabular-nums text-ink/50 dark:text-white/50">
-              {timeLabel(activeT)}
+              {clockTime(activeT)}
             </span>
           ) : undefined
         }

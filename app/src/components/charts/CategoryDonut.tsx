@@ -88,7 +88,7 @@ export default function CategoryDonut({
             <span className="ml-auto shrink-0 font-semibold tabular-nums text-ink dark:text-white">
               {total > 0 ? `${((d.value / total) * 100).toFixed(1)}%` : '—'}
             </span>
-            <span className="w-16 shrink-0 text-right tabular-nums text-muted">
+            <span className="min-w-20 shrink-0 text-right tabular-nums text-muted">
               {valueFormatter(d.value)}
             </span>
           </li>

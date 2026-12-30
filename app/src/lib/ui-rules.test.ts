@@ -155,6 +155,13 @@ describe('the screens', () => {
   });
 });
 
+// A date or number that a page formats itself follows the browser, not the language of the app.
+it('dates and numbers are formatted in lib/format.ts only', () => {
+  const found = files.filter((file) => file !== 'lib/format.ts').flatMap((file) => codeLines(file).flatMap((line, i) =>
+    (/\.toLocale\w*\(|\bIntl\./.test(line) ? [`${file}:${i + 1} ${line.trim()}`] : [])));
+  expect(found).toEqual([]);
+});
+
 describe('the text roles', () => {
   const css = readFileSync(join(SRC, 'app/globals.css'), 'utf8');
   type Rgb = [number, number, number];

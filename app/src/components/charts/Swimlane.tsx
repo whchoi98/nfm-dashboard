@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { STATUS } from '@/lib/chart-tokens';
+import { clockTime } from '@/lib/format';
 
 export interface SwimlanePoint {
   t: string; // ISO timestamp
@@ -13,9 +14,6 @@ export interface SwimlaneLane {
   monitor: string;
   points: SwimlanePoint[];
 }
-
-const timeLabel = (ms: number) =>
-  new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
 /**
  * Health swimlanes: one horizontal band per monitor on a shared time axis.
@@ -92,7 +90,7 @@ export default function Swimlane({ lanes }: { lanes: SwimlaneLane[] }) {
                       width: `${Math.max(right - left, 0.5)}%`,
                       backgroundColor: p.healthy ? STATUS.ok : STATUS.danger,
                     }}
-                    title={`${lane.monitor}, ${timeLabel(p.ms)}, ${status}`}
+                    title={`${lane.monitor}, ${clockTime(p.ms)}, ${status}`}
                   >
                     <span className="sr-only">{status}</span>
                   </span>
@@ -104,8 +102,8 @@ export default function Swimlane({ lanes }: { lanes: SwimlaneLane[] }) {
         {/* shared time axis */}
         <span aria-hidden />
         <div className="flex justify-between tabular-nums text-axis">
-          <span>{timeLabel(tMin)}</span>
-          {span > 0 ? <span>{timeLabel(tMax)}</span> : null}
+          <span>{clockTime(tMin)}</span>
+          {span > 0 ? <span>{clockTime(tMax)}</span> : null}
         </div>
       </div>
     </div>

@@ -55,11 +55,3 @@ export function LensState({
   }
   return <>{children}</>;
 }
-
-/** USD display shared by the cost widgets: 2 decimals, but tiny non-zero
- *  estimates (lab traffic is fractions of a cent) get 4 so they don't
- *  collapse to a misleading "$0.00". */
-export function formatUsd(v: number): string {
-  if (v > 0 && v < 0.01) return `$${v.toFixed(4)}`;
-  return `$${v.toFixed(2)}`;
-}

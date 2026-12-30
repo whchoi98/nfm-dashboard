@@ -6,15 +6,13 @@
 // legend row plus a per-segment tooltip (time + status), never color alone.
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { STATUS, TOKENS } from '@/lib/chart-tokens';
+import { clockTime } from '@/lib/format';
 
 /** Hatched fill matching the AWS console's striped band look. Colors are
  *  chart tokens (STATUS.ok / TOKENS.chartViolet), referenced — not hardcoded. */
 function hatch(color: string): string {
   return `repeating-linear-gradient(135deg, ${color} 0px, ${color} 4px, transparent 4px, transparent 8px)`;
 }
-
-const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
 function LegendSwatch({ color, label }: { color: string; label: string }) {
   return (
@@ -52,7 +50,7 @@ export default function NhiBand({ points }: { points: { t: string; v: number }[]
           return (
             <span
               key={`${p.t}-${i}`}
-              title={`${timeLabel(p.t)}, ${isDegraded ? degraded : healthy}`}
+              title={`${clockTime(p.t)}, ${isDegraded ? degraded : healthy}`}
               className="h-full min-w-0 flex-1"
               style={{ backgroundImage: hatch(isDegraded ? TOKENS.chartViolet : STATUS.ok) }}
             />
@@ -65,7 +63,7 @@ export default function NhiBand({ points }: { points: { t: string; v: number }[]
           <LegendSwatch color={TOKENS.chartViolet} label={degraded} />
         </div>
         <span className="tabular-nums text-axis">
-          {t('common.range', { from: timeLabel(points[0].t), to: timeLabel(points[points.length - 1].t) })}
+          {t('common.range', { from: clockTime(points[0].t), to: clockTime(points[points.length - 1].t) })}
         </span>
       </div>
     </div>

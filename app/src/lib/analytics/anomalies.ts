@@ -24,7 +24,7 @@
 // Consumed by /api/anomalies — the route exposes {anomalies} as JSON verbatim.
 import type { FlowEdge, MetricName } from '../types';
 import { entityKey } from './aggregate';
-import { formatMetricValue } from '../format';
+import { formatMetricValue, formatNumber, formatRate } from '../format';
 import { ratePer } from './reliability';
 
 /** Default spike sensitivity (σ) — mirrors DEFAULT_SETTINGS.anomalySigma. */
@@ -60,7 +60,7 @@ export interface Anomaly {
 
 /** Threshold kinds carry events/GB rates; spikes carry raw metric totals. */
 export function formatAnomalyValue(a: Pick<Anomaly, 'kind' | 'metric'>, v: number): string {
-  return a.kind === 'spike' ? formatMetricValue(a.metric, v) : `${v.toFixed(1)}/GB`;
+  return a.kind === 'spike' ? formatMetricValue(a.metric, v) : formatRate(v);
 }
 
 /** What was measured, in the reader's language. */
@@ -70,7 +70,7 @@ export function anomalyText(
 ): string {
   const metric = t(`metric.${a.metric}`);
   return a.kind === 'spike'
-    ? t('anomalies.text.spike', { metric, factor: (a.value / a.baseline).toFixed(1) })
+    ? t('anomalies.text.spike', { metric, factor: formatNumber(a.value / a.baseline) })
     : t('anomalies.text.rate', { metric, value: formatAnomalyValue(a, a.value), threshold: formatAnomalyValue(a, a.baseline) });
 }
 

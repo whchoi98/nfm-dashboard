@@ -4,6 +4,7 @@ import Link from 'next/link';
 import ZtdSparkline from '@/components/charts/ztd/ZtdSparkline';
 import type { RankRow } from '@/lib/analytics/entity-ranking';
 import { SERIES_COLORS, ZTD_OVERRIDES } from '@/lib/chart-tokens';
+import { formatNumber } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useTheme } from '@/lib/theme/ThemeContext';
 
@@ -21,7 +22,7 @@ const headCls = 'py-1.5 text-[11px] font-semibold text-ink/60 dark:text-white/60
 
 function defaultAux({ aux }: RankRow): string {
   if (!aux) return '—';
-  return aux.kind === 'share' ? `${(aux.value * 100).toFixed(1)}%` : aux.value.toFixed(1);
+  return aux.kind === 'share' ? `${formatNumber(aux.value * 100)}%` : formatNumber(aux.value);
 }
 
 export default function RankTable({

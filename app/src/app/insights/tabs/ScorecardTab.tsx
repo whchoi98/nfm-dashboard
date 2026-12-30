@@ -10,7 +10,7 @@ import { lensQuery } from '@/lib/analytics/filters';
 import { scoreStatus, type MonitorScore, type ScorecardResult } from '@/lib/analytics/scorecard';
 import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '@/lib/analytics/reliability';
 import { STATUS } from '@/lib/chart-tokens';
-import { formatBytes, formatCount } from '@/lib/format';
+import { formatBytes, formatCount, formatRate } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import { useHoverSync } from '@/components/analytics/HoverSync';
@@ -18,7 +18,6 @@ import Gauge from '@/components/charts/Gauge';
 import TimeSeries from '@/components/charts/TimeSeries';
 import { LensState, type TabProps } from './shared';
 
-const rate = (v: number) => `${v.toFixed(1)}/GB`;
 
 /** Score status badge, dual-encoded (STATUS dot + text — never color alone). */
 function ScoreBadge({ status }: { status: MonitorScore['status'] }) {
@@ -63,7 +62,7 @@ export default function ScorecardTab({ filters }: TabProps) {
       (data?.worst ?? []).map((r) => ({
         label: r.label,
         value: r.retransRate,
-        sub: t('insights.scorecard.timeoutsSub', { n: r.timeoutRate.toFixed(1) }),
+        sub: t('insights.scorecard.timeoutsSub', { rate: formatRate(r.timeoutRate) }),
         status:
           r.retransRate > DEFAULT_RETRANS_RATE || r.timeoutRate > DEFAULT_TIMEOUT_RATE
             ? ('danger' as const)
@@ -137,14 +136,14 @@ export default function ScorecardTab({ filters }: TabProps) {
                     <p className="text-ink/50 dark:text-white/50">
                       {t('insights.scorecard.retransRate')}
                     </p>
-                    <p className="tabular-nums">{rate(m.retransRate)}</p>
+                    <p className="tabular-nums">{formatRate(m.retransRate)}</p>
                     <p className="text-[11px] text-ink/40 dark:text-white/40">{formatBytes(m.bytes)}</p>
                   </div>
                   <div>
                     <p className="text-ink/50 dark:text-white/50">
                       {t('insights.scorecard.timeoutRate')}
                     </p>
-                    <p className="tabular-nums">{rate(m.timeoutRate)}</p>
+                    <p className="tabular-nums">{formatRate(m.timeoutRate)}</p>
                   </div>
                 </div>
               </li>
@@ -157,7 +156,7 @@ export default function ScorecardTab({ filters }: TabProps) {
         <LensState loading={firstLoad} error={error}>
           <Toplist
             rows={worstRows}
-            valueFormatter={rate}
+            valueFormatter={formatRate}
             testId="toplist-scorecard-worst"
             sortable
             valueHeader={t('insights.scorecard.retransRate')}

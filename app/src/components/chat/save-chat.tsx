@@ -6,6 +6,8 @@ import ReactMarkdown from 'react-markdown';
 import { MARKDOWN_PLUGINS } from '@/components/Markdown';
 import { buildChatHtml, buildChatMarkdown, chatFileName, exportParts, type ChatExportFormat } from '@/lib/chat-export';
 import { downloadText } from '@/lib/csv';
+import { formatDateTime } from '@/lib/format';
+import type { Lang } from '@/lib/i18n/lang';
 import type { ChatMessage } from './ChatMessages';
 
 type Texts = { title: string; savedAt: string; t: (key: string) => string };
@@ -56,13 +58,11 @@ export function saveChat(
   messages: ChatMessage[],
   kind: 'chat' | 'answer',
   format: ChatExportFormat,
-  { t, lang }: { t: (key: string) => string; lang: string },
+  { t, lang }: { t: (key: string) => string; lang: Lang },
 ): void {
   const at = new Date();
   const title = t(kind === 'chat' ? 'chat.export.chatTitle' : 'chat.export.answerTitle');
-  const savedAt = at.toLocaleString(lang, {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
-  });
+  const savedAt = formatDateTime(at.getTime(), lang, { zone: true });
   const texts = { title, savedAt, t };
   const name = chatFileName(kind, format, at);
   if (format === 'md') downloadText(name, buildChatMarkdown(messages, texts), 'text/markdown;charset=utf-8');

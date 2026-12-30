@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Clock, Repeat, TrendingUp, X, type LucideIcon } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import StatusMark from '@/components/cards/StatusMark';
-import { entityLabel } from '@/lib/format';
+import { entityLabel, formatNumber } from '@/lib/format';
 import { formatAnomalyValue, type Anomaly, type AnomalyKind } from '@/lib/analytics/anomalies';
 
 const KIND_ICON: Record<AnomalyKind, LucideIcon> = {
@@ -93,7 +93,7 @@ export default function AnomalyDetailPanel({
           <dt className="text-muted">{t('anomalies.detail.baseline')}</dt>
           <dd className="text-right tabular-nums">{formatAnomalyValue(anomaly, anomaly.baseline)}</dd>
           <dt className="text-muted">{t('anomalies.detail.overshoot')}</dt>
-          <dd className="text-right font-semibold tabular-nums">×{overshoot.toFixed(1)}</dd>
+          <dd className="text-right font-semibold tabular-nums">×{formatNumber(overshoot)}</dd>
         </dl>
 
         <div className="mt-auto flex flex-col gap-2">

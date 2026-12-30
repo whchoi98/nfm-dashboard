@@ -11,6 +11,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { buildReportMarkdown, type ReportData } from '@/lib/report';
 import { downloadText, toCsv } from '@/lib/csv';
+import { formatDateTime } from '@/lib/format';
 import ReportDocument from '@/components/analytics/ReportDocument';
 import Widget from '@/components/analytics/Widget';
 import { LensState } from '@/app/insights/tabs/shared';
@@ -23,13 +24,14 @@ const btnCls =
 const dateStamp = () => new Date().toISOString().slice(0, 10);
 
 export default function ReportsPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { data, error, loading } = usePolling<ReportData>('/api/reports');
   const firstLoad = loading && !data;
 
-  // Recomputed when the data refreshes (or the language flips) — the pure fn
-  // itself never reads the clock, the timestamp is injected here.
-  const generatedAt = useMemo(() => new Date().toISOString(), [data]);
+  // The time of the data on screen, for the document and the file alike. With its
+  // time zone, because a report is also read in other places.
+  const madeAt = useMemo(() => Date.now(), [data]);
+  const generatedAt = formatDateTime(madeAt, lang, { zone: true });
   const markdown = useMemo(
     () => (data ? buildReportMarkdown(data, generatedAt, t) : ''),
     [data, generatedAt, t],

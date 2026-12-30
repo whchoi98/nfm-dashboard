@@ -37,6 +37,14 @@ it('t() resolves ko/en with params and falls back to key', () => {
   expect(result.current.t('no.such.key')).toBe('no.such.key');
 });
 
+it('t() separates the thousands of a number and leaves a text as it is', () => {
+  const { result } = renderLanguage('ko');
+  expect(result.current.t('flows.count', { n: 15552 })).toContain('15,552');
+  expect(result.current.t('flows.count', { n: 0 })).toContain('0');
+  expect(result.current.t('report.basis.rate', { rate: 0.0125 })).toContain('$0.0125/GB');
+  expect(result.current.t('system.v.pop', { pop: '15552' })).toContain('15552');
+});
+
 it('renders initialLang on the first render', () => {
   const { renders } = renderLanguage('en');
   expect(renders[0]).toBe(en['common.refresh']);
@@ -101,6 +109,14 @@ it('with storage blocked, still reads the cookie', () => {
   document.cookie = 'nfm-lang=en; Path=/';
   const { result } = renderLanguage('ko');
   expect(result.current.lang).toBe('en');
+});
+
+// formatRate writes the number and its unit in one place. A price ("$0.01/GB") is not such a rate.
+it('no text adds "/GB" to a number itself', () => {
+  for (const [lang, texts] of Object.entries({ ko, en })) {
+    const found = Object.entries(texts).filter(([, text]) => /(?<!\$)\{\w+\}[^,.{]*\/GB/.test(text)).map(([key]) => key);
+    expect(found, lang).toEqual([]);
+  }
 });
 
 it('ko and en have the same keys and the same {placeholders}', () => {

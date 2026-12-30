@@ -24,7 +24,7 @@ import {
 } from '@/lib/analytics/network-analytics';
 import type { TopologySnapshot } from '@/lib/types';
 import { CATEGORY_ORDER, STATUS } from '@/lib/chart-tokens';
-import { entityLabel, formatBytes, formatCount, formatMicros } from '@/lib/format';
+import { entityLabel, formatBytes, formatCount, formatMicros, formatRate } from '@/lib/format';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import { Card, Select } from '@/components/ui/Controls';
 import FacetRail, { type FacetGroup } from '@/components/analytics/FacetRail';
@@ -224,9 +224,9 @@ function NetworkPageInner() {
                 <span>{t('network.pairs', { n: pairs.length })}</span>
                 <span>{formatBytes(data.totalBytes)}</span>
                 <span data-testid="network-total-retrans">
-                  {t('network.retransTotal', { n: data.totalRetrans.toLocaleString() })}
+                  {t('network.retransTotal', { n: data.totalRetrans })}
                 </span>
-                <span>{t('network.retransRate', { r: data.retransRateOverall.toFixed(1) })}</span>
+                <span>{formatRate(data.retransRateOverall)}</span>
               </span>
             ) : undefined
           }
@@ -280,7 +280,7 @@ function NetworkPageInner() {
                           className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums text-ink"
                           style={{ backgroundColor: STATUS[p.health] }}
                         >
-                          {p.retransRate.toFixed(1)}/GB
+                          {formatRate(p.retransRate)}
                           <span className="sr-only"> ({t(`toplist.status.${p.health}`)})</span>
                         </span>
                       </td>

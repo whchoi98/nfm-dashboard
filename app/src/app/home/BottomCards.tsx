@@ -6,6 +6,7 @@ import CollectionStatusCard from '@/components/cards/CollectionStatusCard';
 import TimeSeries from '@/components/charts/TimeSeries';
 import { Card } from '@/components/ui/Controls';
 import { STATUS } from '@/lib/chart-tokens';
+import { formatNumber } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { ErrorRatePoint, KpisPayload } from '@/lib/overview-metrics';
 import CoverageCard from './CoverageCard';
@@ -30,7 +31,7 @@ function ErrorRateChart({ points }: { points: ErrorRatePoint[] }) {
         { name: t('overview.retransRate'), color: STATUS.warn, points: points.map((p) => ({ t: p.t, v: p.retransRate })) },
         { name: t('overview.timeoutRate'), color: STATUS.danger, points: points.map((p) => ({ t: p.t, v: p.timeoutRate })) },
       ]}
-      valueFormatter={(n) => n.toFixed(1)}
+      valueFormatter={(n) => formatNumber(n)}
       activeT={activeT}
       onActiveTimeChange={setActiveT}
     />

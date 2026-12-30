@@ -3,6 +3,7 @@
 import { Minus, TrendingDown, TrendingUp } from 'lucide-react';
 import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
+import { formatNumber, formatParam } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import ZtdSparkline from './ztd/ZtdSparkline';
 
@@ -58,7 +59,8 @@ export default function StatDelta({
   /** Further figures next to the label, where their width leaves the trend line beside the value. */
   detail?: string;
 }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const text = typeof value === 'number' ? formatParam(value, lang) : value;
   const effectiveTrend: StatTrend =
     trend ?? (deltaPct == null || deltaPct === 0 ? 'flat' : deltaPct > 0 ? 'up' : 'down');
   const TrendIcon = TREND_ICONS[effectiveTrend];
@@ -75,8 +77,13 @@ export default function StatDelta({
       </div>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-2xl font-semibold tracking-tight tabular-nums">
-            {value}
+          {/* A long value ("15,552.6/GB") is smaller on a phone, so it stays on one line of half a screen. */}
+          <p
+            className={`font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] [word-break:keep-all] ${
+              text.length > 8 ? 'text-xl sm:text-2xl' : 'text-2xl'
+            }`}
+          >
+            {text}
             {unit ? (
               <span className="ml-1 text-sm font-medium text-muted">{unit}</span>
             ) : null}
@@ -86,7 +93,7 @@ export default function StatDelta({
               <TrendIcon size={14} strokeWidth={1.5} aria-hidden />
               <span className="tabular-nums">
                 {deltaPct > 0 ? '+' : ''}
-                {deltaPct.toFixed(1)}%
+                {formatNumber(deltaPct)}%
               </span>
               {compare ? <span className="font-normal text-muted">{compare}</span> : null}
             </span>
