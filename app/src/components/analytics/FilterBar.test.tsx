@@ -77,6 +77,13 @@ describe('FilterBar', () => {
     expect(namespace.options).toHaveLength(1);
   });
 
+  it('is sticky from md up only, because it would cover a fifth of a phone screen', () => {
+    wrap(<FilterBar filters={DEFAULT_FILTERS} setFilter={vi.fn()} />);
+    const classes = screen.getByTestId('filter-bar').className.split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['md:sticky', 'md:top-14']));
+    expect(classes).not.toContain('sticky');
+  });
+
   it('keeps a selected namespace that is not in the list', () => {
     wrap(
       <FilterBar

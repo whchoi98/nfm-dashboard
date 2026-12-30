@@ -54,7 +54,10 @@ export default function KpiRow({
     <section data-testid="kpi-row" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="ui-section-title">{t('home.kpi.title')}</h2>
-        <StatusBadge value={data?.nhi ?? null} testId="nhi-badge" />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-xs text-ink/60 dark:text-white/60">{t('monitors.nhi')}</span>
+          <StatusBadge value={data?.nhi ?? null} testId="nhi-badge" />
+        </div>
       </div>
       {error ? <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p> : null}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

@@ -1,5 +1,6 @@
 'use client';
-// Global analytics-hub filter row: sticky on top, wraps on mobile. Every hub
+// Global analytics-hub filter row: sticky on top from md up, wraps on mobile (not
+// sticky there, where it would cover a fifth of the screen). Every hub
 // widget reads the same AnalyticsFilters; 'all' is passed as an explicit option
 // value (Select's allLabel/"" convention is not used — our sentinel is 'all').
 import { Select } from '@/components/ui/Controls';
@@ -48,7 +49,7 @@ export default function FilterBar({
   return (
     <div
       data-testid="filter-bar"
-      className="sticky top-14 z-20 flex flex-wrap items-end gap-3 rounded-card bg-surface p-3 dark:bg-ink"
+      className="z-20 flex flex-wrap items-end gap-3 rounded-card bg-surface p-3 md:sticky md:top-14 dark:bg-ink"
     >
       {show('range') ? (
         <Select

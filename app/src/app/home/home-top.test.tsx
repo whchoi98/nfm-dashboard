@@ -390,6 +390,8 @@ describe('KPI row', () => {
       expect(screen.getAllByTestId(id)).toHaveLength(1);
     }
     expect(tile('nhi-badge').textContent).toBe('정상');
+    // "Healthy" alone would read as a verdict on the critical tiles below it.
+    expect(tile('nhi-badge').parentElement!.textContent).toBe('네트워크 상태 지표(NHI)정상');
     expect(tile('kpi-dataTransferred').textContent).toContain('5 GB');
     expect(tile('kpi-retransmissions').textContent).toContain('심각');
     expect(tile('kpi-timeouts').textContent).toContain('경고');
