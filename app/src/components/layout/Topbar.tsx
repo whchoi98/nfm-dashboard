@@ -15,28 +15,32 @@ const clockTime = (iso: string) =>
 function CollectionStatusLabel() {
   const { t } = useLanguage();
   // /api/status needs a session, so /login would only get a 401.
-  const { data } = useCollectionStatus(usePathname() !== '/login');
-  if (!data) return null;
+  const onLogin = usePathname() === '/login';
+  const { data, error } = useCollectionStatus(!onLogin);
+  if (onLogin || (!data && !error)) return null;
 
-  const time = data.cycleTs ? clockTime(data.cycleTs) : null;
-  const stale = isStale(data);
+  const time = data?.cycleTs ? clockTime(data.cycleTs) : null;
+  // A failed read leaves the age unknown, so it replaces the delay verdict of the last response.
+  const warning = error
+    ? t('common.collectionUnavailable')
+    : data && isStale(data) ? t('common.collectionDelayed') : null;
   return (
     <div className="flex min-w-0 items-center gap-2 text-xs text-ink/60 dark:text-white/60">
       {time && (
-        <time dateTime={data.cycleTs!} className="whitespace-nowrap">
+        <time dateTime={data!.cycleTs!} className="whitespace-nowrap">
           {/* Narrow screens show the time alone; screen readers always get the full label. */}
           <span className="sr-only sm:not-sr-only">{t('common.collectedAt', { time })}</span>
           <span aria-hidden className="sm:hidden">{time}</span>
         </time>
       )}
-      {stale && (
+      {warning && (
         <span
           className="flex items-center gap-1 whitespace-nowrap rounded-card px-2 py-0.5 text-ink"
           style={{ backgroundColor: STATUS.warn }}
         >
           <TriangleAlert size={14} strokeWidth={2} aria-hidden />
           {/* With no time to show, the words stay visible on narrow screens too. */}
-          <span className={time ? 'sr-only sm:not-sr-only' : undefined}>{t('common.collectionDelayed')}</span>
+          <span className={time ? 'sr-only sm:not-sr-only' : undefined}>{warning}</span>
         </span>
       )}
     </div>

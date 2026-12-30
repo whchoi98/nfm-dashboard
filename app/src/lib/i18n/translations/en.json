@@ -31,6 +31,7 @@
   "common.refresh": "Refresh",
   "common.collectedAt": "Collected {time}",
   "common.collectionDelayed": "Collection delayed",
+  "common.collectionUnavailable": "Collection status unavailable",
   "common.collecting": "Collecting",
   "common.close": "Close",
   "common.switchLang": "Language / 언어",

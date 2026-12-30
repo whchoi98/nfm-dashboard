@@ -92,3 +92,46 @@ it('the refresh button refetches pollers and shows progress with aria-busy', asy
   await act(async () => release());
   await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('false'));
 });
+
+// Literal, so a missing translation key cannot make the assertions vacuous.
+const UNAVAILABLE = '수집 상태 확인 실패';
+const failure = () => Promise.resolve(Response.json({ error: 'internal error' }, { status: 500 }));
+const clickRefresh = () =>
+  act(async () => fireEvent.click(screen.getByRole('button', { name: ko['common.refresh'] })));
+
+it('says the status is unavailable when the first request fails', async () => {
+  fetchMock.mockImplementation(failure);
+  renderTopbar();
+  const label = await screen.findByText(UNAVAILABLE);
+  expect(label.parentElement!.querySelector('svg')).toBeTruthy();
+  // With no time to show, the words stay visible on narrow screens.
+  expect(label.classList.contains('sr-only')).toBe(false);
+  expect(screen.queryByText(ko['common.collectionDelayed'])).toBeNull();
+});
+
+it.each([60, 901])(
+  'replaces the delay state when a request fails after a success (age %i)',
+  async (age) => {
+    fetchMock.mockImplementation(status(age));
+    renderTopbar();
+    await screen.findByText(collected);
+    expect(screen.queryByText(UNAVAILABLE)).toBeNull();
+
+    fetchMock.mockImplementation(() => Promise.reject(new Error('offline')));
+    await clickRefresh();
+    expect(screen.getByText(UNAVAILABLE).classList.contains('sr-only')).toBe(true);
+    expect(screen.getByText(collected)).toBeTruthy();
+    expect(screen.queryByText(ko['common.collectionDelayed'])).toBeNull();
+  },
+);
+
+it('drops the unavailable label after the next successful response', async () => {
+  fetchMock.mockImplementation(failure);
+  renderTopbar();
+  await screen.findByText(UNAVAILABLE);
+
+  fetchMock.mockImplementation(status(60));
+  await clickRefresh();
+  expect(await screen.findByText(collected)).toBeTruthy();
+  expect(screen.queryByText(UNAVAILABLE)).toBeNull();
+});

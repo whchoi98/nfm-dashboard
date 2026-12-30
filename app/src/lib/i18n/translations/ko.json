@@ -31,6 +31,7 @@
   "common.refresh": "새로고침",
   "common.collectedAt": "수집 {time}",
   "common.collectionDelayed": "수집 지연",
+  "common.collectionUnavailable": "수집 상태 확인 실패",
   "common.collecting": "수집 중",
   "common.close": "닫기",
   "common.switchLang": "Language / 언어",
