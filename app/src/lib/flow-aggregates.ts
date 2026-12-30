@@ -13,7 +13,7 @@ export interface FlowAggregates {
 
 /** Stable display label: pod ns/name > serviceName > ip > instanceId > 'unknown'. */
 function endpointLabel(e: EndpointInfo): string {
-  if (e.podName) return `${e.podNamespace ?? 'unknown'}/${e.podName}`;
+  if (e.podName) return e.podNamespace ? `${e.podNamespace}/${e.podName}` : e.podName;
   // The collector stores a missing name as an empty text.
   return e.serviceName || e.ip || e.instanceId || 'unknown';
 }

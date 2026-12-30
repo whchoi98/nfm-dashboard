@@ -11,6 +11,25 @@ it('entityKey by kind', () => {
   expect(entityKey(e,'vpc')).toBe('vpc-1');
   expect(entityKey({},'pod')).toBe('unknown');
 });
+
+describe('entityKey with the empty texts that the collector stores for a missing name', () => {
+  const none = { podNamespace: '', podName: '', serviceName: '', instanceId: '', az: '', vpcId: '', ip: '' };
+  it('goes on to the next name instead of ending at unknown', () => {
+    expect(entityKey({ ...none, podNamespace: 'shop', podName: 'api-1', ip: '10.0.0.1' }, 'service')).toBe('shop/api-1');
+    expect(entityKey({ ...none, podNamespace: 'shop', ip: '10.0.0.1' }, 'service')).toBe('shop/10.0.0.1');
+    expect(entityKey({ ...none, ip: '10.0.0.1', instanceId: 'i-1' }, 'service')).toBe('10.0.0.1');
+    expect(entityKey({ ...none, instanceId: 'i-1' }, 'service')).toBe('i-1');
+  });
+  it('has no blank label at any granularity', () => {
+    for (const kind of ['pod', 'service', 'namespace', 'az', 'vpc'] as const) {
+      expect(entityKey(none, kind), kind).toBe('unknown');
+    }
+  });
+  it('leaves the namespace out when there is none', () => {
+    expect(entityKey({ ...none, podName: 'api-1' }, 'pod')).toBe('api-1');
+    expect(entityKey({ serviceName: 'api' }, 'service')).toBe('api');
+  });
+});
 it('percentile nearest-rank + empty', () => {
   expect(percentile([],50)).toBe(0);
   expect(percentile([1,2,3,4],50)).toBe(2);

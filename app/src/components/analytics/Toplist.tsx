@@ -5,6 +5,7 @@
 // sr-only text label — never color alone.
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
+import { entityLabel } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 
@@ -135,7 +136,7 @@ export default function Toplist({
                   <span className="sr-only">{t(`toplist.status.${r.status}`)}</span>
                 </>
               ) : null}
-              <span className="truncate font-medium">{r.label}</span>
+              <span className="truncate font-medium">{entityLabel(r.label, t)}</span>
               {r.sub ? (
                 <span className="truncate text-[11px] text-ink/40 dark:text-white/40">{r.sub}</span>
               ) : null}

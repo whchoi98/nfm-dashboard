@@ -24,7 +24,7 @@ import {
 } from '@/lib/analytics/network-analytics';
 import type { TopologySnapshot } from '@/lib/types';
 import { CATEGORY_ORDER, STATUS } from '@/lib/chart-tokens';
-import { formatBytes, formatCount, formatMicros } from '@/lib/format';
+import { entityLabel, formatBytes, formatCount, formatMicros } from '@/lib/format';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import { Card, Select } from '@/components/ui/Controls';
 import FacetRail, { type FacetGroup } from '@/components/analytics/FacetRail';
@@ -268,10 +268,10 @@ function NetworkPageInner() {
                       className="cursor-pointer border-t border-black/5 hover:bg-black/[.03] focus:bg-black/[.03] focus:outline-none dark:border-white/10 dark:hover:bg-white/5 dark:focus:bg-white/5"
                     >
                       <td className="max-w-44 truncate py-1.5 pr-2 font-medium" title={p.source}>
-                        {p.source}
+                        {entityLabel(p.source, t)}
                       </td>
                       <td className="max-w-44 truncate py-1.5 pr-2" title={p.dest}>
-                        {p.dest}
+                        {entityLabel(p.dest, t)}
                       </td>
                       <td className="py-1.5 pr-2 text-right font-semibold tabular-nums">
                         {metricValue(metric, p)}

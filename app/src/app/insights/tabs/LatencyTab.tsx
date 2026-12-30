@@ -9,7 +9,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { lensQuery } from '@/lib/analytics/filters';
 import type { LatencyLensResult, TailPath } from '@/lib/analytics/latency';
-import { formatMicros } from '@/lib/format';
+import { entityLabel, formatMicros } from '@/lib/format';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
@@ -199,7 +199,7 @@ export default function LatencyTab({ filters }: TabProps) {
                 {sortedTail.map((r) => (
                   <tr key={r.key} className="border-t border-black/5 dark:border-white/10">
                     <td className="max-w-48 truncate py-1.5 pr-2 font-medium" title={r.label}>
-                      {r.label}
+                      {entityLabel(r.label, t)}
                     </td>
                     <td className="py-1.5 pr-2 tabular-nums">{formatMicros(r.p50)}</td>
                     <td className="py-1.5 pr-2 tabular-nums">{formatMicros(r.p95)}</td>

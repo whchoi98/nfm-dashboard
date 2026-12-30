@@ -9,7 +9,7 @@ import { usePolling } from '@/lib/use-polling';
 import { lensQuery } from '@/lib/analytics/filters';
 import type { ReliabilityLensResult, ReliabilityRow } from '@/lib/analytics/reliability';
 import { STATUS } from '@/lib/chart-tokens';
-import { formatBytes, formatCount, formatMicros } from '@/lib/format';
+import { entityLabel, formatBytes, formatCount, formatMicros } from '@/lib/format';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
@@ -163,7 +163,7 @@ export default function ReliabilityTab({ filters }: TabProps) {
                 {sortedBreaches.map((r) => (
                   <tr key={r.key} className="border-t border-black/5 dark:border-white/10">
                     <td className="max-w-48 truncate py-1.5 pr-2 font-medium" title={r.label}>
-                      {r.label}
+                      {entityLabel(r.label, t)}
                     </td>
                     <td className="py-1.5 pr-2 tabular-nums">{r.retransRate.toFixed(1)}</td>
                     <td className="py-1.5 pr-2 tabular-nums">{r.timeoutRate.toFixed(1)}</td>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Clock, Repeat, TrendingUp, X, type LucideIcon } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { STATUS } from '@/lib/chart-tokens';
+import { entityLabel } from '@/lib/format';
 import { formatAnomalyValue, type Anomaly, type AnomalyKind, type AnomalySeverity } from '@/lib/analytics/anomalies';
 
 const SEVERITY_COLOR: Record<AnomalySeverity, string> = {
@@ -26,7 +27,8 @@ export default function AnomalyDetailPanel({
 }) {
   const { t } = useLanguage();
   const Icon = KIND_ICON[anomaly.kind];
-  const namespace = anomaly.label.split('/')[0];
+  // Only a Kubernetes name has a namespace; the two pages cannot find an address or an instance ID.
+  const namespace = anomaly.label.includes('/') ? anomaly.label.split('/')[0] : null;
   const overshoot = anomaly.value / Math.max(anomaly.baseline, 1e-9);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -64,7 +66,7 @@ export default function AnomalyDetailPanel({
           <div className="flex items-center gap-2 min-w-0">
             <Icon size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-ink/60 dark:text-white/60" />
             <h2 className="truncate text-base font-semibold" title={anomaly.label}>
-              {anomaly.label}
+              {entityLabel(anomaly.label, t)}
             </h2>
           </div>
           <button
@@ -106,14 +108,14 @@ export default function AnomalyDetailPanel({
 
         <div className="mt-auto flex flex-col gap-2">
           <Link
-            href={`/topology?focus=${encodeURIComponent(anomaly.label)}`}
+            href={namespace ? `/topology?focus=${encodeURIComponent(anomaly.label)}` : '/topology'}
             data-testid="anomaly-link-topology"
             className="rounded-lg bg-ink px-3 py-2 text-center text-sm font-medium text-white hover:opacity-90 dark:bg-white dark:text-ink"
           >
             {t('anomalies.detail.openTopology')}
           </Link>
           <Link
-            href={`/network?ns=${encodeURIComponent(namespace)}`}
+            href={namespace ? `/network?ns=${encodeURIComponent(namespace)}` : '/network'}
             data-testid="anomaly-link-network"
             className="rounded-lg border border-black/10 px-3 py-2 text-center text-sm font-medium hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10"
           >

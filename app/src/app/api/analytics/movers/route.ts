@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 /** ?named=1 keeps entities with a known namespace, and only those of ?namespace= when given. */
 function namedOnly(namespace: string | null) {
   const prefix = namespace && namespace !== 'all' ? `${namespace}/` : '';
-  return (key: string) => key !== 'unknown' && !key.startsWith('unknown/') && key.startsWith(prefix);
+  return (key: string) => key.includes('/') && key.startsWith(prefix); // see entityKey
 }
 
 export async function GET(req: Request) {

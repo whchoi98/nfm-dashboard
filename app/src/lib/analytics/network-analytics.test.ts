@@ -28,6 +28,8 @@ describe('scopeKey', () => {
     expect(scopeKey(f, 'b', 'subnet')).toBe('subnet-b');
     const bare = flow({ metric: 'DATA_TRANSFERRED', value: 1, a: {}, b: {} });
     expect(scopeKey(bare, 'a', 'subnet')).toBe('unknown');
+    const empty = flow({ metric: 'DATA_TRANSFERRED', value: 1, a: { subnetId: '' }, b: {} });
+    expect(scopeKey(empty, 'a', 'subnet')).toBe('unknown');
   });
   it('keys category and monitor at flow level regardless of endpoint', () => {
     expect(scopeKey(f, 'a', 'category')).toBe('INTRA_AZ');

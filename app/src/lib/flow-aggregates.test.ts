@@ -29,7 +29,7 @@ it('labels endpoints pod ns/name > serviceName > ip > instanceId > unknown', () 
     flow({ value: 3, a: { instanceId: 'i-0abc' } }),
     flow({ value: 2, a: {} }),
   ]);
-  expect(r.topTalkers.map((t) => t.label)).toEqual(['unknown/p', 'svc-a', 'i-0abc', 'unknown']);
+  expect(r.topTalkers.map((t) => t.label)).toEqual(['p', 'svc-a', 'i-0abc', 'unknown']);
 });
 
 it('an empty name, as the collector stores it, does not hide the address', () => {

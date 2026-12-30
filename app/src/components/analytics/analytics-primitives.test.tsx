@@ -94,6 +94,16 @@ describe('Toplist', () => {
     expect(onSelect).toHaveBeenCalledWith('api-gateway');
   });
 
+  it('shows the unknown end of a row as a word and still reports the label itself', () => {
+    const onSelect = vi.fn();
+    wrap(<Toplist rows={[{ label: 'unknown', value: 2 }, { label: 'shop/api → unknown', value: 1 }]} onSelect={onSelect} />);
+    const [one, pair] = screen.getAllByRole('button');
+    expect(one.textContent).toContain('알 수 없음');
+    expect(pair.textContent).toContain('shop/api → 알 수 없음');
+    fireEvent.click(one);
+    expect(onSelect).toHaveBeenCalledWith('unknown');
+  });
+
   it('renders no buttons without onSelect', () => {
     wrap(<Toplist rows={rows} />);
     expect(screen.queryAllByRole('button')).toHaveLength(0);

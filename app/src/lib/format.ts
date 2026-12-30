@@ -69,3 +69,8 @@ export const clockTime = (iso: string) =>
 /** Month and day in the browser's time zone: "12. 30." or "Dec 30". */
 export const shortDate = (iso: string, lang: 'ko' | 'en') =>
   new Date(iso).toLocaleDateString(lang, { month: lang === 'ko' ? 'numeric' : 'short', day: 'numeric' });
+
+/** An entity or path label for the screen: the `unknown` end of it becomes a word, the label itself stays the key. */
+export function entityLabel(label: string, t: (key: string) => string): string {
+  return label.split(/( → | ↔ )/).map((part) => (part === 'unknown' ? t('status.unknown') : part)).join('');
+}

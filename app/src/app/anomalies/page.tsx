@@ -18,7 +18,7 @@ import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
 import FilterBar from '@/components/analytics/FilterBar';
 import { formatAnomalyValue, type Anomaly, type AnomalyKind, type AnomalySeverity } from '@/lib/analytics/anomalies';
 import { STATUS } from '@/lib/chart-tokens';
-import { formatCount } from '@/lib/format';
+import { entityLabel, formatCount } from '@/lib/format';
 import StatDelta from '@/components/charts/StatDelta';
 import Widget from '@/components/analytics/Widget';
 import AnomalyDetailPanel from '@/components/analytics/AnomalyDetailPanel';
@@ -74,7 +74,7 @@ function AnomalyRow({
         <Icon size={16} strokeWidth={1.75} className="mt-0.5 shrink-0 text-ink/60 dark:text-white/60" aria-hidden />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <p className="truncate text-sm font-medium" title={anomaly.label}>{anomaly.label}</p>
+            <p className="truncate text-sm font-medium" title={anomaly.label}>{entityLabel(anomaly.label, t)}</p>
             <span className="rounded-full bg-black/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink/70 dark:bg-white/10 dark:text-white/70">
               {t(`anomalies.kind.${anomaly.kind}`)}
             </span>

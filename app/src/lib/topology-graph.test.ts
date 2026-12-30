@@ -432,6 +432,10 @@ describe('buildGraphModel — node grouping (groupBy)', () => {
     const m = buildGraphModel(mixed, { groupBy: 'namespace' });
     expect(m.nodes.map((n) => n.id)).toEqual(['group:namespace:ns-a', 'group:namespace:unknown']);
     expect(m.nodes.find((n) => n.id === 'group:namespace:unknown')!.group!.key).toBe('unknown');
+    // The collector stores a missing name as an empty text.
+    const empty = { ...mixed, nodes: mixed.nodes.map((n) => ({ ...n, namespace: n.namespace ?? '' })) };
+    expect(buildGraphModel(empty, { groupBy: 'namespace' }).nodes.map((n) => n.id))
+      .toEqual(['group:namespace:ns-a', 'group:namespace:unknown']);
     expect(m.links).toHaveLength(1);
   });
 

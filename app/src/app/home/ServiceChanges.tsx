@@ -8,10 +8,10 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { isIpAddress } from '@/lib/overview-metrics';
 import { topologyHref } from './links';
 
-/** `namespace/name` as /topology can find it; null for an unknown namespace or a bare address. */
+/** `namespace/name` as /topology can find it; null for a name without a namespace or an address. */
 export function moverFocus(key: string): string | null {
   const [namespace, name] = key.split('/');
-  return name && namespace !== 'unknown' && !isIpAddress(name) ? key : null;
+  return namespace && name && !isIpAddress(name) ? key : null;
 }
 
 export default function ServiceChanges({

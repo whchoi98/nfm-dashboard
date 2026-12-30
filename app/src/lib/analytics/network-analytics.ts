@@ -54,7 +54,7 @@ export function scopeKey(flow: FlowEdge, endpoint: 'a' | 'b', scope: Scope): str
     case 'vpc':
       return entityKey(flow[endpoint], scope);
     case 'subnet':
-      return flow[endpoint].subnetId ?? UNKNOWN;
+      return flow[endpoint].subnetId || UNKNOWN;
     case 'category':
       return flow.category;
     case 'monitor':

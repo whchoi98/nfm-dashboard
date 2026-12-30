@@ -64,3 +64,9 @@ describe('AnomalyDetailPanel', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
+
+it('an address without a namespace is not sent to /network or /topology as one', () => {
+  renderPanel({ ...retrans, key: '10.0.0.1', label: '10.0.0.1' });
+  expect(screen.getByTestId('anomaly-link-network').getAttribute('href')).toBe('/network');
+  expect(screen.getByTestId('anomaly-link-topology').getAttribute('href')).toBe('/topology');
+});

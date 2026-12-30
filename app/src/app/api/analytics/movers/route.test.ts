@@ -56,7 +56,7 @@ it('named=1 with a namespace keeps only that namespace', async () => {
 it('without named=1 the ranking is unchanged', async () => {
   const got = await keys('');
   expect(got[0]).toBe('unknown');
-  expect(got.slice(1).every((k) => k.startsWith('unknown/'))).toBe(true);
+  expect(got.slice(1).every((k) => !k.includes('/'))).toBe(true);
   expect(await keys('?namespace=shop')).toContain('pay/x');
 });
 

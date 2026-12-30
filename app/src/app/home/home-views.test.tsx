@@ -302,7 +302,7 @@ describe('view contents', () => {
 
   it('shows the text without a link for a mover /topology cannot find', async () => {
     replies['/api/analytics/movers'] = {
-      dataTransferred: [mover('shop/10.0.1.5'), mover('unknown/api')],
+      dataTransferred: [mover('shop/10.0.1.5'), mover('10.0.1.6')],
       retransmissions: [], timeouts: [], silent: [],
     };
     await renderHome('/?view=kubernetes');

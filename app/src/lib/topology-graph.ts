@@ -135,7 +135,7 @@ const GROUP_UNKNOWN = 'unknown';
 /** TopoNode field for the group level; missing → the 'unknown' group (never dropped). */
 function groupKeyOf(n: TopoNode, by: Exclude<GroupBy, 'none'>): string {
   const raw = by === 'namespace' ? n.namespace : by === 'az' ? n.az : n.cluster;
-  return raw ?? GROUP_UNKNOWN;
+  return raw || GROUP_UNKNOWN; // a missing name can be stored as an empty text
 }
 
 /** Synthetic group-node id — the `group:` prefix can't collide with a real TopoNode id. */

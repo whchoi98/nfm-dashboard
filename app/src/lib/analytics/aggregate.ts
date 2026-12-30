@@ -7,21 +7,27 @@ export interface Series { label: string; points: { t: string; v: number }[]; }
 
 const UNKNOWN = 'unknown';
 
-/** Stable label for an endpoint at the given entity granularity. Missing fields -> 'unknown'. */
+/**
+ * Stable label for an endpoint at the given entity granularity. Missing fields -> 'unknown'.
+ * The collector stores a missing name as an empty text, so `??` would end at it. A name without
+ * a namespace stands alone: only a Kubernetes name has a slash.
+ */
 export function entityKey(e: EndpointInfo, kind: EntityKind): string {
+  const scoped = (name: string) => (e.podNamespace ? `${e.podNamespace}/${name}` : name);
   switch (kind) {
     case 'pod':
-      return e.podName ? `${e.podNamespace ?? UNKNOWN}/${e.podName}` : UNKNOWN;
+      return e.podName ? scoped(e.podName) : UNKNOWN;
     case 'service': {
-      const name = e.serviceName ?? e.podName ?? e.ip;
-      return name ? `${e.podNamespace ?? UNKNOWN}/${name}` : UNKNOWN;
+      // The IP comes before the instance ID: every flow has it, but not every flow of an instance has the ID.
+      const name = e.serviceName || e.podName || e.ip || e.instanceId;
+      return name ? scoped(name) : UNKNOWN;
     }
     case 'namespace':
-      return e.podNamespace ?? UNKNOWN;
+      return e.podNamespace || UNKNOWN;
     case 'az':
-      return e.az ?? UNKNOWN;
+      return e.az || UNKNOWN;
     case 'vpc':
-      return e.vpcId ?? UNKNOWN;
+      return e.vpcId || UNKNOWN;
     case 'azpair':
       // azpair is an edge-level concept (needs both endpoints); not derivable from one endpoint.
       return UNKNOWN;
