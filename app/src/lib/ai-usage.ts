@@ -16,6 +16,6 @@ export function addUsage(sum: AiUsage, usage: TokenUsage | undefined): void {
 }
 
 /** `more` never holds the question or the answer. */
-export function reportUsage(source: 'chat' | 'diagnose', model: string, sum: AiUsage, more: Record<string, string | number | null> = {}): void {
+export function reportUsage(source: 'chat' | 'diagnose' | 'incident', model: string, sum: AiUsage, more: Record<string, string | number | null> = {}): void {
   if (sum.calls) console.log(JSON.stringify({ event: 'ai_usage', source, model, ...more, ...sum }));
 }

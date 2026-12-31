@@ -1,0 +1,183 @@
+// One run of the judge (ADR-021), once a minute: judges a collection that nobody has judged yet and
+// the health of the monitors, stores what changed, and only then sends it. A run that is cut off is
+// made up for by the next one, since every step starts from what is stored.
+import { countOnce } from '../../app/src/lib/count-once';
+import { mapPool, recentBuckets } from '../../app/src/lib/ddb';
+import { translator } from '../../app/src/lib/i18n/translate';
+import { deliver, summaryDue } from '../../app/src/lib/incidents/delivery';
+import { HOUR_BUCKETS, observe } from '../../app/src/lib/incidents/observe';
+import { judgeFlows, judgeHealth, type Step } from '../../app/src/lib/incidents/rules';
+import * as table from '../../app/src/lib/incidents/store';
+import { eventsMessage, moreMessage, summaryMessage, type Message } from '../../app/src/lib/incidents/text';
+import type { Incident, IncidentEvent, JudgeState, Outbox } from '../../app/src/lib/incidents/types';
+import type { CollectionStatus, FlowEdge } from '../../app/src/lib/types';
+
+const MIN = 60_000;
+/** Two hours of collections, for the age of the last complete one. */
+const HISTORY = 24;
+const HISTORY_MIN = HISTORY * 5;
+/** Five minutes less what the schedule may be early. */
+const HEALTH_EVERY = 4.5 * MIN;
+/** Buckets that are read at the same time, each with one query per monitor. */
+const READ_AT_ONCE = 6;
+const ANALYSES = 5;
+const ANALYSIS_TIME = 25_000;
+/** A message that waited longer goes out as it is. */
+const ANALYSIS_UNTIL = 2 * MIN;
+/** Messages are Korean (section 5 of the spec). */
+const t = translator('ko');
+
+export type Store = Pick<typeof table,
+  'readJudge' | 'readIncidents' | 'readEvents' | 'listIncidents' | 'commit' | 'delivered' | 'withheld' | 'setAnalysis'>;
+
+/** What a run needs of the world outside; `handler.ts` has the real one. */
+export interface Deps {
+  now: () => number;
+  sending: boolean;
+  appUrl: string;
+  clusterOf: (monitor: string) => string | null;
+  store: Store;
+  /** The last collections, the newest last. */
+  history: (n: number) => Promise<CollectionStatus[]>;
+  flows: (bucket: string) => Promise<FlowEdge[]>;
+  /** The health indicator per monitor, 0 is healthy. */
+  health: () => Promise<Record<string, number>>;
+  analyze: (incident: Incident, signal: AbortSignal) => Promise<{ ko: string; en: string } | null>;
+  publish: (message: Message) => Promise<void>;
+  /** Writes a line to the log as it is, without the prefix of `console.log`. */
+  write: (line: string) => void;
+}
+
+const isComplete = ({ stats }: CollectionStatus) => stats.failed === 0 && stats.succeeded > 0;
+const isStart = (e: { event: IncidentEvent['kind'] }) => e.event === 'start' || e.event === 'raised';
+
+function warn(event: string, error: unknown): void {
+  console.warn(JSON.stringify({ event, error: (error as Error).name, message: (error as Error).message }));
+}
+
+/** 'conflict': somebody else wrote in between, so this run changed nothing more and says nothing. */
+export async function run(deps: Deps): Promise<'done' | 'conflict'> {
+  try {
+    await judgeAndSend(deps);
+    return 'done';
+  } catch (error) {
+    if (!(error instanceof table.ConflictError)) throw error;
+    warn('judged_by_somebody_else', error);
+    return 'conflict';
+  }
+}
+
+async function judgeAndSend(deps: Deps): Promise<void> {
+  const { store, sending } = deps;
+  const now = () => new Date(deps.now()).toISOString();
+  const read = await store.readJudge();
+  let state: JudgeState = read.state;
+  const incidents = new Map(read.open.map((i) => [i.id, i]));
+
+  async function keep(step: Step): Promise<void> {
+    const decided = deliver(step, { sending, now: now(), known: read.known });
+    state = await store.commit(state, decided);
+    for (const i of decided.incidents) incidents.set(i.id, i);
+    if (decided.events.length) {
+      console.log(JSON.stringify({ event: 'judged', cycleTs: state.cycleTs, open: state.open.length, events: decided.events.map((e) => e.kind), waiting: state.outbox.length }));
+    }
+  }
+  const open = () => state.open.flatMap(({ id }) => incidents.get(id) ?? []);
+
+  // What waits goes out first: a failure further down must not hold it back.
+  let sendable = await empty();
+
+  const history = await deps.history(HISTORY);
+  const newest = history.at(-1);
+  if (newest && newest.cycleTs > (state.cycleTs ?? '')) {
+    const buckets = recentBuckets(2 * HOUR_BUCKETS, Date.parse(newest.cycleTs));
+    const flows = await mapPool(buckets, READ_AT_ONCE, async (bucket) => countOnce(await deps.flows(bucket)));
+    const seen = observe({ current: flows.slice(0, HOUR_BUCKETS).flat(), prior: flows.slice(HOUR_BUCKETS).flat() }, buckets[0], deps.clusterOf);
+    await keep(judgeFlows(state, open(), { at: buckets[0], cycleTs: newest.cycleTs, complete: isComplete(newest), ...seen }));
+  }
+
+  if (deps.now() - Date.parse(state.healthAt ?? '1970-01-01') >= HEALTH_EVERY) {
+    const health = await deps.health().catch((error: unknown) => warn('health_not_read', error));
+    if (health) {
+      const monitors = Object.entries(health).map(([name, value]) => ({ name, degraded: value > 0, cluster: deps.clusterOf(name) }));
+      await keep(judgeHealth(state, open(), { at: now(), monitors }));
+    }
+  }
+
+  const day = summaryDue(state, now());
+  if (day) {
+    const next: JudgeState = { ...state, summaryDay: day, outbox: [...state.outbox, { kind: 'summary', at: now() }] };
+    state = await store.commit(state, { state: next, incidents: [], events: [] });
+  }
+
+  if (sendable) sendable = await empty();
+
+  const complete = history.findLast(isComplete);
+  const age = (at: string | undefined) => (at ? Math.round((deps.now() - Date.parse(at)) / MIN * 10) / 10 : undefined);
+  // The last line of a run that worked: when it is missing, the alarm goes off.
+  deps.write(metricsLine(deps.now(), {
+    MinutesSinceCompleteCollection: age(complete?.cycleTs) ?? HISTORY_MIN,
+    MinutesOldestWaitingMessage: age(state.outbox[0]?.at) ?? 0,
+  }));
+
+  /** Sends what is in the outbox, or closes it when sending is off. False when it could not be sent. */
+  async function empty(): Promise<boolean> {
+    while (state.outbox.length) {
+      const message = sending ? await compose(state.outbox[0]) : null;
+      if (!message) {
+        // Switched off, or a summary without anything to list, which has no events to keep a reason.
+        state = await store.withheld(state, 0, 'off');
+        continue;
+      }
+      try {
+        await deps.publish(message);
+      } catch (error) {
+        warn('message_not_sent', error);
+        return false;
+      }
+      state = await store.delivered(state, 0, now());
+    }
+    return true;
+  }
+
+  async function compose(entry: Outbox): Promise<Message | null> {
+    if (entry.kind !== 'events') {
+      if (entry.kind === 'more') return moreMessage(t, deps.appUrl);
+      const since = new Date(deps.now() - 24 * 60 * MIN).toISOString();
+      return summaryMessage(t, {
+        basis: state.cycleTs ?? now(), incidents: await store.listIncidents({ from: since, to: now() }), known: read.known, now: now(), appUrl: deps.appUrl,
+      });
+    }
+    const ids = [...new Set(entry.refs.map((r) => r.id))];
+    const [events, stored] = await Promise.all([store.readEvents(entry.refs), store.readIncidents(ids)]);
+    const isNew = new Set(entry.refs.filter(isStart).map((r) => r.id));
+    const analysed = deps.now() - Date.parse(entry.at) > ANALYSIS_UNTIL ? stored : await withAnalyses(stored, isNew);
+    return eventsMessage(t, analysed.map((incident) => ({ incident, events: events.filter((e) => e.incident === incident.id) })), deps.appUrl);
+  }
+
+  /** The new incidents with their first analysis, as far as it is there in time. */
+  async function withAnalyses(stored: Incident[], isNew: Set<string>): Promise<Incident[]> {
+    const wanted = stored.filter((i) => isNew.has(i.id) && i.figures && !i.analysis).slice(0, ANALYSES);
+    if (!wanted.length) return stored;
+    const found = new Map<string, Incident['analysis']>();
+    const stop = new AbortController();
+    const all = Promise.all(wanted.map(async (incident) => {
+      const texts = await deps.analyze(incident, stop.signal);
+      if (!texts) return;
+      const analysis = { ...texts, at: now() };
+      found.set(incident.id, analysis);
+      await store.setAnalysis(incident.id, analysis);
+    })).catch((error: unknown) => warn('analysis_not_kept', error));
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<void>((done) => { timer = setTimeout(() => { stop.abort(); done(); }, ANALYSIS_TIME); });
+    await Promise.race([all, late]);
+    clearTimeout(timer);
+    return stored.map((i) => ({ ...i, analysis: found.get(i.id) ?? i.analysis }));
+  }
+}
+
+/** CloudWatch reads metrics out of log lines of this form, so the Lambda needs no permission for them. */
+function metricsLine(at: number, values: Record<string, number>): string {
+  const Metrics = Object.keys(values).map((Name) => ({ Name }));
+  return JSON.stringify({ _aws: { Timestamp: at, CloudWatchMetrics: [{ Namespace: 'NfmDashboard', Dimensions: [[]], Metrics }] }, ...values });
+}

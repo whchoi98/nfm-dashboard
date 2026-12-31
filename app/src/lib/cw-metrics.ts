@@ -48,11 +48,11 @@ function statFor(metricName: string): string {
   return 'Sum'; // DataTransferred / Retransmissions / Timeouts
 }
 
-async function listNfmMetrics(): Promise<Metric[]> {
+async function listNfmMetrics(metricName?: string): Promise<Metric[]> {
   const metrics: Metric[] = [];
   let nextToken: string | undefined;
   do {
-    const res = await cw().send(new ListMetricsCommand({ Namespace: NAMESPACE, NextToken: nextToken }));
+    const res = await cw().send(new ListMetricsCommand({ Namespace: NAMESPACE, MetricName: metricName, NextToken: nextToken }));
     metrics.push(...(res.Metrics ?? []));
     nextToken = res.NextToken;
   } while (nextToken);
@@ -68,6 +68,25 @@ export async function listMonitorNames(): Promise<string[]> {
     if (arn) names.add(name);
   }
   return [...names];
+}
+
+/**
+ * The health that AWS reports per monitor (0 is healthy): the latest value of the last 15 minutes.
+ * A monitor without a value is not in the answer. Asks for this metric only, since the judge of the
+ * incidents does so every five minutes.
+ */
+export async function getHealthIndicators(now = Date.now()): Promise<Record<string, number>> {
+  const metrics = await listNfmMetrics('HealthIndicator');
+  if (metrics.length === 0) return {};
+  const res = await cw().send(new GetMetricDataCommand({
+    StartTime: new Date(now - 15 * 60_000), EndTime: new Date(now), ScanBy: 'TimestampAscending',
+    MetricDataQueries: metrics.slice(0, 500).map((m, i) => ({ Id: `m${i}`, MetricStat: {
+      Metric: { Namespace: NAMESPACE, MetricName: m.MetricName, Dimensions: m.Dimensions }, Period: 300, Stat: statFor('HealthIndicator') } })),
+  }));
+  return Object.fromEntries((res.MetricDataResults ?? []).flatMap((r) => {
+    const value = r.Values?.at(-1);
+    return value === undefined ? [] : [[monitorOf(metrics[Number(r.Id?.slice(1))]?.Dimensions).name, value]];
+  }));
 }
 
 /**

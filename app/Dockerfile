@@ -7,6 +7,7 @@ COPY package.json package-lock.json ./
 COPY app/package.json app/
 COPY collector/package.json collector/
 COPY infra/package.json infra/
+COPY judge/package.json judge/
 RUN npm ci --workspace app
 
 FROM public.ecr.aws/docker/library/node:22-alpine3.25 AS build

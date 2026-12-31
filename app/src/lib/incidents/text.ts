@@ -5,7 +5,7 @@ import type { T } from '../i18n/translate';
 import { isKnown, koreanDay } from './delivery';
 import { HOUR_BUCKETS } from './observe';
 import {
-  MESSAGES_A_DAY, type FigureConnection, type Incident, type IncidentEvent, type IncidentKind, type Known, type Rate, type RateKind,
+  MESSAGES_A_DAY, type FigureConnection, type Incident, type IncidentEvent, type IncidentKind, type IncidentRow, type Known, type Rate, type RateKind,
 } from './types';
 
 export interface Message { subject: string; body: string }
@@ -184,12 +184,11 @@ export const moreMessage = (t: T, appUrl: string): Message => ({
 
 // ---------------------------------------------------------------- the daily summary
 
-type Owned = Incident & { owner: string | null };
 const SECTIONS = [['active', 'active'], ['stopped', 'stopped'], ['ended', 'endedDay']] as const;
 
 /** Null when there is nothing to list. `basis`: the newest data that was judged. */
 export function summaryMessage(
-  t: T, { basis, incidents, known, now, appUrl }: { basis: string; incidents: Owned[]; known: Known[]; now: string; appUrl: string },
+  t: T, { basis, incidents, known, now, appUrl }: { basis: string; incidents: IncidentRow[]; known: Known[]; now: string; appUrl: string },
 ): Message | null {
   const lately = (at: string | null) => at !== null && Date.parse(now) - Date.parse(at) <= DAY_MS;
   const current = incidents.filter((i) => i.state !== 'ended' || lately(i.endedAt));
@@ -199,7 +198,7 @@ export function summaryMessage(
   if (!toList.length) return null;
   const recorded = current.filter((i) => !i.told && lately(i.last)).length;
 
-  const line = (i: Owned) => `- ${[
+  const line = (i: IncidentRow) => `- ${[
     t('incidents.summary.line', {
       names: listed(t, i.targets.filter((x) => x.told).map((x) => oneLine(x.name))), kinds: kindsText(t, i.toldKinds), start: koreanMinute(i.start),
       owner: i.owner ? t('incidents.summary.owner', { name: i.owner }) : t('incidents.summary.noOwner'),

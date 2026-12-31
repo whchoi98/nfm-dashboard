@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
 import { CloudWatchClient, ListMetricsCommand, GetMetricDataCommand } from '@aws-sdk/client-cloudwatch';
-import { getNfmMetrics, hourlyToFiveMinuteMean, isNfmMetricsCached, resetNfmMetricsCache,
+import { getHealthIndicators, getNfmMetrics, hourlyToFiveMinuteMean, isNfmMetricsCached, resetNfmMetricsCache,
   type NfmSeries } from './cw-metrics';
 
 const cwMock = mockClient(CloudWatchClient);
@@ -190,5 +190,31 @@ describe('getNfmMetrics sharing', () => {
     const first = await getNfmMetrics();
     first['DataTransferred:nfm-vpc-all'].values.push(1);
     expect((await getNfmMetrics())['DataTransferred:nfm-vpc-all'].values).toEqual([1024]);
+  });
+});
+
+describe('getHealthIndicators', () => {
+  const now = Date.parse('2026-12-31T04:10:20Z');
+  const metric = (name: string) => ({ Namespace: 'AWS/NetworkFlowMonitor', MetricName: 'HealthIndicator', Dimensions: [{ Name: 'MonitorId', Value: ARN.replace('nfm-vpc-all', name) }] });
+
+  it('reads the latest value of the last 15 minutes of each monitor, and only this metric', async () => {
+    cwMock.on(ListMetricsCommand).resolvesOnce({ Metrics: [metric('a')], NextToken: 'x' }).resolves({ Metrics: [metric('b'), metric('c')] });
+    cwMock.on(GetMetricDataCommand).resolves({ MetricDataResults: [
+      { Id: 'm0', Timestamps: [new Date('2026-12-31T04:00:00Z'), new Date('2026-12-31T04:05:00Z')], Values: [0, 1] },
+      { Id: 'm1', Timestamps: [new Date('2026-12-31T04:05:00Z')], Values: [0] },
+      { Id: 'm2', Timestamps: [], Values: [] },
+    ] });
+    // A monitor without a value is not healthy, it is unknown.
+    expect(await getHealthIndicators(now)).toEqual({ a: 1, b: 0 });
+    expect(cwMock.commandCalls(ListMetricsCommand)[0].args[0].input).toMatchObject({ MetricName: 'HealthIndicator' });
+    const { input } = cwMock.commandCalls(GetMetricDataCommand)[0].args[0];
+    expect(input).toMatchObject({ StartTime: new Date('2026-12-31T03:55:20Z'), EndTime: new Date(now), ScanBy: 'TimestampAscending' });
+    expect(input.MetricDataQueries?.map((q) => [q.MetricStat?.Stat, q.MetricStat?.Period])).toEqual(Array(3).fill(['Maximum', 300]));
+  });
+
+  it('asks for no values without monitors', async () => {
+    cwMock.on(ListMetricsCommand).resolves({});
+    expect(await getHealthIndicators(now)).toEqual({});
+    expect(cwMock.commandCalls(GetMetricDataCommand)).toHaveLength(0);
   });
 });
