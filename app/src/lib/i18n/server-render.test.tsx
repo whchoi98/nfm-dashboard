@@ -72,10 +72,10 @@ describe('dates and numbers', () => {
   });
 });
 
-const PAGES = import.meta.glob<{ default: React.ComponentType }>(['../../app/**/page.tsx', '!../../app/topology/**']);
+const PAGES = import.meta.glob<{ default: React.ComponentType }>('../../app/**/page.tsx');
 
 describe('no page sends a time from the server', () => {
-  it.each(NAV_ITEMS.map((item) => item.href).filter((href) => href !== '/topology'))('%s', async (href) => {
+  it.each(NAV_ITEMS.map((item) => item.href))('%s', async (href) => {
     const { default: Page } = await PAGES[`../../app${href === '/' ? '' : href}/page.tsx`]();
     const html = renderToString(
       <LanguageProvider initialLang="ko"><ThemeProvider><Page /></ThemeProvider></LanguageProvider>,

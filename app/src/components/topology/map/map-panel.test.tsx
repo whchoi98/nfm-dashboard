@@ -83,8 +83,8 @@ describe('the connections to check', () => {
     list();
     expect(screen.getByRole('heading').textContent).toBe('확인할 연결 2');
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      '!! 위험 api, postgres재전송 13.0회/GB, 전송량 1 GB',
-      '! 주의 api, web타임아웃 6.0회/GB, 전송량 500 MB',
+      '!! 위험 api, postgres재전송 13.0/GB, 전송량 1 GB',
+      '! 주의 api, web타임아웃 6.0/GB, 전송량 500 MB',
     ]);
     expect(screen.getByText('전송량이 적어 제외한 연결 1개')).toBeTruthy();
   });
@@ -114,7 +114,7 @@ describe('the connections to check', () => {
     list({}, null, 'en');
     expect(screen.getByRole('heading').textContent).toBe('Connections to check 2');
     expect(screen.getAllByRole('button')[0].textContent)
-      .toBe('!! Critical api, postgresRetransmissions 13.0 per GB, Traffic 1 GB');
+      .toBe('!! Critical api, postgresRetransmissions 13.0/GB, Traffic 1 GB');
   });
 });
 
@@ -127,8 +127,8 @@ describe('the detail of a card', () => {
     expect(root.textContent).toContain('checkout, demo');
     expect(root.textContent).toContain('!! 위험');
     expect(fact(root, '전송량')).toBe('2 GB');
-    expect(fact(root, '재전송')).toBe('26회, 13.0회/GB');
-    expect(fact(root, '타임아웃')).toBe('3회, 1.5회/GB');
+    expect(fact(root, '재전송')).toBe('26회, 13.0/GB');
+    expect(fact(root, '타임아웃')).toBe('3회, 1.5/GB');
     expect(fact(root, '내부 통신')).toBe('120 MB, 재전송 1회');
   });
 
@@ -156,7 +156,7 @@ describe('the detail of a card', () => {
     const sum = card(api.id, 'api', { name: 'checkout' }, { metrics: m(18e6, 2) });
     const root = detail({ kind: 'card', id: api.id }, {
       cards: new Map([sum, web, postgres].map((c) => [c.id, c])), links: quiet, statusOf: () => 'danger' });
-    expect(root.textContent).toContain('모든 통신을 합하면 기준을 넘습니다: 재전송 111.1회/GB');
+    expect(root.textContent).toContain('모든 통신을 합하면 기준을 넘습니다: 재전송 111.1/GB');
     cleanup();
     expect(detail({ kind: 'card', id: api.id }).textContent).not.toContain('모든 통신을 합하면');
   });
@@ -187,7 +187,7 @@ describe('the detail of a link', () => {
     const root = open();
     expect(within(root).getByRole('heading', { level: 2 }).textContent).toBe('api, postgres');
     expect(fact(root, '전송량')).toBe('1 GB');
-    expect(fact(root, '재전송')).toBe('13회, 13.0회/GB');
+    expect(fact(root, '재전송')).toBe('13회, 13.0/GB');
     expect(fact(root, '타임아웃')).toBe('0회');
     expect(fact(root, '범주')).toBe('AZ 내부');
     expect(fact(root, '포트')).toBe('5432, 5433');
@@ -242,7 +242,7 @@ it('fills the chat with a question and sends nothing', () => {
   fireEvent.click(within(detail({ kind: 'card', id: api.id }, {}, 'en')).getByRole('button', { name: 'Ask AI' }));
   window.removeEventListener(CHAT_ASK_EVENT, onAsk);
   expect(asked[0]).toContain('checkout/api, data/postgres');
-  expect(asked[0]).toContain('재전송 13.0회/GB, 전송량 1 GB');
+  expect(asked[0]).toContain('재전송 13.0/GB, 전송량 1 GB');
   expect(asked[0]).toContain('최근 24시간');
   expect(asked[1]).toContain('checkout/api');
   expect(fetchSpy).not.toHaveBeenCalled();
@@ -252,7 +252,7 @@ it('fills the chat with a question and sends nothing', () => {
 it('the legend names the thresholds in use, without a needless decimal', () => {
   render(<LanguageProvider initialLang="ko"><MapLegend metric="bytes" thresholds={{ ...thresholds, danger: 12.5 }} /></LanguageProvider>);
   expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-    '카드 값과 선 굵기: 전송량', '정상', '! 주의 5회/GB 이상', '!! 위험 12.5회/GB 이상']);
+    '카드 값과 선 굵기: 전송량', '정상', '! 주의 5.0/GB 이상', '!! 위험 12.5/GB 이상']);
 });
 
 describe('as a sheet on a narrow screen', () => {

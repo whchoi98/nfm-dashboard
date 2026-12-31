@@ -25,7 +25,7 @@ export const MapBoxNode = memo(function MapBoxNode({ data: { w, h, theme } }: No
 export const MapTitleNode = memo(function MapTitleNode({ data: { title, w, theme } }: NodeProps<TitleData>) {
   return (
     <p
-      className="truncate rounded px-1.5 text-xs font-semibold text-ink/70 dark:text-white/70"
+      className="truncate rounded px-1.5 text-xs font-semibold text-secondary"
       style={{ maxWidth: w - 2 * TITLE_AT.x, lineHeight: `${TITLE_H - 5}px`, backgroundColor: MAP_COLORS[theme].box }}
     >
       {title}

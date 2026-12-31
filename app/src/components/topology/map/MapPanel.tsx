@@ -8,13 +8,13 @@ import { Card } from '@/components/ui/Controls';
 import type { AnalyticsFilters } from '@/lib/analytics/filters';
 import { LINK_COLORS } from '@/lib/chart-tokens';
 import { askInChat } from '@/lib/chat-launcher';
-import { formatBytes, formatCount } from '@/lib/format';
+import { formatBytes, formatCount, formatRate } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useTheme } from '@/lib/theme/ThemeContext';
 import type { DestCategory } from '@/lib/types';
 import type { MapCard, MapMetrics } from '@/lib/topology-map/build';
 import { judge, type JudgedLink, type MapMetric, type MapStatus, type MapThresholds } from '@/lib/topology-map/view';
-import { boxName, cardName, isOtherVpc, linkSummary, memberKind, metricName, metricText, rateText, STATUS_MARK, type T } from './labels';
+import { boxName, cardName, isOtherVpc, linkSummary, memberKind, metricName, metricText, STATUS_MARK, type T } from './labels';
 import type { MapSelection } from './TopologyMapView';
 
 const MAX_ROWS = 20;
@@ -23,7 +23,6 @@ const METRICS: MapMetric[] = ['bytes', 'retransmissions', 'timeouts'];
 const SPARSE_CATEGORIES: DestCategory[] = ['AMAZON_S3', 'AMAZON_DYNAMODB', 'UNCLASSIFIED', 'INTER_REGION'];
 const SPARSE_CARDS = ['out:AMAZON_S3', 'out:AMAZON_DYNAMODB', 'out:unclassified', 'out:INTER_REGION'];
 
-const mutedCls = 'text-ink/60 dark:text-white/60';
 const rowCls = 'w-full rounded-lg px-2 text-left hover:bg-black/5 dark:hover:bg-white/10';
 const actionCls =
   'inline-flex min-h-9 items-center rounded-lg border border-black/10 px-3 text-xs font-medium hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10';
@@ -69,17 +68,17 @@ export function ProblemList({ problems, cards, selected, onSelect, className }: 
                     <Status status={link.status} />
                     {` ${nameOf(link.a)}, ${nameOf(link.b)}`}
                   </span>
-                  <span className={`block text-xs tabular-nums ${mutedCls}`}>{linkSummary(t, link)}</span>
+                  <span className="block text-xs tabular-nums text-muted">{linkSummary(t, link)}</span>
                 </button>
               </li>
             );
           })}
         </ul>
       ) : (
-        <p className={`text-[13px] ${mutedCls}`}>{t('topology.map.noProblems')}</p>
+        <p className="text-[13px] text-muted">{t('topology.map.noProblems')}</p>
       )}
       {problems.excluded > 0 ? (
-        <p className={`mt-2 text-xs ${mutedCls}`}>{t('topology.map.excluded', { n: problems.excluded })}</p>
+        <p className="mt-2 text-xs text-muted">{t('topology.map.excluded', { n: problems.excluded })}</p>
       ) : null}
     </Card>
   );
@@ -91,7 +90,7 @@ const isUnknown = (m: MapMetrics) => m.bytes === 0 && m.retransmissions + m.time
 function metricFact(t: T, metric: MapMetric, m: MapMetrics): string {
   if (metric === 'bytes') return isUnknown(m) ? t('topology.map.trafficUnknown') : formatBytes(m.bytes);
   const events = metricText(t, metric, m[metric]);
-  return m[metric] && m.bytes ? `${events}, ${rateText(t, m[metric] / (m.bytes / 1e9))}` : events;
+  return m[metric] && m.bytes ? `${events}, ${formatRate(m[metric] / (m.bytes / 1e9))}` : events;
 }
 
 /** What the traffic inside a card adds; null without any. */
@@ -107,7 +106,7 @@ function Facts({ facts }: { facts: [string, string | null][] }) {
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[13px]">
       {facts.map(([term, value]) => (value ? (
         <div key={term} className="contents">
-          <dt className={mutedCls}>{term}</dt>
+          <dt className="text-muted">{term}</dt>
           <dd className="text-right font-medium tabular-nums [overflow-wrap:anywhere]">{value}</dd>
         </div>
       ) : null))}
@@ -125,7 +124,7 @@ function Rows({ title, total, children }: { title: string; total: number; childr
       <h3 className="mb-1 text-[13px] font-semibold">{name}</h3>
       <ul className="-mx-2 text-xs">{children}</ul>
       {total > children.length ? (
-        <p className={`mt-1 text-xs ${mutedCls}`}>{t('topology.map.others', { n: formatCount(total - children.length) })}</p>
+        <p className="mt-1 text-xs text-muted">{t('topology.map.others', { n: formatCount(total - children.length) })}</p>
       ) : null}
     </section>
   );
@@ -208,7 +207,7 @@ export function MapDetail({
   }, thresholds);
   const totalReason = total && total.status !== 'ok' && total.worst && total.perGb !== null
     && !cardLinks.some((l) => l.status === status)
-    ? t('topology.map.overTotal', { value: `${metricName(t, total.worst)} ${rateText(t, total.perGb)}` })
+    ? t('topology.map.overTotal', { value: `${metricName(t, total.worst)} ${formatRate(total.perGb)}` })
     : null;
 
   const ask = () => {
@@ -226,11 +225,11 @@ export function MapDetail({
     <>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 ref={heading} tabIndex={-1} className="text-[15px] font-semibold leading-5 outline-none [overflow-wrap:anywhere]">
+          <h2 ref={heading} tabIndex={-1} className="ui-section-title outline-none [overflow-wrap:anywhere]">
             {name}
           </h2>
           {card ? (
-            <p className={`text-xs [overflow-wrap:anywhere] ${mutedCls}`}>
+            <p className="text-xs [overflow-wrap:anywhere] text-muted">
               {[boxName(t, card.box), card.box.cluster, isOtherVpc(card) ? card.name : null].filter(Boolean).join(', ')}
             </p>
           ) : null}
@@ -240,7 +239,7 @@ export function MapDetail({
           type="button"
           aria-label={t('common.close')}
           onClick={() => onSelect(null)}
-          className={`-mr-2 -mt-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 ${mutedCls}`}
+          className="-mr-2 -mt-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-black/5 dark:hover:bg-white/10"
         >
           <X size={16} strokeWidth={1.5} aria-hidden />
         </button>
@@ -251,7 +250,7 @@ export function MapDetail({
           {shown.map((c) => (
             <button key={c.id} type="button" onClick={go({ kind: 'card', id: c.id })} className={`${actionCls} justify-between gap-2 py-1 text-left`}>
               <span className="[overflow-wrap:anywhere]">{cardName(t, c)}</span>
-              <span className={`shrink-0 font-normal ${mutedCls}`}>{boxName(t, c.box)}</span>
+              <span className="shrink-0 font-normal text-muted">{boxName(t, c.box)}</span>
             </button>
           ))}
         </div>
@@ -263,7 +262,7 @@ export function MapDetail({
         <>
           <div className="text-[13px]">
             <Status status={status} />
-            {totalReason ? <p className={`text-xs ${mutedCls}`}>{totalReason}</p> : null}
+            {totalReason ? <p className="text-xs text-muted">{totalReason}</p> : null}
           </div>
           <Facts
             facts={[
@@ -273,7 +272,7 @@ export function MapDetail({
               [t('topology.map.ports'), link ? link.ports.join(', ') : null],
             ]}
           />
-          {isSparse ? <p className={`text-xs ${mutedCls}`}>{t('topology.map.sparse')}</p> : null}
+          {isSparse ? <p className="text-xs text-muted">{t('topology.map.sparse')}</p> : null}
         </>
       )}
 
@@ -302,7 +301,7 @@ export function MapDetail({
                     <Status status={l.status} short />
                     <span className="min-w-0 [overflow-wrap:anywhere]">
                       <span className="font-medium">{cardName(t, peer)}</span>{' '}
-                      <span className={mutedCls}>{boxName(t, peer.box)}</span>
+                      <span className="text-muted">{boxName(t, peer.box)}</span>
                     </span>
                     <span className="ml-auto shrink-0 tabular-nums">
                       {metric === 'bytes' ? metricFact(t, 'bytes', l.metrics) : metricText(t, metric, l.metrics[metric])}
@@ -329,7 +328,7 @@ export function MapDetail({
   if (!sheet) {
     return (
       // relative: the words for screen readers are placed absolutely and must scroll with it.
-      <section data-testid="map-detail" aria-label={name} className={`ui-hairline relative flex flex-col gap-3 rounded-card bg-surface p-4 dark:bg-white/5 ${className}`}>
+      <section data-testid="map-detail" aria-label={name} className={`ui-card relative flex flex-col gap-3 ${className}`}>
         {body}
       </section>
     );

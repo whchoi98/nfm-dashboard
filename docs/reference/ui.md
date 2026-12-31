@@ -48,7 +48,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 - Spacing on a 4px grid, 16px between cards.
 - Loading, empty and failed say so in their own words at the same height (`LensState`, 128px), so that a card does not jump.
 
-**Dates and numbers** are written by `app/src/lib/format.ts` only; `ui-rules.test.ts` fails on `toLocale…` and `Intl` anywhere else (the topology is not checked yet). They follow the language of the app, times are in the browser's time zone, and a missing or broken value is a dash.
+**Dates and numbers** are written by `app/src/lib/format.ts` only; `ui-rules.test.ts` fails on `toLocale…` and `Intl` anywhere else. They follow the language of the app, times are in the browser's time zone, and a missing or broken value is a dash.
 
 | Function | Korean | English |
 |---|---|---|
@@ -62,7 +62,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 - `t()` adds the thousands separators to a parameter that is a number, so pass the number itself. Text parameters stay as they are.
 - Time charts of a cost use `formatUsdExact`, because every tick below one cent would read the same.
 - `zone: true` is for reports and saved chats, which are read in other places. CSV files keep raw numbers.
-- The server does not know the time zone of the browser. Show a date only with data that the browser fetched, or after mount (`app/src/lib/i18n/server-render.test.tsx` checks all pages except the topology).
+- The server does not know the time zone of the browser. Show a date only with data that the browser fetched, or after mount (`app/src/lib/i18n/server-render.test.tsx` checks all pages).
 
 ### 4. Key Decisions
 - `ztd-charts` is used where one accent color is enough; category-colored and multi-series charts stay on Recharts and custom SVG (ADR-011).
@@ -125,7 +125,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 - 간격은 4px 격자에 맞추고 카드 사이는 16px로 한다.
 - 로딩, 데이터 없음, 실패는 같은 높이(`LensState`, 128px)에서 각자의 문구로 알리므로 카드의 크기가 바뀌지 않는다.
 
-**날짜와 숫자**는 `app/src/lib/format.ts`에서만 만든다. 다른 곳에서 `toLocale…`이나 `Intl`을 쓰면 `ui-rules.test.ts`가 실패한다(토폴로지는 아직 검사하지 않는다). 언어는 앱에서 선택한 언어를, 시간대는 브라우저를 따르고 값이 없거나 잘못되었으면 대시로 표시한다.
+**날짜와 숫자**는 `app/src/lib/format.ts`에서만 만든다. 다른 곳에서 `toLocale…`이나 `Intl`을 쓰면 `ui-rules.test.ts`가 실패한다. 언어는 앱에서 선택한 언어를, 시간대는 브라우저를 따르고 값이 없거나 잘못되었으면 대시로 표시한다.
 
 | 함수 | 한국어 | 영어 |
 |---|---|---|
@@ -139,7 +139,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 - `t()`는 숫자로 받은 인자에 천 단위 구분을 붙이므로 숫자를 그대로 넘긴다. 글자로 넘긴 인자는 바꾸지 않는다.
 - 비용의 시간 차트는 `formatUsdExact`를 쓴다. `formatUsd`를 쓰면 0.01달러보다 작은 눈금이 모두 같은 글자가 된다.
 - `zone: true`는 다른 곳에서도 읽는 리포트와 저장한 대화에 쓴다. CSV 파일의 숫자는 원래 값 그대로 둔다.
-- 서버는 브라우저의 시간대를 모른다. 날짜는 브라우저가 받아 온 데이터와 함께, 또는 마운트한 다음에만 표시한다(`app/src/lib/i18n/server-render.test.tsx`가 토폴로지를 뺀 모든 화면을 검사한다).
+- 서버는 브라우저의 시간대를 모른다. 날짜는 브라우저가 받아 온 데이터와 함께, 또는 마운트한 다음에만 표시한다(`app/src/lib/i18n/server-render.test.tsx`가 모든 화면을 검사한다).
 
 ### 4. 주요 결정
 - 강조색 하나로 충분한 곳에 `ztd-charts`를 쓰고 범주 색을 쓰는 차트와 여러 계열 차트는 Recharts와 커스텀 SVG를 유지한다(ADR-011).

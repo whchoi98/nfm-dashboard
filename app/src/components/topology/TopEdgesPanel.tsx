@@ -36,9 +36,9 @@ export default function TopEdgesPanel({
 
   return (
     <div data-testid="top-edges-panel" className="w-full">
-      <h3 className="mb-2 text-sm font-semibold text-ink dark:text-white">{t('topology.topEdges')}</h3>
+      <h2 className="ui-section-title mb-2">{t('topology.topEdges')}</h2>
       {edges.length === 0 ? (
-        <div className="flex h-24 items-center justify-center text-sm text-ink/50 dark:text-white/50">
+        <div className="flex h-24 items-center justify-center text-sm text-muted">
           {t('topology.noEdges')}
         </div>
       ) : (
@@ -50,7 +50,7 @@ export default function TopEdgesPanel({
                 onClick={() => onEdgeSelect?.(e.id)}
                 className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
               >
-                <span className="w-5 shrink-0 text-right tabular-nums text-ink/40 dark:text-white/40">
+                <span className="w-5 shrink-0 text-right tabular-nums text-muted">
                   {i + 1}
                 </span>
                 <span className="flex min-w-0 flex-1 items-center gap-1">
@@ -60,7 +60,7 @@ export default function TopEdgesPanel({
                   >
                     {labelOf(e.source)}
                   </span>
-                  <ArrowRight size={12} className="shrink-0 text-ink/40 dark:text-white/40" aria-hidden />
+                  <ArrowRight size={12} className="shrink-0 text-muted" aria-hidden />
                   <span
                     className="truncate font-medium text-ink dark:text-white"
                     title={labelOf(e.target)}

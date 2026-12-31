@@ -252,7 +252,7 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
     moved.current = true;
     change();
   };
-  const buttonCls = 'flex h-8 items-center justify-center rounded-lg px-2 text-xs font-medium text-ink/70 hover:bg-black/5 dark:text-white/70 dark:hover:bg-white/10';
+  const buttonCls = 'flex h-8 items-center justify-center rounded-lg px-2 text-xs font-medium text-secondary hover:bg-black/5 dark:hover:bg-white/10';
 
   return (
     <div

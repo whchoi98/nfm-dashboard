@@ -6,6 +6,7 @@ import { ResetFiltersButton } from '@/components/analytics/FilterBar';
 import { NumberInput, Select } from '@/components/ui/Controls';
 import { TIME_RANGES, type AnalyticsFilters, type TimeRange } from '@/lib/analytics/filters';
 import { CATEGORY_ORDER, LINK_COLORS } from '@/lib/chart-tokens';
+import { formatRate } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useTheme } from '@/lib/theme/ThemeContext';
 import type { MapFilter, MapMetric, MapThresholds } from '@/lib/topology-map/view';
@@ -17,7 +18,7 @@ const VIEWS: MapFilter[] = ['problems', 'main', 'all'];
 export const switchCls = (active: boolean) => `h-full rounded-md px-3 text-xs font-medium tabular-nums ${
   active
     ? 'bg-ink text-white dark:bg-white dark:text-ink'
-    : 'text-ink/70 hover:bg-black/5 dark:text-white/70 dark:hover:bg-white/10'
+    : 'text-secondary hover:bg-black/5 dark:hover:bg-white/10'
 }`;
 export const switchGroupCls =
   'flex h-9 items-center gap-0.5 rounded-lg border border-black/10 bg-white p-0.5 dark:border-white/15 dark:bg-ink';
@@ -85,7 +86,7 @@ export default function MapToolbar({
           }}
           className="flex items-end gap-1"
         >
-          <label className="flex flex-col gap-1 text-[11px] font-medium text-ink/60 dark:text-white/60">
+          <label className="flex flex-col gap-1 text-xs font-medium text-muted">
             {t('topology.map.search')}
             <input
               type="text"
@@ -130,7 +131,7 @@ export default function MapToolbar({
             options={[all, ...CATEGORY_ORDER.map((c) => ({ value: c, label: t(`category.${c}`) }))]}
           />
           <fieldset className="flex items-end gap-2">
-            <legend className="mb-1 text-[11px] font-medium text-ink/60 dark:text-white/60">{t('topology.map.thresholds')}</legend>
+            <legend className="mb-1 text-xs font-medium text-muted">{t('topology.map.thresholds')}</legend>
             {(['warn', 'danger'] as const).map((k) => (
               <NumberInput key={k} label={t(`graph.status.${k}`)} value={rates[k]} onChange={(v) => setRates({ ...rates, [k]: v })} />
             ))}
@@ -146,7 +147,7 @@ export function MapLegend({ metric, thresholds }: { metric: MapMetric; threshold
   const { t } = useLanguage();
   const { theme } = useTheme();
   return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink/70 dark:text-white/70">
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary">
       <li>{t('topology.map.legendWidth', { metric: metricName(t, metric) })}</li>
       {(['ok', 'warn', 'danger'] as const).map((status) => (
         <li key={status} className="flex items-center gap-1.5">
@@ -154,7 +155,7 @@ export function MapLegend({ metric, thresholds }: { metric: MapMetric; threshold
           {status === 'ok' ? t('graph.status.ok') : (
             <span>
               <b aria-hidden style={{ color: LINK_COLORS[theme][status] }}>{STATUS_MARK[status]}</b>
-              {` ${t('topology.map.legendFrom', { status: t(`graph.status.${status}`), rate: t('topology.map.perGb', { n: thresholds[status] }) })}`}
+              {` ${t('topology.map.legendFrom', { status: t(`graph.status.${status}`), rate: formatRate(thresholds[status]) })}`}
             </span>
           )}
         </li>

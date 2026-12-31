@@ -15,6 +15,7 @@ import { RETRANS_RATE_DANGER, RETRANS_RATE_WARN } from '@/lib/analytics/aggregat
 import { CATEGORY_ORDER, STATUS } from '@/lib/chart-tokens';
 import { formatMetricValue } from '@/lib/format';
 import AdjacencyMatrix from '@/components/topology/AdjacencyMatrix';
+import { switchCls, switchGroupCls } from '@/components/topology/map/MapToolbar';
 import TopEdgesPanel from '@/components/topology/TopEdgesPanel';
 import HopPath from '@/components/HopPath';
 import { CategoryChip } from '@/components/FlowTable';
@@ -78,44 +79,44 @@ function EdgeHopPanel({
       className="fixed inset-x-0 bottom-0 z-[60] max-h-[70vh] overflow-y-auto rounded-t-card border border-black/5 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-lg md:inset-x-auto md:bottom-4 md:right-4 md:top-4 md:max-h-none md:w-[26rem] md:rounded-card md:pb-5 dark:border-white/10 dark:bg-ink"
     >
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">{t('topology.edgeDetail')}</h2>
+        <h2 className="ui-section-title">{t('topology.edgeDetail')}</h2>
         <button
           type="button"
           onClick={onClose}
           aria-label={t('common.close')}
-          className="flex h-8 w-8 items-center justify-center rounded-card text-ink/60 hover:bg-surface dark:text-white/60 dark:hover:bg-white/10"
+          className="flex h-8 w-8 items-center justify-center rounded-card text-muted hover:bg-surface dark:hover:bg-white/10"
         >
           <X size={16} strokeWidth={1.5} aria-hidden />
         </button>
       </div>
       <div className="mb-3 flex items-center gap-2 text-sm font-medium">
         <span className="truncate" title={labelOf(edge.source)}>{labelOf(edge.source)}</span>
-        <ArrowRight size={14} strokeWidth={1.5} className="shrink-0 text-ink/40 dark:text-white/40" aria-hidden />
+        <ArrowRight size={14} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
         <span className="truncate" title={labelOf(edge.target)}>{labelOf(edge.target)}</span>
       </div>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
         <CategoryChip category={edge.category} />
         {edge.targetPort != null ? (
-          <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-ink/70 dark:bg-white/10 dark:text-white/70">
+          <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-medium text-secondary dark:bg-white/10">
             :{edge.targetPort}
           </span>
         ) : null}
       </div>
       <div className="mb-4 rounded-card bg-surface p-3 dark:bg-white/5">
         {error ? (
-          <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p>
+          <p className="text-sm text-muted">{t('common.error')}</p>
         ) : loading && !data ? (
-          <p className="text-sm text-ink/40 dark:text-white/40">{t('common.loading')}</p>
+          <p className="text-sm text-muted">{t('common.loading')}</p>
         ) : data?.latest ? (
           <HopPath edge={data.latest} />
         ) : (
-          <p className="text-sm text-ink/40 dark:text-white/40">{t('paths.noData')}</p>
+          <p className="text-sm text-muted">{t('paths.noData')}</p>
         )}
       </div>
       <dl className="flex flex-col gap-2">
         {METRICS.map((m) => (
           <div key={m} className="flex items-center justify-between gap-2 rounded-card bg-surface px-3 py-2 dark:bg-white/5">
-            <dt className="text-xs text-ink/60 dark:text-white/60">{t(`metric.${m}`)}</dt>
+            <dt className="text-xs text-muted">{t(`metric.${m}`)}</dt>
             <dd className="text-sm font-semibold tabular-nums">
               {edge.metrics[m] != null ? formatMetricValue(m, edge.metrics[m]!) : '—'}
             </dd>
@@ -208,7 +209,7 @@ export default function MatrixView() {
           role="group"
           aria-label={t('topology.matrixMode')}
           data-testid="topology-matrix-mode"
-          className="flex h-9 items-center gap-0.5 rounded-lg border border-black/10 bg-white p-0.5 dark:border-white/15 dark:bg-ink"
+          className={switchGroupCls}
         >
           {MATRIX_MODES.map((m) => (
             <button
@@ -217,11 +218,7 @@ export default function MatrixView() {
               aria-pressed={matrixMode === m}
               onClick={() => setMatrixMode(m)}
               data-testid={`topology-matrix-mode-${m}`}
-              className={`h-full rounded-md px-3 text-xs font-medium ${
-                matrixMode === m
-                  ? 'bg-ink text-white dark:bg-white dark:text-ink'
-                  : 'text-ink/60 hover:bg-black/5 dark:text-white/60 dark:hover:bg-white/10'
-              }`}
+              className={switchCls(matrixMode === m)}
             >
               {m === 'metric' ? t('topology.matrixModeMetric') : t('topology.matrixModeHealth')}
             </button>
@@ -229,18 +226,19 @@ export default function MatrixView() {
         </div>
         {matrixMode === 'health' ? (
           <Select
-            label={t('topology.healthLevel')}
+            label={t('topology.level')}
             value={healthLevel}
             onChange={(v) => setHealthLevel(v as HealthLevel)}
             options={HEALTH_LEVELS.map((l) => ({ value: l.value, label: t(l.labelKey) }))}
           />
-        ) : null}
-        <Select
-          label={t('topology.level')}
-          value={level}
-          onChange={(v) => setLevel(v as TierLevel)}
-          options={LEVELS.map((l) => ({ value: l.value, label: t(l.labelKey) }))}
-        />
+        ) : (
+          <Select
+            label={t('topology.level')}
+            value={level}
+            onChange={(v) => setLevel(v as TierLevel)}
+            options={LEVELS.map((l) => ({ value: l.value, label: t(l.labelKey) }))}
+          />
+        )}
         <Select
           label={t('topology.metric')}
           value={metric}
@@ -266,11 +264,11 @@ export default function MatrixView() {
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
         <Card className="min-w-0">
           {error ? (
-            <div className="flex h-96 items-center justify-center text-sm text-ink/40 dark:text-white/40">
+            <div className="flex h-96 items-center justify-center text-sm text-muted">
               {t('common.error')}
             </div>
           ) : loading && !data ? (
-            <div className="flex h-96 items-center justify-center text-sm text-ink/40 dark:text-white/40">
+            <div className="flex h-96 items-center justify-center text-sm text-muted">
               {t('common.loading')}
             </div>
           ) : topology ? (
@@ -278,7 +276,7 @@ export default function MatrixView() {
               {matrixMode === 'health' ? (
                 <div
                   data-testid="matrix-health-legend"
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink/60 dark:text-white/60"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted"
                   title={t('topology.healthLegendTitle', { warn: RETRANS_RATE_WARN, danger: RETRANS_RATE_DANGER })}
                 >
                   <span className="font-medium">{t('graph.legendHealth')}</span>
@@ -301,7 +299,7 @@ export default function MatrixView() {
               />
             </div>
           ) : (
-            <div className="flex h-96 items-center justify-center text-sm text-ink/40 dark:text-white/40">
+            <div className="flex h-96 items-center justify-center text-sm text-muted">
               {t('topology.empty')}
             </div>
           )}
@@ -310,7 +308,7 @@ export default function MatrixView() {
           {topology ? (
             <TopEdgesPanel topology={topology} metric={metric} onEdgeSelect={selectEdgeId} />
           ) : (
-            <p className="text-sm text-ink/40 dark:text-white/40">{t('common.loading')}</p>
+            <p className="text-sm text-muted">{t('common.loading')}</p>
           )}
         </Card>
       </div>

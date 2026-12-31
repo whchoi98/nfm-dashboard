@@ -1,6 +1,6 @@
 // app/src/lib/topology.test.ts
 import { it, expect } from 'vitest';
-import { resourceKindOf, endpointKind, buildHops, buildTiers, buildMatrix, rankEdges, resolveEdge, filterTopology } from './topology';
+import { resourceKindOf, endpointKind, buildHops, buildMatrix, rankEdges, resolveEdge, filterTopology } from './topology';
 import type { FlowEdge, TopologySnapshot } from './types';
 
 it('resourceKindOf maps component types', () => {
@@ -22,17 +22,28 @@ it('buildHops chains endpoint→traversed→endpoint', () => {
   expect(hops.map(h=>h.kind)).toEqual(['pod','tgw','instance']);
   expect(hops[0].label).toBe('shop/api-1'); expect(hops[1].id).toBe('tgw-1'); expect(hops[2].label).toBe('i-2');
 });
-it('buildTiers aggregates to namespace + drops self-links', () => {
-  const topo: TopologySnapshot = { generatedAt:'', nodes:[
-    { id:'pod:shop/api', kind:'pod', label:'api', namespace:'shop' },
-    { id:'pod:shop/db', kind:'pod', label:'db', namespace:'shop' },
-    { id:'pod:mon/g', kind:'pod', label:'g', namespace:'mon' } ], edges:[
-    { id:'e1', source:'pod:shop/api', target:'pod:mon/g', metrics:{ DATA_TRANSFERRED:100 }, category:'INTER_AZ' },
-    { id:'e2', source:'pod:shop/api', target:'pod:shop/db', metrics:{ DATA_TRANSFERRED:50 }, category:'INTRA_AZ' } ] };
-  const { nodes, links } = buildTiers(topo, 'namespace');
-  expect(nodes.map(n=>n.id).sort()).toEqual(['mon','shop']);
-  expect(links).toHaveLength(1);            // shop↔mon; shop↔shop self-link dropped
-  expect(links[0].bytes).toBe(100);
+it.each([
+  ['cluster', ['eks-a', '—'], ['eks-a', 'i-1']],
+  ['namespace', ['shop', 'lost'], ['mon', 'shop', 'i-1']],
+  ['service', ['shop/api', 'lost'], ['mon/grafana', 'shop/api', 'i-1']],
+  ['pod', ['shop/api-7d9f8b6c5d-x2k4p', 'lost'],
+    ['mon/grafana-5c6d7b8f9b-zx9cv', 'shop/api-7d9f8b6c5d-q9w8r', 'i-1']],
+] as const)('buildMatrix rolls the Pods up to the %s and names everything as people do', (level, rows, cols) => {
+  const topo: TopologySnapshot = { generatedAt: '', nodes: [
+    { id: 'pod:shop/api-1', kind: 'pod', label: 'api-7d9f8b6c5d-x2k4p', namespace: 'shop', cluster: 'eks-a' },
+    { id: 'pod:shop/api-2', kind: 'pod', label: 'api-7d9f8b6c5d-q9w8r', namespace: 'shop', cluster: 'eks-a' },
+    { id: 'pod:mon/grafana', kind: 'pod', label: 'grafana-5c6d7b8f9b-zx9cv', namespace: 'mon', cluster: 'eks-a' },
+    { id: 'pod:_/lost', kind: 'pod', label: 'lost' },
+    { id: 'i:i-1', kind: 'node', label: 'i-1' },
+  ], edges: [
+    { id: 'e1', source: 'pod:shop/api-1', target: 'pod:mon/grafana', metrics: { DATA_TRANSFERRED: 100 }, category: 'INTER_AZ' },
+    { id: 'e2', source: 'pod:shop/api-1', target: 'pod:shop/api-2', metrics: { DATA_TRANSFERRED: 50 }, category: 'INTRA_AZ' },
+    { id: 'e3', source: 'pod:_/lost', target: 'i:i-1', metrics: { DATA_TRANSFERRED: 7 }, category: 'INTRA_AZ' },
+  ] };
+  const matrix = buildMatrix(topo, 'DATA_TRANSFERRED', level);
+  expect(matrix.rows).toEqual(rows);
+  expect(matrix.cols).toEqual(cols);
+  expect(matrix.cells.reduce((sum, c) => sum + c.value, 0)).toBe(157);
 });
 it('rankEdges desc by metric', () => {
   const topo = { generatedAt:'', nodes:[], edges:[

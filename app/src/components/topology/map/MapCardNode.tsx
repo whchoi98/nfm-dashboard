@@ -57,14 +57,14 @@ function MapCardNode({ data }: NodeProps<CardData>) {
           <span
             key={i}
             className={`block whitespace-nowrap text-[13px] leading-[15px] ${
-              data.quiet ? 'text-ink/70 dark:text-white/70' : 'font-semibold'
+              data.quiet ? 'text-secondary' : 'font-semibold'
             }`}
           >
             {line}
           </span>
         ))}
         <span className="flex w-full items-baseline justify-between gap-1 text-xs leading-[14px]">
-          <span className="truncate tabular-nums text-ink/70 dark:text-white/70">{data.detail}</span>
+          <span className="truncate tabular-nums text-secondary">{data.detail}</span>
           {mark ? (
             <span aria-hidden className="font-bold" style={{ color: LINK_COLORS[theme][status] }}>{mark}</span>
           ) : null}
