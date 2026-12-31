@@ -122,10 +122,8 @@ export function applyFlowFilters(
   return out;
 }
 
-/** Share [0..1] of the expected time parts (distinct buckets) that a window holds. */
-export function windowCoverage(flows: FlowEdge[], expected: number): number {
-  return new Set(flows.map((f) => f.bucket)).size / expected;
-}
+/** Number of time parts (distinct buckets) that a window holds. */
+const partsIn = (flows: FlowEdge[]): number => new Set(flows.map((f) => f.bucket)).size;
 
 /**
  * Whether a window pair of `buckets` 5-minute buckets can be compared: a window
@@ -134,19 +132,18 @@ export function windowCoverage(flows: FlowEdge[], expected: number): number {
  * Up to GRAIN_SWITCH_BUCKETS the current window may also lack one bucket at any
  * length: the newest one is still being collected for the first minutes of every
  * cycle, which in a short window is more than 0.2 of it. Over that the parts are
- * closed hours, so there is no such allowance. Pass the unfiltered windows: a
- * quiet namespace is not a gap.
+ * closed hours, so there is no such allowance.
  */
-export function comparable(
-  pair: { current: FlowEdge[]; prior: FlowEdge[] },
-  buckets: number,
-): boolean {
+export function enoughParts(current: number, prior: number, buckets: number): boolean {
   const hourly = buckets > GRAIN_SWITCH_BUCKETS;
   const expected = hourly ? Math.round(buckets / 12) : buckets;
-  const current = windowCoverage(pair.current, expected);
   const needed = hourly ? 0.8 : Math.min(0.8, (expected - 1) / expected);
-  return current > 0 && current >= needed && windowCoverage(pair.prior, expected) >= 0.8;
+  return current > 0 && current / expected >= needed && prior / expected >= 0.8;
 }
+
+/** The same for the windows themselves. Pass them unfiltered: a quiet namespace is not a gap. */
+export const comparable = (pair: { current: FlowEdge[]; prior: FlowEdge[] }, buckets: number): boolean =>
+  enoughParts(partsIn(pair.current), partsIn(pair.prior), buckets);
 
 /** Query string for /api/analytics/* lens routes derived from the hub filters. */
 export function lensQuery(filters: AnalyticsFilters): string {

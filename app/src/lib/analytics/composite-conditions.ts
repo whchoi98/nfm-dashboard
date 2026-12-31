@@ -34,9 +34,11 @@ export const VOLUME_DROP_PCT = -50;
  *  2) a >= 50% window-over-window drop in DATA_TRANSFERRED (movers lens)
  * Both lenses attribute bilaterally (each flow counts toward both endpoint
  * entities), so a single noisy edge can flag both sides — expected, mirrors
- * ratePer/moversLens themselves. Rows sorted by label.
+ * ratePer/moversLens themselves. `skip`: names that must not be compared (comparison.ts). Rows sorted by label.
  */
-export function compositeConditions(current: FlowEdge[], prior: FlowEdge[], volumeOf?: VolumeOf): CompositeRow[] {
+export function compositeConditions(
+  current: FlowEdge[], prior: FlowEdge[], volumeOf?: VolumeOf, skip?: (label: string) => boolean,
+): CompositeRow[] {
   // Condition 1: high retransmission rate per service entity.
   const retrans = new Map<string, number>();
   for (const r of ratePer(current, 'service')) retrans.set(r.key, judgedRate(r.retransmissions, r.bytes));
@@ -51,7 +53,7 @@ export function compositeConditions(current: FlowEdge[], prior: FlowEdge[], volu
   // deltaPct <= VOLUME_DROP_PCT filter below plus the retransmission rate
   // control noise — not the mover ranking.
   const drop = new Map<string, Mover>();
-  for (const m of moversLens(current, prior, { topN: Number.MAX_SAFE_INTEGER }).dataTransferred) {
+  for (const m of moversLens(current, prior, { topN: Number.MAX_SAFE_INTEGER, accept: (key) => !skip?.(key) }).dataTransferred) {
     if (m.deltaPct != null && m.deltaPct <= VOLUME_DROP_PCT) drop.set(m.key, m);
   }
 

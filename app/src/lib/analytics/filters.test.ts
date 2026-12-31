@@ -11,7 +11,6 @@ import {
   parseFilters,
   parseLensParams,
   comparable,
-  windowCoverage,
   rangeToBuckets,
   TIME_RANGES,
 } from './filters';
@@ -131,13 +130,13 @@ describe('applyFlowFilters', () => {
   });
 });
 
-describe('windowCoverage and comparable', () => {
+describe('comparable', () => {
   const hour = (h: number) => `2026-07-10T${String(h).padStart(2, '0')}:00:00Z`;
   const parts = (n: number) => Array.from({ length: n }, (_, i) => flow({ bucket: hour(i) }));
 
-  it('is the share of the expected parts that hold a flow; duplicates count once', () => {
-    expect(windowCoverage([...parts(2), flow({ bucket: hour(0), edgeHash: 'other' })], 4)).toBe(0.5);
-    expect(windowCoverage([], 24)).toBe(0);
+  it('counts parts and not flows', () => {
+    const twice = [...parts(9), ...parts(9).map((f) => ({ ...f, edgeHash: 'other' }))];
+    expect(comparable({ current: twice, prior: twice }, 12)).toBe(false);
   });
 
   const pair = (current: number, prior: number) => ({ current: parts(current), prior: parts(prior) });

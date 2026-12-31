@@ -4,6 +4,7 @@ import { edgeKey, entityKey } from '../analytics/aggregate';
 import { DEFAULT_SIGMA } from '../analytics/anomalies';
 import { attentionItems, refsByLabel, type AttentionItem } from '../analytics/attention';
 import { entityRef } from '../analytics/entity-ranking';
+import { notComparable } from '../analytics/comparison';
 import { comparable } from '../analytics/filters';
 import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '../analytics/reliability';
 import type { EndpointInfo, FlowEdge } from '../types';
@@ -155,7 +156,7 @@ export function observe(pair: { current: FlowEdge[]; prior: FlowEdge[] }, at: st
   const { current } = pair;
   const compared = comparable(pair, HOUR_BUCKETS);
   const prior = compared ? pair.prior : [];
-  const items = attentionItems(current, prior, OPTS);
+  const items = attentionItems(current, prior, { ...OPTS, skip: notComparable(pair, HOUR_BUCKETS) });
   // The same names as in the list: an address is its instance as soon as one flow says so.
   const refs = refsByLabel([...current, ...prior]);
   const keyOf: KeyOf = (e) => refs.get(entityKey(e, 'service'))?.key;

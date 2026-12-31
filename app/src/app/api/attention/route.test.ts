@@ -68,7 +68,7 @@ it.each([
 
 it('says that an empty current window was not observed', async () => {
   read.mockResolvedValue({ current: [], prior: window_(totals) });
-  expect((await get()).body).toEqual({ items: [], observed: false, compared: false });
+  expect((await get()).body).toEqual({ items: [], observed: false, compared: false, notCompared: [] });
 });
 
 it('answers 500 without detail when the flow read fails', async () => {

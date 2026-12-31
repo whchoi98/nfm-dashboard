@@ -1,6 +1,7 @@
 import { cachedLens, getFlowsWindowPair, GRAIN_SWITCH_BUCKETS, lensCacheKey } from '@/lib/ddb';
 import { applyFlowFilters, comparable, parseLensParams, positiveParam } from '@/lib/analytics/filters';
 import { DEFAULT_SIGMA, detectAnomalies } from '@/lib/analytics/anomalies';
+import { notComparable } from '@/lib/analytics/comparison';
 import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '@/lib/analytics/reliability';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,7 @@ export async function GET(req: Request) {
       const anomalies = detectAnomalies(
         applyFlowFilters(current, { namespace, category }),
         compared ? applyFlowFilters(prior, { namespace, category }) : [],
-        opts,
+        { ...opts, skip: notComparable({ current, prior }, buckets) },
       );
       return compared ? { anomalies } : { anomalies, insufficientPrior: true as const };
     });

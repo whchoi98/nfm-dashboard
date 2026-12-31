@@ -142,7 +142,7 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Ano
       changePct: a.kind === 'spike' ? ((a.value - a.baseline) / a.baseline) * 100 : null,
     });
   }
-  for (const row of compositeConditions(current, prior, volumeOf)) {
+  for (const row of compositeConditions(current, prior, volumeOf, opts.skip)) {
     add(busy(row.key), {
       kind: 'composite', metric: null, severity: row.severity,
       value: row.retransRate, baseline: RETRANS_RATE_DANGER, changePct: row.volumeDeltaPct,
@@ -156,9 +156,11 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Ano
     const instance = (e: EndpointInfo) =>
       e.instanceId ? entityRef({ instanceId: e.instanceId }).key : undefined;
     const now = bytesByRef(current, (e) => [own(e), instance(e), ...carried(e)]);
+    const skipped = new Set([...refs].filter(([label]) => opts.skip?.(label)).map(([, ref]) => ref.key));
     for (const ref of new Map([...refs.values()].map((r) => [r.key, r])).values()) {
       // Pod names change on a rollout and IPs are reused, so their absence says nothing.
       if (ref.kind !== 'service' && ref.kind !== 'instance') continue;
+      if (skipped.has(ref.key)) continue;
       const baseline = before.get(ref.key) ?? 0;
       if (baseline < MISSING_MIN_BYTES || (now.get(ref.key) ?? 0) > 0) continue;
       add(ref, { kind: 'missing', metric: 'DATA_TRANSFERRED', severity: 'warn', value: 0, baseline, changePct: -100 });

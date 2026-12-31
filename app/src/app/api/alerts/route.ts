@@ -2,6 +2,7 @@ import { readAlarms } from '@/lib/cw-alarms';
 import { getNfmMetrics } from '@/lib/cw-metrics';
 import { getCollectionHistory, getFlowsWindow, getFlowsWindowPair } from '@/lib/ddb';
 import { reliabilityLens } from '@/lib/analytics/reliability';
+import { notComparable } from '@/lib/analytics/comparison';
 import { moversLens } from '@/lib/analytics/movers';
 import { comparable } from '@/lib/analytics/filters';
 import { compositeConditions } from '@/lib/analytics/composite-conditions';
@@ -45,7 +46,8 @@ export async function GET() {
 
     // A partial window reports spikes that did not happen.
     const compared = comparable(pair, PAIR_BUCKETS);
-    const movers = compared ? moversLens(pair.current, pair.prior) : moversLens([], []);
+    const skip = notComparable(pair, PAIR_BUCKETS);
+    const movers = compared ? moversLens(pair.current, pair.prior, { accept: (key) => !skip(key) }) : moversLens([], []);
     const events = deriveEvents({
       nhiByMonitor,
       breaches: reliabilityLens(flows).breaches,
@@ -57,7 +59,7 @@ export async function GET() {
       })),
       movers: [...movers.retransmissions, ...movers.timeouts],
     });
-    const composite = compared ? compositeConditions(pair.current, pair.prior) : [];
+    const composite = compared ? compositeConditions(pair.current, pair.prior, undefined, skip) : [];
 
     const unavailable = [...(alarmsOk ? [] : ['alarms']), ...(metricsOk ? [] : ['metrics'])];
 

@@ -91,6 +91,8 @@ export interface AnomalyOpts {
   timeoutThreshold: number;
   /** Spike sensitivity: flag when current > sigma × prior. */
   sigma: number;
+  /** Names whose two windows must not be compared (comparison.ts); their rates are still judged. */
+  skip?: (label: string) => boolean;
 }
 
 const SPIKE_METRICS: MetricName[] = ['DATA_TRANSFERRED', 'RETRANSMISSIONS', 'TIMEOUTS'];
@@ -154,7 +156,7 @@ export function detectAnomalies(
     const minDelta = SPIKE_MIN_DELTA[metric] ?? 0;
     for (const [key, value] of sumsByEntity(current, metric)) {
       const baseline = pri.get(key) ?? 0;
-      if (baseline <= 0 || value <= opts.sigma * baseline) continue;
+      if (baseline <= 0 || value <= opts.sigma * baseline || opts.skip?.(key)) continue;
       if (value - baseline < minDelta) continue; // absolute floor — see SPIKE_MIN_DELTA
       anomalies.push({
         key, label: nameOf(key), kind: 'spike', metric,

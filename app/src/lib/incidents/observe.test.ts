@@ -105,6 +105,14 @@ describe('observe', () => {
   });
 });
 
+it('does not compare a cluster whose monitor has just started', () => {
+  const at = (name: string) => [svc('cart', { cluster: name }), svc('redis', { cluster: name })] as const;
+  const of2 = (name: string, from: number) => traffic(...at(name), from, { monitor: `nfm-eks-${name}`, edgeHash: 'same' });
+  const s = seen([...of2('one', 0), ...of2('one', -12), ...of2('two', 0), ...of2('two', -12).slice(-3)], []);
+  expect(s.compared).toBe(true);
+  expect(s.observations).toEqual([]);
+});
+
 describe('figures', () => {
   const pods = Array.from({ length: 7 }, (_, i) => svc('cart', { podName: `cart-${i}`, instanceId: i < 5 ? 'i-1' : 'i-3', az: 'az-a', vpcId: 'vpc-1' }));
   const others = [svc('mail', { instanceId: 'i-1', az: 'az-a' }), svc('shop', { instanceId: 'i-1', az: 'az-a' })];
