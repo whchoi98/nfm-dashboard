@@ -190,6 +190,21 @@ test.describe.serial('NFM Dashboard smoke', () => {
       await expect(inMain(page, 'adjacency-matrix')).toBeVisible({ timeout: 30_000 });
     });
 
+    test('/reports makes the report of the last closed week and offers it as CSV', async ({ page }) => {
+      const answer = answerOf(page, '/api/reports/period');
+      await page.goto('/reports');
+      const res = await answer;
+      expect(res.status()).toBe(200);
+      const report = await res.json();
+      // Every part comes from Athena or CloudWatch; null is a part that could not be read.
+      for (const part of ['coverage', 'daily', 'namespaces', 'pairs', 'actions', 'cloudwatch']) expect(report[part], part).not.toBeNull();
+      const doc = inMain(page, 'report-doc');
+      await expect(doc.getByTestId('day')).toHaveCount(report.period.days * 3);
+      const download = page.waitForEvent('download');
+      await doc.getByTestId('report-categories').getByRole('button').first().click();
+      expect((await download).suggestedFilename()).toBe(`nfm-report-week-${report.period.from}-categories.csv`);
+    });
+
     test('chat SSE streams tokens', async ({ page }) => {
       await page.goto('/');
       await expect(kpi(page)).toBeVisible({ timeout: 30_000 });

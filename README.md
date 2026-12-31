@@ -1,7 +1,7 @@
 # NFM Dashboard
 
 [![License](https://img.shields.io/badge/License-Proprietary-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.14.0-green.svg)]()
+[![Version](https://img.shields.io/badge/Version-0.15.0-green.svg)]()
 <a href="#english"><img src="https://img.shields.io/badge/lang-English-blue.svg" alt="English"></a>
 <a href="#korean"><img src="https://img.shields.io/badge/lang-한국어-red.svg" alt="Korean"></a>
 
@@ -79,7 +79,7 @@ NFM onboarding (NfmDash-Onboarding):
 - **Anomaly detail panel** — Selecting a row on `/anomalies` opens a right-hand slide-over with entity detail (metric, current-vs-baseline, overshoot, severity) and deep-links to `/topology?focus=<ns/name>` (focuses the node) and `/network?ns=<namespace>` (presets the namespace facet); the panel live-updates via polling and auto-closes when the anomaly resolves.
 - **Network-observability parity** — A `port` destination scope on the Network Analytics matrix (G1); a DNS resolver-comparison panel on the Insights DNS tab (CoreDNS vs Route53 Resolver p50/p95 latency + fail-rate from per-source collector aggregation `bySource`, with resolver latency shown as "no data" rather than a fabricated 0 ms since Route53 Resolver logs carry no per-query latency) (G3); and a composite-condition highlight on `/alerts` flagging service entities that breach two or more signals at once — a high retransmission rate and a large window-over-window volume drop (G5, an app-side signal, not a CloudWatch alarm).
 - **One sentence per page** — Each of the 18 sidebar pages says under its title what it is for, in Korean and English (`PageIntro`, `pageintro.<page>`).
-- **Report export** — `/reports` renders a styled `ReportDocument` (cost-estimation-basis block, KPI tiles, per-category cost table, top talkers, anomalies) alongside Markdown/CSV downloads and a Download PDF button (browser print-to-PDF).
+- **Operations report** — `/reports` makes the document for a weekly meeting or a monthly summary from the flow archive: a closed week, month or up to 31 chosen days (Korean time), for everything or one namespace, compared with the period before it. It has a summary in sentences, action items found by rules (with first and last time and a link to the page to check), traffic, reliability, cost, and an appendix on how far the data can be trusted. The link opens the same document again; it can be saved as PDF, Markdown and CSV (ADR-017).
 - **Bilingual, themed, responsive** — ko/en i18n rendered by the server from the `nfm-lang` cookie (including SSE status messages), light/dark themes that follow the OS until you choose one, with SnowUI design tokens, and iPhone (Safari) responsive layout.
 
 ## Prerequisites
@@ -263,6 +263,7 @@ Next.js API routes (Cognito JWT required; served by the app pods):
 | `/api/ai` | Agent loop: Bedrock ConverseStream + `nfm-gateway` (MCP, SigV4), SSE streaming |
 | `/api/diagnose` | DDB context injection + ConverseStream diagnosis / regenerate, SSE streaming |
 | `/api/history` | On-demand Athena query over the S3/Parquet flow archive (arbitrary date range, injection-guarded SQL via `app/src/lib/athena.ts`) |
+| `/api/reports/period` | The operations report of a closed week, month or chosen dates, added up by Athena |
 | `POST /api/nfm/refresh` | Manual Collector Lambda invoke |
 
 The AgentCore Gateway `nfm-gateway` (MCP, AWS_IAM/SigV4) exposes 27 tools across 3 Lambda targets: `nfm-dashboard-mcp-network` (16 VPC/TGW/firewall/reachability tools), `nfm-dashboard-mcp-nfm` (5 NFM API query tools), and `nfm-dashboard-mcp-ddb` (6 stored-data query tools). External API references are listed in the References section below.
@@ -393,7 +394,7 @@ NFM onboarding (NfmDash-Onboarding):
 - **이상 징후 상세 패널** — `/anomalies`에서 행을 선택하면 엔티티 상세(지표, 현재값 대비 베이스라인, 초과분, 심각도)를 보여주는 우측 슬라이드오버가 열리고, `/topology?focus=<ns/name>`(해당 노드에 포커스) 및 `/network?ns=<namespace>`(네임스페이스 facet 프리셋)로 딥링크됩니다. 패널은 폴링으로 실시간 갱신되며, 이상 징후가 해소되면 자동으로 닫힙니다.
 - **네트워크 관측 패리티** — 네트워크 분석 매트릭스의 `port` 목적지 스코프(G1); Insights DNS 탭의 DNS resolver 비교 패널(수집기 소스별 집계 `bySource` 기반 CoreDNS vs Route53 Resolver p50/p95 지연 + 실패율, Route53 Resolver 로그에는 쿼리별 지연이 없어 resolver 지연은 조작된 0 ms 대신 "데이터 없음"으로 표시)(G3); `/alerts`의 복합 조건 하이라이트로 동시에 2개 이상 신호(높은 재전송률 및 윈도우 대비 큰 트래픽 급감)를 위반한 서비스 엔티티 표시(G5, CloudWatch 알람이 아닌 앱 측 신호).
 - **페이지별 한 문장 소개** — 18개 사이드바 페이지마다 제목 아래에서 무엇을 하는 화면인지 한 문장으로 설명합니다(`PageIntro`, `pageintro.<page>`, 한국어와 영어).
-- **리포트 내보내기** — `/reports`가 스타일드 `ReportDocument`(비용 산정 근거 블록, KPI 타일, 카테고리별 비용 표, 상위 트래픽, 이상 징후)와 함께 Markdown/CSV 다운로드 및 Download PDF 버튼(브라우저 print-to-PDF)을 제공합니다.
+- **운영 리포트** — `/reports`가 플로우 아카이브로 주간 회의와 월간 보고에 쓰는 문서를 만듭니다. 끝난 한 주, 한 달 또는 최대 31일의 기간(한국 시간)을 전체나 네임스페이스 하나의 범위로 집계하고 바로 앞 기간과 비교합니다. 문장으로 쓴 요약, 규칙으로 찾은 조치 항목(시작과 마지막 시각, 확인할 화면 링크), 전송량, 신뢰성, 비용, 데이터를 어디까지 믿을 수 있는지 적은 부록이 있습니다. 링크를 열면 같은 문서가 다시 나오며 PDF, Markdown, CSV로 저장합니다(ADR-017).
 - **이중 언어·테마·반응형** — 서버가 `nfm-lang` 쿠키로 첫 화면부터 그리는 ko/en i18n(SSE 상태 메시지 포함), 고르기 전에는 OS를 따르는 SnowUI 디자인 토큰의 라이트/다크 테마, iPhone(Safari) 반응형 레이아웃.
 
 ## 사전 요구사항
@@ -577,6 +578,7 @@ Next.js API 라우트(Cognito JWT 필요, 앱 Pod가 서빙):
 | `/api/ai` | 에이전트 루프: Bedrock ConverseStream + `nfm-gateway`(MCP, SigV4), SSE 스트리밍 |
 | `/api/diagnose` | DDB 컨텍스트 주입 + ConverseStream 진단 / 재생성, SSE 스트리밍 |
 | `/api/history` | S3/Parquet 플로우 아카이브에 대한 온디맨드 Athena 쿼리(임의 기간, `app/src/lib/athena.ts`의 인젝션 방어 SQL) |
+| `/api/reports/period` | 끝난 주, 달 또는 직접 고른 기간의 운영 리포트. Athena가 집계 |
 | `POST /api/nfm/refresh` | Collector Lambda 수동 호출 |
 
 AgentCore Gateway `nfm-gateway`(MCP, AWS_IAM/SigV4)는 3개 Lambda 타깃에 걸쳐 27개 도구를 노출합니다: `nfm-dashboard-mcp-network`(VPC/TGW/방화벽/도달성 도구 16개), `nfm-dashboard-mcp-nfm`(NFM API 쿼리 도구 5개), `nfm-dashboard-mcp-ddb`(저장 데이터 쿼리 도구 6개). 외부 API 참조는 아래 참고 섹션에 있습니다.

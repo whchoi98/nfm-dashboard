@@ -492,4 +492,6 @@ body {
   .report-print-root .report-scroll { overflow: visible; }
   .report-print-root :is(tr, li, figure, dl) { break-inside: avoid; }
   .report-print-root :is(h3, h4) { break-after: avoid; }
+  /* So that the 31 days of a month fit on one page. */
+  .report-print-root [data-testid="report-daily"] :is(th, td) { padding-block: 4px; }
 }

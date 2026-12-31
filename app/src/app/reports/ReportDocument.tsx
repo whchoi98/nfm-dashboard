@@ -20,8 +20,6 @@ import type { Action, Compared } from '@/lib/report/types';
 import { actionLink } from './action-link';
 import DailyChart from './DailyChart';
 
-/** A table of up to this many rows stays on one printed page. */
-const KEEP_ROWS = 12;
 const toolCls = 'inline-flex items-center gap-1 rounded text-xs font-medium text-secondary underline decoration-1 underline-offset-2 hover:decoration-2 print:hidden';
 
 export default function ReportDocument({ words: w, now }: { words: Words; now: number }) {
@@ -183,13 +181,17 @@ function Heading({ table, file }: { table: Table; file: string }) {
   );
 }
 
-/** Dates stay on one line; a name breaks anywhere, but on a phone the table scrolls before it gets too narrow. */
-const textCell = (key: string) => (/day/i.test(key) ? 'whitespace-nowrap' : `wrap-anywhere print:min-w-0 ${key === 'pair' ? 'min-w-56' : 'min-w-24'}`);
+/** The names of a pair break anywhere, but on a phone the table scrolls before they get too narrow. */
+function textCell(key: string): string {
+  if (key === 'pair') return 'min-w-56 wrap-anywhere print:min-w-0';
+  if (key === 'category') return 'sm:whitespace-nowrap';
+  return /day/i.test(key) ? 'whitespace-nowrap' : 'wrap-break-word';
+}
 
 function ReportTable({ table, file }: { table: Table; file: string }) {
   const { columns, rows, missing, empty, note, total } = table;
   return (
-    <div data-testid={`report-${table.id}`} className={`flex min-w-0 flex-col gap-2 ${rows.length <= KEEP_ROWS ? 'break-inside-avoid' : ''}`}>
+    <div data-testid={`report-${table.id}`} className="flex min-w-0 break-inside-avoid flex-col gap-2">
       <Heading table={table} file={file} />
       {missing ? <NotRead /> : rows.length === 0 ? <p className="text-sm text-muted">{empty}</p> : (
         <>
@@ -198,7 +200,7 @@ function ReportTable({ table, file }: { table: Table; file: string }) {
               <thead>
                 <tr>
                   {columns.map((c) => (
-                    <th key={c.key} scope="col" className={`py-1.5 pr-4 align-bottom text-xs font-medium text-muted last:pr-0 ${c.numeric ? 'whitespace-nowrap text-right' : 'text-left'}`}>
+                    <th key={c.key} scope="col" className={`py-1.5 pr-4 align-bottom text-xs font-medium text-muted last:pr-0 ${c.numeric ? 'break-keep text-right sm:whitespace-nowrap' : 'text-left'}`}>
                       {c.header}
                     </th>
                   ))}

@@ -54,8 +54,8 @@ export interface Action extends Ends, Compared<Counts> {
   /** First and last 5-minute bucket with such events on those days, in UTC milliseconds. */
   first: number | null;
   last: number | null;
-  /** The day before the period was bad too. */
-  sinceBefore: boolean;
+  /** The day before the period was bad too; null when nobody knows, at the start of the archive. */
+  sinceBefore: boolean | null;
   /** Events per GB on the bad days together; null without traffic. */
   retransRate: number | null;
   timeoutRate: number | null;

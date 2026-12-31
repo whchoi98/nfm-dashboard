@@ -55,6 +55,10 @@ describe('thresholds per day', () => {
     ]);
     expect([now.a, now.ended, now.sinceBefore, now.badDays]).toEqual(['w:now', false, true, 1]);
     expect([over.a, over.ended, over.sinceBefore, over.badDays]).toEqual(['w:over', true, false, 2]);
+    // The first week of the archive: nobody knows what was before it, unless its first day was good.
+    const first = parsePeriod({ type: 'week', from: '2026-07-13' }, NOW);
+    expect(items([pair('w:a', { days: [bad('2026-07-13')] })], first)[0].sinceBefore).toBeNull();
+    expect(items([pair('w:a', { days: [bad('2026-07-14')] })], first)[0].sinceBefore).toBe(false);
     // Bad before the period only: nothing to do now.
     expect(items([pair('w:past', { days: [bad('2026-12-20')] })])).toEqual([]);
   });

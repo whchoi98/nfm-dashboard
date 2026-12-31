@@ -6,7 +6,7 @@ import { parsePeriod } from './period';
 import { reportTables, tableCsv, type Table } from './tables';
 import { tOf } from './test-words';
 import { words } from './text';
-import type { PeriodReport } from './types';
+import type { Action, PeriodReport } from './types';
 
 const tables = (r: PeriodReport = report(), lang: Lang = 'ko') => reportTables(words(r, tOf(lang), lang));
 const texts = (t: Table) => t.rows.map((row) => t.columns.map((c) => row[c.key].text));
@@ -69,8 +69,11 @@ describe('the tables', () => {
     expect(texts(tables().changes)[0][0]).toBe('shop/cart ↔ 분류되지 않은 주소 6개');
     const ended = report({ actions: { problems: [{ ...failure, ended: true, sinceBefore: false }], problemCount: 20, changes: [surge], changeCount: 9 } });
     expect(texts(tables(ended).problems)[0][3]).toBe('끝남, 이번 기간에 시작');
+    const state = (over: Partial<Action>) =>
+      texts(tables(report({ actions: { problems: [{ ...failure, sinceBefore: null, ...over }], problemCount: 1, changes: [], changeCount: 0 } })).problems)[0][3];
+    expect([state({ ended: true }), state({ ended: false })]).toEqual(['끝남', '']);
     expect([tables(ended).problems.note, tables(ended).changes.note]).toEqual([
-      '20개 중 1개를 표시했습니다. 전체 통신은 아래 표와 네트워크 분석 화면에서 확인하세요.', '9개 중 1개를 표시했습니다.',
+      '20개 중 1개를 표시했습니다. 나머지는 네트워크 분석(최근 7일)이나 히스토리에서 확인하세요.', '9개 중 1개를 표시했습니다.',
     ]);
     expect(tables().problems.note).toBeUndefined();
   });
