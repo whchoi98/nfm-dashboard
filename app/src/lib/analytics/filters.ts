@@ -54,7 +54,7 @@ export function rangeToBuckets(range: TimeRange): number {
 export const GRAIN_SWITCH_BUCKETS = 36;
 
 /** Widest flows window a lens route will fetch: 7 days (hour-grain via rollups over 36 buckets). */
-const MAX_BUCKETS = 2016;
+export const MAX_BUCKETS = 2016;
 const DEFAULT_BUCKETS = 12;
 
 function bucketsFrom(url: URL): number {

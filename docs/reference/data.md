@@ -26,7 +26,7 @@ The index `byMonth` (`month` = `MONTH#<yyyy-mm>`, `start`) serves the lists.
 ### 2. Components
 | Component | Path | Purpose |
 |---|---|---|
-| Dashboard read path | `app/src/lib/ddb.ts` | DynamoDB reads (topology snapshot, flow buckets); `recentBuckets()` 5-min grid keys; 512-socket keep-alive agent + version-aligned in-process cache (valid per collector cycle + 5-min grid) incl. the `cachedLens` lens-response cache (ADR-007); `windowPlan`/`windowPairPlan` route windows >36 buckets (>3h) to HFLOW rollups (ADR-009), read by at most 4 queries at a time per pod and without the network path unless the caller needs it (`{ paths: false }`) |
+| Dashboard read path | `app/src/lib/ddb.ts` | DynamoDB reads (topology snapshot, flow buckets); `recentBuckets()` 5-min grid keys; 512-socket keep-alive agent + version-aligned in-process cache (valid per collector cycle + 5-min grid) incl. the `cachedLens` lens-response cache (ADR-007); below it `flow-parts.ts` keeps every bucket and hour of the windows in memory and `readAhead` reads them before anybody asks (ADR-022); `windowPlan`/`windowPairPlan` route windows >36 buckets (>3h) to HFLOW rollups (ADR-009), read by at most 4 queries at a time per pod and without the network path unless the caller needs it (`{ paths: false }`) |
 | Hourly rollup rows | `collector/src/rollup.ts` + `collector/src/rollup-store.ts` | Hour-grain `HFLOW#<hour>#<monitor>` rows written by the collector's hour-close step after each closed hour (marker `HROLL#done` in meta), read by `windowPlan` for windows >3h |
 | Collector write path | `collector/src/storage.ts` | `writeCycle` / `buildTopology`: persists edges, snapshots, cycle stats |
 | Collector entry | `collector/src/handler.ts` | Lambda handler: NFM query matrix, workload insights, DNS collection, hourly rollup per cycle |
@@ -79,7 +79,7 @@ collector Lambda가 5분마다 CloudWatch Network Flow Monitor를 조회해 flow
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
 |---|---|---|
-| 대시보드 읽기 경로 | `app/src/lib/ddb.ts` | DynamoDB 읽기(토폴로지 스냅샷, flow 버킷); `recentBuckets()` 5분 그리드 키; 512-소켓 keep-alive agent + 버전 정렬 인프로세스 캐시(수집기 사이클 + 5분 그리드 단위 유효) 및 `cachedLens` lens 응답 캐시(ADR-007); `windowPlan`/`windowPairPlan`이 36버킷(3시간) 초과 윈도우를 HFLOW rollup으로 라우팅(ADR-009). 이 조회는 Pod마다 동시에 4개까지만 실행하고, 필요하지 않으면 네트워크 경로를 읽지 않음(`{ paths: false }`) |
+| 대시보드 읽기 경로 | `app/src/lib/ddb.ts` | DynamoDB 읽기(토폴로지 스냅샷, flow 버킷); `recentBuckets()` 5분 그리드 키; 512-소켓 keep-alive agent + 버전 정렬 인프로세스 캐시(수집기 사이클 + 5분 그리드 단위 유효) 및 `cachedLens` lens 응답 캐시(ADR-007); 그 아래에서 `flow-parts.ts`가 윈도우의 버킷과 시간 합계를 메모리에 보관하고 `readAhead`가 요청 전에 미리 읽음(ADR-022); `windowPlan`/`windowPairPlan`이 36버킷(3시간) 초과 윈도우를 HFLOW rollup으로 라우팅(ADR-009). 이 조회는 Pod마다 동시에 4개까지만 실행하고, 필요하지 않으면 네트워크 경로를 읽지 않음(`{ paths: false }`) |
 | 시간별 rollup row | `collector/src/rollup.ts` + `collector/src/rollup-store.ts` | 매 시간 마감 후 수집기의 hour-close 단계가 기록하는 시간 단위 `HFLOW#<hour>#<monitor>` row(meta의 `HROLL#done` 마커), 3시간 초과 윈도우에서 `windowPlan`이 읽음 |
 | collector 쓰기 경로 | `collector/src/storage.ts` | `writeCycle` / `buildTopology`: edge·스냅샷·사이클 통계 저장 |
 | collector 엔트리 | `collector/src/handler.ts` | Lambda 핸들러: 사이클마다 NFM query matrix, workload insights, DNS 수집, 시간별 rollup |

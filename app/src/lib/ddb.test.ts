@@ -4,10 +4,12 @@ import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-d
 import { recentBuckets, queryPodFlows, queryEdgeSeries, getFlowsWindow, getFlowsWindowPair,
   flowsCacheSize, ddbSocketAgent, getTopology, getDns, getCollectionHistory, mapPool,
   cachedLens, lensCacheKey, windowPlan, windowPairPlan, isFlowsWindowCached } from './ddb';
+import { resetFlowParts } from './flow-parts';
 
 const ddbMock = mockClient(DynamoDBDocumentClient);
 
-beforeEach(() => { ddbMock.reset(); });
+// The parts outlive a window on purpose (flow-parts.test.ts); here every test starts without them.
+beforeEach(() => { ddbMock.reset(); resetFlowParts(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('recentBuckets', () => {
@@ -147,10 +149,11 @@ describe('getFlowsWindow in-flight cache', () => {
     await getFlowsWindow(12);
     expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(12);
 
-    // The 5-min grid rolled — the window's bucket list itself shifted.
+    // The 5-min grid rolled — the window's bucket list itself shifted. Only the
+    // three newest buckets can differ from what is in memory.
     vi.setSystemTime(new Date('2026-07-08T14:05:00.001Z'));
     await getFlowsWindow(12);
-    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(24);
+    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(15);
   });
 
   it('does not cache a rejected fetch (next call within TTL re-queries)', async () => {
@@ -163,7 +166,7 @@ describe('getFlowsWindow in-flight cache', () => {
     // Same instant (within TTL) — the rejected promise must have been evicted.
     const flows = await getFlowsWindow(12);
     expect(flows).toEqual([]);
-    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(24);
+    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(13); // the failed bucket once more
   });
 });
 
@@ -315,7 +318,7 @@ describe('getFlowsWindowPair cache', () => {
 
     vi.setSystemTime(new Date('2026-07-08T16:05:00.001Z')); // grid rolled
     await getFlowsWindowPair(6);
-    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(24);
+    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(15); // the three newest buckets
   });
 
   it('does not cache a rejected pair fetch', async () => {
@@ -416,7 +419,7 @@ describe('flows cache versioning (collector cycle)', () => {
     vi.setSystemTime(new Date('2026-07-08T20:00:20.000Z')); // same bucket; probe memo expired
     ddbMock.on(GetCommand).resolves({ Item: { cycleTs: 'B', stats: {} } });
     await getFlowsWindow(12);
-    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(24); // new data → refetch
+    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(14); // new data → the two buckets it can be in
   });
 
   it('falls back to boundary-only versioning when the status probe fails', async () => {
@@ -824,7 +827,9 @@ describe('windows over 3 hours', () => {
     if (prevMonitors === undefined) delete process.env.MONITORS;
     else process.env.MONITORS = prevMonitors;
   });
-  const inputs = () => ddbMock.commandCalls(QueryCommand).map((c) => c.args[0].input);
+  /** The queries for flows; the one for the marks of the complete hours is none of them. */
+  const inputs = () => ddbMock.commandCalls(QueryCommand).map((c) => c.args[0].input)
+    .filter((i) => i.ExpressionAttributeValues?.[':pk'] !== 'HROLL#done');
 
   it('share at most 4 queries in flight, however many of them run at once', async () => {
     vi.setSystemTime(new Date('2026-07-11T01:07:00.000Z'));
@@ -837,7 +842,7 @@ describe('windows over 3 hours', () => {
       return { Items: [] };
     });
     await Promise.all([getFlowsWindow(288), getFlowsWindow(288, { paths: false }), getFlowsWindowPair(288)]);
-    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength((37 + 37 + 48) * 5);
+    expect(inputs()).toHaveLength((37 + 25) * 5); // the day is read once, the pair adds the 25 hours before it
     expect(maxInFlight).toBe(4);
   });
 
@@ -916,7 +921,8 @@ describe('isFlowsWindowCached', () => {
 
     await getFlowsWindow(12);
     expect(await isFlowsWindowCached(12)).toBe(true);
-    expect(await isFlowsWindowCached(6)).toBe(false); // another window is another entry
+    expect(await isFlowsWindowCached(6)).toBe(true); // part of the hour that was just read
+    expect(await isFlowsWindowCached(24)).toBe(false);
     expect(queries()).toBe(12);
 
     const size = flowsCacheSize();

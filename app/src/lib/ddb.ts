@@ -1,9 +1,10 @@
 import { Agent as HttpsAgent } from 'node:https';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { clusterMonitorsFirst, countOnce } from './count-once';
+import { clusterMonitorsFirst } from './count-once';
 import { listMonitorNames } from './cw-metrics';
-import { GRAIN_SWITCH_BUCKETS } from './analytics/filters';
+import { GRAIN_SWITCH_BUCKETS, MAX_BUCKETS } from './analytics/filters';
+import { dropOldParts, isKept, isKeptForGood, isRawComplete, partRows, type PartRows, type PartWanted } from './flow-parts';
 import type { CollectionStatus, Coverage, CycleStats, DnsAggregate, FlowEdge, TopologySnapshot,
   WiResult } from './types';
 
@@ -253,16 +254,36 @@ function partRead(n: number, { paths = true }: WindowOptions = {}): PartRead {
 }
 const cacheSuffix = (read: PartRead) => (read.paths ? '' : ':nopaths');
 
-/** The rows of one part: as the monitors reported them, and each flow once. */
-interface PartRows { reports: FlowEdge[]; once: FlowEdge[] }
+const wantedPart = (p: WindowPart, read: PartRead, monitors: string[], version: string, complete = false): PartWanted =>
+  ({ ...p, ...read, monitors: monitors.join(','), version, complete });
 
+/** The rows of the parts, read only where they are not in memory yet (flow-parts.ts). */
 async function fetchParts(parts: WindowPart[], read: PartRead): Promise<PartRows[]> {
-  const monitors = await monitorNames();
-  return mapPool(parts, BUCKET_QUERY_CONCURRENCY, async (p) => {
-    const reports = await queryPart(p, monitors, read);
-    // Per part, not over the whole window: 7 days in one go would hold up other requests.
-    return { reports, once: countOnce(reports) };
+  const [monitors, version] = await Promise.all([monitorNames(), flowsVersion()]);
+  dropOldParts(Date.now());
+  const wanted = (p: WindowPart, complete: boolean) => wantedPart(p, read, monitors, version, complete);
+  const open = parts.some((p) => p.grain === 'hourly' && !isKeptForGood(wanted(p, false)));
+  // Asked before the rows are read: a mark that comes later says nothing about them.
+  const hours = open ? await completeHours(version) : undefined;
+  return mapPool(parts, BUCKET_QUERY_CONCURRENCY, (p) => {
+    const complete = p.grain === 'raw' ? isRawComplete(p.bucket, Date.now()) : hours?.has(p.bucket) ?? false;
+    return partRows(wanted(p, complete), () => queryPart(p, monitors, read));
   });
+}
+
+// The collector marks an hour after its last row (HROLL#done). Until then rows can be missing.
+let hoursMemo: { version: string; hours: Promise<Set<string>> } | undefined;
+function completeHours(version: string): Promise<Set<string>> {
+  if (hoursMemo?.version === version) return hoursMemo.hours;
+  const hours = queryAll<{ sk: string }>({ TableName: TABLE_META, KeyConditionExpression: 'pk = :pk',
+    ExpressionAttributeValues: { ':pk': 'HROLL#done' }, ProjectionExpression: 'sk' })
+    .then((marks) => new Set(marks.map((m) => m.sk)), (e) => {
+      // No mark, no hour that counts as complete: the next collection reads them again.
+      console.warn('[flows] marks of the complete hours', e instanceof Error ? e.message : e);
+      return new Set<string>();
+    });
+  hoursMemo = { version, hours };
+  return hours;
 }
 
 // ── Flows cache versioning ────────────────────────────────────────────────
@@ -407,13 +428,16 @@ export async function getFlowsWindow(n = 12, options?: FlowsWindowOptions): Prom
 }
 
 /**
- * True when getFlowsWindow(n) would answer from a settled entry. Reads nothing
- * of the flows and leaves the cache as it is; only the memoized cycle probe can run.
+ * True when getFlowsWindow(n) would answer from memory: from a settled entry, or from parts that are all
+ * there. Reads nothing of the flows and leaves the cache as it is; only the memoized cycle probe can run.
  */
 export async function isFlowsWindowCached(n: number): Promise<boolean> {
   const version = await flowsVersion();
-  const entry = flowsWindowCache.get(`w:${n}${cacheSuffix(partRead(n))}`);
-  return entry !== undefined && entry.settled && entry.version === version;
+  const read = partRead(n);
+  const entry = flowsWindowCache.get(`w:${n}${cacheSuffix(read)}`);
+  if (entry?.settled && entry.version === version) return true;
+  const monitors = await monitorNames();
+  return windowPlan(n, await windowEnd()).parts.every((p) => isKept(wantedPart(p, read, monitors, version)));
 }
 
 /**
@@ -440,12 +464,34 @@ export async function getFlowsWindowPair(
   });
 }
 
-async function queryAll(input: ConstructorParameters<typeof QueryCommand>[0]): Promise<FlowEdge[]> {
-  const items: FlowEdge[] = [];
+let readAheadOf: string | undefined;
+/**
+ * Reads what no window has read yet of the longest ranges: 6 hours of 5-minute parts, then two weeks of
+ * hours. One part after the other, the newest first, so that a request never waits for more than one of
+ * them. The path comes with the newer week only; no page compares paths with the week before. Returns the
+ * number of parts it went through, 0 when it has done this collection already.
+ */
+export async function readAhead(): Promise<number> {
+  const version = await flowsVersion();
+  if (version === readAheadOf) return 0;
+  const now = await windowEnd();
+  const week = new Set(windowPlan(MAX_BUCKETS, now).buckets);
+  const plan = [windowPairPlan(GRAIN_SWITCH_BUCKETS, now), windowPairPlan(MAX_BUCKETS, now)]
+    .flatMap(({ current, prior }) => [...current, ...prior]);
+  for (const part of plan) {
+    const paths = part.grain === 'raw' || week.has(part.bucket);
+    await fetchParts([part], { long: part.grain === 'hourly', paths });
+  }
+  readAheadOf = version;
+  return plan.length;
+}
+
+async function queryAll<T = FlowEdge>(input: ConstructorParameters<typeof QueryCommand>[0]): Promise<T[]> {
+  const items: T[] = [];
   let key: Record<string, unknown> | undefined;
   do {
     const res = await ddb().send(new QueryCommand({ ...input, ExclusiveStartKey: key }));
-    items.push(...((res.Items ?? []) as FlowEdge[]));
+    items.push(...((res.Items ?? []) as T[]));
     key = res.LastEvaluatedKey;
     if (input.Limit && items.length >= input.Limit) break;
   } while (key);

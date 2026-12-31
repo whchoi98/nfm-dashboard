@@ -153,6 +153,14 @@ served by the Athena `/history` page) and target-group
 behind collector pre-aggregated rollups. Interactive 7d was restored in
 v0.11.0 on hourly rollups (ADR-009).
 
+**Pages are slow for minutes, not only right after a start:** every pod reads the
+flows ahead (ADR-022) and logs `{"event":"read_ahead","parts":408,…}` once, about
+20 to 60 s after its start. Without that line look for `[read-ahead]` in the log of
+the pod: it holds the error of DynamoDB. The pages still work, but each one reads for
+itself. After a manual correction of stored flows restart the pods
+(`kubectl --context icn-eks-01 -n nfm-dashboard rollout restart deploy/nfm-dashboard`),
+because finished parts are not read again.
+
 ### 4. Triage: `nfm-dashboard-alb-5xx`
 The ALB returned more than 10 ELB-generated 5xx in 5 minutes — viewers are
 getting errors. Walk the request path CloudFront → VPC origin → internal ALB → pod:
@@ -359,6 +367,13 @@ lens 범위 24h 상한(`MAX_BUCKETS=288`, TimeRange `7d` 제거 — 7d+는 Athen
 `/history` 페이지 담당) + 타깃 그룹 `unhealthyThresholdCount` 2→5 (75초 유예).
 인터랙티브 7d는 collector 사전 집계(rollup) 이후에만 복원한다. 인터랙티브 7d는
 v0.11.0에서 시간별 rollup(ADR-009) 기반으로 복원되었다.
+
+**시작 직후가 아닌데도 화면이 몇 분 동안 느릴 때:** Pod는 흐름을 미리 읽고(ADR-022)
+시작 후 약 20~60초에 `{"event":"read_ahead","parts":408,…}`를 한 번 기록한다. 이 줄이
+없으면 Pod 로그에서 `[read-ahead]`를 찾는다. DynamoDB의 오류가 적혀 있다. 화면은 계속
+동작하지만 화면마다 직접 읽는다. 저장된 흐름을 직접 고친 뒤에는 Pod를 다시 시작한다
+(`kubectl --context icn-eks-01 -n nfm-dashboard rollout restart deploy/nfm-dashboard`).
+확정된 구간은 다시 읽지 않기 때문이다.
 
 ### 4. 트리아지: `nfm-dashboard-alb-5xx`
 ALB가 5분간 10건 초과의 ELB 발생 5xx를 반환 — 뷰어가 오류를 받고 있다. 요청
