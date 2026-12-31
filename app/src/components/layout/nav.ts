@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Bell,
   Bot,
+  Boxes,
   ClipboardList,
   FileText,
   History,
@@ -40,6 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/', key: 'nav.overview', icon: LayoutDashboard },
       { href: '/system', key: 'nav.system', icon: Workflow },
+      { href: '/clusters', key: 'nav.clusters', icon: Boxes },
     ],
   },
   {

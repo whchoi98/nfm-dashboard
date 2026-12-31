@@ -9,6 +9,7 @@ export const LAST_HOUR: ChatHint['view'] = { range: '1h', namespace: 'all', cate
 export const PAGE_TOPICS = {
   home: 'attention',
   system: 'collection',
+  clusters: 'collection',
   topology: 'map',
   network: 'traffic',
   flows: 'traffic', flowsPod: 'workload',

@@ -40,6 +40,21 @@ describe('attentionItems', () => {
     }]);
   });
 
+  it('names the clusters whose monitors saw an item, in every hour and at either end', () => {
+    const clusterOf = (monitor: string) => ({ m1: 'one', m2: 'two' })[monitor];
+    const node = { instanceId: 'i-1', ip: '10.0.0.1' };
+    const items = attentionItems(
+      [flow({ monitor: 'm1', value: 1e9, a: svc('cart'), b: node }),
+        flow({ monitor: 'm1', metric: 'RETRANSMISSIONS', value: 15, a: svc('cart'), b: node }),
+        flow({ monitor: 'vpc', metric: 'RETRANSMISSIONS', value: 15, a: svc('old'), b: svc('old') }),
+        flow({ monitor: 'vpc', value: 1e9, a: svc('old'), b: svc('old') })],
+      [flow({ monitor: 'm2', value: 1e9, a: { ip: '10.0.0.1' }, b: { ip: '10.0.0.9' } })],
+      { ...OPTS, clusterOf },
+    );
+    expect(Object.fromEntries(items.map((i) => [i.name, i.clusters])))
+      .toEqual({ 'shop/cart': ['one'], 'i-1': ['one', 'two'], 'shop/old': undefined });
+  });
+
   it('reports a spike with its relative change', () => {
     const items = attentionItems([bytes(svc('cart'), 400e6)], [bytes(svc('cart'), 100e6)], OPTS);
     expect(items[0]).toMatchObject({ severity: 'warn', magnitude: 4, signals: [

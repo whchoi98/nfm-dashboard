@@ -19,6 +19,13 @@ export interface AttentionSignal {
 export interface AttentionItem {
   key: string; name: string; kind: EntityRefKind | 'alarm' | 'monitor'; namespace: string | null;
   severity: 'critical' | 'warn'; magnitude: number; signals: AttentionSignal[];
+  /** The clusters whose monitors report it; missing when it is known only from a monitor of VPCs. */
+  clusters?: string[];
+}
+
+export interface AttentionOpts extends AnomalyOpts {
+  /** The cluster of a monitor (parseMonitorsEnv), to say which clusters an item belongs to. */
+  clusterOf?: (monitor: string) => string | undefined;
 }
 
 /**
@@ -106,7 +113,7 @@ function magnitudeOf(s: AttentionSignal): number {
 }
 
 /** Entities that broke a threshold, spiked, met composite conditions or stopped being observed. */
-export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: AnomalyOpts): AttentionItem[] {
+export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: AttentionOpts): AttentionItem[] {
   const refs = refsByLabel([...current, ...prior]);
   const items = new Map<string, AttentionItem>();
 
@@ -167,6 +174,16 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Ano
     }
   }
 
+  if (opts.clusterOf) {
+    for (const f of [...current, ...prior]) {
+      const cluster = opts.clusterOf(f.monitor);
+      if (!cluster) continue;
+      for (const e of [f.a, f.b]) {
+        const item = items.get(own(e) ?? '');
+        if (item && !item.clusters?.includes(cluster)) item.clusters = [...(item.clusters ?? []), cluster].sort();
+      }
+    }
+  }
   return [...items.values()].sort(byUrgency);
 }
 
