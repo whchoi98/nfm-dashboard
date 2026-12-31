@@ -14,7 +14,7 @@ import { useTheme } from '@/lib/theme/ThemeContext';
 import type { DestCategory } from '@/lib/types';
 import type { MapCard, MapMetrics } from '@/lib/topology-map/build';
 import { judge, type JudgedLink, type MapMetric, type MapStatus, type MapThresholds } from '@/lib/topology-map/view';
-import { boxName, cardName, isOtherVpc, linkSummary, memberKind, metricName, metricText, STATUS_MARK, type T } from './labels';
+import { boxName, cardName, fullName, isOtherVpc, linkSummary, memberKind, metricName, metricText, STATUS_MARK, type T } from './labels';
 import type { MapSelection } from './TopologyMapView';
 
 const MAX_ROWS = 20;
@@ -128,13 +128,6 @@ function Rows({ title, total, children }: { title: string; total: number; childr
       ) : null}
     </section>
   );
-}
-
-/** How the AI finds the target: with its namespace, or with the whole ID of another VPC. */
-function fullName(t: T, card: MapCard): string {
-  if (card.box.kind === 'namespace') return `${card.box.name || boxName(t, card.box)}/${card.name}`;
-  if (card.box.kind === 'nodes') return `${boxName(t, card.box)} ${cardName(t, card)}`;
-  return isOtherVpc(card) ? card.name : cardName(t, card);
 }
 
 const namespaceOf = (cards: MapCard[]) =>

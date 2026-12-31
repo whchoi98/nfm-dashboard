@@ -1,28 +1,14 @@
 // How the map and its panel say names, numbers and states.
 import { formatBytes, formatCount, formatNumber, formatRate } from '@/lib/format';
 import type { MapCard } from '@/lib/topology-map/build';
+import type { T } from '@/lib/i18n/translate';
 import type { Judgement, MapMetric, MapStatus } from '@/lib/topology-map/view';
 
-export type T = (key: string, params?: Record<string, string | number>) => string;
+export { boxName, cardName, fullName, isOtherVpc } from '@/lib/topology-map/card-text';
+export type { T };
 
 /** The sign that goes with the color of a status. */
 export const STATUS_MARK: Record<MapStatus, string | null> = { ok: null, warn: '!', danger: '!!' };
-
-export const isOtherVpc = (card: Pick<MapCard, 'id'>) => card.id.startsWith('out:vpc:');
-
-/** Workloads have names of their own; the fixed cards have a code (lib/topology-map/build.ts). */
-export function cardName(t: T, card: Pick<MapCard, 'id' | 'box' | 'name'>): string {
-  if (card.box.kind === 'namespace') return card.name;
-  if (card.box.kind === 'nodes') return card.name || t('topology.map.azUnknown');
-  // The end of the ID tells several other VPCs apart; the detail has all of it.
-  if (isOtherVpc(card)) return t('topology.map.out.vpc', { id: card.name.slice(-4) });
-  return t(`topology.map.out.${card.name}`);
-}
-
-export function boxName(t: T, box: MapCard['box']): string {
-  if (box.kind !== 'namespace') return t(`topology.map.box.${box.kind}`);
-  return box.name || t('topology.map.box.unknown');
-}
 
 const MEMBER = { namespace: 'pod', nodes: 'node', outside: 'ip' } as const;
 export const memberKind = (card: Pick<MapCard, 'box'>) => MEMBER[card.box.kind];

@@ -2,7 +2,8 @@
 import type { AttentionItem } from '@/lib/analytics/attention';
 import type { AnalyticsFilters, TimeRange } from '@/lib/analytics/filters';
 
-function withQuery(path: string, params: Record<string, string | undefined>): string {
+/** A link with the given parameters; an undefined one is left out. */
+export function withQuery(path: string, params: Record<string, string | undefined>): string {
   const query = Object.entries(params)
     .filter((entry): entry is [string, string] => entry[1] !== undefined)
     .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
