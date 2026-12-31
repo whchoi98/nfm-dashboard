@@ -8,6 +8,9 @@ export interface Series { label: string; points: { t: string; v: number }[]; }
 
 const UNKNOWN = 'unknown';
 
+/** One edge: its hash says the names of the pods, and two clusters can have pods of the same names. */
+export const edgeKey = (f: FlowEdge): string => withCluster(f.edgeHash, f.a.cluster ?? f.b.cluster);
+
 /**
  * Stable label for an endpoint at the given entity granularity. Missing fields -> 'unknown'.
  * The collector stores a missing name as an empty text, so `??` would end at it. A name without

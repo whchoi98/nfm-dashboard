@@ -14,7 +14,7 @@ import type { IncidentEvent } from '../../app/src/lib/incidents/types';
 import { parseMonitorsEnv } from '../../app/src/lib/monitors';
 import type { FlowEdge } from '../../app/src/lib/types';
 import { MemoryStore } from './memory-store';
-import { look, run, type Look } from './run';
+import { look, named, run, type Look } from './run';
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -34,7 +34,10 @@ async function observePart(cycles: string[]): Promise<void> {
   const read = (bucket: string) => {
     let found = kept.get(bucket);
     if (!found) {
-      found = queryFlowsByBucket(bucket).then((flows) => ({ flows, keys: new Set(flows.flatMap((f) => [entityRef(f.a).key, entityRef(f.b).key])) }));
+      found = queryFlowsByBucket(bucket).then((reports) => {
+        const flows = named(reports);
+        return { flows, keys: new Set(flows.flatMap((f) => [entityRef(f.a).key, entityRef(f.b).key])) };
+      });
       kept.set(bucket, found);
     }
     return found;

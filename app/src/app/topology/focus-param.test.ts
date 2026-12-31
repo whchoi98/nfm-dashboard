@@ -34,6 +34,16 @@ describe('findCard', () => {
     expect(findCard(map, 'cart-5c6b7d8f9g-zzxx4')).toBe(cart);
   });
 
+  it('finds a name with its cluster in that cluster only', () => {
+    const api = (cluster: string, bytes: number) => card(`ns:${cluster}/shop/api`, 'api', { name: 'shop', cluster }, ['api-0'], bytes);
+    const [one, two] = [api('eks-one', 10), api('eks-two', 1000)];
+    const both: TopologyMap = { ...map, cards: [one, two] };
+    expect(findCard(both, 'shop/api')).toBe(two);
+    expect(findCard(both, 'shop/api@eks-one')).toBe(one);
+    expect(findCard(both, 'Shop/api-0@EKS-one')).toBe(one);
+    expect(findCard(both, 'shop/api@eks-three')).toBeNull();
+  });
+
   it('takes the card with the most traffic when a name is in several namespaces', () => {
     expect(findCard(map, 'api')).toBe(busyApi);
   });

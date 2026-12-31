@@ -15,7 +15,7 @@ import { parseSettings, SETTINGS_KEY } from '../settings';
 const STORAGE_KEY = 'nfm-analytics-filters';
 const FILTER_KEYS = Object.keys(DEFAULT_FILTERS) as (keyof AnalyticsFilters)[];
 /** The filters the pages actually apply: what "reset" clears and isDefault compares. */
-const SHARED_KEYS = ['range', 'namespace', 'category'] as const;
+const SHARED_KEYS = ['range', 'cluster', 'namespace', 'category'] as const;
 
 /** The valid fields of one layer, so that a bad value never hides the layer below it. */
 function validFields(input: unknown): Partial<AnalyticsFilters> {
@@ -133,6 +133,7 @@ export function useAnalyticsFilters(override?: Partial<AnalyticsFilters>): {
     const filters: AnalyticsFilters = {
       ...filtersRef.current,
       range: defaultRangeRef.current,
+      cluster: DEFAULT_FILTERS.cluster,
       namespace: DEFAULT_FILTERS.namespace,
       category: DEFAULT_FILTERS.category,
     };
@@ -151,6 +152,7 @@ export function useAnalyticsFilters(override?: Partial<AnalyticsFilters>): {
   const isDefault =
     !ready ||
     (filters.range === defaultRange &&
+      filters.cluster === DEFAULT_FILTERS.cluster &&
       filters.namespace === DEFAULT_FILTERS.namespace &&
       filters.category === DEFAULT_FILTERS.category);
 

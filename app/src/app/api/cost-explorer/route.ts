@@ -7,13 +7,13 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const { buckets, namespace, category } = parseLensParams(req);
+    const { buckets, cluster, namespace, category } = parseLensParams(req);
     const data = await cachedLens(lensCacheKey('cost-explorer', req.url), async () => {
       const filters = { namespace, category };
       // Asked for together, the two reads share one load even when a new cycle arrives.
       const [flows, reports] = (await Promise.all([
-        getFlowsWindow(buckets, { paths: false }),
-        getFlowsWindow(buckets, { paths: false, everyMonitor: true }),
+        getFlowsWindow(buckets, { paths: false, cluster }),
+        getFlowsWindow(buckets, { paths: false, cluster, everyMonitor: true }),
       ])).map((rows) => applyFlowFilters(rows, filters));
       // MONITORS env ("name=cluster,...") overrides the name-derived cluster;
       // unmapped monitors still fall back to the default deriver.

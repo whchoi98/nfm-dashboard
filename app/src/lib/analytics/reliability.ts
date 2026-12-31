@@ -1,7 +1,7 @@
 // Reliability analytics lens (spec §6.2). Pure functions, no I/O.
 // Consumed by /api/analytics/reliability — the route exposes these shapes as JSON verbatim.
 import type { FlowEdge } from '../types';
-import { entityKey, instanceNames, judgedRate, ratePerGb, severityOver, type EntityKind, type Series } from './aggregate';
+import { edgeKey, entityKey, instanceNames, judgedRate, ratePerGb, severityOver, type EntityKind, type Series } from './aggregate';
 
 // Default breach thresholds in events per GB (spec §6.2) — revisit after observing real data.
 export const DEFAULT_RETRANS_RATE = 10;
@@ -117,7 +117,7 @@ function edgeLabel(f: FlowEdge): string {
 }
 
 /**
- * RTT × retransmissions scatter, one point per edgeHash: rtt = mean of the edge's
+ * RTT × retransmissions scatter, one point per edge: rtt = mean of the edge's
  * ROUND_TRIP_TIME values, retransmissions/bytes = sums. Edges with no RTT sample are
  * excluded (nothing to correlate). Capped to `sampleCap` keeping the highest-retransmission
  * points; the dropped count is logged via console.warn.
@@ -125,8 +125,9 @@ function edgeLabel(f: FlowEdge): string {
 export function rttVsRetrans(flows: FlowEdge[], sampleCap = 500): ScatterPoint[] {
   const byEdge = new Map<string, { label: string; rttSum: number; rttCount: number; retransmissions: number; bytes: number }>();
   for (const f of flows) {
-    let slot = byEdge.get(f.edgeHash);
-    if (!slot) { slot = { label: edgeLabel(f), rttSum: 0, rttCount: 0, retransmissions: 0, bytes: 0 }; byEdge.set(f.edgeHash, slot); }
+    const key = edgeKey(f);
+    let slot = byEdge.get(key);
+    if (!slot) { slot = { label: edgeLabel(f), rttSum: 0, rttCount: 0, retransmissions: 0, bytes: 0 }; byEdge.set(key, slot); }
     if (f.metric === 'ROUND_TRIP_TIME') { slot.rttSum += f.value; slot.rttCount += 1; }
     else if (f.metric === 'RETRANSMISSIONS') slot.retransmissions += f.value;
     else if (f.metric === 'DATA_TRANSFERRED') slot.bytes += f.value;

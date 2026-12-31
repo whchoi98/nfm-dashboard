@@ -36,8 +36,8 @@ function buildReliabilityCw(cwSeries: Record<string, NfmSeries>): ReliabilityCw 
 
 export async function GET(req: Request) {
   try {
-    const { buckets, namespace, category } = parseLensParams(req);
-    const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false }), { namespace, category });
+    const { buckets, cluster, namespace, category } = parseLensParams(req);
+    const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false, cluster }), { namespace, category });
     let cw: ReliabilityCw | undefined;
     try {
       cw = buildReliabilityCw(await getNfmMetrics());

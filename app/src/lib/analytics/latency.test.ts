@@ -1,6 +1,6 @@
 // app/src/lib/analytics/latency.test.ts
 import { it, expect } from 'vitest';
-import { percentilesOf, latencyLens, slowestByTail } from './latency';
+import { percentilesOf, latencyLens, slowestByTail, slowestPaths } from './latency';
 import type { FlowEdge } from '../types';
 
 it('percentilesOf', () => {
@@ -23,6 +23,13 @@ it('slowestByTail ranks by p95 and reports jitter', () => {
   expect(paths[0].edgeHash).toBe('e1');            // higher p95 ranks first
   expect(paths[0].jitter).toBe(paths[0].p95 - paths[0].p50);
   expect(paths.find((p) => p.edgeHash === 'e2')!.jitter).toBe(0);
+});
+it('keeps the pods of two clusters apart, although their edge has the same hash', () => {
+  const rtt = (cluster: string, value: number) => ({ edgeHash: 'e1', metric: 'ROUND_TRIP_TIME', category: 'INTRA_AZ', bucket: 'b', value,
+    a: { podNamespace: 'db', podName: 'store-0', cluster }, b: { ip: '10.0.0.1' } }) as FlowEdge;
+  const flows = [rtt('one', 10), rtt('two', 30)];
+  expect(slowestPaths(flows).map((p) => [p.key, p.edgeHash, p.rtt])).toEqual([['e1@two', 'e1', 30], ['e1@one', 'e1', 10]]);
+  expect(slowestByTail(flows).map((p) => [p.key, p.edgeHash, p.p95])).toEqual([['e1@two', 'e1', 30], ['e1@one', 'e1', 10]]);
 });
 it('slowestByTail names an endpoint without a service name by its address', () => {
   const f = { edgeHash: 'e1', monitor: 'm', metric: 'ROUND_TRIP_TIME', category: 'INTRA_AZ', bucket: 'b', value: 1,

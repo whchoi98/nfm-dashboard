@@ -87,12 +87,14 @@ export function parseBuckets(req: Request): number {
  */
 export function parseLensParams(req: Request): {
   buckets: number;
+  cluster: string | null;
   namespace: string | null;
   category: string | null;
 } {
   const url = new URL(req.url);
   return {
     buckets: bucketsFrom(url),
+    cluster: url.searchParams.get('cluster'),
     namespace: url.searchParams.get('namespace'),
     category: url.searchParams.get('category'),
   };
@@ -149,6 +151,7 @@ export function comparable(
 /** Query string for /api/analytics/* lens routes derived from the hub filters. */
 export function lensQuery(filters: AnalyticsFilters): string {
   let qs = `?buckets=${rangeToBuckets(filters.range)}`;
+  if (filters.cluster !== 'all') qs += `&cluster=${encodeURIComponent(filters.cluster)}`;
   if (filters.namespace !== 'all') qs += `&namespace=${encodeURIComponent(filters.namespace)}`;
   if (filters.category !== 'all') qs += `&category=${encodeURIComponent(filters.category)}`;
   return qs;

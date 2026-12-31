@@ -1,10 +1,11 @@
 import { Agent as HttpsAgent } from 'node:https';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { clusterMonitorsFirst } from './count-once';
+import { clusterMonitorsFirst, countOnce } from './count-once';
 import { listMonitorNames } from './cw-metrics';
 import { GRAIN_SWITCH_BUCKETS, MAX_BUCKETS } from './analytics/filters';
 import { dropOldParts, isKept, isKeptForGood, isRawComplete, partRows, type PartRows, type PartWanted } from './flow-parts';
+import { parseMonitorConfig } from './monitors';
 import type { CollectionStatus, Coverage, CycleStats, DnsAggregate, FlowEdge, TopologySnapshot,
   WiResult } from './types';
 
@@ -234,6 +235,11 @@ export interface WindowOptions {
    * that every route shares them.
    */
   paths?: boolean;
+  /**
+   * Only the flows that the monitor of this cluster reports, with the names as reported. A cluster that is
+   * not collected has none. Without it (or 'all') the flows of all monitors, see count-once.ts.
+   */
+  cluster?: string | null;
 }
 
 export interface FlowsWindowOptions extends WindowOptions {
@@ -258,6 +264,15 @@ function partRead(n: number, { paths = true }: WindowOptions = {}): PartRead {
   const long = n > GRAIN_SWITCH_BUCKETS;
   return { long, paths: paths || !long };
 }
+/** The rows that a window is asked for; the read is the same for every cluster. */
+function rowsOf({ reports, once }: PartRows, { cluster, everyMonitor }: FlowsWindowOptions = {}): FlowEdge[] {
+  if (!cluster || cluster === 'all') return everyMonitor ? reports : once;
+  const own = new Set(parseMonitorConfig(process.env.MONITORS).filter((m) => m.cluster === cluster).map((m) => m.name));
+  const rows = reports.filter((f) => own.has(f.monitor));
+  return everyMonitor || own.size < 2 ? rows : countOnce(rows);
+}
+const joined = (parts: PartRows[]): PartRows =>
+  ({ reports: parts.flatMap((p) => p.reports), once: parts.flatMap((p) => p.once) });
 const cacheSuffix = (read: PartRead) => (read.paths ? '' : ':nopaths');
 
 const wantedPart = (p: WindowPart, read: PartRead, monitors: string[], version: string, complete = false): PartWanted =>
@@ -428,11 +443,9 @@ export function lensCacheKey(route: string, url: string): string {
 /** All flows across the n most-recent 5-min buckets (all monitors), concatenated, each flow once. */
 export async function getFlowsWindow(n = 12, options?: FlowsWindowOptions): Promise<FlowEdge[]> {
   const read = partRead(n, options);
-  const rows = await cachedFetch(`w:${n}${cacheSuffix(read)}`, async (): Promise<PartRows> => {
-    const parts = await fetchParts(windowPlan(n, await windowEnd()).parts, read);
-    return { reports: parts.flatMap((p) => p.reports), once: parts.flatMap((p) => p.once) };
-  });
-  return options?.everyMonitor ? rows.reports : rows.once;
+  const rows = await cachedFetch(`w:${n}${cacheSuffix(read)}`, async () =>
+    joined(await fetchParts(windowPlan(n, await windowEnd()).parts, read)));
+  return rowsOf(rows, options);
 }
 
 /**
@@ -464,12 +477,12 @@ export async function getFlowsWindowPair(
   options?: WindowOptions,
 ): Promise<{ current: FlowEdge[]; prior: FlowEdge[] }> {
   const read = partRead(n, options);
-  return cachedFetch(`p:${n}${cacheSuffix(read)}`, async () => {
+  const pair = await cachedFetch(`p:${n}${cacheSuffix(read)}`, async () => {
     const plan = windowPairPlan(n, await windowEnd());
     const perPart = await fetchParts([...plan.current, ...plan.prior], read);
-    return { current: perPart.slice(0, plan.current.length).flatMap((p) => p.once),
-      prior: perPart.slice(plan.current.length).flatMap((p) => p.once) };
+    return { current: joined(perPart.slice(0, plan.current.length)), prior: joined(perPart.slice(plan.current.length)) };
   });
+  return { current: rowsOf(pair.current, options), prior: rowsOf(pair.prior, options) };
 }
 
 let readAheadOf: string | undefined;

@@ -12,11 +12,11 @@ function namedOnly(namespace: string | null) {
 
 export async function GET(req: Request) {
   try {
-    const { buckets, namespace, category } = parseLensParams(req);
+    const { buckets, cluster, namespace, category } = parseLensParams(req);
     const accept = new URL(req.url).searchParams.get('named') === '1' ? namedOnly(namespace) : undefined;
     const data = await cachedLens(lensCacheKey('analytics/movers', req.url), async () => {
       // Two adjacent windows of `buckets` each; namespace/category apply to BOTH.
-      const { current, prior } = await getFlowsWindowPair(buckets, { paths: false });
+      const { current, prior } = await getFlowsWindowPair(buckets, { paths: false, cluster });
       // Partial windows report fake spikes and silences: serve the honest empty state.
       if (!comparable({ current, prior }, buckets)) {
         return { ...moversLens([], []), insufficientPrior: true as const };

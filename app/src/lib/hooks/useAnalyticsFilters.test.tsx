@@ -138,8 +138,23 @@ it('resetFilters goes back to settings.defaultRange, not 1h', () => {
   expect(mount().current.filters.range).toBe('7d');
 });
 
-it('isDefault compares range, namespace and category only', () => {
-  store({ cluster: 'eks-a', metric: 'TIMEOUTS' });
+it('the cluster is a filter like the others: saved, in the URL and cleared by a reset', () => {
+  store({ cluster: 'eks-a' });
+  visit('/network?tab=movers');
+  const result = mount();
+  expect(result.current.filters.cluster).toBe('eks-a');
+  expect(result.current.isDefault).toBe(false);
+  act(() => result.current.setFilter('cluster', 'eks-b'));
+  expect(query().get('cluster')).toBe('eks-b');
+  act(() => result.current.resetFilters());
+  expect(result.current.filters.cluster).toBe('all');
+  expect(result.current.isDefault).toBe(true);
+  expect(query().get('cluster')).toBeNull();
+  expect(stored()).not.toHaveProperty('cluster');
+});
+
+it('isDefault does not look at the metric, which no page applies', () => {
+  store({ metric: 'TIMEOUTS' });
   const result = mount();
   expect(result.current.isDefault).toBe(true);
   act(() => result.current.setFilter('category', 'INTER_AZ'));

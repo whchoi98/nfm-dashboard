@@ -6,10 +6,10 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const { buckets, namespace, category } = parseLensParams(req);
+    const { buckets, cluster, namespace, category } = parseLensParams(req);
     const view = parseHomeView(new URL(req.url).searchParams.get('view')) ?? 'network';
     const data = await cachedLens(lensCacheKey('home', req.url), async () => {
-      const allFlows = await getFlowsWindow(buckets);
+      const allFlows = await getFlowsWindow(buckets, { cluster });
       const now = Date.now();
       // Before filtering: the axis is what was collected, not what matches the filter.
       const axis = trendAxis(allFlows, buckets, now);

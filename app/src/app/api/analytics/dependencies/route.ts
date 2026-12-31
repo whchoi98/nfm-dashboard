@@ -6,9 +6,9 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const { buckets, namespace, category } = parseLensParams(req);
+    const { buckets, cluster, namespace, category } = parseLensParams(req);
     const data = await cachedLens(lensCacheKey('analytics/dependencies', req.url), async () => {
-      const flows = applyFlowFilters(await getFlowsWindow(buckets), { namespace, category });
+      const flows = applyFlowFilters(await getFlowsWindow(buckets, { cluster }), { namespace, category });
       return dependenciesLens(flows);
     });
     return Response.json(data);

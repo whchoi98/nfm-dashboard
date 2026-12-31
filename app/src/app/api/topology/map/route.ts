@@ -7,10 +7,10 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const { buckets, namespace, category } = parseLensParams(req);
+    const { buckets, cluster, namespace, category } = parseLensParams(req);
     const data = await cachedLens(lensCacheKey('topology-map', req.url), async () => {
       const { windowSeconds } = windowPlan(buckets);
-      const flows = await getFlowsWindow(buckets, { paths: false });
+      const flows = await getFlowsWindow(buckets, { paths: false, cluster });
       const clusters = parseMonitorsEnv(process.env.MONITORS);
       // The namespace goes to the map: it learns names from all flows and keeps the direct peers.
       return buildTopologyMap(applyFlowFilters(flows, { category }), {

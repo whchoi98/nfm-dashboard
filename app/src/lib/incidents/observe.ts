@@ -1,6 +1,6 @@
 // What one judgement sees: the list of the operations home with what the rules need to know of
 // each entry, and the figures that an incident keeps. Pure functions, no I/O.
-import { entityKey } from '../analytics/aggregate';
+import { edgeKey, entityKey } from '../analytics/aggregate';
 import { DEFAULT_SIGMA } from '../analytics/anomalies';
 import { attentionItems, refsByLabel, type AttentionItem } from '../analytics/attention';
 import { entityRef } from '../analytics/entity-ranking';
@@ -119,7 +119,7 @@ function connectionsOf(flows: FlowEdge[], keyOf: KeyOf, clusterOf: ClusterOf) {
   const rows = new Map<string, { row: FigureConnection; keys: (string | undefined)[] }>();
   for (const f of flows) {
     if (f.metric === 'ROUND_TRIP_TIME') continue;
-    const id = `${f.edgeHash}|${f.category}`;
+    const id = `${edgeKey(f)}|${f.category}`;
     let c = rows.get(id);
     if (!c) {
       c = { keys: [keyOf(f.a), keyOf(f.b)], row: { a: endOf(f.a), b: endOf(f.b), port: f.targetPort ?? null, category: f.category,

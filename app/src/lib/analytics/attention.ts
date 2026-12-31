@@ -3,6 +3,7 @@
 // alerts feed through buildAttentionView, so only types may be imported from
 // server modules (cw-alarms, cw-metrics, ddb).
 import type { AlertEvent } from '../alerts';
+import { withCluster } from '../cluster-name';
 import type { AlarmState } from '../cw-alarms';
 import type { CycleStats, EndpointInfo, FlowEdge, MetricName } from '../types';
 import { entityKey, MIN_JUDGED_BYTES, RETRANS_RATE_DANGER } from './aggregate';
@@ -72,7 +73,7 @@ function bytesByRef(flows: FlowEdge[], keysOf: (e: EndpointInfo) => (string | un
   return bytes;
 }
 
-const podKey = (e: EndpointInfo) => `pod:${e.podNamespace ?? ''}/${e.podName}`;
+const podKey = (e: EndpointInfo) => withCluster(`pod:${e.podNamespace ?? ''}/${e.podName}`, e.cluster);
 
 /**
  * Many flows carry no Kubernetes names, so a service whose workload still moves

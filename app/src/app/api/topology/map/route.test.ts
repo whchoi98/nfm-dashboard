@@ -39,7 +39,7 @@ afterAll(() => {
 it('reads the window without paths and reports its seconds', async () => {
   const { status, body } = await get('?buckets=13');
   expect(status).toBe(200);
-  expect(read).toHaveBeenCalledWith(13, { paths: false });
+  expect(read).toHaveBeenCalledWith(13, { paths: false, cluster: null });
   expect(windowPlan).toHaveBeenCalledWith(13);
   expect(body.windowSeconds).toBe(4200);
   expect(body.links).toHaveLength(2);

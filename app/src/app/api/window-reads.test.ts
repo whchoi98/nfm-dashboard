@@ -41,14 +41,23 @@ describe('flow windows of the routes', () => {
     const res = await GET(new Request(`http://localhost/api/${name}?buckets=2016`));
     expect(res.status).toBe(200);
     const calls = [...window7d.mock.calls, ...pair7d.mock.calls];
-    const own = NEEDS_PATHS.includes(name) ? [2016] : [2016, { paths: false }];
-    expect(calls).toEqual(PER_MONITOR.includes(name) ? [own, [2016, { paths: false, everyMonitor: true }]] : [own]);
+    const own = [2016, { ...(NEEDS_PATHS.includes(name) ? {} : { paths: false }), cluster: null }];
+    expect(calls).toEqual(PER_MONITOR.includes(name) ? [own, [2016, { paths: false, cluster: null, everyMonitor: true }]] : [own]);
+  });
+
+  it.each(Object.keys(routes) as (keyof typeof routes)[])('%s reads the flows of the chosen cluster only', async (name) => {
+    const { GET } = await routes[name]();
+    await GET(new Request(`http://localhost/api/${name}?buckets=12&cluster=eks-one&src=monitor`));
+    const calls = [...window7d.mock.calls, ...pair7d.mock.calls];
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [, options] of calls) expect(options).toMatchObject({ cluster: 'eks-one' });
   });
 
   it.each(['src', 'dst'])('network reads every report for a table per monitor (%s)', async (side) => {
     const { GET } = await routes.network();
     await GET(new Request(`http://localhost/api/network?buckets=2016&${side}=monitor`));
-    expect(window7d.mock.calls).toEqual([[2016, { paths: false }], [2016, { paths: false, everyMonitor: true }]]);
+    expect(window7d.mock.calls).toEqual([
+      [2016, { paths: false, cluster: null }], [2016, { paths: false, cluster: null, everyMonitor: true }]]);
   });
 
   // The second read has to join the first one: after a new cycle in between it would load the window again.

@@ -104,7 +104,7 @@ beforeEach(async () => {
   await w.cycle(4);
   w.breaks();
 });
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
 describe('a new collection', () => {
   it('is judged once: stored, analysed, sent', async () => {
@@ -124,6 +124,13 @@ describe('a new collection', () => {
     expect(w.steps).toEqual(['read', 'history', 'metrics']);
     expect(w.store.state.rev).toBe(rev);
     expect(w.sent).toHaveLength(1);
+  });
+
+  it('names a service with its cluster once a second one is collected', async () => {
+    vi.stubEnv('MONITORS', 'nfm-eks-one=one,nfm-eks-two=two,nfm-vpc-all=');
+    await w.cycle();
+    expect(w.incident().targets.map((x) => x.key).sort()).toEqual(['service:shop/cart@one', 'service:shop/redis@one']);
+    expect(w.incident().clusters).toEqual(['one']);
   });
 
   it('is stored before anybody hears of it, and the metrics come last', async () => {

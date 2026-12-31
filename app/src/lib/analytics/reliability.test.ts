@@ -24,6 +24,12 @@ it('reliabilityLens scatter joins rtt+retrans', () => {
   expect(rl.scatter.find(s => s.rtt===900 && s.retransmissions===30)).toBeTruthy();
 });
 
+it('scatter: the same pods of two clusters are two points', () => {
+  const of = (cluster: string) => flows.map((f) => ({ ...f, a: { ...f.a, cluster }, b: { ...f.b, cluster } }));
+  expect(reliabilityLens([...of('one'), ...of('two')]).scatter.map((s) => [s.label, s.retransmissions]))
+    .toEqual([['shop/api@one → shop/db@one', 30], ['shop/api@two → shop/db@two', 30]]);
+});
+
 const pt = (rtt: number, retransmissions: number) => ({ key: `${rtt}`, label: 'x', rtt, retransmissions, bytes: 1 });
 it('correlation: perfect positive → ~1, perfect negative → ~-1, <2 points → null', () => {
   expect(correlation([pt(1,1), pt(2,2), pt(3,3)]).r).toBeCloseTo(1, 6);

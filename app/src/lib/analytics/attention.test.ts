@@ -141,6 +141,12 @@ describe('attentionItems', () => {
     expect(missingAfter({ podNamespace: 'shop', podName: 'cart-1' })).toEqual([]);
   });
 
+  it('missing: a pod of the same name in another cluster does not stand for the service', () => {
+    const pod = (cluster: string, serviceName?: string) => ({ podNamespace: 'db', podName: 'store-0', serviceName, cluster });
+    const before = [bytes(pod('one', 'store'), 60e6), bytes(pod('two', 'store'), 60e6)];
+    expect(attentionItems([alive, bytes(pod('one'), 60e6)], before, OPTS).map((i) => i.name)).toEqual(['db/store@two']);
+  });
+
   it('missing: a service whose IP now belongs to another pod is reported', () => {
     expect(missingAfter({ podNamespace: 'shop', podName: 'job-9', ip: '10.0.1.5' }))
       .toEqual(['service:shop/cart']);

@@ -3,7 +3,7 @@
 // Only ROUND_TRIP_TIME flows carry RTT and RTT is sparse: every function tolerates
 // empty/absent samples (zeros / empty arrays, never throws).
 import type { FlowEdge } from '../types';
-import { entityKey, percentile, type Series } from './aggregate';
+import { edgeKey, entityKey, percentile, type Series } from './aggregate';
 
 // `min` is included for AWS console parity (§15.4): Round-trip time tile = Minimum (best-case latency).
 export interface LatencyStats { p50: number; p90: number; p95: number; p99: number; min: number; max: number; count: number; }
@@ -66,18 +66,19 @@ function pathLabel(f: FlowEdge): string {
   return a === b ? a : `${a} → ${b}`;
 }
 
-/** Top-n slowest edges: mean RTT per edgeHash, desc by rtt (key ties broken lexically). */
+/** Top-n slowest edges: mean RTT per edge, desc by rtt (key ties broken lexically). */
 export function slowestPaths(flows: FlowEdge[], n = 20): SlowPath[] {
-  const byEdge = new Map<string, { label: string; sum: number; count: number }>();
+  const byEdge = new Map<string, { label: string; edgeHash: string; sum: number; count: number }>();
   for (const f of flows) {
     if (f.metric !== 'ROUND_TRIP_TIME') continue;
-    let slot = byEdge.get(f.edgeHash);
-    if (!slot) { slot = { label: pathLabel(f), sum: 0, count: 0 }; byEdge.set(f.edgeHash, slot); }
+    const key = edgeKey(f);
+    let slot = byEdge.get(key);
+    if (!slot) { slot = { label: pathLabel(f), edgeHash: f.edgeHash, sum: 0, count: 0 }; byEdge.set(key, slot); }
     slot.sum += f.value;
     slot.count += 1;
   }
-  const paths: SlowPath[] = [...byEdge.entries()].map(([edgeHash, s]) => ({
-    key: edgeHash, label: s.label, rtt: s.sum / s.count, edgeHash,
+  const paths: SlowPath[] = [...byEdge.entries()].map(([key, s]) => ({
+    key, label: s.label, rtt: s.sum / s.count, edgeHash: s.edgeHash,
   }));
   paths.sort((x, y) => y.rtt - x.rtt || x.key.localeCompare(y.key));
   return paths.slice(0, n);
@@ -88,16 +89,17 @@ export function slowestPaths(flows: FlowEdge[], n = 20): SlowPath[] {
  * Jitter = p95 - p50 — spread between typical and tail RTT on the same path.
  */
 export function slowestByTail(flows: FlowEdge[], n = 20): TailPath[] {
-  const byEdge = new Map<string, { label: string; vals: number[] }>();
+  const byEdge = new Map<string, { label: string; edgeHash: string; vals: number[] }>();
   for (const f of flows) {
     if (f.metric !== 'ROUND_TRIP_TIME') continue;
-    const e = byEdge.get(f.edgeHash) ?? { label: pathLabel(f), vals: [] };
+    const key = edgeKey(f);
+    const e = byEdge.get(key) ?? { label: pathLabel(f), edgeHash: f.edgeHash, vals: [] };
     e.vals.push(f.value);
-    byEdge.set(f.edgeHash, e);
+    byEdge.set(key, e);
   }
-  const paths: TailPath[] = [...byEdge.entries()].map(([edgeHash, e]) => {
+  const paths: TailPath[] = [...byEdge.entries()].map(([key, e]) => {
     const s = percentilesOf(e.vals);
-    return { key: edgeHash, label: e.label, edgeHash, p50: s.p50, p95: s.p95, jitter: s.p95 - s.p50, count: s.count };
+    return { key, label: e.label, edgeHash: e.edgeHash, p50: s.p50, p95: s.p95, jitter: s.p95 - s.p50, count: s.count };
   });
   paths.sort((x, y) => y.p95 - x.p95 || y.jitter - x.jitter || x.key.localeCompare(y.key));
   return paths.slice(0, n);

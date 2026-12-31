@@ -185,12 +185,12 @@ describe('parseLensParams', () => {
     const req = new Request(
       'http://localhost/api/analytics/cost?buckets=36&namespace=shop&category=INTER_AZ',
     );
-    expect(parseLensParams(req)).toEqual({ buckets: 36, namespace: 'shop', category: 'INTER_AZ' });
+    expect(parseLensParams(req)).toEqual({ buckets: 36, cluster: null, namespace: 'shop', category: 'INTER_AZ' });
   });
 
   it('yields defaults/nulls when params are absent', () => {
     const req = new Request('http://localhost/api/analytics/cost');
-    expect(parseLensParams(req)).toEqual({ buckets: 12, namespace: null, category: null });
+    expect(parseLensParams(req)).toEqual({ buckets: 12, cluster: null, namespace: null, category: null });
   });
 
   it('clamps an over-range buckets value down to 2016', () => {
@@ -201,6 +201,14 @@ describe('parseLensParams', () => {
   it('accepts exactly 2016 (the 7d ceiling) unchanged', () => {
     const req = new Request('http://localhost/api/analytics/cost?buckets=2016');
     expect(parseLensParams(req).buckets).toBe(2016);
+  });
+});
+
+describe('the cluster of a request', () => {
+  it('goes from the filters into the query and back', () => {
+    const query = lensQuery({ ...DEFAULT_FILTERS, cluster: 'eks one' });
+    expect(query).toBe('?buckets=12&cluster=eks%20one');
+    expect(parseLensParams(new Request(`http://localhost/api/x${query}`)).cluster).toBe('eks one');
   });
 });
 

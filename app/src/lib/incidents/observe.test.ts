@@ -131,6 +131,16 @@ describe('figures', () => {
     });
   });
 
+  it('keeps the connections of two clusters apart, although the names and so the hash are the same', () => {
+    const at = (name: string) => [svc('cart', { cluster: name }), svc('redis', { cluster: name })] as const;
+    const rows = (name: string, events: number) => {
+      const more = { edgeHash: 'same', monitor: `nfm-eks-${name}` };
+      return [...traffic(...at(name), 0, more), flow('RETRANSMISSIONS', ...at(name), 2, events, more)];
+    };
+    const two = seen([...rows('one', 30), ...rows('two', 40)], []).figures(['service:shop/cart@one', 'service:shop/cart@two']);
+    expect(two.connections.map((c) => [c.a.name, c.retrans])).toEqual([['shop/cart@two', 40], ['shop/cart@one', 30]]);
+  });
+
   it('compares with the connections of others on the same nodes and between the same AZs', () => {
     expect(f.nodes).toEqual([{ place: 'i-1', connections: 2, withEvents: 1, events: 2, bytes: expect.closeTo(2e9, 0) }]);
     expect(f.azs).toEqual([{ place: 'az-a, az-c', connections: 2, withEvents: 1, events: 2, bytes: expect.closeTo(2e9, 0) }]);

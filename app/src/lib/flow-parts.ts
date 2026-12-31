@@ -1,9 +1,10 @@
 // The parts of the flow windows, kept in memory (ADR-022). A part is one 5-minute bucket or one hour.
 // Only the newest parts can still change, so every window and every collection shares the others.
 import { countOnce } from './count-once';
+import { clusterNamer } from './monitors';
 import type { FlowEdge } from './types';
 
-/** The rows of one part: as the monitors reported them, and each flow once. */
+/** The rows of one part: as the monitors reported them, and each flow once with the cluster on its names. */
 export interface PartRows { reports: FlowEdge[]; once: FlowEdge[] }
 
 export interface PartWanted {
@@ -58,7 +59,7 @@ export function partRows(w: PartWanted, read: () => Promise<FlowEdge[]>): Promis
   const kept: Kept = { ...w, settled: false, rows: read().then((flows) => {
     const reports = flows.map(slim);
     // Per part, not over the whole window: 7 days in one go would hold up other requests.
-    return { reports, once: countOnce(reports) };
+    return { reports, once: countOnce(reports, clusterNamer(process.env.MONITORS)) };
   }) };
   const key = keyOf(w, w.paths);
   store.parts.set(key, kept);

@@ -10,6 +10,7 @@ import { judgeFlows, judgeHealth, type Step } from '../../app/src/lib/incidents/
 import * as table from '../../app/src/lib/incidents/store';
 import { eventsMessage, moreMessage, summaryMessage, type Message } from '../../app/src/lib/incidents/text';
 import { ALL_CATEGORIES, type Incident, type IncidentEvent, type JudgeState, type Outbox } from '../../app/src/lib/incidents/types';
+import { clusterNamer } from '../../app/src/lib/monitors';
 import type { CollectionStatus, FlowEdge } from '../../app/src/lib/types';
 
 const MIN = 60_000;
@@ -55,10 +56,13 @@ export interface Deps {
 
 export type Look = Seen & { at: string };
 
+/** Each flow once and under the names of the pages, with the cluster where several are collected. */
+export const named = (flows: FlowEdge[]) => countOnce(flows, clusterNamer(process.env.MONITORS));
+
 /** Reads the two hours that end with a collection, by its own buckets and not by those of the clock. */
 export async function look(cycleTs: string, read: (bucket: string) => Promise<FlowEdge[]>, clusterOf: Deps['clusterOf']): Promise<Look> {
   const buckets = recentBuckets(2 * HOUR_BUCKETS, Date.parse(cycleTs));
-  const flows = await mapPool(buckets, READ_AT_ONCE, async (bucket) => countOnce(await read(bucket)));
+  const flows = await mapPool(buckets, READ_AT_ONCE, async (bucket) => named(await read(bucket)));
   return { at: buckets[0], ...observe({ current: flows.slice(0, HOUR_BUCKETS).flat(), prior: flows.slice(HOUR_BUCKETS).flat() }, buckets[0], clusterOf) };
 }
 

@@ -5,6 +5,7 @@ import { recentBuckets, queryPodFlows, queryEdgeSeries, getFlowsWindow, getFlows
   flowsCacheSize, ddbRequests, ddbSocketAgent, getTopology, getDns, getCollectionHistory, mapPool,
   cachedLens, lensCacheKey, windowPlan, windowPairPlan, isFlowsWindowCached } from './ddb';
 import { resetFlowParts } from './flow-parts';
+import type { FlowEdge } from './types';
 
 const ddbMock = mockClient(DynamoDBDocumentClient);
 
@@ -964,7 +965,7 @@ describe('flows that two monitors report', () => {
     ddbMock.on(QueryCommand).callsFake((input) => {
       const [, bucket, monitor] = ((input.ExpressionAttributeValues ?? {})[':pk'] as string).split('#');
       const row = (edgeHash: string, value: number) =>
-        ({ edgeHash, bucket, monitor, metric: 'DATA_TRANSFERRED', category: 'INTER_AZ', value });
+        ({ edgeHash, bucket, monitor, metric: 'DATA_TRANSFERRED', category: 'INTER_AZ', value, a: {}, b: {} });
       return { Items: monitor === 'nfm-vpc-all' ? [row('both', 10), row('vpc-only', 1)] : [row('both', 10)] };
     });
   });
@@ -997,6 +998,63 @@ describe('flows that two monitors report', () => {
     vi.setSystemTime(new Date('2026-09-19T04:02:00Z'));
     const flows = await getFlowsWindow(48);
     expect(new Set(flows.map((f) => `${f.bucket}|${f.edgeHash}`)).size).toBe(flows.length);
+  });
+});
+
+describe('the flows of one cluster', () => {
+  const prevMonitors = process.env.MONITORS;
+  const THREE = 'nfm-vpc-all=,nfm-eks-one=one=nfm-vpc-all,nfm-eks-two=two';
+  const POD: Record<string, string> = { 'nfm-eks-one': '10.1.0.1', 'nfm-eks-two': '10.2.0.1', 'nfm-vpc-all': '10.1.0.1' };
+  beforeEach(() => {
+    vi.useFakeTimers();
+    ddbMock.on(QueryCommand).callsFake((input) => {
+      const [, bucket, monitor] = ((input.ExpressionAttributeValues ?? {})[':pk'] as string).split('#');
+      return { Items: [{ edgeHash: 'e', bucket, monitor, metric: 'DATA_TRANSFERRED', category: 'INTER_AZ', value: 10,
+        a: { ip: POD[monitor], podNamespace: 'db', podName: 'store-0' }, b: { ip: '10.9.0.1' } }] };
+    });
+  });
+  afterEach(() => {
+    if (prevMonitors === undefined) delete process.env.MONITORS;
+    else process.env.MONITORS = prevMonitors;
+  });
+  const brief = (flows: FlowEdge[]) => flows.map((f) => [f.monitor, f.a.cluster]);
+
+  it('are what its monitor reports, from the read of all clusters and with the names as reported', async () => {
+    process.env.MONITORS = THREE;
+    vi.setSystemTime(new Date('2026-09-20T01:02:00Z'));
+    expect(brief(await getFlowsWindow(1))).toEqual([['nfm-eks-one', 'one'], ['nfm-eks-two', 'two']]);
+    const queries = ddbMock.commandCalls(QueryCommand).length;
+    expect(brief(await getFlowsWindow(1, { cluster: 'two' }))).toEqual([['nfm-eks-two', undefined]]);
+    expect(brief(await getFlowsWindow(1, { cluster: 'two', everyMonitor: true }))).toEqual([['nfm-eks-two', undefined]]);
+    expect(ddbMock.commandCalls(QueryCommand)).toHaveLength(queries);
+  });
+
+  it('come in both halves of a pair', async () => {
+    process.env.MONITORS = THREE;
+    vi.setSystemTime(new Date('2026-09-20T02:02:00Z'));
+    const { current, prior } = await getFlowsWindowPair(1, { cluster: 'one' });
+    expect([brief(current), brief(prior)]).toEqual([[['nfm-eks-one', undefined]], [['nfm-eks-one', undefined]]]);
+    expect((await getFlowsWindowPair(1)).current).toHaveLength(2);
+  });
+
+  it('are none for a cluster that is not collected, and all without a choice', async () => {
+    process.env.MONITORS = THREE;
+    vi.setSystemTime(new Date('2026-09-20T03:02:00Z'));
+    expect(await getFlowsWindow(1, { cluster: 'gone' })).toEqual([]);
+    expect(await getFlowsWindowPair(1, { cluster: 'gone' })).toEqual({ current: [], prior: [] });
+    for (const cluster of ['all', '', null, undefined]) expect(await getFlowsWindow(1, { cluster })).toHaveLength(2);
+  });
+
+  it('count once where two monitors watch the same cluster', async () => {
+    process.env.MONITORS = 'nfm-eks-one=one,nfm-eks-two=two,nfm-vpc-all=one';
+    vi.setSystemTime(new Date('2026-09-20T04:02:00Z'));
+    expect(brief(await getFlowsWindow(1, { cluster: 'one' }))).toEqual([['nfm-eks-one', undefined]]);
+  });
+
+  it('have no cluster in their names while only one is collected', async () => {
+    process.env.MONITORS = 'nfm-vpc-all=,nfm-eks-one=one';
+    vi.setSystemTime(new Date('2026-09-20T05:02:00Z'));
+    expect(brief(await getFlowsWindow(1))).toEqual([['nfm-eks-one', undefined]]);
   });
 });
 

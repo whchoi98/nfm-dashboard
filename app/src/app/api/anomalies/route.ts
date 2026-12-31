@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const { buckets, namespace, category } = parseLensParams(req);
+    const { buckets, cluster, namespace, category } = parseLensParams(req);
     // Thresholds/σ come from the Settings page via query params; the
     // reliability lens defaults (10/5) + σ=3 apply when absent/invalid.
     const url = new URL(req.url);
@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     };
     const body = await cachedLens(lensCacheKey('anomalies', req.url), async () => {
       // Two adjacent windows of `buckets` each; namespace/category apply to BOTH.
-      const { current, prior } = await getFlowsWindowPair(buckets, { paths: false });
+      const { current, prior } = await getFlowsWindowPair(buckets, { paths: false, cluster });
       const compared = comparable({ current, prior }, buckets);
       // Over 3h a partial window means a retention hole: nothing is checked.
       if (!compared && buckets > GRAIN_SWITCH_BUCKETS) {

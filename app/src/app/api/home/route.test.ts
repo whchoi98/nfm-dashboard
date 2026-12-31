@@ -36,7 +36,7 @@ it('the payload echoes view and buckets', async () => {
   const { status, body } = await get('?view=kubernetes&buckets=36');
   expect(status).toBe(200);
   expect(body).toMatchObject({ view: 'kubernetes', buckets: 36 });
-  expect(read).toHaveBeenCalledWith(36);
+  expect(read).toHaveBeenCalledWith(36, { cluster: null });
 });
 
 it('filters by namespace and category before ranking', async () => {

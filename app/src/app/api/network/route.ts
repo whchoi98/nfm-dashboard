@@ -16,7 +16,7 @@ function parseMetric(raw: string | null): NetMetric {
 
 export async function GET(req: Request) {
   try {
-    const { buckets, namespace, category } = parseLensParams(req);
+    const { buckets, cluster, namespace, category } = parseLensParams(req);
     const url = new URL(req.url);
     const sourceScope = parseScope(url.searchParams.get('src'));
     const destScope = parseScope(url.searchParams.get('dst'));
@@ -26,8 +26,8 @@ export async function GET(req: Request) {
       // Both monitors of a flow list it in their own row; asked for together, the two reads share one load.
       const byMonitor = sourceScope === 'monitor' || destScope === 'monitor';
       const [flows, reports] = (await Promise.all([
-        getFlowsWindow(buckets, { paths: false }),
-        ...(byMonitor ? [getFlowsWindow(buckets, { paths: false, everyMonitor: true })] : []),
+        getFlowsWindow(buckets, { paths: false, cluster }),
+        ...(byMonitor ? [getFlowsWindow(buckets, { paths: false, cluster, everyMonitor: true })] : []),
       ])).map((rows) => applyFlowFilters(rows, { namespace, category }));
       return networkAnalyticsLens(flows, {
         sourceScope,
