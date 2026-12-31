@@ -175,6 +175,21 @@ test.describe.serial('NFM Dashboard smoke', () => {
       await expect(mapNode(page, 'cloudwatch')).toContainText(cloudwatch.cached ? /캐시 사용|Cache used/ : `${cloudwatch.ms} ms`);
     });
 
+    test('/topology draws every card, opens one and switches to the matrix', async ({ page }) => {
+      const answer = answerOf(page, '/api/topology/map');
+      await page.goto('/topology');
+      const { cards } = await (await answer).json();
+      const card = cards.find((c: { box: { kind: string; name: string | null } }) => c.box.kind === 'namespace' && c.box.name);
+      expect(card, 'this spec needs traffic of a named workload in the last hour').toBeTruthy();
+      const main = page.getByRole('main');
+      await expect(main.locator('button[data-card]')).toHaveCount(cards.length);
+      // With the keyboard: the card can lie outside the visible part of the map.
+      await main.locator(`button[data-card="${card.id}"]`).press('Enter');
+      await expect(inMain(page, 'map-detail').getByRole('heading', { level: 2 })).toHaveText(card.name);
+      await inMain(page, 'topology-view-matrix').click();
+      await expect(inMain(page, 'adjacency-matrix')).toBeVisible({ timeout: 30_000 });
+    });
+
     test('chat SSE streams tokens', async ({ page }) => {
       await page.goto('/');
       await expect(kpi(page)).toBeVisible({ timeout: 30_000 });

@@ -64,7 +64,7 @@ NFM onboarding (NfmDash-Onboarding):
 
 - **Account-wide NFM onboarding** — Provisions 1 Scope (Workload Insights), 5 monitors (4 EKS clusters + all-VPC), the EKS add-on `aws-network-flow-monitoring-agent` ×4 (Pod Identity), and SSM Distributor/State Manager agent install on standalone EC2, with auto-onboarding of newly launched EC2 instances.
 - **5-minute collection pipeline** — EventBridge Scheduler invokes the Collector Lambda (Node 22, arm64), which runs async NFM queries (concurrency 5 + exponential backoff), normalizes flows (edgeHash), snapshots topology, and stores results in DynamoDB with a 7-day TTL.
-- **Pod-to-Pod observability UI** — core pages: the operations home, force-directed topology graph with filters and edge-to-path panel, flow tables/cards, pod-pair paths (pod → node → subnet → AZ → VPC with traversedConstructs and SNAT/DNAT), Workload Insights, diagnosis, and agent coverage.
+- **Pod-to-Pod observability UI** — core pages: the operations home, the topology map of namespaces with the connections to check, flow tables/cards, pod-pair paths (pod → node → subnet → AZ → VPC with traversedConstructs and SNAT/DNAT), Workload Insights, diagnosis, and agent coverage.
 - **AI chatbot with 27 MCP tools** — Agent loop over Bedrock ConverseStream calling the `nfm-gateway` AgentCore Gateway (MCP, SigV4) with token-level SSE streaming, available as a floating chat or a standalone popup window.
 - **LLM diagnosis** — Streams a diagnosis built from the latest topology plus anomalous flows (top retransmissions/timeouts) as injected context, with a Regenerate button.
 - **Left-sidebar navigation** — A grouped left sidebar (`Sidebar.tsx`, 6 groups: Overview / Network / Analysis / Operations / Business / Tools) exposes all 18 pages, paired with a slim top bar (`Topbar.tsx` — collection time, quick jump with `Ctrl+K`/`Cmd+K`, refresh, language, theme) and full-width content (no max-width cap); mobile keeps the tab bar (`MobileTabs.tsx`). `nav.ts` exports `NAV_GROUPS` (source) plus `NAV_ITEMS` (flatMap).
@@ -72,7 +72,7 @@ NFM onboarding (NfmDash-Onboarding):
 - **System map** — `/system` draws the AWS services behind the dashboard with the state of each: the last collection and its archive without a click, the measured times of one page load, and the steps of one AI question while it is answered. A value that could not be read is shown as "Not available", never as normal. The structure is data (`app/src/lib/system-map/map.ts`, ADR-013). Fed by `/api/system`, `/api/system/trace` and `/api/ai`.
 - **Filters kept across pages** — Range, namespace and category stay selected across the home, Insights, Network, Cost and Anomalies.
 - **15m–7d interactive analytics on hourly rollups, cached to the collector cycle** — Interactive lens ranges cover 15m–7d (server-side clamp, `MAX_BUCKETS` 2016): requests over 3h read closed-hour rollup rows the collector writes each hour (`HFLOW#<hour>#<monitor>`) plus a live 5-minute tail instead of a raw fan-out (ADR-009), and responses serve from a version-aligned in-process cache that stays valid until the collector writes a new cycle (ADR-007); beyond 7 days, the Athena-backed History page queries the S3 Parquet archive.
-- **Topology visibility** — The `/topology` force-directed graph adds node grouping (by namespace / AZ / cluster) with collapse/expand and aggregate edges, click-to-isolate ego-networks (1/2-hop) with a canvas search + pan-to, a min-traffic threshold slider paired with an interactive health legend, and node-kind icons (`ResourceIcon`) plus cross-AZ / high-retransmit badges (color stays reserved for health — extra signals ride on shape/icon/badge). Layout is deterministic (id-hash seed + `fx`/`fy` pinning) with `localStorage` position persistence (working-set eviction) and a live MiniMap. Helpers: `graph-focus.ts` (neighbors/ego) and `graph-layout.ts` (deterministic seed + `graphSignature`).
+- **Topology map** — `/topology` groups an hour of traffic (15 minutes to 7 days) into cards: workloads in a box per namespace, EC2 nodes by AZ, AWS services and outside addresses. Every card has a fixed place, the width of a line is the traffic, and only warnings (`!`) and critical states (`!!`) have a color. A list beside the map names the connections to check with their rates; a card opens its counterparts, Pods and links to the network analysis, the path and the AI chat. A matrix view shows who talks to whom at the latest collection. See [ADR-014](docs/decisions/ADR-014-fixed-topology-map.md).
 - **Sortable data tables + ranked lists** — All raw data tables (flows, latency tail, reliability breaches, network pairs, workload contributors, agent coverage, and the dynamic Athena history table) are sortable via a shared `useSortableRows` + `compareBy` hook and a `SortableHeader` component: type-aware ascending/descending on strings, numbers, and booleans, sorting the raw values (not the formatted text) with nulls last, and `aria-sort` on the active column. Ranked lists share the same sorting through an opt-in `sortable` prop on the `Toplist` component (enabled on ~18 lists — cost, DNS, hotspots, pareto, scorecard, movers, slowest, efficiency, etc.), while compact teasers keep a fixed top-N.
 - **Flow archive + Athena-backed history** — A DynamoDB Stream (NEW_IMAGE) on `nfm-dashboard-flows` feeds a transform Lambda → Kinesis Firehose (Parquet conversion via a Glue schema, dynamic `dt` partitioning) → an S3 archive bucket, catalogued in Glue (partition projection, no crawler) and queried through a dedicated Athena workgroup. This archives flows before the 7-day DynamoDB TTL deletes them, so the History page (`/history`) runs on-demand queries over arbitrary date ranges beyond 7 days. DynamoDB stays the hot operational store (bursty writes, key-based recent-window reads, 7-day TTL); S3 + Parquet + Athena is the cold long-term analytics tier.
 - **Anomaly detail panel** — Selecting a row on `/anomalies` opens a right-hand slide-over with entity detail (metric, current-vs-baseline, overshoot, severity) and deep-links to `/topology?focus=<ns/name>` (focuses the node) and `/network?ns=<namespace>` (presets the namespace facet); the panel live-updates via polling and auto-closes when the anomaly resolves.
@@ -165,7 +165,7 @@ bash scripts/smoke.sh
 ## Usage
 
 1. **Sign in**: https://dv4r4bnlhlpcx.cloudfront.net redirects to `/login` → "Sign in" → log in on the Cognito Hosted UI with `admin@whchoi.net` and the stored password.
-2. **Pages**: `/` (operations home: needs attention now, 4 KPIs + NHI, role views) · `/system` (services behind the dashboard and the state of collection, page load and AI question) · `/topology` (Pod-to-Pod graph, filters, edge-to-path panel) · `/flows` (flow table/cards) · `/paths` (pod-pair paths: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights` (Workload Insights) · `/diagnose` · `/agents` (agent coverage).
+2. **Pages**: `/` (operations home: needs attention now, 4 KPIs + NHI, role views) · `/system` (services behind the dashboard and the state of collection, page load and AI question) · `/topology` (namespace map, connections to check, matrix) · `/flows` (flow table/cards) · `/paths` (pod-pair paths: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights` (Workload Insights) · `/diagnose` · `/agents` (agent coverage).
 3. **AI chat**: Click the floating button at the bottom right and type a question. The agent calls the gateway's 27 MCP tools (NFM queries, stored data, VPC/TGW/reachability) with token-level SSE streaming. The popup icon detaches the chat into a separate window/sheet.
 4. **LLM diagnosis**: `/diagnose` — streams a diagnosis using the latest topology plus anomalous flows (top retransmissions/timeouts) as context; the **Regenerate** button reruns it.
 5. **Language/theme**: Toggle Korean/English in the top bar (stored in the `nfm-lang` cookie, bilingual including SSE status messages) and light/dark theme. Responsive on iPhone web (Safari).
@@ -214,7 +214,7 @@ nfm-dashboard/
                #   SnowUI design tokens, i18n ko/en, mobile responsive)
                #   src/app/history (Athena-backed history page + history-sort.ts column sniffing),
                #   src/lib/athena.ts (buildHistorySql + runHistoryQuery),
-               #   src/lib/graph-focus.ts + graph-layout.ts (topology ego/deterministic layout),
+               #   src/lib/topology-map (cards, links and fixed places of the topology map),
                #   src/lib/use-sortable.ts + src/components/SortableHeader.tsx (sortable tables/lists)
   collector/   # Collector Lambda (TypeScript, esbuild -> dist/handler.mjs) —
                #   NFM query/normalize/store/auto-onboarding;
@@ -222,7 +222,7 @@ nfm-dashboard/
   tools/       # 3 Gateway MCP tool Lambdas (Python 3.13) + create_gateway.py
                #   (creates the Gateway/targets)
   onboarding/  # NFM onboarding CFN Custom Resource Lambda (Python 3.13)
-  e2e/         # Playwright smoke tests (9 specs against the live URL)
+  e2e/         # Playwright smoke tests (against the live URL)
   scripts/     # save-cognito-secret.sh, build-push.sh, setup-gateway.sh, smoke.sh
   docs/        # Design specs (docs/superpowers/specs/), execution plans, SnowUI design reference
 ```
@@ -243,7 +243,7 @@ npm -w collector run test
 cd tools && pytest
 cd onboarding && pytest
 
-# E2E smoke tests against the live URL (9 Playwright specs)
+# E2E smoke tests against the live URL (Playwright)
 bash scripts/smoke.sh
 bash scripts/smoke.sh -g login   # run a filtered subset
 ```
@@ -295,7 +295,7 @@ Proprietary — no open-source license file is included in this repository; all 
     --protocol email --notification-endpoint you@example.com
   ```
 
-- **E2E smoke**: `bash scripts/smoke.sh` (all 9 specs) / `bash scripts/smoke.sh -g login` (filtered). Verifies login-to-KPI, a real chat SSE response, and no horizontal scrolling on an iPhone viewport against the live URL.
+- **E2E smoke**: `bash scripts/smoke.sh` (all specs) / `bash scripts/smoke.sh -g login` (filtered). Verifies login-to-KPI, a real chat SSE response, and no horizontal scrolling on an iPhone viewport against the live URL.
 - **Collection cycle**: EventBridge Scheduler every 5 minutes. Up to 60 NFM queries per cycle (5 monitors × 4 metrics × 3 categories) plus Workload Insights, concurrency 5 with exponential backoff, partial failures tolerated. Data TTL is 7 days. Collection status is visible in `nfm-dashboard-meta` and on the `/agents` page.
 - **Redeploy**: after app changes, capture `TAG=$(git rev-parse --short HEAD)`, then `bash scripts/build-push.sh "$TAG"` → `bash scripts/deploy-eks.sh --dry-run "$TAG"` → `bash scripts/deploy-eks.sh "$TAG"`. Tags are immutable, so pod restarts never swap the image. See the [deploy runbook](docs/runbooks/deploy.md).
 - **Cost notes** (rough): always-on cost is the node capacity of two pods (two c6g.large as of 2026-12-30) + internal ALB + NAT GW traffic, and until the cutover ends also 1 ECS Fargate task (1 vCPU/4GB, arm64) + public ALB. Usage-based cost is DynamoDB on-demand, Collector/tool Lambdas (5-minute cycle), CloudFront, NFM queries, and Bedrock tokens when chat/diagnosis is used. Bedrock cost is 0 when unused.
@@ -377,7 +377,7 @@ NFM onboarding (NfmDash-Onboarding):
 
 - **계정 전역 NFM 온보딩** — Scope 1개(Workload Insights), 모니터 5개(EKS 클러스터 4개 + 전체 VPC), EKS 애드온 `aws-network-flow-monitoring-agent` ×4(Pod Identity), 독립형 EC2에 대한 SSM Distributor/State Manager 에이전트 설치를 프로비저닝하며, 신규 기동 EC2 인스턴스를 자동 온보딩합니다.
 - **5분 수집 파이프라인** — EventBridge Scheduler가 Collector Lambda(Node 22, arm64)를 호출하여 비동기 NFM 쿼리(동시성 5 + 지수 백오프)를 실행하고, 플로우를 정규화(edgeHash)하고, 토폴로지를 스냅샷으로 저장하며, 7일 TTL로 DynamoDB에 결과를 보관합니다.
-- **Pod-to-Pod 관측 UI** — 핵심 페이지: 운영 홈, 필터·엣지→경로 패널을 갖춘 force-directed 토폴로지 그래프, 플로우 테이블/카드, pod-쌍 경로(pod → node → subnet → AZ → VPC, traversedConstructs 및 SNAT/DNAT 포함), Workload Insights, 진단, 에이전트 커버리지.
+- **Pod-to-Pod 관측 UI** — 핵심 페이지: 운영 홈, 확인할 연결을 함께 표시하는 네임스페이스 토폴로지 지도, 플로우 테이블/카드, pod-쌍 경로(pod → node → subnet → AZ → VPC, traversedConstructs 및 SNAT/DNAT 포함), Workload Insights, 진단, 에이전트 커버리지.
 - **27개 MCP 도구 AI 챗봇** — Bedrock ConverseStream 기반 에이전트 루프가 `nfm-gateway` AgentCore Gateway(MCP, SigV4)를 호출하며 토큰 단위 SSE 스트리밍을 제공하고, 플로팅 챗 또는 독립 팝업 창으로 사용할 수 있습니다.
 - **LLM 진단** — 최신 토폴로지와 이상 플로우(상위 재전송/타임아웃)를 주입 컨텍스트로 삼아 진단을 스트리밍하며, 재생성(Regenerate) 버튼을 제공합니다.
 - **좌측 사이드바 내비게이션** — 그룹화된 좌측 사이드바(`Sidebar.tsx`, 6개 그룹: Overview / Network / Analysis / Operations / Business / Tools)가 18개 페이지를 모두 노출하며, 슬림한 상단 바(`Topbar.tsx` — 수집 시각, `Ctrl+K`/`Cmd+K` 빠른 이동, 새로고침, 언어, 테마)와 전체 폭 콘텐츠(max-width 제한 없음)를 함께 제공합니다. 모바일은 탭 바(`MobileTabs.tsx`)를 유지합니다. `nav.ts`는 `NAV_GROUPS`(소스)와 `NAV_ITEMS`(flatMap)를 내보냅니다.
@@ -385,7 +385,7 @@ NFM onboarding (NfmDash-Onboarding):
 - **시스템 구조** — `/system`은 대시보드를 이루는 AWS 서비스를 그리고 서비스마다 상태를 표시합니다. 마지막 수집과 보관 상태는 버튼을 누르지 않아도 표시하고 버튼을 누르면 화면 조회 한 번의 시간을 재거나 AI 질문 하나의 진행 과정을 보여 줍니다. 읽지 못한 값은 정상으로 표시하지 않고 "확인할 수 없음"으로 표시합니다. 구조는 데이터로 정의합니다(`app/src/lib/system-map/map.ts`, ADR-013). `/api/system`, `/api/system/trace`, `/api/ai`를 사용합니다.
 - **화면 사이에 유지되는 필터** — 기간, 네임스페이스, 범주 선택이 운영 홈, Insights, 네트워크, 비용, 이상 징후에서 유지됩니다.
 - **시간별 rollup 기반 15m–7d 인터랙티브 분석, 수집 주기에 정렬된 캐시** — 인터랙티브 lens 범위는 15m–7d(서버측 클램프, `MAX_BUCKETS` 2016)이며, 3시간 초과 조회는 원시 fan-out 대신 수집기가 매 시간 기록하는 마감된 시간 rollup row(`HFLOW#<hour>#<monitor>`) + 실시간 5분 tail을 읽습니다(ADR-009), 응답은 수집기가 새 사이클을 기록할 때까지 유효한 버전 정렬 인프로세스 캐시에서 제공합니다(ADR-007); 7일을 넘는 분석은 S3 Parquet 아카이브 위의 Athena 기반 History 페이지가 담당합니다.
-- **토폴로지 가시성** — `/topology` force-directed 그래프에 노드 그룹화(namespace / AZ / cluster 기준, 접기/펼치기 + 집계 엣지), 클릭 시 ego-network 격리(1/2-hop) + 캔버스 검색·pan-to, 최소 트래픽 임계값 슬라이더 + 대화형 상태(health) 범례, 노드 종류 아이콘(`ResourceIcon`)과 cross-AZ / 높은 재전송 배지가 추가되었습니다(색상은 상태 전용으로 유지하고 추가 신호는 모양/아이콘/배지로 표현). 레이아웃은 결정적(id-hash 시드 + `fx`/`fy` 고정)이며 `localStorage` 위치 영속화(작업 집합 초과 시 제거)와 실시간 MiniMap을 제공합니다. 헬퍼: `graph-focus.ts`(neighbors/ego), `graph-layout.ts`(결정적 시드 + `graphSignature`).
+- **토폴로지 지도** — `/topology`는 1시간(15분부터 7일까지)의 통신을 카드로 묶어 표시합니다. 워크로드는 네임스페이스마다 상자 하나에, EC2 노드는 AZ별로, AWS 서비스와 외부 주소는 왼쪽에 놓습니다. 카드의 자리는 정해져 있고 선의 굵기는 전송량이며, 주의(`!`)와 위험(`!!`)에만 색을 씁니다. 지도 옆 목록에 확인할 연결과 비율을 적고, 카드를 누르면 상대와 Pod, 네트워크 분석, 경로, AI 질문으로 가는 링크가 나옵니다. 매트릭스 보기는 최근 수집에서 누가 누구와 통신했는지 표시합니다. [ADR-014](docs/decisions/ADR-014-fixed-topology-map.md)를 참고하세요.
 - **정렬 가능한 데이터 테이블 + 순위 리스트** — 모든 원시 데이터 테이블(플로우, 지연 tail, 신뢰성 위반, 네트워크 pair, 워크로드 기여자, 에이전트 커버리지, 동적 Athena history 테이블)이 공유 `useSortableRows` + `compareBy` 훅과 `SortableHeader` 컴포넌트로 정렬 가능합니다: 문자열·숫자·불리언에 대한 타입 인식 오름차순/내림차순, 포맷된 텍스트가 아닌 원시 값 기준 정렬(null은 마지막), 활성 열에 `aria-sort`. 순위 리스트는 `Toplist` 컴포넌트의 opt-in `sortable` prop을 통해 동일한 정렬을 공유하며(약 18개 리스트에 적용 — cost, DNS, hotspots, pareto, scorecard, movers, slowest, efficiency 등), 컴팩트 티저는 고정 top-N을 유지합니다.
 - **플로우 아카이브 + Athena 기반 History** — `nfm-dashboard-flows`의 DynamoDB Stream(NEW_IMAGE)이 transform Lambda → Kinesis Firehose(Glue 스키마 기반 Parquet 변환, 동적 `dt` 파티셔닝) → S3 아카이브 버킷으로 이어지며, Glue에 카탈로그(파티션 프로젝션, 크롤러 없음)되고 전용 Athena 워크그룹으로 조회됩니다. 이는 7일 DynamoDB TTL이 플로우를 삭제하기 전에 아카이브하여, History 페이지(`/history`)가 7일을 넘는 임의 기간을 온디맨드로 조회할 수 있게 합니다. DynamoDB는 핫 운영 저장소(버스트 쓰기, 키 기반 최근 구간 읽기, 7일 TTL)로 유지되고, S3 + Parquet + Athena는 콜드 장기 분석 계층입니다.
 - **이상 징후 상세 패널** — `/anomalies`에서 행을 선택하면 엔티티 상세(지표, 현재값 대비 베이스라인, 초과분, 심각도)를 보여주는 우측 슬라이드오버가 열리고, `/topology?focus=<ns/name>`(해당 노드에 포커스) 및 `/network?ns=<namespace>`(네임스페이스 facet 프리셋)로 딥링크됩니다. 패널은 폴링으로 실시간 갱신되며, 이상 징후가 해소되면 자동으로 닫힙니다.
@@ -478,7 +478,7 @@ bash scripts/smoke.sh
 ## 사용법
 
 1. **로그인**: https://dv4r4bnlhlpcx.cloudfront.net 은 `/login`으로 리다이렉트 → "Sign in" → Cognito Hosted UI에서 `admin@whchoi.net`과 저장된 비밀번호로 로그인.
-2. **페이지**: `/`(운영 홈: 지금 확인할 것, KPI 4개 + NHI, 관점별 화면) · `/system`(대시보드를 이루는 서비스와 수집, 화면 조회, AI 질문의 상태) · `/topology`(Pod-to-Pod 그래프, 필터, 엣지→경로 패널) · `/flows`(플로우 테이블/카드) · `/paths`(pod-쌍 경로: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights`(Workload Insights) · `/diagnose` · `/agents`(에이전트 커버리지).
+2. **페이지**: `/`(운영 홈: 지금 확인할 것, KPI 4개 + NHI, 관점별 화면) · `/system`(대시보드를 이루는 서비스와 수집, 화면 조회, AI 질문의 상태) · `/topology`(네임스페이스 지도, 확인할 연결, 매트릭스) · `/flows`(플로우 테이블/카드) · `/paths`(pod-쌍 경로: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights`(Workload Insights) · `/diagnose` · `/agents`(에이전트 커버리지).
 3. **AI 챗**: 우측 하단 플로팅 버튼을 클릭하고 질문을 입력합니다. 에이전트가 게이트웨이의 27개 MCP 도구(NFM 쿼리, 저장 데이터, VPC/TGW/도달성)를 토큰 단위 SSE 스트리밍으로 호출합니다. 팝업 아이콘은 챗을 별도 창/시트로 분리합니다.
 4. **LLM 진단**: `/diagnose` — 최신 토폴로지와 이상 플로우(상위 재전송/타임아웃)를 컨텍스트로 진단을 스트리밍하며, **Regenerate** 버튼으로 다시 실행합니다.
 5. **언어/테마**: 상단 바에서 한국어/영어(쿠키 `nfm-lang`에 저장, SSE 상태 메시지 포함 이중 언어)와 라이트/다크 테마를 전환합니다. iPhone 웹(Safari) 반응형.
@@ -527,7 +527,7 @@ nfm-dashboard/
                #   SnowUI 디자인 토큰, i18n ko/en, 모바일 반응형)
                #   src/app/history (Athena 기반 history 페이지 + history-sort.ts 열 감지),
                #   src/lib/athena.ts (buildHistorySql + runHistoryQuery),
-               #   src/lib/graph-focus.ts + graph-layout.ts (토폴로지 ego/결정적 레이아웃),
+               #   src/lib/topology-map (토폴로지 지도의 카드, 연결, 고정된 자리),
                #   src/lib/use-sortable.ts + src/components/SortableHeader.tsx (정렬 가능한 테이블/리스트)
   collector/   # Collector Lambda (TypeScript, esbuild -> dist/handler.mjs) —
                #   NFM 쿼리/정규화/저장/자동 온보딩;
@@ -535,7 +535,7 @@ nfm-dashboard/
   tools/       # Gateway MCP 도구 Lambda 3개 (Python 3.13) + create_gateway.py
                #   (Gateway/타깃 생성)
   onboarding/  # NFM 온보딩 CFN Custom Resource Lambda (Python 3.13)
-  e2e/         # Playwright 스모크 테스트 (라이브 URL 대상 9개 spec)
+  e2e/         # Playwright 스모크 테스트 (라이브 URL 대상)
   scripts/     # save-cognito-secret.sh, build-push.sh, setup-gateway.sh, smoke.sh
   docs/        # 설계 스펙 (docs/superpowers/specs/), 실행 계획, SnowUI 디자인 참조
 ```
@@ -556,7 +556,7 @@ npm -w collector run test
 cd tools && pytest
 cd onboarding && pytest
 
-# 라이브 URL 대상 E2E 스모크 테스트 (Playwright spec 9개)
+# 라이브 URL 대상 E2E 스모크 테스트 (Playwright)
 bash scripts/smoke.sh
 bash scripts/smoke.sh -g login   # 필터링된 서브셋 실행
 ```
@@ -608,7 +608,7 @@ Proprietary — 이 저장소에는 오픈소스 라이선스 파일이 포함�
     --protocol email --notification-endpoint you@example.com
   ```
 
-- **E2E 스모크**: `bash scripts/smoke.sh`(spec 9개 전체) / `bash scripts/smoke.sh -g login`(필터링). 라이브 URL 대상으로 로그인→KPI, 실제 챗 SSE 응답, iPhone 뷰포트 가로 스크롤 없음을 검증합니다.
+- **E2E 스모크**: `bash scripts/smoke.sh`(전체) / `bash scripts/smoke.sh -g login`(필터링). 라이브 URL 대상으로 로그인→KPI, 실제 챗 SSE 응답, iPhone 뷰포트 가로 스크롤 없음을 검증합니다.
 - **수집 주기**: EventBridge Scheduler가 5분마다. 주기당 최대 60개 NFM 쿼리(모니터 5개 × 지표 4개 × 카테고리 3개) + Workload Insights, 동시성 5 + 지수 백오프, 부분 실패 허용. 데이터 TTL은 7일. 수집 상태는 `nfm-dashboard-meta`와 `/agents` 페이지에서 확인 가능합니다.
 - **재배포**: 앱 변경 후 `TAG=$(git rev-parse --short HEAD)`를 캡처한 뒤 `bash scripts/build-push.sh "$TAG"` → `bash scripts/deploy-eks.sh --dry-run "$TAG"` → `bash scripts/deploy-eks.sh "$TAG"`. 태그는 불변이므로 Pod 재시작이 이미지를 바꾸지 않습니다. [배포 런북](docs/runbooks/deploy.md) 참고.
 - **비용 참고**(대략): 상시 비용은 Pod 2개가 쓰는 노드(2026-12-30 기준 c6g.large 2대) + 내부 ALB + NAT GW 트래픽이며, 전환이 끝날 때까지 ECS Fargate 태스크 1개(1 vCPU/4GB, arm64)와 공개 ALB도 더해집니다. 사용량 기반 비용은 DynamoDB 온디맨드, Collector/도구 Lambda(5분 주기), CloudFront, NFM 쿼리, 그리고 챗/진단 사용 시 Bedrock 토큰. 미사용 시 Bedrock 비용은 0입니다.

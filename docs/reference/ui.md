@@ -7,13 +7,14 @@
 ## English
 
 ### 1. Overview
-Presentational component layer built on Tailwind CSS v4 with SnowUI design tokens: recharts, `ztd-charts` wrappers and custom SVG chart primitives, a reactflow topology graph, chat UI, and the app shell. All colors flow from `app/src/lib/chart-tokens.ts`.
+Presentational component layer built on Tailwind CSS v4 with SnowUI design tokens: recharts, `ztd-charts` wrappers and custom SVG chart primitives, a topology map on reactflow, chat UI, and the app shell. All colors flow from `app/src/lib/chart-tokens.ts`.
 
 ### 2. Components
 | Component | Path | Purpose |
 |---|---|---|
 | Chart primitives | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, … + `ChartTooltip.tsx` |
-| Topology graph | `app/src/components/topology/` | reactflow-based pod/service topology view |
+| Topology map | `app/src/components/topology/map/` | Namespace map: cards at fixed places, lines whose width is the traffic, the list of connections to check, card and connection detail (ADR-014) |
+| Topology matrix | `app/src/components/topology/{AdjacencyMatrix,TopEdgesPanel}.tsx` | Who talks to whom at the latest collection, as traffic or as state |
 | System map | `app/src/components/system-map/` | Custom SVG of the services behind the dashboard (`SystemMap`), step strip with playback, step detail, segment list as the text version, page load and AI question panels, last collections (ADR-013) |
 | Chat UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle` (size kept per browser), `save-chat` (answer or whole chat as MD or HTML) |
 | App shell | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar` (collection time and delay warning, quick jump, refresh, language, theme), `MobileTabs`, `QuickJump` (Ctrl/Cmd+K), `nav.ts` |
@@ -84,13 +85,14 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 ## 한국어
 
 ### 1. 개요
-Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트 계층: recharts, `ztd-charts` 래퍼, 커스텀 SVG 차트 프리미티브, reactflow 토폴로지 그래프, 채팅 UI, 앱 셸로 구성. 모든 색상은 `app/src/lib/chart-tokens.ts`에서 나온다.
+Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트 계층: recharts, `ztd-charts` 래퍼, 커스텀 SVG 차트 프리미티브, reactflow 위에 그리는 토폴로지 지도, 채팅 UI, 앱 셸로 구성. 모든 색상은 `app/src/lib/chart-tokens.ts`에서 나온다.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
 |---|---|---|
 | 차트 프리미티브 | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap 등 + `ChartTooltip.tsx` |
-| 토폴로지 그래프 | `app/src/components/topology/` | reactflow 기반 pod/서비스 토폴로지 뷰 |
+| 토폴로지 지도 | `app/src/components/topology/map/` | 네임스페이스 지도. 자리가 정해진 카드, 굵기가 전송량인 연결선, 확인할 연결 목록, 카드와 연결의 상세(ADR-014) |
+| 토폴로지 매트릭스 | `app/src/components/topology/{AdjacencyMatrix,TopEdgesPanel}.tsx` | 최근 수집에서 누가 누구와 통신했는지 전송량이나 상태로 표시 |
 | 시스템 구조 | `app/src/components/system-map/` | 대시보드를 이루는 서비스를 그린 커스텀 SVG(`SystemMap`), 재생할 수 있는 단계 띠, 단계 설명, 그림과 같은 내용을 글자로 적은 구간 목록, 화면 조회와 AI 질문 패널, 최근 수집(ADR-013) |
 | 채팅 UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle`(크기를 브라우저에 기억), `save-chat`(답변 하나 또는 대화 전체를 MD나 HTML로 저장) |
 | 앱 셸 | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar`(수집 시각과 지연 알림, 빠른 이동, 새로고침, 언어, 테마), `MobileTabs`, `QuickJump`(Ctrl/Cmd+K), `nav.ts` |

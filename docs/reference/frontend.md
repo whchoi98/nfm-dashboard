@@ -16,13 +16,14 @@ Next.js 16 App Router frontend (React 19): one page per dashboard view under `ap
 | Root layout | `app/src/app/layout.tsx` | App shell wiring, providers, global styles (`globals.css`) |
 | i18n | `app/src/lib/i18n/` | `LanguageContext.tsx` + `translations/{ko,en}.json`; every UI string via `t()` |
 | Data hooks | `app/src/lib/use-sse.ts`, `app/src/lib/use-polling.ts`, `app/src/lib/refresh-bus.ts`, `app/src/lib/hooks/useAnalyticsFilters.ts` | SSE / polling data fetching, page-wide refresh and filter state |
-| View logic | `app/src/lib/{topology-graph,flow-aggregates,overview-metrics,recent-paths,format}.ts` | Client-safe transforms feeding the components |
+| View logic | `app/src/lib/{topology,flow-aggregates,overview-metrics,recent-paths,format}.ts`, `app/src/lib/topology-map/` | Client-safe transforms feeding the components |
 | Route protection | `app/src/middleware.ts` | Redirects unauthenticated page requests to `/login` |
 
 ### 3. Key Decisions
 - The operations home has a view per role; only summaries and rankings change with the role (ADR-010).
 - The system map draws structure that is defined as data (`app/src/lib/system-map/`), and a value that could not be read never looks normal (ADR-013).
-- Range, namespace and category are shared by the home, insights, network, cost and anomalies (`useAnalyticsFilters`: URL, then `sessionStorage`, then the default range from settings). Other pages keep their own controls.
+- The topology is a map with fixed places: outside and AWS on the left, a box for each namespace in the middle, EC2 nodes by AZ on the right (ADR-014).
+- Range, namespace and category are shared by the home, insights, network, cost, anomalies and the topology map (`useAnalyticsFilters`: URL, then `sessionStorage`, then the default range from settings). Other pages keep their own controls.
 - The home view is `?view=infra|network|kubernetes`, then `localStorage` `nfm-view`, then `network`.
 - The server renders the language from the `nfm-lang` cookie, or from `Accept-Language` without one. The theme is `localStorage` `nfm-theme`, or the OS theme until one is chosen.
 
@@ -31,7 +32,7 @@ Next.js 16 App Router frontend (React 19): one page per dashboard view under `ap
 - `app/src/app/layout.tsx` — root layout; new pages register navigation in `app/src/components/layout/nav.ts`
 - `app/src/lib/i18n/LanguageContext.tsx` — language state + `t()`; add keys to BOTH `translations/ko.json` and `translations/en.json`
 - `app/src/lib/use-sse.ts` — client consumption of SSE endpoints (AI chat, diagnose, system map)
-- Deep links, each a no-op when absent: `/?view=`, `/topology?focus=<ns/name>` (`app/src/app/topology/focus-param.ts`), `/network?ns=<namespace>` (overrides the shared namespace), `/paths?edge=<edgeHash>`, `/search?q=`, `/insights?tab=`, `/flows?ns=&pod=`
+- Deep links, each a no-op when absent: `/?view=`, `/topology?focus=<ns/service, Pod or instance ID>` (`app/src/app/topology/focus-param.ts`), `/network?ns=<namespace>` (overrides the shared namespace), `/paths?edge=<edgeHash>`, `/search?q=`, `/insights?tab=`, `/flows?ns=&pod=`
 - `app/src/app/home/links.ts` — links from the operations home; path rankings open `/paths?edge=` and DNS client IPs open `/insights?tab=dns`
 - `app/src/lib/analytics/network-analytics.ts` (`Scope`/`SCOPES`) + `app/src/app/network/page.tsx` — the source→dest matrix adds a `port` dest-scope (G1 port/service traffic mix) alongside service/namespace/subnet/az/vpc/category/monitor; well-known port labels come from `app/src/lib/analytics/port-mix.ts`
 - `app/src/components/PageIntro.tsx` — one sentence under the `<h1>` of all 18 pages; i18n `pageintro.<page>` (ko and en)
@@ -55,13 +56,14 @@ Next.js 16 App Router 프론트엔드(React 19): `app/src/app/` 아래 대시보
 | 루트 레이아웃 | `app/src/app/layout.tsx` | 앱 셸 연결, 프로바이더, 전역 스타일(`globals.css`) |
 | i18n | `app/src/lib/i18n/` | `LanguageContext.tsx` + `translations/{ko,en}.json`; 모든 UI 문자열은 `t()` 경유 |
 | 데이터 훅 | `app/src/lib/use-sse.ts`, `app/src/lib/use-polling.ts`, `app/src/lib/refresh-bus.ts`, `app/src/lib/hooks/useAnalyticsFilters.ts` | SSE/polling 데이터 조회, 화면 전체 새로고침, 필터 상태 |
-| 뷰 로직 | `app/src/lib/{topology-graph,flow-aggregates,overview-metrics,recent-paths,format}.ts` | 컴포넌트에 공급되는 클라이언트-세이프 변환 |
+| 뷰 로직 | `app/src/lib/{topology,flow-aggregates,overview-metrics,recent-paths,format}.ts`, `app/src/lib/topology-map/` | 컴포넌트에 공급되는 클라이언트-세이프 변환 |
 | 라우트 보호 | `app/src/middleware.ts` | 비인증 페이지 요청을 `/login`으로 리다이렉트 |
 
 ### 3. 주요 결정
 - 운영 홈은 관점별 화면을 두며 관점에 따라 바뀌는 것은 요약과 순위뿐이다(ADR-010).
 - 시스템 구조 화면은 데이터로 정의한 구조(`app/src/lib/system-map/`)를 그리며 읽지 못한 값을 정상으로 표시하지 않는다(ADR-013).
-- 기간, 네임스페이스, 범주는 운영 홈, insights, network, cost, anomalies가 함께 쓴다(`useAnalyticsFilters`: URL, `sessionStorage`, 설정의 기본 기간 순서). 나머지 화면은 자체 컨트롤을 유지한다.
+- 토폴로지는 자리가 정해진 지도다. 왼쪽은 외부와 AWS, 가운데는 네임스페이스마다 상자 하나, 오른쪽은 AZ별 EC2 노드다(ADR-014).
+- 기간, 네임스페이스, 범주는 운영 홈, insights, network, cost, anomalies, 토폴로지 지도가 함께 쓴다(`useAnalyticsFilters`: URL, `sessionStorage`, 설정의 기본 기간 순서). 나머지 화면은 자체 컨트롤을 유지한다.
 - 홈의 관점은 `?view=infra|network|kubernetes`, `localStorage`의 `nfm-view`, `network` 순서로 정한다.
 - 서버는 `nfm-lang` 쿠키의 언어로 그리고 쿠키가 없으면 `Accept-Language`를 따른다. 테마는 `localStorage`의 `nfm-theme`이며 고르기 전에는 OS 테마를 따른다.
 
@@ -70,7 +72,7 @@ Next.js 16 App Router 프론트엔드(React 19): `app/src/app/` 아래 대시보
 - `app/src/app/layout.tsx` — 루트 레이아웃; 새 페이지는 `app/src/components/layout/nav.ts`에 내비게이션 등록
 - `app/src/lib/i18n/LanguageContext.tsx` — 언어 상태 + `t()`; 키는 `translations/ko.json`과 `translations/en.json` 양쪽에 추가
 - `app/src/lib/use-sse.ts` — SSE 엔드포인트(AI 채팅, 진단, 시스템 구조)의 클라이언트 소비
-- 딥링크 파라미터(없으면 아무 동작도 하지 않음): `/?view=`, `/topology?focus=<ns/name>`(`app/src/app/topology/focus-param.ts`), `/network?ns=<namespace>`(공통 네임스페이스를 덮어씀), `/paths?edge=<edgeHash>`, `/search?q=`, `/insights?tab=`, `/flows?ns=&pod=`
+- 딥링크 파라미터(없으면 아무 동작도 하지 않음): `/?view=`, `/topology?focus=<ns/service, Pod, 인스턴스 ID>`(`app/src/app/topology/focus-param.ts`), `/network?ns=<namespace>`(공통 네임스페이스를 덮어씀), `/paths?edge=<edgeHash>`, `/search?q=`, `/insights?tab=`, `/flows?ns=&pod=`
 - `app/src/app/home/links.ts` — 운영 홈의 링크. 경로 순위는 `/paths?edge=`로, DNS 클라이언트 IP는 `/insights?tab=dns`로 연결
 - `app/src/lib/analytics/network-analytics.ts` (`Scope`/`SCOPES`) + `app/src/app/network/page.tsx` — source→dest 매트릭스에 `port` 목적지 스코프 추가(G1 포트/서비스 트래픽 믹스); service/namespace/subnet/az/vpc/category/monitor와 함께 제공되며 잘 알려진 포트 라벨은 `app/src/lib/analytics/port-mix.ts`에서 나옴
 - `app/src/components/PageIntro.tsx` — 18개 페이지의 `<h1>` 아래에 표시하는 한 문장 소개; i18n `pageintro.<page>`(ko, en)
