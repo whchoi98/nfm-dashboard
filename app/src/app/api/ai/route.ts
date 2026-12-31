@@ -67,7 +67,8 @@ export async function POST(req: NextRequest) {
       let modelUsed = MODEL_ID;
       try {
         const question = messages.findLast((m) => m.role === 'user')?.content ?? '';
-        const plan = await planAnswer({ question, view: parseView(body.view), hint: parseHint(body.hint),
+        const view = parseView(body.view);
+        const plan = await planAnswer({ question, view: body.view && typeof body.view === 'object' ? view : null, hint: parseHint(body.hint),
           detail: body.detail === true, send, signal: stopped });
         const { figures, form } = plan;
         // Gateway URL fetch + listTools + toBedrockTools together: an SSM or
@@ -87,7 +88,7 @@ export async function POST(req: NextRequest) {
             send('status', { stage: 'fallback' });
           }
         } else send('status', { stage: 'analyzing' });
-        const system = [{ text: systemPrompt(lang, { form, figures: figures !== null, tools: tools.length > 0 }) }];
+        const system = [{ text: systemPrompt(lang, { form, figures: figures !== null, tools: tools.length > 0, limits: view }) }];
         const convo: Message[] = messages.map((m) => ({
           role: m.role,
           content: [{ text: m.content }],
@@ -102,7 +103,7 @@ export async function POST(req: NextRequest) {
             modelId: modelUsed,
             system,
             messages: convo,
-            additionalModelRequestFields: { output_config: { effort: form === 'short' ? 'low' : 'medium' } },
+            additionalModelRequestFields: { output_config: { effort: form === 'short' && !plan.tools ? 'low' : 'medium' } },
             // BedrockTool matches the Tool.ToolSpecMember wire shape (plain JSON, no $unknown).
             ...(tools.length ? { toolConfig: { tools: tools as unknown as Tool[] } } : {}),
           }, stopped);

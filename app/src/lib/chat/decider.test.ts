@@ -65,8 +65,8 @@ describe('askDecider', () => {
     expect(Object.keys(body.questions.kind.criteria!)).toEqual([...ANALYSIS_KINDS]);
   });
 
-  it.each([[0.95, true], [0.6, true], [0.35, true], [0.1, false], [0, false]])(
-    'an answer of %d to the yes and no questions is %s: when it is unsure the careful side counts', async (p, want) => {
+  it.each([[0.95, true], [0.5, true], [0.49, false], [0.1, false], [0, false]])(
+    'an answer of %d to the yes and no questions is %s', async (p, want) => {
       answer = answers(cost, p, p);
       expect(await ask()).toMatchObject({ state: 'answered', deep: want, resources: want });
     });

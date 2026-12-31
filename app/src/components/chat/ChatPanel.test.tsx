@@ -324,6 +324,65 @@ describe('figures before the answer', () => {
     expect(detail()).toBeNull();
   });
 
+  describe('the period and the filters of a question', () => {
+    const pageFilters = (filters: object) => sessionStorage.setItem('nfm-analytics-filters', JSON.stringify(filters));
+    /** A typed question, answered with figures of 3 hours in the namespace shop. */
+    const first = () => {
+      pageFilters({ range: '1h', namespace: 'all', category: 'INTER_VPC' });
+      renderPanel();
+      typeAndSend('재전송이 많은 곳? 3시간, shop 네임스페이스');
+      act(() => handlers.onDecision?.({ ...DECISION, deep: false }));
+      figures();
+      done('short');
+    };
+
+    it('a typed question or a follow-up after figures means theirs', () => {
+      first();
+      typeAndSend('타임아웃은?');
+      expect(body().view).toMatchObject({ range: '3h', namespace: 'shop', category: 'INTER_VPC' });
+      act(() => handlers.onFigures?.({ state: 'shown', figures: { ...FIGURES, period: 'latest', namespace: null, category: 'INTER_AZ' }, ms: 5 }));
+      act(() => handlers.onFollowups?.(['비용은?']));
+      done('short');
+      fireEvent.click(screen.getByRole('button', { name: '비용은?' }));
+      expect(body().view).toMatchObject({ range: '1h', namespace: 'all', category: 'INTER_AZ' });
+    });
+
+    it('unless the filters of the page have changed since, or the last answer had none', () => {
+      first();
+      pageFilters({ range: '24h', namespace: 'data' });
+      typeAndSend('타임아웃은?');
+      expect(body().view).toMatchObject({ range: '24h', namespace: 'data', category: 'all' });
+      done('full');
+      typeAndSend('비용은?');
+      expect(body().view).toMatchObject({ range: '24h', namespace: 'data' });
+    });
+
+    it('a button means those of its page, and what it says itself', () => {
+      first();
+      const panel = (id: number, view?: object) => (
+        <LanguageProvider><ChatPanel draft={{ id, text: 'why?', hint: { kind: 'workload', ...(view ? { view } : {}) } }} /></LanguageProvider>);
+      cleanup();
+      const { rerender } = render(panel(1));
+      fireEvent.click(screen.getByTestId('chat-send'));
+      expect(body().view).toMatchObject({ range: '1h', namespace: 'all', category: 'INTER_VPC' });
+      done('full');
+      rerender(panel(2, { category: 'all' }));
+      fireEvent.click(screen.getByTestId('chat-send'));
+      expect(body().view).toMatchObject({ range: '1h', category: 'all' });
+    });
+
+    it('"in detail" and a retry keep those of the first time', () => {
+      first();
+      pageFilters({ range: '24h', namespace: 'data' });
+      fireEvent.click(detail()!);
+      expect(body().view).toMatchObject({ range: '1h', namespace: 'all', category: 'INTER_VPC' });
+      pageFilters({ range: '15m' });
+      act(() => handlers.onError?.({ message: 'HTTP 500' }));
+      fireEvent.click(screen.getByTestId('chat-retry'));
+      expect(body().view).toMatchObject({ range: '1h', namespace: 'all', category: 'INTER_VPC' });
+    });
+  });
+
   it('a retry keeps the kind and the detail', () => {
     renderPanel();
     fireEvent.click(screen.getByRole('button', { name: ko['chat.suggested.4'] }));

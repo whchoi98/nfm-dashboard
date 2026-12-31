@@ -7,9 +7,8 @@ import { signalText } from '../analytics/signal-text';
 import type { AttentionSignal } from '../analytics/attention';
 import type { Lang } from '../i18n/lang';
 import type { T } from '../i18n/translate';
-import type { MapCard } from '../topology-map/build';
 import { fullName } from '../topology-map/card-text';
-import type { Figures, FigureUnit, FigureValue } from './types';
+import type { FigureCard, Figures, FigureUnit, FigureValue } from './types';
 
 /** Of a missing value and of one that is not of its unit. */
 const DASH = formatNumber(null);
@@ -34,10 +33,11 @@ const TEXTS: Partial<Record<FigureUnit, (v: string, t: T, lang: Lang) => string>
   label: (v, t) => entityLabel(v, t),
   category: (v, t) => t(`category.${v}`),
   severity: (v, t) => t(`anomalies.severity.${v}`),
+  status: (v, t) => t(`graph.status.${v}`),
   time: (v, _, lang) => formatDateTime(v, lang),
 };
 /** Values read from left to right; everything else is a number and stands at the right. */
-const LEFT: FigureUnit[] = ['text', 'label', 'card', 'category', 'severity', 'signals', 'health'];
+const LEFT: FigureUnit[] = ['text', 'label', 'card', 'category', 'severity', 'status', 'signals', 'health'];
 
 export function figureText(unit: FigureUnit, value: FigureValue, t: T, lang: Lang): string {
   if (unit === 'change' && value === null) return t('insights.movers.new');
@@ -45,7 +45,10 @@ export function figureText(unit: FigureUnit, value: FigureValue, t: T, lang: Lan
   if (typeof value === 'number') return NUMBERS[unit]?.(value, t, lang) ?? DASH;
   if (typeof value === 'string') return (value && TEXTS[unit]?.(value, t, lang)) || DASH;
   if (unit === 'signals' && Array.isArray(value)) return value.map((s: AttentionSignal) => signalText(t, s)).join('; ');
-  if (unit === 'card' && value) return fullName(t, value as Pick<MapCard, 'id' | 'box' | 'name'>);
+  if (unit === 'card' && value) {
+    const card = value as FigureCard;
+    return card.cluster === undefined ? fullName(t, card) : `${fullName(t, card)} (${card.cluster ?? t('chat.figures.clusterUnknown')})`;
+  }
   return DASH;
 }
 

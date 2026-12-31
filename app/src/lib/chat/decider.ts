@@ -26,7 +26,7 @@ const QUESTIONS = {
   kind: { type: 'choice', instructions: '이 요청에 맞는 분석을 고르세요.', criteria: CRITERIA },
   deep: { type: 'noul', instructions: '이 요청에 답하려면 원인 분석처럼 여러 단계를 거친 추론이 필요합니까?' },
   resources: { type: 'noul',
-    instructions: '이 요청에 답하려면 VPC, 서브넷, 보안 그룹, 라우팅, 인스턴스 같은 AWS 리소스의 설정을 조회해야 합니까?' },
+    instructions: '이 요청이 보안 그룹, 라우팅 테이블, 서브넷, NAT Gateway 같은 AWS 리소스의 설정 내용을 묻습니까?' },
 };
 
 let failures = 0;
@@ -37,17 +37,19 @@ const decision = (state: DeciderState, rest: Partial<Decision> = {}): Decision =
 
 const isShare = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 
-/** Yes unless it is a clear no: medium effort and tools cost time, a shallow answer costs trust. */
-function careful(answer: { noul?: unknown } | undefined): boolean {
-  const p = answer?.noul;
-  if (!isShare(p)) throw new Error('no yes or no answer');
-  return p >= 0.5 || (0.5 - p) * 2 < MIN_CONFIDENCE;
+/**
+ * Measured with 60 questions (2026-12-31): in the middle no question that needs it is missed and one
+ * of about 45 gets it for nothing. Yes unless it is a clear no gave two of three questions a long answer.
+ */
+function yes(answer: { noul?: unknown } | undefined): boolean {
+  if (!isShare(answer?.noul)) throw new Error('no yes or no answer');
+  return answer.noul >= 0.5;
 }
 
 function read(body: { answers?: Record<string, Record<string, unknown> | undefined> }): Partial<Decision> & { state: DeciderState } {
   const { choice, confidence } = body.answers?.kind ?? {};
   if (!ANALYSIS_KINDS.includes(choice as AnalysisKind) || !isShare(confidence)) throw new Error('no choice');
-  const rest = { confidence, deep: careful(body.answers?.deep), resources: careful(body.answers?.resources) };
+  const rest = { confidence, deep: yes(body.answers?.deep), resources: yes(body.answers?.resources) };
   return confidence < MIN_CONFIDENCE
     ? { state: 'unsure', ...rest }
     : { state: 'answered', kind: choice as AnalysisKind, ...rest };

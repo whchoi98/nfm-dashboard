@@ -30,7 +30,8 @@ export default function AttentionRow({
       deep: true,
       ...(item.kind === 'alarm' ? { kind: 'attention' }
         : item.kind === 'monitor' ? { kind: 'collection' }
-        : { kind: 'workload', focus: [item.name] }),
+        // The list shows every category, whatever the filter of the page is.
+        : { kind: 'workload', focus: [item.name], view: { category: 'all' } }),
     });
 
   return (

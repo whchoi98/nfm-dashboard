@@ -5,6 +5,7 @@ import { Download, Loader2, TriangleAlert } from 'lucide-react';
 import Markdown from '@/components/Markdown';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { AnswerForm, ChatHint, Figures } from '@/lib/chat/types';
+import type { Asked } from '@/lib/chat/current-view';
 import type { ChatExportFormat } from '@/lib/chat-export';
 import ChatFigures from './ChatFigures';
 
@@ -22,8 +23,9 @@ export interface ChatMessage {
   /** Computed by the dashboard and shown above the text. */
   figures?: Figures;
   form?: AnswerForm;
-  /** The kind of the question, to ask it again in detail. */
+  /** The kind of the question and its filters, to ask it again in detail. */
   hint?: ChatHint;
+  asked?: Asked;
 }
 
 const ASSISTANT_BUBBLE =

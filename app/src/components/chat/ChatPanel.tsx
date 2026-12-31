@@ -5,7 +5,7 @@ import { ArrowDown, Loader2, RotateCcw, Send, Square, TriangleAlert } from 'luci
 import ChatMessages, { SaveButtons, type ChatMessage } from './ChatMessages';
 import { saveChat } from './save-chat';
 import type { ChatExportFormat } from '@/lib/chat-export';
-import { currentView } from '@/lib/chat/current-view';
+import { currentView, followingView, type Asked } from '@/lib/chat/current-view';
 import { figuresMarkdown, figureView } from '@/lib/chat/figure-text';
 import type { AnalysisKind, ChatHint, Figures } from '@/lib/chat/types';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -32,7 +32,11 @@ const STAGE_KEYS: Record<string, string> = {
 };
 
 /** `detail`: the same question again, answered at length and with all tools. */
-interface Ask { text: string; hint?: ChatHint; detail?: boolean }
+interface Ask {
+  text: string; hint?: ChatHint; detail?: boolean;
+  /** Of a question that is asked again. */
+  asked?: Asked;
+}
 
 /** A question to put into the input without sending it; a new `id` applies it again. */
 export interface ChatDraft {
@@ -98,6 +102,7 @@ export default function ChatPanel({
   const stagesRef = useRef<string[]>([]);
   const figuresRef = useRef<Figures | null>(null);
   const hintRef = useRef<ChatHint | undefined>(undefined);
+  const askedRef = useRef<Asked | undefined>(undefined);
   const lastAskRef = useRef<Ask | null>(null);
   const atBottomRef = useRef(true);
   const reqRef = useRef<SseRequest | null>(null);
@@ -195,7 +200,7 @@ export default function ChatPanel({
   /** What belongs to the answer in flight besides its text. */
   const extras = () => ({
     stages: stagesRef.current.length ? [...stagesRef.current] : undefined,
-    ...(figuresRef.current ? { figures: figuresRef.current, hint: hintRef.current } : {}),
+    ...(figuresRef.current ? { figures: figuresRef.current, hint: hintRef.current, asked: askedRef.current } : {}),
   });
 
   /** An answer that ended early, if there is anything of it to keep. */
@@ -214,17 +219,21 @@ export default function ChatPanel({
 
   const localizeError = (message: string) => t(sseErrorKey(message));
 
-  const send = ({ text: raw, hint, detail }: Ask) => {
+  const send = ({ text: raw, hint, detail, asked: before }: Ask) => {
     const text = raw.trim();
     if (!text || streamingRef.current) return;
+    const page = currentView();
+    const asked = before
+      ?? { page, view: hint ? { ...page, ...hint.view } : followingView(page, messagesRef.current.at(-1)) };
     filledRef.current = null;
     setInput('');
     setDraftKept(false);
     if (inputRef.current) inputRef.current.style.height = '';
     setErrorMsg(null);
     setFollowups([]);
-    lastAskRef.current = { text, hint, detail };
+    lastAskRef.current = { text, hint, detail, asked };
     hintRef.current = hint;
+    askedRef.current = asked;
 
     setHistory([...messagesRef.current, { role: 'user', content: text }]);
     streamingRef.current = true;
@@ -241,7 +250,7 @@ export default function ChatPanel({
       .filter((m) => !m.error)
       .map(forModel);
 
-    reqRef.current = sendSse('/api/ai', { messages: history, lang, view: currentView(),
+    reqRef.current = sendSse('/api/ai', { messages: history, lang, view: asked.view,
       ...(hint ? { hint } : {}), ...(detail ? { detail } : {}) }, {
       onStatus: (s) => {
         if (s.stage === 'keepalive') return;
@@ -327,9 +336,9 @@ export default function ChatPanel({
   const last = streaming ? undefined : messages.at(-1);
   const answered = last?.role === 'assistant' && !last.error;
   const showFollowups = answered && followups.length > 0;
-  const asked = messages.at(-2);
-  const detailed: Ask | null = answered && last.hint && last.form && last.form !== 'full' && asked?.role === 'user'
-    ? { text: asked.content, hint: last.hint, detail: true }
+  const question = messages.at(-2);
+  const detailed: Ask | null = answered && last.hint && last.form && last.form !== 'full' && question?.role === 'user'
+    ? { text: question.content, hint: last.hint, detail: true, asked: last.asked }
     : null;
 
   return (

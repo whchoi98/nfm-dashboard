@@ -76,7 +76,9 @@ it('질문 보내기 posts one prepared question in the current language and sho
   const chosen = questions[1].closest('label')!.textContent!;
   expect(chosen).toMatch(/[가-힣]/);
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/ai']);
-  expect(body(0)).toEqual({ messages: [{ role: 'user', content: chosen }], lang: 'ko' });
+  expect(body(0)).toEqual({ messages: [{ role: 'user', content: chosen }], lang: 'ko',
+    // Without it the server answers as for a page that cannot show figures.
+    view: { range: '1h', namespace: 'all', category: 'all', retrans: 10, timeout: 5, sigma: 3 } });
   // One question at a time.
   expect(isBusy()).toBe(true);
   expect(screen.getByRole<HTMLFieldSetElement>('group', { name: '질문 선택' }).disabled).toBe(true);
@@ -90,7 +92,7 @@ it('질문 보내기 posts one prepared question in the current language and sho
   await press('Send question');
   const first = screen.getAllByRole('radio')[0].closest('label')!.textContent!;
   expect(first).not.toMatch(/[가-힣]/);
-  expect(body(1)).toEqual({ messages: [{ role: 'user', content: first }], lang: 'en' });
+  expect(body(1)).toEqual({ messages: [{ role: 'user', content: first }], lang: 'en', view: expect.any(Object) });
 });
 
 it('the map follows the events; the log lists them with their times', async () => {

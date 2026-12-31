@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Card, PrimaryButton, SecondaryButton } from '@/components/ui/Controls';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { currentView } from '@/lib/chat/current-view';
 import { askState, seconds, toolName, type AskEvent } from '@/lib/system-map/state';
 import { sendSse } from '@/lib/use-sse';
 import { StateLabel, breakable, textOf } from './segment';
@@ -57,7 +58,7 @@ export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (
       onChange(heard);
     };
     add({ type: 'sent', at: 0 });
-    const sse = sendSse('/api/ai', { messages: [{ role: 'user', content: t(question) }], lang }, {
+    const sse = sendSse('/api/ai', { messages: [{ role: 'user', content: t(question) }], lang, view: currentView() }, {
       onStatus: ({ stage }) => add({ type: 'status', stage, at: at() }),
       onDecision: (decision) => add({ type: 'decision', decision, at: at() }),
       onFigures: ({ state, figures, ms }) =>

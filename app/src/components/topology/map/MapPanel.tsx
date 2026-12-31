@@ -14,7 +14,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useTheme } from '@/lib/theme/ThemeContext';
 import type { DestCategory } from '@/lib/types';
 import type { MapCard, MapMetrics } from '@/lib/topology-map/build';
-import { judge, type JudgedLink, type MapMetric, type MapStatus, type MapThresholds } from '@/lib/topology-map/view';
+import { cardTotal, judge, type JudgedLink, type MapMetric, type MapStatus, type MapThresholds } from '@/lib/topology-map/view';
 import { boxName, cardName, fullName, isOtherVpc, linkSummary, memberKind, metricName, metricText, STATUS_MARK, type T } from './labels';
 import type { MapSelection } from './TopologyMapView';
 
@@ -194,11 +194,7 @@ export function MapDetail({
     ? links.filter((l) => l.a === card.id || l.b === card.id).sort((x, y) => y.metrics[metric] - x.metrics[metric])
     : [];
   // The links can all be fine while the card is not: the list has nothing then that explains it.
-  const total = card && judge({
-    bytes: card.metrics.bytes + card.inside.bytes,
-    retransmissions: card.metrics.retransmissions + card.inside.retransmissions,
-    timeouts: card.metrics.timeouts + card.inside.timeouts,
-  }, thresholds);
+  const total = card && judge(cardTotal(card), thresholds);
   const totalReason = total && total.status !== 'ok' && total.worst && total.perGb !== null
     && !cardLinks.some((l) => l.status === status)
     ? t('topology.map.overTotal', { value: `${metricName(t, total.worst)} ${formatRate(total.perGb)}` })

@@ -242,7 +242,7 @@ it('fills the chat with a question and sends nothing', () => {
   };
   window.addEventListener(CHAT_ASK_EVENT, onAsk);
   const fetchSpy = vi.spyOn(globalThis, 'fetch');
-  fireEvent.click(within(detail({ kind: 'link', id: critical.id })).getByRole('button', { name: 'AI에게 질문' }));
+  fireEvent.click(within(detail({ kind: 'link', id: critical.id })).getByRole('button', { name: 'AI에 질문' }));
   cleanup();
   fireEvent.click(within(detail({ kind: 'card', id: api.id }, {}, 'en')).getByRole('button', { name: 'Ask AI' }));
   window.removeEventListener(CHAT_ASK_EVENT, onAsk);

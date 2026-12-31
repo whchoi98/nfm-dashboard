@@ -13,6 +13,11 @@ describe('figureText', () => {
     ['text', '60/60', '60/60', '60/60'],
     ['card', { id: 'ns:c/shop/api', box: { kind: 'namespace', name: 'shop', cluster: 'c' }, name: 'api' }, 'shop/api', 'shop/api'],
     ['card', { id: 'out:AMAZON_S3', box: { kind: 'outside', name: null, cluster: null }, name: 'AMAZON_S3' }, 'Amazon S3', 'Amazon S3'],
+    // Only where several clusters have the name.
+    ['card', { id: 'ns:c/shop/api', box: { kind: 'namespace', name: 'shop', cluster: 'c' }, name: 'api', cluster: 'c' }, 'shop/api (c)', 'shop/api (c)'],
+    ['card', { id: 'ns:/shop/api', box: { kind: 'namespace', name: 'shop', cluster: null }, name: 'api', cluster: null },
+      'shop/api (클러스터 확인 안 됨)', 'shop/api (cluster not known)'],
+    ['status', 'danger', '위험', 'Critical'], ['status', 'ok', '정상', 'OK'],
     ['category', 'INTER_AZ', 'AZ 간', 'Between AZs'],
     ['severity', 'critical', '위험', 'Critical'],
     ['signals', [

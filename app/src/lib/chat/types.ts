@@ -17,7 +17,11 @@ export interface ChatView {
 }
 
 /** What a button already knows about its question. `focus`: names or card IDs of the map, for `workload`. */
-export interface ChatHint { kind: AnalysisKind; deep?: boolean; focus?: string[] }
+export interface ChatHint {
+  kind: AnalysisKind; deep?: boolean; focus?: string[];
+  /** Filters of the page that do not apply to what the button stands at. Only the browser reads this. */
+  view?: Partial<Pick<ChatView, 'range' | 'namespace' | 'category'>>;
+}
 
 /** short: `low`, a few sentences. deep: `medium` over the figures. full: `medium` with all tools, as without figures. */
 export type AnswerForm = 'short' | 'deep' | 'full';
@@ -36,10 +40,12 @@ export interface Decision {
 }
 
 export type FigureUnit =
-  | 'text' | 'label' | 'card' | 'category' | 'severity' | 'signals' | 'health'
+  | 'text' | 'label' | 'card' | 'category' | 'severity' | 'status' | 'signals' | 'health'
   | 'bytes' | 'count' | 'perGb' | 'rate' | 'micros' | 'millis' | 'usd' | 'share' | 'change' | 'time' | 'age';
+/** A card of the map. `cluster` is there only when several clusters have this name; null: not known. */
+export type FigureCard = Pick<MapCard, 'id' | 'box' | 'name'> & { cluster?: string | null };
 /** null: not measured. A `change` of null is new, without a value before. */
-export type FigureValue = string | number | null | AttentionSignal[] | Pick<MapCard, 'id' | 'box' | 'name'>;
+export type FigureValue = string | number | null | AttentionSignal[] | FigureCard;
 export interface FigureFact { labelKey: string; unit: FigureUnit; value: FigureValue }
 export interface FigureColumn { labelKey: string; unit: FigureUnit }
 export interface FigureTable {

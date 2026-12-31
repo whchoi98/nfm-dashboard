@@ -19,7 +19,7 @@ The AI chatbot streams Bedrock Converse responses over SSE and lets the model ca
 | MCP tool Lambdas | `tools/nfm_mcp.py`, `tools/ddb_mcp.py`, `tools/network_mcp.py` | Gateway targets querying NFM, DynamoDB, and network resources |
 | Gateway setup | `scripts/setup-gateway.sh`, `tools/create_gateway.py` | Creates the gateway + targets; URL stored in SSM `/nfm-dashboard/gateway-url` (read via `app/src/lib/ssm.ts`) |
 | Plan of an answer | `app/src/app/api/ai/plan.ts` | Which figures come first, how long the answer gets (`short`, `deep`, `full`) and whether it needs tools |
-| Decider client | `app/src/lib/chat/decider.ts` | Asks the Strands Decider at `DECIDER_URL` for the kind of a typed question (`POST /v1/systemone`, 1 s, confidence at least 0.6, a pause of 30 s after 3 failures); every trouble is a state, never an exception |
+| Decider client | `app/src/lib/chat/decider.ts` | Asks the Strands Decider at `DECIDER_URL` for the kind of a typed question (`POST /v1/systemone`, 1 s, confidence at least 0.6, yes to a yes/no question from 0.5, a pause of 30 s after 3 failures); every trouble is a state, never an exception |
 | Figures | `app/src/app/api/ai/figures.ts`, `app/src/lib/chat/figure-text.ts` | The values of nine analyses, read through the handlers of the pages; one text of them for the chat, the saved files and the model |
 | Prompts | `app/src/app/api/ai/prompt.ts` | System prompt per form of the answer, and the figures as the model reads them |
 | Follow-ups | `app/src/lib/followups.ts` | Suggested follow-up question generation after each answer |
@@ -63,7 +63,7 @@ AI 챗봇은 Bedrock Converse 응답을 SSE로 스트리밍하며, 모델이 Bed
 | MCP 툴 Lambda | `tools/nfm_mcp.py`, `tools/ddb_mcp.py`, `tools/network_mcp.py` | NFM·DynamoDB·네트워크 리소스를 조회하는 게이트웨이 타깃 |
 | 게이트웨이 셋업 | `scripts/setup-gateway.sh`, `tools/create_gateway.py` | 게이트웨이 + 타깃 생성; URL은 SSM `/nfm-dashboard/gateway-url`에 저장(`app/src/lib/ssm.ts`로 조회) |
 | 답변 계획 | `app/src/app/api/ai/plan.ts` | 먼저 보여 줄 수치, 답변 길이(`short`, `deep`, `full`), 도구 사용 여부를 결정 |
-| Decider 클라이언트 | `app/src/lib/chat/decider.ts` | 직접 입력한 질문의 종류를 `DECIDER_URL`의 Strands Decider에 물음(`POST /v1/systemone`, 1초, 확신도 0.6 이상, 3회 연속 실패하면 30초 동안 호출하지 않음). 문제가 생기면 예외 대신 상태로 알림 |
+| Decider 클라이언트 | `app/src/lib/chat/decider.ts` | 직접 입력한 질문의 종류를 `DECIDER_URL`의 Strands Decider에 물음(`POST /v1/systemone`, 1초, 확신도 0.6 이상, 예와 아니요는 0.5부터 예, 3회 연속 실패하면 30초 동안 호출하지 않음). 문제가 생기면 예외 대신 상태로 알림 |
 | 수치 | `app/src/app/api/ai/figures.ts`, `app/src/lib/chat/figure-text.ts` | 분석 9종의 값을 화면의 핸들러로 읽음. 채팅, 저장 파일, 모델이 같은 텍스트를 사용 |
 | 프롬프트 | `app/src/app/api/ai/prompt.ts` | 답변 형식별 시스템 프롬프트와 모델이 읽는 수치 |
 | 후속 질문 | `app/src/lib/followups.ts` | 답변 후 후속 질문 제안 생성 |

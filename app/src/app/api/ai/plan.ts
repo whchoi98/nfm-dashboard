@@ -1,6 +1,7 @@
 // How a question is answered: which figures come first, how long the answer gets and whether it
 // needs tools. A button knows the kind of its question, otherwise the Decider is asked.
 import { askDecider, deciderConfigured } from '@/lib/chat/decider';
+import { MAX_QUESTION } from '@/lib/chat/scope';
 import type { AnalysisKind, AnswerForm, ChatHint, ChatView, Decision, Figures } from '@/lib/chat/types';
 import { readFigures } from './figures';
 
@@ -11,14 +12,15 @@ const LOOK_UP_ALL: Plan = { form: 'full', tools: true, figures: null };
 
 export async function planAnswer({ question, view, hint, detail, send, signal }: {
   question: string;
-  view: ChatView;
+  /** null: a page from before there were figures, which would not show them. */
+  view: ChatView | null;
   hint: ChatHint | null;
   /** "Analyze in detail": the same question again, with all tools. */
   detail: boolean;
   send: (event: 'status' | 'decision' | 'figures', data: unknown) => void;
   signal: AbortSignal;
 }): Promise<Plan> {
-  if (detail && !hint) return LOOK_UP_ALL;
+  if (!view || question.length > MAX_QUESTION || (detail && !hint)) return LOOK_UP_ALL;
   let decision: Decision;
   if (hint) {
     decision = { by: 'rule', state: 'answered', kind: hint.kind, confidence: null, deep: hint.deep ?? false,
@@ -32,7 +34,7 @@ export async function planAnswer({ question, view, hint, detail, send, signal }:
   const kind: AnalysisKind | null = decision.kind;
   if (!kind || kind === 'none') return LOOK_UP_ALL;
   send('status', { stage: 'figures' });
-  const result = await readFigures({ kind, question, view, focus: hint?.focus ?? [], deep: decision.deep });
+  const result = await readFigures({ kind, question, view, focus: hint?.focus ?? [], deep: decision.deep, signal });
   signal.throwIfAborted();
   send('figures', result);
   const { figures } = result;

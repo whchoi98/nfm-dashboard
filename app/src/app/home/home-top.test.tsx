@@ -327,7 +327,7 @@ describe('attention list', () => {
     await renderHome();
     for (const name of ['shop/cart', 'high-retrans', 'a b']) fireEvent.click(button(row(name), 'AI에 질문'));
     window.removeEventListener(CHAT_ASK_EVENT, listen);
-    expect(hints).toEqual([{ kind: 'workload', deep: true, focus: ['shop/cart'] }, { kind: 'attention', deep: true },
+    expect(hints).toEqual([{ kind: 'workload', deep: true, focus: ['shop/cart'], view: { category: 'all' } }, { kind: 'attention', deep: true },
       { kind: 'collection', deep: true }]);
     expect(asked.slice(0, 1)).toEqual([
       'shop/cart에서 확인된 신호의 원인을 분석해 주세요. 신호: 재전송 12.3/GB, 기준 10.0/GB; '

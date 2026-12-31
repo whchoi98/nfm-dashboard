@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MapCard, TopologyMap } from '@/lib/topology-map/build';
-import { findCard } from './focus-param';
+import { findCard, findCards } from './focus-param';
 
 const m = (bytes: number) => ({ bytes, retransmissions: 0, timeouts: 0 });
 const card = (id: string, name: string, box: Partial<MapCard['box']>, members: string[] = [], bytes = 1): MapCard => ({
@@ -54,5 +54,23 @@ describe('findCard', () => {
     expect(typed('0000001a')).toBe(nodes);
     expect(typed('nope')).toBeNull();
     expect(typed(' ')).toBeNull();
+  });
+
+  it('finds a card by its ID, and by its name when the ID has another cluster now', () => {
+    expect(findCard(map, 'ns:demo/shop/cart')).toBe(cart);
+    expect(findCard(map, 'node:az-a')).toBe(nodes);
+    expect(findCard(map, 'ns:/shop/cart')).toBe(cart);
+    expect(findCard(map, 'ns:demo/shop/car')).toBeNull();
+  });
+});
+
+describe('findCards', () => {
+  it('gives every card of the name, the one with the most traffic first', () => {
+    const other = card('ns:two/shop/cart', 'cart', { name: 'shop', cluster: 'two' }, ['cart-0'], 5);
+    const both = { ...map, cards: [...map.cards, other] };
+    expect(findCards(both, 'shop/cart')).toEqual([other, cart]);
+    expect(findCards(both, 'ns:two/shop/cart')).toEqual([other]);
+    expect(findCards(both, 'api')).toEqual([busyApi, quietApi]);
+    expect(findCards(both, 'nope')).toEqual([]);
   });
 });

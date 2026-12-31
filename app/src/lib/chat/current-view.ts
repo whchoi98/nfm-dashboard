@@ -1,7 +1,8 @@
 // The filters and thresholds the pages use now, for a question that names none itself.
 import { currentFilters } from '../hooks/useAnalyticsFilters';
 import { parseSettings, SETTINGS_KEY } from '../settings';
-import type { ChatView } from './types';
+import { TIME_RANGES, type TimeRange } from '../analytics/filters';
+import type { ChatView, Figures } from './types';
 
 function savedSettings(): string | null {
   try {
@@ -15,4 +16,23 @@ export function currentView(): ChatView {
   const { range, namespace, category } = currentFilters();
   const { retransThreshold, timeoutThreshold, anomalySigma } = parseSettings(savedSettings());
   return { range, namespace, category, retrans: retransThreshold, timeout: timeoutThreshold, sigma: anomalySigma };
+}
+
+/** What was sent with a question, and what the page had at that time. */
+export interface Asked { view: ChatView; page: ChatView }
+
+/**
+ * For a typed question: after figures "and the timeouts?" means their period and filters, unless
+ * the user has changed those of the page since.
+ */
+export function followingView(page: ChatView, last?: { figures?: Figures; asked?: Asked }): ChatView {
+  const { figures, asked } = last ?? {};
+  if (!figures || !asked || JSON.stringify(asked.page) !== JSON.stringify(page)) return page;
+  const { period, namespace, category } = figures;
+  return {
+    ...page,
+    range: TIME_RANGES.includes(period as TimeRange) ? (period as TimeRange) : page.range,
+    namespace: namespace ?? page.namespace,
+    category: category ?? page.category,
+  };
 }

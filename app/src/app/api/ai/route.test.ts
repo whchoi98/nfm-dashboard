@@ -148,7 +148,7 @@ describe('POST /api/ai', () => {
     mockTurns(toolTurn('t1'), answer);
     const model = vi.mocked(sendConverseStream).getMockImplementation()!;
     vi.mocked(sendConverseStream).mockImplementation((params) => { order.push('model'); return model(params); });
-    const sent = events(await ask());
+    const sent = events(await ask({ view: {} }));
 
     expect(order).toEqual(['list', 'model', 'model']);
     const ready = sent.filter((e) => e.event === 'tools_ready');
@@ -246,14 +246,15 @@ describe('POST /api/ai', () => {
   });
 
   describe('figures first', () => {
-    const VIEW = { range: '3h', namespace: 'shop', category: 'all', retrans: 10, timeout: 5, sigma: 3 };
+    const VIEW = { range: '3h', namespace: 'shop', category: 'all', retrans: 20, timeout: 8, sigma: 3 };
     const stages = (sse: string) => events(sse).map((e) => e.data.stage ?? e.event);
     const effort = (request: Params) => (request.additionalModelRequestFields as { output_config: { effort: string } }).output_config.effort;
 
+    const JUDGING = 'A rate above 20 retransmissions or 8 timeouts per GB is a problem. Fewer than 5 retransmissions or timeouts are never one, however high the rate is; with less than 10 MB of traffic per hour of the period judge their number and not the rate, since a connection that fails carries almost none.';
     /** What a question without a Decider sent to the model before there were figures. */
     const before = {
       modelId: 'test-model',
-      system: [{ text: `You are an AWS network operations assistant for an NFM (Network Flow Monitor) dashboard. Use tools to inspect flows, pods, paths and AWS network resources. Answer in English. The monitor nfm-vpc-all also sees the traffic of the nfm-eks-* monitors: never add up their values, and count flow rows with the same bucket, metric, category and edgeHash once. Fewer than 5 retransmissions or timeouts are never a problem, however high the rate per GB is; with less than 10 MB of traffic judge their number and not the rate, since a connection that fails carries almost none. Cite concrete values from tool results.${answerStyle('en')}` }],
+      system: [{ text: `You are an AWS network operations assistant for an NFM (Network Flow Monitor) dashboard. Use tools to inspect flows, pods, paths and AWS network resources. Answer in English. The monitor nfm-vpc-all also sees the traffic of the nfm-eks-* monitors: never add up their values, and count flow rows with the same bucket, metric, category and edgeHash once. ${JUDGING} Cite concrete values from tool results.${answerStyle('en')}` }],
       messages: [{ role: 'user', content: [{ text: 'q' }] }],
       additionalModelRequestFields: { output_config: { effort: 'medium' } },
       toolConfig: { tools: [{ toolSpec: { name: 'nfm', description: 'd', inputSchema: { json: {} } } }] },
@@ -288,7 +289,7 @@ describe('POST /api/ai', () => {
       const sent = events(sse);
 
       expect(askDecider).not.toHaveBeenCalled();
-      expect(readFigures).toHaveBeenCalledWith({ kind: 'cost', question: 'q', view: VIEW, focus: [], deep: false });
+      expect(readFigures).toHaveBeenCalledWith({ kind: 'cost', question: 'q', view: VIEW, focus: [], deep: false, signal: expect.any(AbortSignal) });
       expect(stages(sse)).toEqual(['decision', 'figures', 'figures', 'analyzing', 'chunk', 'done']);
       expect(sent[0].data).toEqual({ by: 'rule', state: 'answered', kind: 'cost', confidence: null, deep: false, resources: false, ms: null });
       expect(sent[2]).toEqual({ event: 'figures', data: { state: 'shown', figures: FIGURES, ms: 5 } });
@@ -297,7 +298,7 @@ describe('POST /api/ai', () => {
       expect(requests[0].toolConfig).toBeUndefined();
       expect(effort(requests[0])).toBe('low');
       expect(requests[0].system![0].text).toContain('at most five short sentences');
-      expect(requests[0].system![0].text).toContain('Fewer than 5 retransmissions or timeouts are never a problem');
+      expect(requests[0].system![0].text).toContain(`${JUDGING} Where the figures state a status, keep to it`);
       expect(requests[0].system![0].text).not.toMatch(/use tools|tool results/i);
       const [question, figures] = requests[0].messages!.at(-1)!.content!;
       expect(question).toEqual({ text: 'q' });
@@ -318,7 +319,7 @@ describe('POST /api/ai', () => {
     it.each<[string, Partial<Decision>, string, string, boolean]>([
       ['a simple one', {}, 'short', 'low', false],
       ['a deep one', { deep: true }, 'deep', 'medium', false],
-      ['one about a resource', { resources: true }, 'short', 'low', true],
+      ['one about a resource', { resources: true }, 'short', 'medium', true],
       ['a deep one about a resource', { deep: true, resources: true }, 'full', 'medium', true],
     ])('%s', async (_, more, form, wanted, tools) => {
       vi.mocked(askDecider).mockResolvedValue(decided(more));
@@ -346,11 +347,41 @@ describe('POST /api/ai', () => {
       expect(requests[1].system).toEqual(requests[0].system);
     });
 
-    it('a view, hint or detail of another shape is not taken over', async () => {
+    it('in detail without the gateway: asks for no tool that is not there', async () => {
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.mocked(listTools).mockRejectedValueOnce(new Error('down'));
       const requests = mockTurns(answer);
-      await ask({ view: 'x', hint: { kind: 'delete' }, detail: 'yes' });
+      const sent = events(await ask({ view: VIEW, hint: { kind: 'cost' }, detail: true }));
+      quiet.mockRestore();
+      expect(requests[0].toolConfig).toBeUndefined();
+      expect(requests[0].system![0].text).not.toMatch(/call the tools|use tools|tool results/i);
+      expect(requests[0].system![0].text).toContain('Explain the likely causes');
+      expect(sent.at(-1)!.data.form).toBe('full');
+    });
+
+    it('a hint or detail of another shape is not taken over', async () => {
+      const requests = mockTurns(answer);
+      await ask({ view: VIEW, hint: { kind: 'delete' }, detail: 'yes' });
       expect(askDecider).toHaveBeenCalled();
       expect(requests).toEqual([before]);
+    });
+
+    it.each([undefined, 'x', null])('a page from before the figures (view %j) cannot show them, so there are none', async (view) => {
+      const requests = mockTurns(answer);
+      const sent = events(await ask({ view, hint: { kind: 'cost' } }));
+      expect(askDecider).not.toHaveBeenCalled();
+      expect(readFigures).not.toHaveBeenCalled();
+      expect(sent.map((e) => e.data.stage ?? e.event)).toEqual(['connecting', 'tools_ready', 'chunk', 'done']);
+      expect(requests[0].system![0].text).toContain('above 10 retransmissions or 5 timeouts per GB');
+      expect(requests[0].messages).toEqual(before.messages);
+    });
+
+    it('a pasted log is no question for the Decider or the figures', async () => {
+      mockTurns(answer);
+      await ask({ view: VIEW, hint: { kind: 'cost' }, messages: [{ role: 'user', content: 'x'.repeat(2001) }] });
+      await ask({ view: VIEW, messages: [{ role: 'user', content: 'x'.repeat(2001) }] });
+      expect(askDecider).not.toHaveBeenCalled();
+      expect(readFigures).not.toHaveBeenCalled();
     });
 
     it('Stop during the Decider or the figures ends the question without a model call', async () => {
@@ -358,7 +389,7 @@ describe('POST /api/ai', () => {
       vi.mocked(readFigures).mockImplementation(async () => { stop.abort(); return { state: 'shown', figures: FIGURES, ms: 5 }; });
       mockTurns(answer);
       const res = await POST(new NextRequest('https://app.example/api/ai', { method: 'POST', signal: stop.signal,
-        body: JSON.stringify({ messages: [{ role: 'user', content: 'q' }], lang: 'en', hint: { kind: 'cost' } }) }));
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'q' }], lang: 'en', view: VIEW, hint: { kind: 'cost' } }) }));
       expect(await res.text()).not.toMatch(/event: (figures|chunk|error|done)/);
       expect(sendConverseStream).not.toHaveBeenCalled();
     });
