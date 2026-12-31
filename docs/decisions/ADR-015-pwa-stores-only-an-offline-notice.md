@@ -40,7 +40,7 @@ Approach 2.
 - Links to `/api/auth/*`, such as the login button, are not handled: without a connection they show the error page of the browser.
 - A change to `offline.html` needs the new cache name in `sw.js`. The failing test prints it.
 - The notice cannot use `t()` or the font of the app. It carries both languages itself and reads the saved language and theme of the app.
-- The decision is about the service worker. What the pages keep in the browser themselves (settings, topology positions, the chat of an open tab) is as before.
+- The decision is about the service worker. What the pages keep in the browser themselves (settings, the chat of an open tab) is as before.
 - A worker outlives a rollback to an image without `sw.js`: browsers keep the last one, which only adds the notice. To remove it, release a `sw.js` that calls `self.registration.unregister()`.
 - The login round trip of an app installed on an iPhone can only be checked on a device.
 
@@ -81,6 +81,6 @@ Approach 2.
 - 로그인 버튼처럼 `/api/auth/*`로 가는 링크는 처리하지 않습니다. 연결이 없으면 브라우저의 오류 화면이 나옵니다.
 - `offline.html`을 고치면 `sw.js`의 캐시 이름도 바꿔야 합니다. 실패한 테스트가 새 이름을 알려 줍니다.
 - 안내 화면은 `t()`와 앱의 글꼴을 쓸 수 없습니다. 두 언어의 문구를 직접 포함하고 앱에 저장한 언어와 테마를 읽습니다.
-- 이 결정은 서비스 워커에만 해당합니다. 화면이 브라우저에 직접 저장하는 값(설정, 토폴로지 위치, 열린 탭의 대화)은 이전과 같습니다.
+- 이 결정은 서비스 워커에만 해당합니다. 화면이 브라우저에 직접 저장하는 값(설정, 열린 탭의 대화)은 이전과 같습니다.
 - `sw.js`가 없는 이미지로 되돌려도 브라우저에는 마지막 워커가 남으며 이 워커는 안내를 보여 주는 일만 합니다. 없애려면 `self.registration.unregister()`를 호출하는 `sw.js`를 배포합니다.
 - iPhone에 설치한 앱의 로그인 왕복은 기기에서만 확인할 수 있습니다.

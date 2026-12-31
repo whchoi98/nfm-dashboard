@@ -27,6 +27,7 @@ Next.js 16 App Router frontend (React 19): one page per dashboard view under `ap
 - The home view is `?view=infra|network|kubernetes`, then `localStorage` `nfm-view`, then `network`.
 - The server renders the language from the `nfm-lang` cookie, or from `Accept-Language` without one. The theme is `localStorage` `nfm-theme`, or the OS theme until one is chosen.
 - `/login` and `/chat-popup` have no app shell: no menu, top bar, tab bar, quick jump or chat. `AppShell` decides it by the path, on the server too, so nothing appears and goes away. `/login` is the name, one sentence and the login button.
+- The dashboard can be installed as an app (ADR-015). The service worker answers page navigations with `/offline.html` when the network call fails and stores nothing else, so an old number is never shown as a current one.
 
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
@@ -36,6 +37,7 @@ Next.js 16 App Router frontend (React 19): one page per dashboard view under `ap
 - Deep links, each a no-op when absent: `/?view=`, `/topology?focus=<ns/service, Pod or instance ID>` (`app/src/app/topology/focus-param.ts`), `/network?ns=<namespace>` (overrides the shared namespace), `/paths?edge=<edgeHash>`, `/search?q=`, `/insights?tab=`, `/flows?ns=&pod=`
 - `app/src/app/home/links.ts` — links from the operations home; path rankings open `/paths?edge=` and DNS client IPs open `/insights?tab=dns`
 - `app/src/lib/analytics/network-analytics.ts` (`Scope`/`SCOPES`) + `app/src/app/network/page.tsx` — the source→dest matrix adds a `port` dest-scope (G1 port/service traffic mix) alongside service/namespace/subnet/az/vpc/category/monitor; well-known port labels come from `app/src/lib/analytics/port-mix.ts`
+- `app/src/app/manifest.ts`, `app/public/sw.js`, `app/public/offline.html`, `app/src/lib/install-prompt.ts` — the installed app; a change to `offline.html` needs the new cache name in `sw.js` (`app/src/sw.test.ts` prints it)
 - `app/src/components/PageIntro.tsx` — one sentence under the `<h1>` of all 18 pages; i18n `pageintro.<page>` (ko and en)
 
 ### 5. Cross-references
@@ -68,6 +70,7 @@ Next.js 16 App Router 프론트엔드(React 19): `app/src/app/` 아래 대시보
 - 홈의 관점은 `?view=infra|network|kubernetes`, `localStorage`의 `nfm-view`, `network` 순서로 정한다.
 - 서버는 `nfm-lang` 쿠키의 언어로 그리고 쿠키가 없으면 `Accept-Language`를 따른다. 테마는 `localStorage`의 `nfm-theme`이며 고르기 전에는 OS 테마를 따른다.
 - `/login`과 `/chat-popup`에는 앱 셸(메뉴, 상단 바, 하단 탭, 빠른 이동, 채팅)이 없다. `AppShell`이 서버에서도 경로로 판단하므로 메뉴가 잠깐 보였다가 사라지지 않는다. `/login`은 이름, 설명 한 문장, 로그인 버튼으로 이루어진다.
+- 대시보드를 앱으로 설치할 수 있다(ADR-015). 서비스 워커는 네트워크 호출이 실패한 화면 이동에만 `/offline.html`로 답하고 다른 것은 저장하지 않으므로 지난 값이 현재 값처럼 표시되지 않는다.
 
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->
@@ -77,6 +80,7 @@ Next.js 16 App Router 프론트엔드(React 19): `app/src/app/` 아래 대시보
 - 딥링크 파라미터(없으면 아무 동작도 하지 않음): `/?view=`, `/topology?focus=<ns/service, Pod, 인스턴스 ID>`(`app/src/app/topology/focus-param.ts`), `/network?ns=<namespace>`(공통 네임스페이스를 덮어씀), `/paths?edge=<edgeHash>`, `/search?q=`, `/insights?tab=`, `/flows?ns=&pod=`
 - `app/src/app/home/links.ts` — 운영 홈의 링크. 경로 순위는 `/paths?edge=`로, DNS 클라이언트 IP는 `/insights?tab=dns`로 연결
 - `app/src/lib/analytics/network-analytics.ts` (`Scope`/`SCOPES`) + `app/src/app/network/page.tsx` — source→dest 매트릭스에 `port` 목적지 스코프 추가(G1 포트/서비스 트래픽 믹스); service/namespace/subnet/az/vpc/category/monitor와 함께 제공되며 잘 알려진 포트 라벨은 `app/src/lib/analytics/port-mix.ts`에서 나옴
+- `app/src/app/manifest.ts`, `app/public/sw.js`, `app/public/offline.html`, `app/src/lib/install-prompt.ts` — 설치한 앱. `offline.html`을 고치면 `sw.js`의 캐시 이름도 바꿔야 한다(`app/src/sw.test.ts`가 새 이름을 알려 줌)
 - `app/src/components/PageIntro.tsx` — 18개 페이지의 `<h1>` 아래에 표시하는 한 문장 소개; i18n `pageintro.<page>`(ko, en)
 
 ### 5. 상호 참조

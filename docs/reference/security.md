@@ -35,7 +35,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
   | `/_next/*`, static files by extension (never under `/api/`) | Scripts, styles, fonts, images, and with them `/sw.js` and `/icons/*.png` |
   | `/manifest.webmanifest` | Browsers fetch it without cookies, also for a logged-in user |
   | `/offline.html` | The service worker stores it without cookies and shows it when a page cannot be reached |
-- **The service worker stores no data (ADR-015).** It writes only `/offline.html` to a cache, never a page, an API answer or login data, and a 401, a redirect or a 502 is shown as it is. What the pages keep in the browser themselves (settings, topology positions, the chat of an open tab) is as before.
+- **The service worker stores no data (ADR-015).** It writes only `/offline.html` to a cache, never a page, an API answer or login data, and a 401, a redirect or a 502 is shown as it is. What the pages keep in the browser themselves (settings, the chat of an open tab) is as before.
 
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
@@ -82,7 +82,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
   | `/_next/*`, 확장자로 정한 정적 파일(`/api/` 아래는 제외) | 스크립트, 스타일, 글꼴, 이미지. `/sw.js`와 `/icons/*.png`도 여기에 속한다 |
   | `/manifest.webmanifest` | 브라우저는 로그인한 사용자라도 쿠키 없이 요청한다 |
   | `/offline.html` | 서비스 워커가 쿠키 없이 저장하고 화면에 연결할 수 없을 때 보여 준다 |
-- **서비스 워커는 데이터를 저장하지 않는다(ADR-015).** 캐시에 쓰는 것은 `/offline.html`뿐이고 화면, API 응답, 로그인 정보는 저장하지 않는다. 401, 이동, 502는 그대로 표시한다. 화면이 브라우저에 직접 저장하는 값(설정, 토폴로지 위치, 열린 탭의 대화)은 이전과 같다.
+- **서비스 워커는 데이터를 저장하지 않는다(ADR-015).** 캐시에 쓰는 것은 `/offline.html`뿐이고 화면, API 응답, 로그인 정보는 저장하지 않는다. 401, 이동, 502는 그대로 표시한다. 화면이 브라우저에 직접 저장하는 값(설정, 열린 탭의 대화)은 이전과 같다.
 
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->

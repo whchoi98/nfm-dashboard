@@ -17,6 +17,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-31
+
+### Added
+- The topology is a map with fixed places. It has one box per namespace, one for the EC2 nodes and one for AWS services and outside addresses, with a card per workload. A place stays the same from day to day, the normal state is grey, and a problem has a color, a sign and a word. The map draws the 20 largest connections and every problem, and lists the connections to check beside it. A card or connection opens its details, with links to the flows, the network page and the assistant (ADR-014).
+- `GET /api/topology/map` for that map, with the ranges and filters of the other analysis pages (up to 7 days).
+- The dashboard can be installed as an app on a computer or phone, from the settings page or the browser. Without a connection it says so and stores no pages and no query results (ADR-015).
+- An e2e spec for the topology and one for the app installation.
+
+### Changed
+- All text uses NanumSquare OTF, which comes with the app.
+- All pages were cleaned up in one style: a title with one sentence and the buttons at the top, one kind of card, readable text of at least 12px outside the charts, a status mark only where something is wrong, and rows separated by lines instead of boxes. Loading, empty and failed say so in their own words at the same height.
+- Dates and numbers follow the language of the app. A rate per GB has one decimal everywhere, thousands are separated, and a cost below one cent is said in words. CSV files keep raw numbers.
+- The change per service, on the home and on the "Changes" tab of the insights, is drawn as bars of the change itself. The arrows between the old and the new value were shorter than a pixel for most services. Names that start the same show their end.
+- Number tiles have no small trend line, and the chat button no longer covers the end of a page.
+- The login page has no menu, top bar or chat.
+- A change says what it compares with, and a list of anomalies or alerts shows its value together with the threshold.
+- The agents page has both rates and the recent collections on one card. When the data could not be read it says so instead of showing zeros.
+- A report prints dark on white from the dark theme too.
+- The matrix of the topology names its rows as people do, without `ip:` or `pod:` in front.
+- Tests keep pale or small text, uppercase labels and stray shadows out of the pages.
+
+### Removed
+- The force graph of the topology with its packages, dragging of cards, grouping by AZ or cluster, and the slider for small traffic.
+
+### Fixed
+- An answer of the assistant that broke off because of an error or a stop looked complete. A line below it now says that it was cut off.
+- The paths page said "loading" forever when the topology could not be read.
+- The value column of the workload table was cut off beside the ranking.
+
 ## [0.13.1] - 2026-12-30
 
 ### Fixed
@@ -265,7 +294,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.1...v0.12.2
@@ -298,6 +328,35 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다 — 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.14.0] - 2026-12-31
+
+### Added
+- 토폴로지를 위치가 고정된 지도로 다시 만들었습니다. 네임스페이스마다 상자가 있고 EC2 노드와 AWS 서비스 및 외부 주소에도 상자가 하나씩 있으며 카드 하나가 워크로드 하나입니다. 위치는 날이 바뀌어도 같고 정상은 회색이며 문제는 색, 기호, 단어로 표시합니다. 지도에는 가장 큰 연결 20개와 문제가 있는 연결을 모두 표시하고 확인할 연결은 옆에 목록으로 보여 줍니다. 카드나 연결을 선택하면 상세 정보와 함께 흐름, 네트워크, AI 어시스턴트로 가는 링크가 나옵니다(ADR-014).
+- 이 지도의 API `GET /api/topology/map`을 추가했습니다. 다른 분석 화면과 같은 기간(최대 7일)과 필터를 받습니다.
+- 대시보드를 컴퓨터와 휴대폰에 앱으로 설치할 수 있습니다. 설정 화면이나 브라우저에서 설치합니다. 연결이 끊기면 안내를 표시하며 화면과 조회 결과는 저장하지 않습니다(ADR-015).
+- 토폴로지와 앱 설치의 e2e 테스트를 추가했습니다.
+
+### Changed
+- 모든 글자에 나눔스퀘어 OTF를 씁니다. 글꼴 파일은 앱에 들어 있습니다.
+- 모든 화면을 한 가지 형식으로 정리했습니다. 위에는 제목, 설명 한 문장, 버튼이 있고 카드는 한 종류이며 차트 밖의 글자는 12px 이상입니다. 상태 표시는 문제가 있는 곳에만 쓰고 목록의 줄은 상자 대신 선으로 나눕니다. 로딩, 데이터 없음, 실패는 같은 높이에서 각자의 문구로 알립니다.
+- 날짜와 숫자는 앱에서 선택한 언어를 따릅니다. GB당 비율은 모두 소수점 한 자리로, 천 단위는 구분 기호로 표시하고 1센트보다 작은 비용은 말로 표시합니다. CSV 파일의 숫자는 그대로입니다.
+- 홈과 인사이트 "변화" 탭의 서비스별 증감을 변화량 막대로 그립니다. 이전 값과 현재 값을 잇던 화살표는 대부분의 서비스에서 1픽셀보다 짧았습니다. 앞부분이 같은 이름은 끝부분을 표시합니다.
+- 지표 카드에서 작은 추세선을 뺐고 채팅 버튼이 화면 끝의 내용을 가리지 않습니다.
+- 로그인 화면에는 메뉴, 상단 바, 채팅이 없습니다.
+- 증감에는 무엇과 비교한 값인지 표시하고 이상 징후와 알림 목록에는 값과 기준을 함께 표시합니다.
+- 에이전트 화면은 두 비율과 최근 수집을 카드 하나에 모았습니다. 데이터를 읽지 못하면 0 대신 읽지 못했다고 표시합니다.
+- 다크 테마에서 인쇄해도 리포트가 흰 바탕에 어두운 글자로 나옵니다.
+- 토폴로지 매트릭스의 행 이름에서 `ip:`, `pod:` 같은 접두어를 뺐습니다.
+- 흐리거나 작은 글자, 대문자 라벨, 불필요한 그림자가 화면에 다시 들어오지 않도록 테스트로 확인합니다.
+
+### Removed
+- 토폴로지의 힘 기반 그래프와 그 패키지, 카드 끌어 옮기기, AZ와 클러스터별 묶기, 작은 전송량을 숨기는 슬라이더를 없앴습니다.
+
+### Fixed
+- 오류나 중지로 끊긴 AI 어시스턴트 답변이 완성된 답변처럼 보이던 문제를 고쳤습니다. 끊겼다는 안내를 답변 아래에 표시합니다.
+- 토폴로지를 읽지 못하면 경로 화면에 "불러오는 중"이 계속 표시되던 문제를 고쳤습니다.
+- 워크로드 표의 값 열이 순위 옆에서 잘리던 문제를 고쳤습니다.
 
 ## [0.13.1] - 2026-12-30
 
@@ -547,7 +606,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.2...v0.13.0
 [0.12.2]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.1...v0.12.2
