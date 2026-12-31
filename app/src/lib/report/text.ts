@@ -173,8 +173,8 @@ export function actionFacts(action: Action, { t, lang, report: { period } }: Wor
 /** Whether it goes on, and since when. */
 export function actionState(action: Action, { t }: Words): string {
   if (action.badDays === 0) return '';
-  const began = t(action.sinceBefore ? 'report.action.sinceBefore' : 'report.action.began');
-  return action.ended ? `${t('report.action.ended')}, ${began}` : began;
+  if (action.ended) return t(action.sinceBefore ? 'report.action.endedSinceBefore' : 'report.action.endedBegan');
+  return t(action.sinceBefore ? 'report.action.sinceBefore' : 'report.action.began');
 }
 
 export const actionDays = (action: Action, { t, report: { period } }: Words) =>

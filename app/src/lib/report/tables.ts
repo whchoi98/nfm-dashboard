@@ -166,7 +166,7 @@ export function reportTables(w: Words): Record<TableId, Table> {
     ], pairs && pairs.cost.map((p) => ({
       pair: pairRow(p), category: text(p.billedCategory ? t(`category.${p.billedCategory}`) : ''),
       ...values(p.usd, cell.usd), bytes: cell.bytes(p.current.bytes),
-    })), { note: savings.length > 0 ? t('report.note.savings', { list: savings.join(', ') }) : undefined }),
+    })), { note: savings.length > 0 ? t('report.note.savings', { list: savings.join('. ') }) : undefined }),
     monitors: table('monitors', [{ key: 'monitor', header: header('monitor') }, { key: 'received', header: header('intervals'), numeric: true }],
       coverage && coverage.monitors.map((m) => ({ monitor: text(m.name), received: cell.count(m.received) }))),
     gaps: table('gaps', [

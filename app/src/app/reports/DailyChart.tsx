@@ -108,7 +108,7 @@ export default function DailyChart({ title, days, value, format }: {
           </div>
           <div className="grid min-h-4 pt-1" style={grid}>
             {columns.map(({ day }, i) => (
-              <div key={i} className={`text-axis whitespace-nowrap ${few ? 'text-center' : ''}`}>
+              <div key={i} className={`flex text-axis whitespace-nowrap ${few ? 'justify-center' : i > columns.length - 5 ? 'justify-end' : ''}`}>
                 {day && (few || i % FEW_DAYS === 0) ? calendarDay(day, lang) : null}
               </div>
             ))}

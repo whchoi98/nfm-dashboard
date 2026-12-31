@@ -183,6 +183,9 @@ function Heading({ table, file }: { table: Table; file: string }) {
   );
 }
 
+/** Dates stay on one line; a name breaks anywhere, but on a phone the table scrolls before it gets too narrow. */
+const textCell = (key: string) => (/day/i.test(key) ? 'whitespace-nowrap' : `wrap-anywhere print:min-w-0 ${key === 'pair' ? 'min-w-56' : 'min-w-24'}`);
+
 function ReportTable({ table, file }: { table: Table; file: string }) {
   const { columns, rows, missing, empty, note, total } = table;
   return (
@@ -205,7 +208,7 @@ function ReportTable({ table, file }: { table: Table; file: string }) {
                 {rows.map((row, i) => (
                   <tr key={i} className={total && i === rows.length - 1 ? 'font-semibold' : undefined}>
                     {columns.map((c) => (
-                      <td key={c.key} className={`py-1.5 pr-4 align-top last:pr-0 ${c.numeric ? 'whitespace-nowrap text-right tabular-nums' : 'wrap-anywhere min-w-20'}`}>
+                      <td key={c.key} className={`py-1.5 pr-4 align-top last:pr-0 ${c.numeric ? 'whitespace-nowrap text-right tabular-nums' : textCell(c.key)}`}>
                         {row[c.key].text}
                       </td>
                     ))}
