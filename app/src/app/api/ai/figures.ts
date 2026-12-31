@@ -3,7 +3,7 @@
 import { buildAttentionView, type AlertsPayload, type AttentionItem } from '@/lib/analytics/attention';
 import type { CostExplorerResult } from '@/lib/analytics/cost-explorer';
 import type { HomePayload } from '@/lib/analytics/entity-ranking';
-import { DEFAULT_FILTERS, lensQuery, type AnalyticsFilters } from '@/lib/analytics/filters';
+import { DEFAULT_FILTERS, lensQuery, type AnalyticsFilters, type TimeRange } from '@/lib/analytics/filters';
 import type { LatencyLensResult } from '@/lib/analytics/latency';
 import type { Mover, MoversResult } from '@/lib/analytics/movers';
 import type { NetworkAnalyticsResult } from '@/lib/analytics/network-analytics';
@@ -281,8 +281,7 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
   };
 }
 
-async function dnsFigures({ scope }: Context): Promise<Part | null> {
-  if (scope.rangeNamed) return null;
+async function dnsFigures(): Promise<Part | null> {
   const { enabled, failures, topDomains, latency: ms, bySource, cycleTs } = await read<DnsAggregate>(dns);
   if (!enabled || (failures.length === 0 && topDomains.length === 0)) return null;
   const failed = (f: DnsAggregate['failures'][number]) => f.nxdomain + f.servfail;
@@ -306,8 +305,7 @@ async function dnsFigures({ scope }: Context): Promise<Part | null> {
   };
 }
 
-async function collectionFigures({ scope }: Context): Promise<Part | null> {
-  if (scope.rangeNamed) return null;
+async function collectionFigures(): Promise<Part | null> {
   const [{ cycleTs, ageSeconds, stats }, list] = await Promise.all([
     read<StatusPayload>(status), read<{ monitors: MonitorListItem[] }>(monitors),
   ]);
@@ -327,6 +325,9 @@ async function collectionFigures({ scope }: Context): Promise<Part | null> {
   };
 }
 
+/** Kinds that show one period only, and the range of a question that means it. */
+const FIXED: Partial<Record<AnalysisKind, TimeRange | null>> = { attention: '1h', collection: '1h', dns: null };
+
 const READERS: Record<Exclude<AnalysisKind, 'none'>, (ctx: Context) => Promise<Part | null>> = {
   attention: attentionFigures, reliability: reliabilityFigures, latency: latencyFigures, cost: costFigures,
   changes: changeFigures, traffic: trafficFigures, workload: workloadFigures, dns: dnsFigures, collection: collectionFigures,
@@ -336,8 +337,10 @@ async function build(request: FiguresRequest): Promise<Figures | null> {
   const { kind, question, view } = request;
   if (kind === 'none') return null;
   const { nodes } = await read<TopologySnapshot>(topology);
-  const scope = readScope(question, view, [...new Set(nodes.map((n) => n.namespace).filter((ns) => ns !== undefined))]);
-  if (!scope || (kind === 'attention' && scope.rangeNamed)) return null;
+  const names = [...new Set(nodes.map((n) => n.namespace).filter((ns) => ns !== undefined))];
+  // The two ends of a connection may stand in two namespaces, which no filter of a page can serve.
+  const scope = readScope(question, view, names) ?? (kind === 'workload' ? readScope(question, view, []) : null);
+  if (!scope || (kind in FIXED && scope.rangeNamed && scope.range !== FIXED[kind])) return null;
   const { range, namespace, category } = scope;
   const part = await READERS[kind]({ ...request, scope, filters: { ...DEFAULT_FILTERS, range, namespace, category } });
   return part && {

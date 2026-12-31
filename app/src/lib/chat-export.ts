@@ -1,5 +1,9 @@
 // Chat answers as files: pure builders for the Markdown text and the HTML page around it.
 import { TOKENS } from './chart-tokens';
+import { escapeMarkdown, figuresMarkdown, figureView, type FigureView } from './chat/figure-text';
+import type { Figures } from './chat/types';
+import type { Lang } from './i18n/lang';
+import type { T } from './i18n/translate';
 
 export type ChatExportFormat = 'md' | 'html';
 
@@ -10,6 +14,7 @@ export interface ExportedMessage {
   error?: boolean;
   stopped?: boolean;
   usedTools?: string[];
+  figures?: Figures;
 }
 
 export interface ExportedPart {
@@ -18,10 +23,11 @@ export interface ExportedPart {
   content: string;
   partial: boolean;
   tools: string[];
+  figures: FigureView | null;
 }
 
 /** What both formats show per message. Questions are numbered when there are several. */
-export function exportParts(messages: ExportedMessage[], t: (key: string) => string): ExportedPart[] {
+export function exportParts(messages: ExportedMessage[], t: T, lang: Lang): ExportedPart[] {
   const numbered = messages.filter((m) => m.role === 'user').length > 1;
   let n = 0;
   return messages.map((m) => {
@@ -33,6 +39,7 @@ export function exportParts(messages: ExportedMessage[], t: (key: string) => str
       content: m.content,
       partial: !!(m.error || m.stopped),
       tools: m.usedTools ?? [],
+      figures: m.figures ? figureView(m.figures, t, lang) : null,
     };
   });
 }
@@ -71,11 +78,13 @@ function closeCodeBlock(text: string): string {
 /** The messages as one Markdown document. */
 export function buildChatMarkdown(
   messages: ExportedMessage[],
-  { title, savedAt, t }: { title: string; savedAt: string; t: (key: string) => string },
+  { title, savedAt, t, lang }: { title: string; savedAt: string; t: T; lang: Lang },
 ): string {
   const blocks = [`# ${title}`, `${t('chat.export.savedAt')}: ${savedAt}`];
-  for (const { role, heading, content, partial, tools } of exportParts(messages, t)) {
-    blocks.push(`## ${heading}`, role === 'user' ? literal(content) : closeCodeBlock(content));
+  for (const { role, heading, content, partial, tools, figures } of exportParts(messages, t, lang)) {
+    blocks.push(`## ${heading}`);
+    if (figures) blocks.push(figuresMarkdown(figures, escapeMarkdown));
+    if (content) blocks.push(role === 'user' ? literal(content) : closeCodeBlock(content));
     if (partial) blocks.push(t('chat.export.partial'));
     if (tools.length) blocks.push(`${t('chat.usedTools')}: ${tools.map((name) => `\`${name}\``).join(', ')}`);
   }
@@ -96,6 +105,7 @@ blockquote { margin: 0; padding: 0.5rem 1rem; background: var(--soft); border-le
 blockquote.question { white-space: pre-wrap; }
 table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.9em; }
 th, td { border: 1px solid var(--line); padding: 0.4rem 0.65rem; text-align: left; vertical-align: top; }
+caption { text-align: left; font-weight: 600; padding-bottom: 0.35rem; } .number { text-align: right; }
 th, pre, :not(pre) > code { background: var(--soft); }
 code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9em; }
 :not(pre) > code { padding: 0.1rem 0.35rem; border-radius: 0.25rem; }

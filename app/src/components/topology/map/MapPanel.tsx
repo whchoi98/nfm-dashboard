@@ -211,7 +211,7 @@ export function MapDetail({
       name: shown.map((c) => fullName(t, c)).join(', '),
       facts: isGone ? t('topology.map.gone') : facts,
       period: t(`filter.range.${filters.range}`),
-    }));
+    }), { kind: 'workload', deep: true, focus: shown.map((c) => c.id) });
   };
 
   const body = (

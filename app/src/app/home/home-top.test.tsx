@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { AttentionItem, AttentionSignal } from '@/lib/analytics/attention';
 import { requestRefresh } from '@/lib/refresh-bus';
-import { CHAT_ASK_EVENT } from '@/lib/chat-launcher';
+import { CHAT_ASK_EVENT, type ChatAsk } from '@/lib/chat-launcher';
 import HomePage from '../page';
 
 // Like Next, the params follow the address bar: after our own writes and on back/forward.
@@ -313,13 +313,23 @@ describe('attention list', () => {
   });
 
   it('AI에 질문 asks with the name, every signal, value, baseline and compared period', async () => {
+    replies['/api/alerts'] = {
+      alarms: [{ name: 'high-retrans', stateValue: 'ALARM' }], events: [{ kind: 'nhi', label: 'a b' }], unavailable: [],
+    };
     const asked: string[] = [];
-    const listen = (e: Event) => asked.push((e as CustomEvent<string>).detail);
+    const hints: unknown[] = [];
+    const listen = (e: Event) => {
+      const { question, hint } = (e as CustomEvent<ChatAsk>).detail;
+      asked.push(question);
+      hints.push(hint);
+    };
     window.addEventListener(CHAT_ASK_EVENT, listen);
     await renderHome();
-    fireEvent.click(button(row('shop/cart'), 'AI에 질문'));
+    for (const name of ['shop/cart', 'high-retrans', 'a b']) fireEvent.click(button(row(name), 'AI에 질문'));
     window.removeEventListener(CHAT_ASK_EVENT, listen);
-    expect(asked).toEqual([
+    expect(hints).toEqual([{ kind: 'workload', deep: true, focus: ['shop/cart'] }, { kind: 'attention', deep: true },
+      { kind: 'collection', deep: true }]);
+    expect(asked.slice(0, 1)).toEqual([
       'shop/cart에서 확인된 신호의 원인을 분석해 주세요. 신호: 재전송 12.3/GB, 기준 10.0/GB; '
       + '급증 (데이터 전송량) 3 GB, 기준 1 GB, 직전 1시간 대비 +200%. 비교 기간: 최근 1시간과 직전 1시간.',
     ]);

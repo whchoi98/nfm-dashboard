@@ -35,6 +35,6 @@ export function systemPrompt(lang: Lang, { form, figures, tools }: { form: Answe
 
 /** Goes after the question in the same message. Times are left out: the server does not know the zone of the reader. */
 export function figuresForModel(figures: Figures, lang: Lang): string {
-  const text = figuresMarkdown(figureView(figures, translator(lang), lang, { times: false }), (s) => s.replace(/\|/g, '\\|'));
+  const text = figuresMarkdown(figureView(figures, translator(lang), lang, { times: false }));
   return `<dashboard_figures>\n${text}\n</dashboard_figures>`;
 }

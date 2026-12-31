@@ -5,7 +5,7 @@ import { ExternalLink, Maximize2, MessageCircle, Minimize2, X } from 'lucide-rea
 import ChatPanel, { type ChatDraft } from './ChatPanel';
 import ResizeHandle from './ResizeHandle';
 import { shownSize, useChatSize } from './use-chat-size';
-import { CHAT_ASK_EVENT } from '@/lib/chat-launcher';
+import { CHAT_ASK_EVENT, type ChatAsk } from '@/lib/chat-launcher';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { chatOpenMode } from '@/lib/ua';
 
@@ -125,14 +125,14 @@ export default function FloatingChat() {
 
   useEffect(() => {
     const onAsk = (e: Event) => {
-      const text = (e as CustomEvent<string>).detail;
+      const { question: text, hint } = (e as CustomEvent<ChatAsk>).detail;
       const focused = document.activeElement;
       // A call made while the drawer holds focus keeps the earlier caller.
       if (!drawerRef.current?.contains(focused)) {
         callerRef.current =
           focused instanceof HTMLElement && focused !== document.body ? focused : null;
       }
-      if (text.trim()) setDraft({ id: ++draftIdRef.current, text });
+      if (text.trim()) setDraft({ id: ++draftIdRef.current, text, hint });
       setOpen(true);
     };
     window.addEventListener(CHAT_ASK_EVENT, onAsk);

@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import type { SseHandlers, SseRequest } from '@/lib/use-sse';
+import type { Decision, Figures } from '@/lib/chat/types';
 import ChatPanel from './ChatPanel';
 
 // Partial mock: stub the network (sendSse) but keep the real sseErrorKey so
@@ -228,6 +229,153 @@ describe('ChatPanel', () => {
 
 });
 
+describe('figures before the answer', () => {
+  const FIGURES: Figures = {
+    kind: 'cost', period: '3h', namespace: 'shop', category: null, href: '/cost?range=3h&namespace=shop', sources: ['dynamodb'],
+    notes: [{ key: 'cost.estimateNote' }], facts: [{ labelKey: 'cost.windowTotal', unit: 'usd', value: 4.87 }],
+    tables: [{ titleKey: 'chat.figures.t.costPaths', total: 7, rows: [['shop/a_b', 4.5]],
+      columns: [{ labelKey: 'chat.figures.c.path', unit: 'label' }, { labelKey: 'chat.figures.c.usd', unit: 'usd' }] }],
+  };
+  const DECISION: Decision = { by: 'decider', state: 'answered', kind: 'cost', confidence: 0.9, deep: true, resources: false, ms: 9 };
+  const body = (call = sendSseMock.mock.calls.length - 1) => sendSseMock.mock.calls[call][1] as Record<string, unknown>;
+  const figures = () => act(() => handlers.onFigures?.({ state: 'shown', figures: FIGURES, ms: 5 }));
+  const done = (form: 'short' | 'deep' | 'full', content = 'Because.') =>
+    act(() => handlers.onDone?.({ content, elapsedMs: 1, model: 'm', form }));
+  const detail = () => screen.queryByRole('button', { name: ko['chat.detail'] });
+
+  it('a suggested question tells its kind, a typed one does not', () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: ko['chat.suggested.2'] }));
+    expect(body().hint).toEqual({ kind: 'cost' });
+    done('full');
+    typeAndSend(ko['chat.suggested.2']);
+    expect(body()).not.toHaveProperty('hint');
+    expect(body()).not.toHaveProperty('detail');
+  });
+
+  it('sends the filters of the page and the thresholds of the settings', () => {
+    sessionStorage.setItem('nfm-analytics-filters', JSON.stringify({ range: '24h', namespace: 'shop' }));
+    localStorage.setItem('nfm-settings', JSON.stringify({ retransThreshold: 20, timeoutThreshold: 8, anomalySigma: 2 }));
+    renderPanel();
+    typeAndSend('q');
+    expect(body().view).toEqual({ range: '24h', namespace: 'shop', category: 'all', retrans: 20, timeout: 8, sigma: 2 });
+    sessionStorage.clear();
+    localStorage.setItem('nfm-settings', JSON.stringify({ defaultRange: '3h' }));
+    done('full');
+    typeAndSend('q');
+    expect(body().view).toMatchObject({ range: '3h', namespace: 'all' });
+  });
+
+  it('shows them above the answer from the moment they arrive, with a link to the page', () => {
+    renderPanel();
+    typeAndSend('q');
+    act(() => handlers.onStatus?.({ stage: 'deciding' }));
+    expect(screen.getByTestId('chat-status').textContent).toBe(ko['chat.deciding']);
+    act(() => handlers.onStatus?.({ stage: 'figures' }));
+    expect(screen.getByTestId('chat-status').textContent).toBe(ko['chat.readingFigures']);
+    figures();
+    expect(screen.getByTestId('chat-status').textContent).toBe(ko['chat.thinking']);
+
+    const box = screen.getByTestId('chat-figures');
+    expect(box.textContent).toContain('대시보드 수치, 최근 3시간, 네임스페이스 shop');
+    expect(box.textContent).toContain('$4.87');
+    expect(within(box).getAllByRole('cell').map((c) => c.textContent)).toEqual(['shop/a_b', '$4.50']);
+    expect(within(box).getByRole('table', { name: ko['chat.figures.t.costPaths'] })).toBeTruthy();
+    expect(box.textContent).toContain('외 6건');
+    expect(box.textContent).toContain(ko['cost.estimateNote']);
+    const link = within(box).getByRole('link', { name: new RegExp(ko['chat.figures.open']) });
+    expect(link.getAttribute('href')).toBe('/cost?range=3h&namespace=shop');
+    expect(link.getAttribute('target')).toBe('_blank');
+
+    act(() => handlers.onChunk?.({ delta: 'Because.' }));
+    done('short');
+    const answer = screen.getByTestId('chat-assistant-msg');
+    expect(answer.textContent!.indexOf('$4.50')).toBeLessThan(answer.textContent!.indexOf('Because.'));
+    expect(answer.querySelector('details')).toBeNull(); // no tool was used
+  });
+
+  it('the next question carries them, so that it can refer to a row', () => {
+    renderPanel();
+    typeAndSend('q1');
+    figures();
+    done('short');
+    typeAndSend('why the first one?');
+    const messages = lastRequestMessages();
+    expect(messages).toHaveLength(3);
+    expect(messages[1].content).toContain('| shop/a_b | $4.50 |');
+    expect(messages[1].content.endsWith('\n\nBecause.')).toBe(true);
+    expect(messages[2].content).toBe('why the first one?');
+  });
+
+  it('"in detail" asks the same question again with the kind of the first answer', () => {
+    renderPanel();
+    typeAndSend('q');
+    expect(detail()).toBeNull();
+    act(() => handlers.onDecision?.(DECISION));
+    figures();
+    done('deep');
+    fireEvent.click(detail()!);
+    expect(sendSseMock).toHaveBeenCalledTimes(2);
+    expect(body()).toMatchObject({ detail: true, hint: { kind: 'cost', deep: true } });
+    expect(lastRequestMessages().map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+    expect(lastRequestMessages()[2].content).toBe('q');
+    figures();
+    done('full');
+    expect(detail()).toBeNull();
+  });
+
+  it('a retry keeps the kind and the detail', () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: ko['chat.suggested.4'] }));
+    figures();
+    done('short');
+    fireEvent.click(detail()!);
+    act(() => handlers.onError?.({ message: 'HTTP 500' }));
+    fireEvent.click(screen.getByTestId('chat-retry'));
+    expect(body()).toMatchObject({ detail: true, hint: { kind: 'dns' } });
+    expect(lastRequestMessages().map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
+  });
+
+  it.each([
+    ['failed', () => act(() => handlers.onError?.({ message: 'HTTP 500' }))],
+    ['was stopped', () => fireEvent.click(screen.getByTestId('chat-stop'))],
+  ])('stay when the answer %s before its first word', (_, end) => {
+    renderPanel();
+    typeAndSend('q');
+    figures();
+    end();
+    expect(screen.getByTestId('chat-figures').textContent).toContain('$4.50');
+    expect(screen.getByText(ko['chat.export.partial'])).toBeTruthy();
+    typeAndSend('next');
+    expect(lastRequestMessages().every((m) => m.content.trim() !== '')).toBe(true);
+  });
+
+  it('without figures the chat is as before', () => {
+    renderPanel();
+    typeAndSend('q');
+    act(() => handlers.onDecision?.({ ...DECISION, state: 'not_configured', kind: null }));
+    act(() => handlers.onFigures?.({ state: 'none', figures: null, ms: 5 }));
+    done('full');
+    expect(screen.queryByTestId('chat-figures')).toBeNull();
+    expect(detail()).toBeNull();
+  });
+
+  it('a question filled in by a button keeps its hint only while it is not changed', () => {
+    const hint = { kind: 'workload' as const, deep: true, focus: ['shop/api'] };
+    const panel = (id: number) => <LanguageProvider><ChatPanel draft={{ id, text: 'why?', hint }} /></LanguageProvider>;
+    const { rerender } = render(panel(1));
+    fireEvent.click(screen.getByTestId('chat-send'));
+    expect(body().hint).toEqual(hint);
+    done('full');
+    typeAndSend('why?');
+    expect(body()).not.toHaveProperty('hint'); // the draft is used up
+    done('full');
+    rerender(panel(2));
+    typeAndSend('why now?');
+    expect(body()).not.toHaveProperty('hint');
+  });
+});
+
 describe('progress while waiting', () => {
   afterEach(() => { vi.useRealTimers(); });
 
@@ -291,6 +439,24 @@ describe('saving the chat', () => {
     expect(text).toContain('> q2');
     expect(text).toContain('answer **2**');
     expect(text).not.toContain('q1');
+  });
+
+  it('saves the figures with the answer', async () => {
+    renderPanel();
+    typeAndSend('q1');
+    act(() => handlers.onFigures?.({ state: 'shown', ms: 1, figures: {
+      kind: 'dns', period: 'latest', namespace: null, category: null, facts: [], notes: [], href: '/insights?tab=dns', sources: ['dynamodb'],
+      tables: [{ titleKey: 'chat.figures.t.dnsDomains', total: 1, rows: [['*.a_b|c.<b>', 1200]],
+        columns: [{ labelKey: 'chat.figures.c.domain', unit: 'text' }, { labelKey: 'chat.figures.c.queries', unit: 'count' }] }] } }));
+    act(() => handlers.onDone?.({ content: 'Because.', elapsedMs: 1, model: 'm', form: 'short' }));
+    fireEvent.click(button('chat.export.answerAs', 'MD')[0]);
+    fireEvent.click(button('chat.export.answerAs', 'HTML')[0]);
+    expect(await saved[0].text).toContain('| 도메인 | 조회 |\n| --- | ---: |\n| \\*.a\\_b\\|c.\\<b\\> | 1,200 |');
+    expect((await saved[0].text).indexOf('1,200')).toBeLessThan((await saved[0].text).indexOf('Because.'));
+    const doc = new DOMParser().parseFromString(await saved[1].text, 'text/html');
+    expect([...doc.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['*.a_b|c.<b>', '1,200']);
+    expect(doc.querySelector('caption')?.textContent).toBe(ko['chat.figures.t.dnsDomains']);
+    expect(doc.querySelector('a')).toBeNull(); // the file is read away from the dashboard
   });
 
   it('saves the whole chat as a page: the Markdown is rendered and raw HTML stays text', async () => {

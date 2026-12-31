@@ -50,6 +50,7 @@ export function figureText(unit: FigureUnit, value: FigureValue, t: T, lang: Lan
 }
 
 export interface FigureView {
+  /** What it is, the period and the filters. */
   caption: string;
   facts: { label: string; text: string }[];
   tables: { title: string; columns: { label: string; numeric: boolean }[]; rows: string[][]; more: string | null }[];
@@ -65,6 +66,7 @@ export function figureView(figures: Figures, t: T, lang: Lang, { times = true }:
   const { period, namespace, category } = figures;
   return {
     caption: [
+      t('chat.figures.title'),
       t(period === 'hourPair' || period === 'latest' ? PERIODS[period] : `filter.range.${period}`),
       namespace && t('chat.figures.namespace', { name: namespace }),
       category && t(`category.${category}`),
@@ -82,8 +84,12 @@ export function figureView(figures: Figures, t: T, lang: Lang, { times = true }:
   };
 }
 
-/** `escape` keeps a name from being read as Markdown; it has to handle at least "|". */
-export function figuresMarkdown(view: FigureView, escape: (text: string) => string): string {
+const escapeCell = (text: string) => text.replace(/\|/g, '\\|');
+/** For a file that a Markdown viewer reads: a name such as "*.a_b" stays as it is. */
+export const escapeMarkdown = (text: string) => text.replace(/[\\`*_~[\]<>|&#]/g, '\\$&');
+
+/** The model reads the text itself, so by default only the cells are kept apart. */
+export function figuresMarkdown(view: FigureView, escape: (text: string) => string = escapeCell): string {
   const line = (cells: string[]) => `| ${cells.join(' | ')} |`;
   return [
     escape(view.caption),

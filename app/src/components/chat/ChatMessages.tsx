@@ -4,7 +4,9 @@ import { memo } from 'react';
 import { Download, Loader2, TriangleAlert } from 'lucide-react';
 import Markdown from '@/components/Markdown';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import type { AnswerForm, ChatHint, Figures } from '@/lib/chat/types';
 import type { ChatExportFormat } from '@/lib/chat-export';
+import ChatFigures from './ChatFigures';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -17,6 +19,11 @@ export interface ChatMessage {
   usedTools?: string[];
   /** Agent stages seen while this answer streamed (`status` events). */
   stages?: string[];
+  /** Computed by the dashboard and shown above the text. */
+  figures?: Figures;
+  form?: AnswerForm;
+  /** The kind of the question, to ask it again in detail. */
+  hint?: ChatHint;
 }
 
 const ASSISTANT_BUBBLE =
@@ -87,10 +94,12 @@ const Bubble = memo(function Bubble({
       </div>
     );
   }
-  const hasTrace = (m.usedTools?.length ?? 0) > 0 || (m.stages?.length ?? 0) > 0;
+  // An answer from the figures alone used no tools.
+  const hasTrace = (m.usedTools?.length ?? 0) > 0 || (!m.figures && (m.stages?.length ?? 0) > 0);
   return (
     <div className="flex justify-start">
       <div data-testid="chat-assistant-msg" className={ASSISTANT_BUBBLE}>
+        {m.figures ? <ChatFigures figures={m.figures} /> : null}
         <Markdown>{m.content}</Markdown>
         {m.error || m.stopped ? (
           <p className="mt-2 flex items-start gap-1.5 text-xs text-secondary">
@@ -144,10 +153,12 @@ const Bubble = memo(function Bubble({
 export default function ChatMessages({
   messages,
   streamText,
+  streamFigures,
   onSave,
 }: {
   messages: ChatMessage[];
   streamText: string | null;
+  streamFigures: Figures | null;
   /** Save the answer at `index`. Keep it stable, or every bubble renders again. */
   onSave: (format: ChatExportFormat, index: number) => void;
 }) {
@@ -159,6 +170,7 @@ export default function ChatMessages({
       {streamText !== null ? (
         <div className="flex justify-start">
           <div data-testid="chat-assistant-msg" className={ASSISTANT_BUBBLE}>
+            {streamFigures ? <ChatFigures figures={streamFigures} /> : null}
             {streamText ? (
               <Markdown>{streamText}</Markdown>
             ) : (

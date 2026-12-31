@@ -26,7 +26,12 @@ export default function AttentionRow({
       name: item.name,
       signals: signals.join('; '),
       period: t('home.basis.hourPair'),
-    }));
+    }), {
+      deep: true,
+      ...(item.kind === 'alarm' ? { kind: 'attention' }
+        : item.kind === 'monitor' ? { kind: 'collection' }
+        : { kind: 'workload', focus: [item.name] }),
+    });
 
   return (
     <li

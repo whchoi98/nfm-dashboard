@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { translator } from '../i18n/translate';
-import { figuresMarkdown, figureText, figureView } from './figure-text';
+import { escapeMarkdown, figuresMarkdown, figureText, figureView } from './figure-text';
 import type { Figures, FigureUnit, FigureValue } from './types';
 
 const ko = translator('ko');
@@ -49,7 +49,7 @@ const figures: Figures = {
 describe('figureView', () => {
   it('says the period, the filters and what is not listed', () => {
     const view = figureView(figures, ko, 'ko');
-    expect(view.caption).toBe('최근 3시간, 네임스페이스 shop, AZ 간');
+    expect(view.caption).toBe('대시보드 수치, 최근 3시간, 네임스페이스 shop, AZ 간');
     expect(view.notes).toEqual(['모니터의 범위가 겹칠 수 있으므로 값을 더하지 않습니다.', '필터 때문에 표시하지 않은 항목 3건']);
     expect(view.facts[0]).toEqual({ label: '전체 전송량', text: '2 GB' });
     expect(view.tables[0]).toEqual({ title: '전송량이 많은 통신', more: '외 7건',
@@ -57,16 +57,17 @@ describe('figureView', () => {
       rows: [['shop/a|b_c', '1 GB'], ['shop/c', '500 MB']] });
     expect(view.tables[1]).toMatchObject({ rows: [], more: null });
     expect(figureView({ ...figures, period: 'hourPair', namespace: null, category: null }, en, 'en').caption)
-      .toBe('Last hour vs. the hour before');
-    expect(figureView({ ...figures, period: 'latest', namespace: null, category: null }, ko, 'ko').caption).toBe('마지막 수집 기준');
+      .toBe('Dashboard figures, Last hour vs. the hour before');
+    expect(figureView({ ...figures, period: 'latest', namespace: null, category: null }, ko, 'ko').caption).toBe('대시보드 수치, 마지막 수집 기준');
   });
 });
 
 describe('figuresMarkdown', () => {
   it('is a table that a name with a bar does not break', () => {
-    const text = figuresMarkdown(figureView(figures, ko, 'ko'), (s) => s.replace(/[|_]/g, '\\$&'));
+    const text = figuresMarkdown(figureView(figures, ko, 'ko'), escapeMarkdown);
+    expect(figuresMarkdown(figureView(figures, ko, 'ko'))).toContain('| shop/a\\|b_c | 1 GB |');
     expect(text).toBe([
-      '최근 3시간, 네임스페이스 shop, AZ 간', '- 전체 전송량: 2 GB\n- 마지막 수집: 2026. 12. 31. 00:56',
+      '대시보드 수치, 최근 3시간, 네임스페이스 shop, AZ 간', '- 전체 전송량: 2 GB\n- 마지막 수집: 2026. 12. 31. 00:56',
       '**전송량이 많은 통신**', '| 출발지 | 전송량 |\n| --- | ---: |\n| shop/a\\|b\\_c | 1 GB |\n| shop/c | 500 MB |', '외 7건',
       '**전송량이 많은 대상**', '해당 항목이 없습니다', '모니터의 범위가 겹칠 수 있으므로 값을 더하지 않습니다.',
       '필터 때문에 표시하지 않은 항목 3건',
@@ -74,6 +75,6 @@ describe('figuresMarkdown', () => {
   });
 
   it('can leave out the times, which the server does not know in the zone of the reader', () => {
-    expect(figuresMarkdown(figureView(figures, ko, 'ko', { times: false }), (s) => s)).not.toContain('마지막 수집');
+    expect(figuresMarkdown(figureView(figures, ko, 'ko', { times: false }))).not.toContain('마지막 수집');
   });
 });

@@ -190,6 +190,18 @@ describe('readFigures', () => {
     expect(figures.tables[0].rows).toEqual([['nfm-vpc-all', null, 3 * GB, 0, 0], ['nfm-eks-one', 0, 2 * GB, 0, 0]]);
   });
 
+  it('answers the questions of the buttons, which name the period and both namespaces', async () => {
+    const period = '비교 기간: 최근 1시간과 직전 1시간.';
+    expect((await read('attention', `cpu의 원인을 분석해 주세요. ${period}`)).state).toBe('shown');
+    expect((await read('collection', `nfm-eks-one의 원인을 분석해 주세요. ${period}`)).state).toBe('shown');
+    vi.mocked(ddb.getTopology).mockResolvedValue({ generatedAt: '', edges: [],
+      nodes: ['team-a', 'team-b'].map((namespace) => ({ id: namespace, kind: 'pod', label: namespace, namespace })) });
+    const a = pod('team-a', 'x'), b = pod('team-b', 'yy');
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([flow(a, b, 'DATA_TRANSFERRED', GB)]);
+    const link = await shown('workload', 'team-a/x, team-b/yy 통신', { focus: ['team-a/x', 'team-b/yy'] });
+    expect(link.tables[0].rows).toEqual([[expect.objectContaining({ name: 'yy' }), GB, 0, 0]]);
+  });
+
   it('none for another kind, an empty window and a period the pages do not have', async () => {
     expect(await read('none')).toMatchObject({ state: 'none' });
     expect((await read('reliability', '어제 재전송')).state).toBe('none');
