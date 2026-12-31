@@ -1,13 +1,9 @@
 'use client';
 import { createContext, useContext, useEffect, useState } from 'react';
-import ko from './translations/ko.json';
-import en from './translations/en.json';
-import { formatParam } from '../format';
 import { LANG_COOKIE, langCookie, type Lang } from './lang';
+import { translator, type T } from './translate';
 
-const dict: Record<Lang, Record<string, string>> = { ko, en };
-const Ctx = createContext<{ lang: Lang; setLang: (l: Lang) => void;
-  t: (k: string, p?: Record<string, string | number>) => string } | null>(null);
+const Ctx = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: T } | null>(null);
 
 const syncHtmlLang = (l: Lang) => {
   if (typeof document !== 'undefined') document.documentElement.lang = l;
@@ -51,13 +47,7 @@ export function LanguageProvider({ children, initialLang = 'ko' }: {
     }
     syncHtmlLang(l);
   };
-  const t = (k: string, p?: Record<string, string | number>) => {
-    let s = dict[lang][k] ?? k;
-    for (const [key, v] of Object.entries(p ?? {})) {
-      s = s.replaceAll(`{${key}}`, () => (typeof v === 'number' ? formatParam(v, lang) : String(v)));
-    }
-    return s;
-  };
+  const t = translator(lang);
   return <Ctx.Provider value={{ lang, setLang, t }}>{children}</Ctx.Provider>;
 }
 export function useLanguage() {

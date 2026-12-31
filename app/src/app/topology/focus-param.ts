@@ -1,28 +1,36 @@
 import type { MapCard, TopologyMap } from '@/lib/topology-map/build';
 import { workloadName } from '@/lib/topology-map/names';
 
+/** The ID of a workload's card starts with its cluster, which is empty when it is not known. */
+const CLUSTER = /^ns:([^/]*)\//i;
+export const withoutCluster = (name: string) => name.replace(CLUSTER, '');
+
+interface Search {
+  partial?: boolean;
+  /** The name on the screen, where it is not the stored one. */
+  label?: (card: MapCard) => string;
+}
+
 /**
- * The card that `?focus=` or the search means: `namespace/service`, a pod, an instance ID, an
- * address or a card name. Of several cards the one with the most traffic, null when there is none.
+ * The cards that `?focus=` or the search means: `namespace/service`, a pod, an instance ID, an
+ * address, a card name or the ID of a card. The same name can stand in several clusters or
+ * namespaces; the card with the most traffic comes first.
  * Only the search takes a part of a name (`partial`): a link to one service must not open another.
  */
-export function findCard(
-  map: TopologyMap,
-  query: string,
-  { partial = false, label = (c) => c.name }: {
-    partial?: boolean;
-    /** The name on the screen, where it is not the stored one. */
-    label?: (card: MapCard) => string;
-  } = {},
-): MapCard | null {
-  const q = query.trim().toLowerCase();
-  if (!q) return null;
+export function findCards(map: TopologyMap, query: string, { partial = false, label = (c) => c.name }: Search = {}): MapCard[] {
+  const asked = query.trim().toLowerCase();
+  if (!asked) return [];
+  const byId = map.cards.filter((c) => c.id.toLowerCase() === asked);
+  if (byId.length) return byId;
+  // The cluster of a workload can be known in one window and not in another, which changes its ID.
+  const cluster = asked.match(CLUSTER)?.[1];
+  const q = withoutCluster(asked);
   const slash = q.indexOf('/');
   const namespace = slash < 0 ? null : q.slice(0, slash);
   const name = q.slice(slash + 1);
   const workload = workloadName(name);
-  const isIn = (c: MapCard) =>
-    namespace === null || (c.box.kind === 'namespace' && c.box.name?.toLowerCase() === namespace);
+  const isIn = (c: MapCard) => (namespace === null || (c.box.kind === 'namespace' && c.box.name?.toLowerCase() === namespace))
+    && (!cluster || !c.box.cluster || c.box.cluster.toLowerCase() === cluster);
 
   const tests: ((c: MapCard) => boolean)[] = [
     (c) => isIn(c) && (c.name.toLowerCase() === name || label(c).toLowerCase() === name),
@@ -36,10 +44,13 @@ export function findCard(
       (c) => c.members.some((m) => m.name.toLowerCase().includes(q)),
     );
   }
-  const cards = [...map.cards].sort((a, b) => b.metrics.bytes - a.metrics.bytes);
   for (const test of tests) {
-    const card = cards.find(test);
-    if (card) return card;
+    const cards = map.cards.filter(test);
+    if (cards.length) return cards.sort((a, b) => b.metrics.bytes - a.metrics.bytes);
   }
-  return null;
+  return [];
 }
+
+/** The one the map opens; null when there is none. */
+export const findCard = (map: TopologyMap, query: string, search?: Search): MapCard | null =>
+  findCards(map, query, search)[0] ?? null;

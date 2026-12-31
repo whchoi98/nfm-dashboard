@@ -17,6 +17,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-31
+
+### Added
+- The assistant shows the figures first. A suggested question or an "Ask AI" button puts a table above the answer, usually within a second, with the values of the page it belongs to and a link there. A workload that runs in several clusters is added up and listed per cluster, with the state the topology gives it. The answer then explains the figures in up to five sentences. On 20 questions it was complete after 4.9 seconds in the median, before after 33.6 seconds on average (ADR-016).
+- "Analyze in detail" below such an answer asks the same question again with all tools.
+- The figures are part of a saved chat, in Markdown and in HTML.
+- The system map shows which way a question took: how its kind was found and whether figures were computed.
+- Support for a Strands Decider that finds the kind of a typed question. It is not connected: without `DECIDER_URL` a typed question is answered with all tools as before.
+
+### Changed
+- The assistant judges by the thresholds of the page it is opened on and follows its rule for few events: fewer than 5 retransmissions or timeouts are not a problem, and with little traffic it judges their number and not the rate.
+- A question typed after figures keeps their period and filters until the filters of the page change, or until it asks for the current state or for everything.
+
 ## [0.15.0] - 2026-12-31
 
 ### Added
@@ -312,7 +325,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.0...v0.13.1
@@ -347,6 +361,19 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다 — 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.16.0] - 2026-12-31
+
+### Added
+- AI 어시스턴트가 수치를 먼저 보여 줍니다. 추천 질문이나 "AI에 질문" 버튼으로 물으면 대개 1초 안에 답변 위에 표가 나옵니다. 값은 해당 화면과 같고 그 화면으로 가는 링크가 있습니다. 여러 클러스터에서 실행되는 워크로드는 합산한 값과 클러스터별 값을 토폴로지의 상태와 함께 보여 줍니다. 이어서 그 수치를 다섯 문장 이내로 설명합니다. 질문 20개로 측정한 답변 완료 시간은 중앙값 4.9초이며 전에는 평균 33.6초였습니다(ADR-016).
+- 이런 답변 아래의 "자세히 분석"은 같은 질문을 모든 도구로 다시 답합니다.
+- 저장한 대화의 Markdown과 HTML에 수치 표가 들어갑니다.
+- 시스템 구조 화면에 질문이 처리된 경로가 나옵니다. 분석 종류를 어떻게 정했는지와 수치를 계산했는지를 표시합니다.
+- 직접 입력한 질문의 분석 종류를 정하는 Strands Decider를 지원합니다. 아직 연결하지 않았고 `DECIDER_URL`이 없으면 직접 입력한 질문은 전과 같이 모든 도구로 답합니다.
+
+### Changed
+- AI 어시스턴트도 열려 있는 화면의 임계값과 같은 기준으로 판단합니다. 재전송이나 타임아웃이 5건보다 적으면 문제로 보지 않고 전송량이 적으면 비율 대신 건수로 판단합니다.
+- 수치가 나온 답변 다음에 직접 입력한 질문은 그 수치의 기간과 필터를 이어서 씁니다. 화면의 필터를 바꾸거나 지금 상태 또는 전체를 물으면 화면의 값을 다시 씁니다.
 
 ## [0.15.0] - 2026-12-31
 
@@ -643,7 +670,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.0...v0.13.1

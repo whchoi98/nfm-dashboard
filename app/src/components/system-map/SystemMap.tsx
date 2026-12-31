@@ -2,7 +2,7 @@
 // The system map as an SVG. map.ts says where everything is and state.ts what state it is in.
 import { useEffect, useRef } from 'react';
 import {
-  AppWindow, Archive, Brain, ChartLine, Clock, Cloud, Cpu, Database, Download, FileSearch, Globe, KeyRound,
+  AppWindow, Archive, Brain, ChartLine, Clock, Cloud, Cpu, Database, Download, FileSearch, Globe, KeyRound, ListChecks,
   OctagonAlert, Plug, Radar, ScrollText, Send, Split, SquareFunction, TriangleAlert, Wrench, type LucideIcon,
 } from 'lucide-react';
 import { STATUS } from '@/lib/chart-tokens';
@@ -18,7 +18,7 @@ const ICONS: Record<NodeId, LucideIcon> = {
   browser: Globe, cloudfront: Cloud, alb: Split, app: AppWindow, cognito: KeyRound, bedrock: Brain, gateway: Plug,
   toolNetwork: Wrench, toolNfm: Wrench, toolDdb: Wrench, cloudwatch: ChartLine, dynamodb: Database,
   athena: FileSearch, s3: Archive, firehose: Send, transform: SquareFunction, collector: Download, scheduler: Clock,
-  nfm: Radar, nfmAgent: Cpu, dnsLogs: ScrollText,
+  nfm: Radar, nfmAgent: Cpu, dnsLogs: ScrollText, decider: ListChecks,
 };
 const STATUS_ICONS = { warn: TriangleAlert, danger: OctagonAlert };
 

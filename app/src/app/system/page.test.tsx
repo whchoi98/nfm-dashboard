@@ -201,7 +201,7 @@ describe('/system', () => {
     expect(current()).toEqual([expect.stringContaining('저장')]);
     expect(dimmed()).not.toContain('collector');
     expect(dimmed()).not.toContain('dynamodb');
-    expect(dimmed()).toHaveLength(19);
+    expect(dimmed()).toHaveLength(20);
 
     fireEvent.keyDown(steps()[2], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(steps()[3]);
@@ -229,7 +229,7 @@ describe('/system', () => {
 
   it('page load and AI question show their parts as not measured yet and send nothing', async () => {
     await open();
-    for (const [name, step, count] of [['화면 조회', '캐시 확인', 4], ['AI 질문', '추론', 5]] as const) {
+    for (const [name, step, count] of [['화면 조회', '캐시 확인', 4], ['AI 질문', '추론', 7]] as const) {
       fireEvent.click(tab(name));
       expect(tab(name).getAttribute('aria-selected')).toBe('true');
       expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(tab(name).id);
@@ -323,7 +323,7 @@ describe('/system', () => {
     // A step chosen while the answer comes in stays chosen.
     fireEvent.click(steps()[2]);
     await hear('status', { stage: 'connecting' });
-    expect(current()).toEqual([expect.stringContaining('추론')]);
+    expect(current()).toEqual([expect.stringContaining('수치 계산')]);
   });
 
   it('a new request ends the playback, which would dim it again', async () => {

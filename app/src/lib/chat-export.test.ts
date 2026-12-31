@@ -3,7 +3,7 @@ import { buildChatHtml, buildChatMarkdown, chatFileName } from './chat-export';
 import ko from './i18n/translations/ko.json';
 
 const t = (key: string) => (ko as Record<string, string>)[key] ?? key;
-const base = { title: 'T', savedAt: '2026-12-30 21:55', t };
+const base = { title: 'T', savedAt: '2026-12-30 21:55', t, lang: 'ko' as const };
 
 describe('buildChatMarkdown', () => {
   it('writes the title, the time, the question as a quote and the answer as it is', () => {

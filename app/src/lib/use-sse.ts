@@ -2,8 +2,9 @@
  * Client-side SSE-over-POST reader for /api/ai and /api/diagnose.
  * EventSource cannot send a POST body, so we fetch + read the stream manually.
  * Event contract (see /api/ai, /api/diagnose):
- * `event: status|tools_ready|tool_end|chunk|followups|done|error`.
+ * `event: status|decision|figures|tools_ready|tool_end|chunk|followups|done|error`.
  */
+import type { AnswerForm, Decision, FiguresEvent } from './chat/types';
 
 export interface SseStatus { stage: string; message?: string }
 export interface SseChunk { delta: string }
@@ -16,6 +17,8 @@ export interface SseDone {
   usedTools?: string[];
   elapsedMs: number;
   model: string;
+  /** Missing from /api/diagnose. */
+  form?: AnswerForm;
   regenerate?: boolean;
   followups?: string[];
 }
@@ -23,6 +26,8 @@ export interface SseError { message: string }
 
 export interface SseHandlers {
   onStatus?: (s: SseStatus) => void;
+  onDecision?: (d: Decision) => void;
+  onFigures?: (e: FiguresEvent) => void;
   onToolsReady?: (e: SseToolsReady) => void;
   onToolEnd?: (e: SseToolEnd) => void;
   onChunk?: (c: SseChunk) => void;
@@ -70,6 +75,8 @@ function dispatchFrame(frame: string, handlers: SseHandlers): boolean {
   }
   switch (event) {
     case 'status': handlers.onStatus?.(data as SseStatus); break;
+    case 'decision': handlers.onDecision?.(data as Decision); break;
+    case 'figures': handlers.onFigures?.(data as FiguresEvent); break;
     case 'tools_ready': handlers.onToolsReady?.(data as SseToolsReady); break;
     case 'tool_end': handlers.onToolEnd?.(data as SseToolEnd); break;
     case 'chunk': handlers.onChunk?.(data as SseChunk); break;

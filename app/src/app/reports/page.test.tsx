@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { CHAT_ASK_EVENT } from '@/lib/chat-launcher';
+import { CHAT_ASK_EVENT, type ChatAsk } from '@/lib/chat-launcher';
 import { downloadText } from '@/lib/csv';
 import type { Lang } from '@/lib/i18n/lang';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
@@ -186,14 +186,14 @@ describe('the document', () => {
 
   it('leads from an action item to its data and to the assistant', async () => {
     const questions: string[] = [];
-    const listen = (e: Event) => questions.push((e as CustomEvent<string>).detail);
+    const listen = (e: Event) => questions.push((e as CustomEvent<ChatAsk>).detail.question);
     window.addEventListener(CHAT_ASK_EVENT, listen);
     await open();
     const item = within(screen.getByTestId('report-problems')).getByRole('listitem');
     expect(item.textContent).toContain('위험');
     expect(item.textContent).toContain('2026. 12. 21. 00:00부터 2026. 12. 27. 23:55까지, 7일 중 7일, 타임아웃이 난 Pod 4개');
     expect(within(item).getByRole('link').getAttribute('href')).toBe('/network?namespace=shop&range=7d');
-    fireEvent.click(within(item).getByRole('button', { name: /AI에게 묻기/ }));
+    fireEvent.click(within(item).getByRole('button', { name: /AI에 질문/ }));
     window.removeEventListener(CHAT_ASK_EVENT, listen);
     expect(questions).toEqual([expect.stringContaining('default/kubernetes ↔ shop/agent')]);
   });

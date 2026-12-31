@@ -9,7 +9,7 @@ import { converseOnce } from './bedrock';
 export function parseFollowups(text: string): string[] {
   return text
     .split('\n')
-    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)](?!\d))\s*/, '').trim())
     .filter((line) => line.length >= 5 && line.length <= 120)
     .slice(0, 3);
 }

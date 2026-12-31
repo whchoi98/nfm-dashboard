@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { CHAT_ASK_EVENT } from '@/lib/chat-launcher';
+import { CHAT_ASK_EVENT, type ChatAsk } from '@/lib/chat-launcher';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { MapCard, MapLink, MapMetrics, TopologyMap } from '@/lib/topology-map/build';
 import { cardStatus, judge, problemLinks } from '@/lib/topology-map/view';
@@ -234,13 +234,20 @@ describe('the note on the 15-minute collection', () => {
 
 it('fills the chat with a question and sends nothing', () => {
   const asked: string[] = [];
-  const onAsk = (e: Event) => asked.push((e as CustomEvent<string>).detail);
+  const hints: unknown[] = [];
+  const onAsk = (e: Event) => {
+    const { question, hint } = (e as CustomEvent<ChatAsk>).detail;
+    asked.push(question);
+    hints.push(hint);
+  };
   window.addEventListener(CHAT_ASK_EVENT, onAsk);
   const fetchSpy = vi.spyOn(globalThis, 'fetch');
-  fireEvent.click(within(detail({ kind: 'link', id: critical.id })).getByRole('button', { name: 'AI에게 질문' }));
+  fireEvent.click(within(detail({ kind: 'link', id: critical.id })).getByRole('button', { name: 'AI에 질문' }));
   cleanup();
   fireEvent.click(within(detail({ kind: 'card', id: api.id }, {}, 'en')).getByRole('button', { name: 'Ask AI' }));
   window.removeEventListener(CHAT_ASK_EVENT, onAsk);
+  expect(hints).toEqual([{ kind: 'workload', deep: true, focus: expect.arrayContaining([critical.a, critical.b]) },
+    { kind: 'workload', deep: true, focus: [api.id] }]);
   expect(asked[0]).toContain('checkout/api, data/postgres');
   expect(asked[0]).toContain('재전송 13.0/GB, 전송량 1 GB');
   expect(asked[0]).toContain('최근 24시간');

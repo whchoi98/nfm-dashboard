@@ -1,0 +1,490 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as ddb from '@/lib/ddb';
+import * as cw from '@/lib/cw-metrics';
+import { readAlarms } from '@/lib/cw-alarms';
+import { MAX_QUESTION } from '@/lib/chat/scope';
+import { parseView, type AnalysisKind, type Figures } from '@/lib/chat/types';
+import type { DestCategory, DnsAggregate, EndpointInfo, FlowEdge, MetricName } from '@/lib/types';
+import en from '@/lib/i18n/translations/en.json';
+import { readFigures } from './figures';
+
+vi.mock('@/lib/ddb', async (original) => ({
+  ...(await original<typeof ddb>()),
+  cachedLens: (_key: string, compute: () => Promise<unknown>) => compute(),
+  windowEnd: vi.fn(async () => Date.parse('2026-12-31T00:00:00Z')),
+  getFlowsWindow: vi.fn(), getFlowsWindowPair: vi.fn(), getTopology: vi.fn(), getDns: vi.fn(),
+  getCollectionStatus: vi.fn(), getCollectionHistory: vi.fn(async () => []),
+}));
+vi.mock('@/lib/cw-metrics', async (original) => ({ ...(await original<typeof cw>()), getNfmMetrics: vi.fn() }));
+vi.mock('@/lib/cw-alarms', () => ({ readAlarms: vi.fn() }));
+
+const GB = 1e9;
+const pod = (ns: string, name: string, az = 'a'): EndpointInfo =>
+  ({ ip: `10.0.0.${name.length}${ns.length}`, podNamespace: ns, serviceName: name, podName: `${name}-0`, az, vpcId: 'vpc-1' });
+let n = 0;
+const flow = (a: EndpointInfo, b: EndpointInfo, metric: MetricName, value: number, category: DestCategory = 'INTRA_AZ',
+  bucket = '2026-12-31T00:00:00Z'): FlowEdge =>
+  ({ edgeHash: `e${n++}`, monitor: 'nfm-eks-one', metric, value, category, bucket, unit: '', a, b });
+const web = pod('shop', 'web'), api = pod('shop', 'api', 'c'), cart = pod('shop', 'cart'), log = pod('obs', 'loki', 'c');
+const FLOWS = [
+  flow(web, api, 'DATA_TRANSFERRED', 2 * GB, 'INTER_AZ'), flow(web, api, 'RETRANSMISSIONS', 30, 'INTER_AZ'),
+  flow(web, cart, 'DATA_TRANSFERRED', 5 * GB), flow(web, cart, 'TIMEOUTS', 4),
+  flow(cart, log, 'DATA_TRANSFERRED', 1 * GB, 'INTER_AZ'), flow(cart, log, 'RETRANSMISSIONS', 2, 'INTER_AZ'),
+];
+const twelve = Array.from({ length: 12 }, (_, i) => new Date(Date.parse('2026-12-31T00:00:00Z') - i * 300_000).toISOString());
+/** Each value spread over a full hour, so that two hours can be compared. */
+const hour = (flows: FlowEdge[], factor = 1) =>
+  flows.flatMap((f) => twelve.map((bucket) => ({ ...f, bucket, value: (f.value * factor) / 12 })));
+
+const DNS: DnsAggregate = {
+  enabled: true, topDomains: [{ name: 'api.example.com', count: 9, internal: false }],
+  failures: [{ key: 'a', label: 'shop/web-0', nxdomain: 1, servfail: 0, total: 1, failRate: 1 },
+    { key: 'b', label: 'shop/api-0', nxdomain: 40, servfail: 2, total: 100, failRate: 0.42 }],
+  latency: { p50: 0.08, p90: 0.1, p95: 0.14, max: 4, count: 10 }, queryTypes: [],
+  resolution: { nodes: [], links: [] }, nameFlow: [], cycleTs: '2026-12-31T00:00:00Z',
+};
+const series = (metric: string, monitor: string, values: number[]) =>
+  ({ [`${metric}:${monitor}`]: { metric, monitor, timestamps: values.map((_, i) => twelve[i]), values } });
+const METRICS = {
+  ...series('DataTransferred', 'nfm-eks-one', [GB, GB]), ...series('HealthIndicator', 'nfm-eks-one', [0, 0]),
+  ...series('RoundTripTime', 'nfm-eks-one', [900, 300, 1500]), ...series('DataTransferred', 'nfm-vpc-all', [3 * GB]),
+};
+
+beforeEach(() => {
+  vi.mocked(ddb.getFlowsWindow).mockReset().mockResolvedValue(FLOWS);
+  vi.mocked(ddb.getFlowsWindowPair).mockReset().mockResolvedValue({ current: hour(FLOWS), prior: hour(FLOWS, 0.5) });
+  vi.mocked(ddb.getTopology).mockReset().mockResolvedValue({ generatedAt: '', edges: [],
+    nodes: ['shop', 'obs', 'kube-system'].map((namespace) => ({ id: namespace, kind: 'pod', label: namespace, namespace })) });
+  vi.mocked(ddb.getDns).mockReset().mockResolvedValue(DNS);
+  vi.mocked(ddb.getCollectionStatus).mockReset().mockResolvedValue({ cycleTs: new Date(Date.now() - 100_000).toISOString(),
+    stats: { started: 60, succeeded: 60, failed: 0, throttled: 0, rows: 3 } as never });
+  vi.mocked(cw.getNfmMetrics).mockReset().mockResolvedValue(METRICS as never);
+  vi.mocked(readAlarms).mockReset().mockResolvedValue({ alarms: [{ name: 'cpu', stateValue: 'OK' }], ok: true });
+});
+
+const read = (kind: AnalysisKind, question = '질문', more: { view?: object; focus?: string[]; deep?: boolean } = {}) =>
+  readFigures({ kind, question, view: parseView(more.view ?? {}), focus: more.focus ?? [], deep: more.deep ?? false });
+const shown = async (...args: Parameters<typeof read>): Promise<Figures> => {
+  const { state, figures } = await read(...args);
+  expect(state).toBe('shown');
+  const keys = [...figures!.facts, ...figures!.tables.flatMap((t) => t.columns)].map((x) => x.labelKey)
+    .concat(figures!.tables.map((t) => t.titleKey), figures!.notes.map((note) => note.key));
+  expect(keys.filter((key) => !(key in en))).toEqual([]);
+  return figures!;
+};
+const fact = (figures: Figures, label: string) => figures.facts.find((f) => f.labelKey.endsWith(label))?.value;
+const windowOf = () => vi.mocked(ddb.getFlowsWindow).mock.calls[0][0];
+
+describe('readFigures', () => {
+  it('reliability: by number of retransmissions, with the range and the filters of the page', async () => {
+    const figures = await shown('reliability', '재전송이 많은 대상', { view: { range: '3h', namespace: 'shop' } });
+    expect(windowOf()).toBe(36);
+    expect(figures).toMatchObject({ kind: 'reliability', period: '3h', namespace: 'shop', category: null,
+      href: '/insights?tab=reliability&range=3h&namespace=shop', sources: ['dynamodb'] });
+    expect(figures.tables[0].rows[0]).toEqual(['shop/api', 30, 15, 2 * GB]);
+    expect(figures.tables[0].rows.map((r) => r[0])).toEqual(['shop/api', 'shop/web', 'obs/loki', 'shop/cart']);
+    expect(figures.tables[1].rows).toEqual([['shop/cart', 4, 4 / 6, 6 * GB], ['shop/web', 4, 4 / 7, 7 * GB]]);
+    expect(fact(figures, 'retransRate')).toBe(4);
+    expect(fact(figures, 'breaches')).toBe(1);
+  });
+
+  it('the question goes before the filters of the page', async () => {
+    const figures = await shown('reliability', '최근 24시간 obs 네임스페이스의 AZ 간 재전송', { view: { range: '15m', namespace: 'shop' } });
+    expect(figures).toMatchObject({ period: '24h', namespace: 'obs', category: 'INTER_AZ' });
+    expect(figures.tables[0].rows.map((r) => r[0])).toEqual(['obs/loki', 'shop/cart']);
+  });
+
+  it('attention: what the home page lists', async () => {
+    vi.mocked(readAlarms).mockResolvedValue({ alarms: [{ name: 'cpu', stateValue: 'ALARM' }], ok: true });
+    const figures = await shown('attention');
+    expect(figures).toMatchObject({ period: 'hourPair', href: '/', sources: ['dynamodb', 'cloudwatch'] });
+    expect(figures.tables[0].rows[0]).toMatchObject(['critical', 'cpu', [{ kind: 'alarm' }]]);
+    expect(figures.tables[0].rows.map((r) => r[1])).toContain('shop/api');
+    expect(figures.tables[0].total).toBe(fact(figures, 'items'));
+    const filtered = await shown('attention', 'obs 네임스페이스의 문제');
+    expect(filtered).toMatchObject({ namespace: 'obs', href: '/?namespace=obs' });
+    expect(filtered.notes).toContainEqual({ key: 'home.attention.hidden', params: { n: expect.any(Number) } });
+  });
+
+  it('attention: says what was not checked, and nothing at all when the collection is late', async () => {
+    vi.mocked(readAlarms).mockResolvedValue({ alarms: [], ok: false });
+    expect((await shown('attention')).notes).toContainEqual({ key: 'home.attention.alertsFailed' });
+    vi.mocked(ddb.getCollectionStatus).mockResolvedValue({ cycleTs: '2026-12-30T00:00:00Z', stats: null as never });
+    expect(await read('attention')).toMatchObject({ state: 'none', figures: null });
+  });
+
+  it('latency: by path where there are values, otherwise by monitor for the last hour', async () => {
+    const monitors = await shown('latency', '느린 경로', { view: { range: '3h', namespace: 'shop' } });
+    expect(monitors).toMatchObject({ period: '1h', namespace: null, href: '/monitors', sources: ['cloudwatch'],
+      notes: [{ key: 'chat.figures.noPathRtt' }] });
+    expect(monitors.tables[0].rows).toEqual([['nfm-eks-one', 300, 900, 1500]]);
+    expect((await read('latency', '최근 24시간 느린 경로')).state).toBe('none');
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([flow(web, api, 'ROUND_TRIP_TIME', 800)]);
+    const paths = await shown('latency', '최근 24시간 느린 경로');
+    expect(paths).toMatchObject({ period: '24h', href: '/insights?tab=latency&range=24h', notes: [] });
+    expect(paths.tables[0].rows).toEqual([['shop/web → shop/api', 800]]);
+  });
+
+  it('cost: paths and categories, or namespaces when the question is about them', async () => {
+    const figures = await shown('cost', 'AZ 간 비용이 높은 경로');
+    expect(figures).toMatchObject({ category: 'INTER_AZ', href: '/cost?range=1h&category=INTER_AZ' });
+    expect(figures.tables[0].rows[0][0]).toBe('shop/api ↔ shop/web');
+    expect(figures.tables[1].rows).toEqual([['INTER_AZ', 3 * GB, expect.any(Number)]]);
+    expect((await shown('cost', '네임스페이스별 비용')).tables[0].rows.map((r) => r[0])).toEqual(['shop', 'obs']);
+  });
+
+  it('changes: both periods; none when they cannot be compared', async () => {
+    const figures = await shown('changes', '무엇이 달라졌나요?');
+    expect(figures.href).toBe('/insights?tab=movers&range=1h');
+    expect(figures.tables[0].rows[0]).toEqual(['shop/web', expect.closeTo(7 * GB), expect.closeTo(3.5 * GB), expect.closeTo(100)]);
+    expect(figures.tables.map((t) => t.titleKey.split('.').at(-1))).toEqual(['changedTraffic', 'changedRetrans', 'changedTimeouts']);
+    const calm = FLOWS.filter((f) => f.metric !== 'TIMEOUTS');
+    vi.mocked(ddb.getFlowsWindowPair).mockResolvedValue({ current: hour(calm), prior: hour(calm, 0.5) });
+    expect((await shown('changes')).tables).toHaveLength(2);
+    vi.mocked(ddb.getFlowsWindowPair).mockResolvedValue({ current: FLOWS, prior: [] });
+    expect((await read('changes')).state).toBe('none');
+  });
+
+  it('traffic: connections and targets, namespaces or categories', async () => {
+    const figures = await shown('traffic');
+    expect(figures.href).toBe('/network?range=1h');
+    expect(fact(figures, 'total')).toBe(8 * GB);
+    expect(figures.tables[0].rows[0]).toEqual(['shop/web', 'shop/cart', 5 * GB]);
+    expect(figures.tables[1].rows[0]).toEqual(['shop/web', 7 * GB]);
+    expect((await shown('traffic', '전송량이 많은 네임스페이스')).tables[1].rows).toEqual([['shop', 8 * GB], ['obs', 1 * GB]]);
+    expect((await shown('traffic', '범주별 전송량')).tables[1].rows).toEqual([['INTRA_AZ', 5 * GB], ['INTER_AZ', 3 * GB]]);
+  });
+
+  it('a list that its page cuts off has no number of rows', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => flow(pod('shop', `job${i}`), api, 'DATA_TRANSFERRED', (i + 1) * GB));
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue(many);
+    vi.mocked(ddb.getFlowsWindowPair).mockResolvedValue({ current: hour(many), prior: hour(many, 0.5) });
+    const totals = async (kind: AnalysisKind) => (await shown(kind)).tables.map((t) => [t.rows.length, t.total]);
+    expect((await totals('changes'))[0]).toEqual([5, null]);
+    expect((await totals('traffic'))[0]).toEqual([5, null]);
+    expect((await totals('traffic'))[1]).toEqual([5, 10]);
+  });
+
+  it('workload: the target of a button or of the question', async () => {
+    const figures = await shown('workload', '이 대상의 문제', { focus: ['shop/web'], deep: true });
+    expect(figures).toMatchObject({ namespace: null, href: '/topology?range=1h&focus=shop%2Fweb' });
+    const byId = await shown('workload', '이 대상의 문제', { focus: ['ns:/shop/web'], deep: true });
+    expect(byId).toEqual(figures);
+    expect(fact(figures, 'workload')).toMatchObject({ name: 'web' });
+    // After a problem: the peers with errors, then those with the most traffic, each under its own title.
+    expect(figures.tables.map((t) => [t.titleKey, ...t.rows.map((r) => [(r[0] as { name: string }).name, ...r.slice(1)])])).toEqual([
+      ['chat.figures.t.peersErrors', ['api', 'danger', 2 * GB, 30, 0], ['cart', 'ok', 5 * GB, 0, 4]],
+      ['chat.figures.t.peers', ['cart', 'ok', 5 * GB, 0, 4], ['api', 'danger', 2 * GB, 30, 0]]]);
+    // The only peer is not listed twice.
+    expect((await shown('workload', 'shop/api의 문제', { deep: true })).tables.map((t) => t.titleKey)).toEqual(['chat.figures.t.peersErrors']);
+    const named = await shown('workload', 'cart는 누구와 통신하나요?');
+    expect(named.tables[0].rows.map((r) => (r[0] as { name: string }).name)).toEqual(['web', 'loki']);
+    expect(fact(await shown('workload', 'shop/api 상태'), 'workload')).toMatchObject({ name: 'api' });
+    expect(fact(await shown('workload', 'web-0 상태'), 'workload')).toMatchObject({ name: 'web' });
+    expect((await read('workload', '제일 바쁜 서비스')).state).toBe('none');
+    expect((await read('workload', 'payment 상태')).state).toBe('none');
+  });
+
+  it('workload: one of several members has its own figures before those of its group', async () => {
+    const more = { ...FLOWS[0], a: { ...FLOWS[0].a, podName: 'web-1' }, value: 3 * GB, edgeHash: 'more' };
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...FLOWS, more]);
+    const alone = await shown('workload', 'shop/web 상태');
+    expect(alone.notes).toEqual([]);
+    const figures = await shown('workload', '문제', { focus: ['shop/web-1'], deep: true });
+    expect(figures.facts).toEqual([
+      { labelKey: 'chat.figures.f.workload', unit: 'text', value: 'web-1' },
+      { labelKey: 'chat.figures.f.status', unit: 'status', value: 'ok' },
+      { labelKey: 'insights.reliability.colBytes', unit: 'bytes', value: 3 * GB },
+      { labelKey: 'metric.RETRANSMISSIONS', unit: 'count', value: 0 },
+      { labelKey: 'chat.figures.f.rate', unit: 'rate', value: 0 },
+      { labelKey: 'metric.TIMEOUTS', unit: 'count', value: 0 },
+      { labelKey: 'chat.figures.f.timeoutRate', unit: 'rate', value: 0 },
+      { labelKey: 'chat.figures.f.group', unit: 'card', value: fact(alone, 'workload') },
+      { labelKey: 'chat.figures.f.members', unit: 'count', value: 2 },
+      { labelKey: 'chat.figures.f.groupBytes', unit: 'bytes', value: fact(alone, 'colBytes') },
+      { labelKey: 'chat.figures.f.groupRate', unit: 'rate', value: fact(alone, 'rate') },
+    ]);
+    expect(figures.notes).toEqual([{ key: 'chat.figures.groupPeers' }]);
+  });
+
+  it('workload: its pod means the pod, two of its pods have no figures', async () => {
+    const more = { ...FLOWS[0], a: { ...FLOWS[0].a, podName: 'web-1' }, value: 3 * GB, edgeHash: 'more' };
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...FLOWS, more]);
+    expect(fact(await shown('workload', 'shop/web의 web-1 Pod 상태'), 'f.workload')).toBe('web-1');
+    expect((await read('workload', 'web-0과 web-1 사이의 통신')).state).toBe('none');
+  });
+
+  it('workload: a namespace that does not hold the name, or is not known, has no figures', async () => {
+    expect((await read('workload', 'obs 네임스페이스의 cart 상태는?')).state).toBe('none');
+    expect((await read('workload', 'pay 네임스페이스의 cart 상태는?')).state).toBe('none');
+    expect((await read('reliability', 'pay 네임스페이스의 재전송은?')).state).toBe('none');
+    expect((await read('workload', 'shop 네임스페이스의 cart 상태는?')).state).toBe('shown');
+  });
+
+  it('workload: a name with the word of a category', async () => {
+    const db = pod('shop', 'cart-dynamodb');
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([flow(cart, db, 'DATA_TRANSFERRED', 5 * GB), flow(cart, db, 'RETRANSMISSIONS', 300)]);
+    const figures = await shown('workload', 'shop/cart-dynamodb의 문제', { focus: ['shop/cart-dynamodb'], deep: true });
+    expect([figures.category, fact(figures, 'RETRANSMISSIONS')]).toEqual([null, 300]);
+  });
+
+  it('says which filters were asked for, also where the values cannot follow them', async () => {
+    const view = { range: '24h', namespace: 'shop', category: 'INTER_AZ' };
+    expect((await shown('reliability', '최근 7일 obs 네임스페이스의 재전송', { view })).filters).toEqual({ range: '7d', namespace: 'obs', category: 'INTER_AZ' });
+    expect((await shown('reliability', '모든 네임스페이스의 재전송', { view })).filters).toEqual({ ...view, namespace: 'all' });
+    expect((await shown('latency', 'RTT', { view: { range: '24h' } }))).toMatchObject({ period: '1h', filters: { range: '24h', namespace: 'all', category: 'all' } });
+    expect((await shown('dns', 'DNS 실패', { view }))).toMatchObject({ period: 'latest', namespace: null, filters: view });
+    expect((await shown('workload', 'obs/loki의 상태', { view })).filters).toEqual(view);
+  });
+
+  it('workload: two targets are the link between them', async () => {
+    const figures = await shown('workload', '둘 사이', { focus: ['shop/web', 'shop/api'], deep: true });
+    expect(figures.tables[0]).toMatchObject({ total: 1, rows: [[{ name: 'api' }, 'danger', 2 * GB, 30, 0]] });
+    expect((await shown('workload', 'shop/api와 obs/loki의 통신')).tables[0]).toMatchObject({ total: 0, rows: [] });
+  });
+
+  describe('workload: the same name in several clusters', () => {
+    const inCluster = (vpcId: string, monitor: string, metric: MetricName, value: number) => ({
+      ...flow({ ...cart, vpcId, ip: `${vpcId}-1` }, { ...api, vpcId, ip: `${vpcId}-2` }, metric, value), monitor });
+    // The busy cluster is fine, the other one has the problem.
+    const TWO = [inCluster('vpc-1', 'nfm-one', 'DATA_TRANSFERRED', 10 * GB), inCluster('vpc-2', 'nfm-two', 'DATA_TRANSFERRED', 2 * GB),
+      inCluster('vpc-2', 'nfm-two', 'RETRANSMISSIONS', 400)];
+    beforeEach(() => {
+      vi.stubEnv('MONITORS', 'nfm-one=one,nfm-two=two');
+      vi.mocked(ddb.getFlowsWindow).mockResolvedValue(TWO);
+      return () => vi.unstubAllEnvs();
+    });
+
+    it('adds them up like the home page and says which one has the problem', async () => {
+      const figures = await shown('workload', '문제', { focus: ['shop/cart'], deep: true });
+      expect(fact(figures, 'f.workload')).toEqual({ id: expect.any(String), name: 'cart', box: expect.objectContaining({ name: 'shop' }) });
+      expect([fact(figures, 'colBytes'), fact(figures, 'RETRANSMISSIONS'), fact(figures, 'f.status')]).toEqual([12 * GB, 400, 'danger']);
+      expect(figures.notes).toEqual([{ key: 'chat.figures.severalPlaces' }]);
+      expect(figures.tables[0]).toMatchObject({ titleKey: 'chat.figures.t.places', rows: [
+        [{ name: 'cart', cluster: 'two' }, 'danger', 2 * GB, 400, 0], [{ name: 'cart', cluster: 'one' }, 'ok', 10 * GB, 0, 0]] });
+      expect(figures.tables[1]).toMatchObject({ titleKey: 'chat.figures.t.peersErrors',
+        rows: [[{ name: 'api', cluster: 'two' }, 'danger', 2 * GB, 400, 0]] });
+      expect(figures.href).toBe('/topology?range=1h&focus=ns%3Atwo%2Fshop%2Fcart');
+      expect((await shown('workload', 'shop/cart의 통신 상대')).tables[0]).toEqual(figures.tables[0]);
+    });
+
+    it('a workload and one of its pods: the pod is meant', async () => {
+      const figures = await shown('workload', 'shop/cart의 cart-9 Pod에서 재전송이 많은 이유는?', { deep: true });
+      expect(fact(figures, 'colBytes')).toBe(12 * GB); // a pod that is not known, in both clusters
+      vi.mocked(ddb.getFlowsWindow).mockResolvedValue(TWO.map((f) => (f.a.vpcId === 'vpc-2' ? { ...f, a: { ...f.a, podName: 'cart-1' } } : f)));
+      const one = await shown('workload', 'shop/cart의 cart-1 Pod에서 재전송이 많은 이유는?', { deep: true });
+      expect(fact(one, 'f.workload')).toMatchObject({ name: 'cart', cluster: 'two' });
+      expect([fact(one, 'colBytes'), fact(one, 'RETRANSMISSIONS')]).toEqual([2 * GB, 400]);
+      expect(one.tables[0].rows).toMatchObject([[{ name: 'api', cluster: 'two' }, 'danger', 2 * GB, 400, 0]]);
+    });
+
+    it('a card of a cluster that this period does not have is not one of another cluster', async () => {
+      vi.mocked(ddb.getFlowsWindow).mockResolvedValue(TWO.slice(1));
+      expect((await read('workload', '문제', { focus: ['ns:one/shop/cart'], deep: true })).state).toBe('none');
+      vi.stubEnv('MONITORS', 'nfm-one=,nfm-two=two');
+      vi.mocked(ddb.getFlowsWindow).mockResolvedValue(TWO.slice(0, 1));
+      const figures = await shown('workload', '문제', { focus: ['ns:one/shop/cart'], deep: true });
+      expect(fact(figures, 'f.workload')).toMatchObject({ name: 'cart' });
+      expect(figures.notes).toEqual([]);
+    });
+
+    it('a card of the map is that card only, with its cluster', async () => {
+      const figures = await shown('workload', '문제', { focus: ['ns:one/shop/cart'], deep: true });
+      expect(fact(figures, 'f.workload')).toMatchObject({ name: 'cart', cluster: 'one' });
+      expect(fact(figures, 'RETRANSMISSIONS')).toBe(0);
+      expect(figures.tables.map((t) => t.titleKey)).toEqual(['chat.figures.t.peers']);
+      expect(figures.href).toBe('/topology?range=1h&focus=ns%3Aone%2Fshop%2Fcart');
+    });
+
+    it('also for a pod whose name is in both, and for the link between two of them', async () => {
+      const second = TWO.map((f) => ({ ...f, a: { ...f.a, podName: 'cart-1' }, edgeHash: `${f.edgeHash}-1`, value: 1 }));
+      vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...TWO, ...second]);
+      const figures = await shown('workload', '문제', { focus: ['shop/cart-0'], deep: true });
+      expect(figures.facts[0]).toMatchObject({ unit: 'text', value: 'cart-0' });
+      expect(fact(figures, 'RETRANSMISSIONS')).toBe(400);
+      expect(figures.tables[0].rows.map((r) => r[3])).toEqual([400, 0]);
+      const link = await shown('workload', '둘 사이', { focus: ['shop/cart', 'shop/api'], deep: true });
+      expect(link.tables.at(-1)!.rows).toHaveLength(2);
+    });
+
+    it('traffic between them counts once', async () => {
+      vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...TWO, { ...flow({ ...cart, vpcId: 'vpc-1', ip: 'vpc-1-1' },
+        { ...cart, vpcId: 'vpc-2', ip: 'vpc-2-1' }, 'DATA_TRANSFERRED', GB), monitor: 'nfm-other' }]);
+      const figures = await shown('workload', '문제', { focus: ['shop/cart'], deep: true });
+      expect(fact(figures, 'colBytes')).toBe(13 * GB);
+      expect(fact(figures, 'f.inside')).toBe(GB);
+      expect(figures.tables.at(-1)!.rows.every((r) => (r[0] as { name: string }).name === 'api')).toBe(true);
+    });
+
+    it('a name in two namespaces has no figures: which one is meant is not known', async () => {
+      vi.mocked(ddb.getFlowsWindow).mockResolvedValue([flow(pod('shop', 'api'), web, 'DATA_TRANSFERRED', GB), flow(pod('obs', 'api'), log, 'DATA_TRANSFERRED', 2 * GB)]);
+      expect((await read('workload', 'api의 통신 상대')).state).toBe('none');
+      expect((await read('workload', '문제', { focus: ['api'], deep: true })).state).toBe('none');
+      expect(fact(await shown('workload', 'api의 통신 상대', { view: { namespace: 'shop' } }), 'f.workload')).toMatchObject({ box: { name: 'shop' } });
+    });
+  });
+
+  it('workload: traffic between the members counts, as on the home page', async () => {
+    const kafka = (i: number): EndpointInfo => ({ ...pod('data', 'kafka'), podName: `kafka-${i}`, ip: `10.0.1.${i}` });
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([flow(kafka(0), kafka(1), 'DATA_TRANSFERRED', 10 * GB),
+      flow(kafka(0), kafka(1), 'RETRANSMISSIONS', 500), flow(kafka(0), kafka(1), 'TIMEOUTS', 7), flow(kafka(0), web, 'DATA_TRANSFERRED', GB)]);
+    const figures = await shown('workload', '문제', { focus: ['data/kafka'], deep: true });
+    expect(figures.facts.slice(1)).toEqual([
+      { labelKey: 'chat.figures.f.status', unit: 'status', value: 'danger' },
+      { labelKey: 'insights.reliability.colBytes', unit: 'bytes', value: 11 * GB },
+      { labelKey: 'metric.RETRANSMISSIONS', unit: 'count', value: 500 },
+      { labelKey: 'chat.figures.f.rate', unit: 'rate', value: 500 / 11 },
+      { labelKey: 'metric.TIMEOUTS', unit: 'count', value: 7 },
+      { labelKey: 'chat.figures.f.timeoutRate', unit: 'rate', value: 7 / 11 },
+      { labelKey: 'chat.figures.f.inside', unit: 'bytes', value: 10 * GB },
+      { labelKey: 'chat.figures.f.insideRetrans', unit: 'count', value: 500 },
+      { labelKey: 'chat.figures.f.insideTimeouts', unit: 'count', value: 7 },
+    ]);
+    const one = await shown('workload', '문제', { focus: ['data/kafka-0'], deep: true });
+    expect(fact(one, 'RETRANSMISSIONS')).toBe(500);
+    expect(fact(one, 'groupBytes')).toBe(11 * GB);
+  });
+
+  it('workload: with the category of the page', async () => {
+    const figures = await shown('workload', '문제', { focus: ['ns:/shop/web'], view: { category: 'INTER_AZ' }, deep: true });
+    expect(figures).toMatchObject({ category: 'INTER_AZ', namespace: null, href: '/topology?range=1h&category=INTER_AZ&focus=shop%2Fweb' });
+    expect(fact(figures, 'colBytes')).toBe(2 * GB);
+  });
+
+  it('workload: judged like the map, which wants more traffic over a longer period', async () => {
+    const small = [flow(web, api, 'DATA_TRANSFERRED', 0.05 * GB), flow(web, api, 'RETRANSMISSIONS', 50)];
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue(small);
+    expect(fact(await shown('workload', 'shop/web 상태'), 'f.status')).toBe('danger');
+    expect(fact(await shown('workload', '최근 24시간 shop/web 상태'), 'f.status')).toBe('ok');
+  });
+
+  it('workload: a word such as "IP" is not the card of the unnamed addresses', async () => {
+    const [one, two] = ['10.0.9.8', '10.0.9.9'].map((ip): EndpointInfo => ({ ip, vpcId: 'vpc-1', az: 'a' }));
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...FLOWS, flow(web, one, 'DATA_TRANSFERRED', GB), flow(cart, two, 'DATA_TRANSFERRED', 2 * GB)]);
+    expect((await read('workload', '이 Pod의 IP와 통신 상대를 알려줘')).state).toBe('none');
+    const address = await shown('workload', 'IP 10.0.9.8의 통신 상대는?');
+    expect(fact(address, 'f.workload')).toBe('10.0.9.8');
+    expect(fact(address, 'colBytes')).toBe(GB);
+  });
+
+  it('workload: a pod that is not among the listed members has only the figures of its group, and that is said', async () => {
+    const many = Array.from({ length: 51 }, (_, i) => flow({ ...web, podName: `web-${i}`, ip: `10.1.0.${i}` }, api, 'DATA_TRANSFERRED', (60 - i) * 1e6));
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue(many);
+    const figures = await shown('workload', '문제', { focus: ['shop/web-50'], deep: true });
+    expect(figures.facts[0]).toMatchObject({ unit: 'card', value: { name: 'web' } });
+    expect(figures.notes).toEqual([{ key: 'chat.figures.groupOnly' }]);
+  });
+
+  it('dns: the last collection, by number of failures', async () => {
+    const figures = await shown('dns');
+    expect(figures).toMatchObject({ period: 'latest', href: '/insights?tab=dns' });
+    expect(figures.tables[0].rows).toEqual([['shop/api-0', 42, 100, 0.42], ['shop/web-0', 1, 1, 1]]);
+    expect((await read('dns', '어제 DNS 실패')).state).toBe('none');
+    expect((await read('dns', '최근 24시간 DNS 실패')).state).toBe('none');
+    vi.mocked(ddb.getDns).mockResolvedValue({ ...DNS, enabled: false });
+    expect((await read('dns')).state).toBe('none');
+  });
+
+  it('collection: age, queries and monitors', async () => {
+    const figures = await shown('collection');
+    expect(figures).toMatchObject({ period: 'latest', href: '/monitors', notes: [{ key: 'chat.figures.overlap' }] });
+    expect(fact(figures, 'queries')).toBe('60/60');
+    expect(fact(figures, 'age')).toBeGreaterThanOrEqual(100);
+    // The values of the monitors are sums of an hour, not of the last collection.
+    expect(figures.tables[0]).toMatchObject({ titleKey: 'chat.figures.t.monitorsHour',
+      rows: [['nfm-vpc-all', null, 3 * GB, 0, 0], ['nfm-eks-one', 0, 2 * GB, 0, 0]] });
+  });
+
+  it('collection: a degraded monitor is never cut off', async () => {
+    const quiet = Array.from({ length: 7 }, (_, i) => `nfm-${i}`);
+    vi.mocked(cw.getNfmMetrics).mockResolvedValue(Object.assign({}, ...quiet.map((name, i) => ({
+      ...series('DataTransferred', name, [(9 - i) * GB]), ...series('HealthIndicator', name, [i === 6 ? 1 : 0]) }))) as never);
+    const [monitors] = (await shown('collection')).tables;
+    expect(monitors.rows[0].slice(0, 2)).toEqual(['nfm-6', 1]);
+    expect(monitors.total).toBe(7);
+  });
+
+  it('answers the questions of the buttons, which name the period and both namespaces', async () => {
+    const period = '비교 기간: 최근 1시간과 직전 1시간.';
+    expect((await read('attention', `cpu의 원인을 분석해 주세요. ${period}`)).state).toBe('shown');
+    expect((await read('collection', `nfm-eks-one의 원인을 분석해 주세요. ${period}`)).state).toBe('shown');
+    vi.mocked(ddb.getTopology).mockResolvedValue({ generatedAt: '', edges: [],
+      nodes: ['team-a', 'team-b'].map((namespace) => ({ id: namespace, kind: 'pod', label: namespace, namespace })) });
+    const a = pod('team-a', 'x'), b = pod('team-b', 'yy');
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([flow(a, b, 'DATA_TRANSFERRED', GB)]);
+    const link = await shown('workload', 'team-a/x, team-b/yy 통신', { focus: ['team-a/x', 'team-b/yy'] });
+    expect(link.tables[0].rows).toEqual([[expect.objectContaining({ name: 'yy' }), 'ok', GB, 0, 0]]);
+  });
+
+  it('a period that the pages do not have is answered with a longer one, and that is said', async () => {
+    const figures = await shown('reliability', '최근 3일 재전송이 많은 서비스');
+    expect(figures).toMatchObject({ period: '7d', notes: [{ key: 'chat.figures.wider' }] });
+    expect((await shown('cost', '최근 6시간 비용')).notes[0]).toEqual({ key: 'chat.figures.wider' });
+    expect((await shown('reliability', '최근 7일 재전송이 많은 서비스')).notes).toEqual([]);
+    expect((await read('reliability', '어젯밤 재전송이 많은 서비스')).state).toBe('none');
+  });
+
+  it('what cannot be filtered by namespace has no figures for a question about one', async () => {
+    expect((await read('dns', 'kube-system 네임스페이스의 DNS 실패')).state).toBe('none');
+    expect((await read('collection', 'kube-system은 수집되고 있나요?')).state).toBe('none');
+    expect((await read('latency', 'kube-system의 느린 경로')).state).toBe('none');
+    expect((await read('traffic', 'shop의 전송량이 많은 Pod는?')).state).toBe('none');
+    // The filter of the page is no part of the question.
+    expect((await read('dns', 'DNS 실패가 많은 곳', { view: { namespace: 'shop' } })).state).toBe('shown');
+    // Two namespaces, or a word that can be one: the names of the targets count.
+    expect(fact(await shown('workload', 'shop의 cart 상태', { view: { namespace: 'obs' } }), 'f.workload')).toMatchObject({ name: 'cart' });
+  });
+
+  it('none for a pasted log', async () => {
+    expect((await read('reliability', `재전송 분석: ${'x'.repeat(MAX_QUESTION)}`, {})).state).toBe('none');
+    expect(ddb.getTopology).not.toHaveBeenCalled();
+  });
+
+  it('none for another kind, an empty window and a period the pages do not have', async () => {
+    expect(await read('none')).toMatchObject({ state: 'none' });
+    expect((await read('reliability', '어제 재전송')).state).toBe('none');
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([]);
+    for (const kind of ['reliability', 'cost', 'traffic'] as const) expect((await read(kind)).state, kind).toBe('none');
+  });
+
+  it('a failed or slow source is no reason to fail the answer', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(ddb.getFlowsWindow).mockRejectedValueOnce(new Error('throttled'));
+    expect(await read('reliability')).toMatchObject({ state: 'error', figures: null });
+    quiet.mockRestore();
+    vi.useFakeTimers();
+    vi.mocked(ddb.getFlowsWindow).mockReturnValue(new Promise(() => {}));
+    const slow = read('reliability');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await slow).toMatchObject({ state: 'timeout', figures: null, ms: 10_000 });
+    vi.useRealTimers();
+  });
+
+  it('starts no more reads after the time is over or the question was stopped', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let finish = () => {};
+    const held = () => vi.mocked(ddb.getTopology).mockReturnValueOnce(new Promise((resolve) => {
+      finish = () => resolve({ generatedAt: '', edges: [], nodes: [] });
+    }));
+    vi.useFakeTimers();
+    held();
+    const slow = read('reliability');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await slow).state).toBe('timeout');
+    finish();
+    await vi.advanceTimersByTimeAsync(10);
+    vi.useRealTimers();
+
+    held();
+    const stop = new AbortController();
+    const stopped = readFigures({ kind: 'reliability', question: 'q', view: parseView({}), focus: [], deep: false, signal: stop.signal });
+    await vi.waitFor(() => expect(ddb.getTopology).toHaveBeenCalledTimes(2));
+    stop.abort();
+    await stopped;
+    finish();
+    await new Promise((resolve) => { setTimeout(resolve, 10); });
+    expect(ddb.getFlowsWindow).not.toHaveBeenCalled();
+    expect(quiet).not.toHaveBeenCalled();
+    quiet.mockRestore();
+  });
+});

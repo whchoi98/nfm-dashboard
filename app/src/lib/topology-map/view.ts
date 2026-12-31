@@ -43,7 +43,8 @@ export function judge(m: MapMetrics, t: MapThresholds): Judgement {
 export const minBytesFor = (windowSeconds: number) =>
   MIN_JUDGED_BYTES * Math.max(1, windowSeconds / 3600);
 
-const judged = (map: TopologyMap, t: MapThresholds): JudgedLink[] =>
+/** Every link of the map with its judgement. */
+export const judged = (map: TopologyMap, t: MapThresholds): JudgedLink[] =>
   map.links.map((l) => ({ ...l, ...judge(l.metrics, t) }));
 
 /** The links to check: critical first, then by rate; those without a rate last in their status. */
@@ -83,16 +84,20 @@ export function linkWidth(value: number, max: number, status: MapStatus): number
   return status === 'ok' ? width : Math.max(width, 2);
 }
 
+export const addMetrics = (...all: MapMetrics[]): MapMetrics => all.reduce((x, y) => ({
+  bytes: x.bytes + y.bytes, retransmissions: x.retransmissions + y.retransmissions, timeouts: x.timeouts + y.timeouts,
+}), { bytes: 0, retransmissions: 0, timeouts: 0 });
+
 /**
- * The worst of the card's links and of its own total. The total includes the traffic inside
- * the card: the operations home judges totals, and the map must not call such a service fine.
+ * With the traffic inside the card: the operations home judges totals, and the map must not call
+ * such a service fine.
  */
+export const cardTotal = (card: MapCard): MapMetrics => addMetrics(card.metrics, card.inside);
+
+export const worse = (x: MapStatus, y: MapStatus): MapStatus => (RANK[y] > RANK[x] ? y : x);
+
+/** The worst of the card's links and of its own total. */
 export function cardStatus(card: MapCard, links: JudgedLink[], thresholds: MapThresholds): MapStatus {
-  const own = judge({
-    bytes: card.metrics.bytes + card.inside.bytes,
-    retransmissions: card.metrics.retransmissions + card.inside.retransmissions,
-    timeouts: card.metrics.timeouts + card.inside.timeouts,
-  }, thresholds).status;
-  return links.reduce<MapStatus>((worst, l) => (
-    (l.a === card.id || l.b === card.id) && RANK[l.status] > RANK[worst] ? l.status : worst), own);
+  return links.filter((l) => l.a === card.id || l.b === card.id)
+    .reduce<MapStatus>((worst, l) => worse(worst, l.status), judge(cardTotal(card), thresholds).status);
 }

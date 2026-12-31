@@ -53,8 +53,9 @@ it('a step in order without a value says so in words', () => {
   const thinking = askState([{ at: 0, type: 'sent' }, { at: 20, type: 'status', stage: 'connecting' },
     { at: 400, type: 'tools_ready', count: 27, ms: 380, cached: false }]);
   render(<LanguageProvider><StepStrip flow="ask" view={thinking} step="send" onSelect={() => {}} /></LanguageProvider>);
-  expect(screen.getAllByRole('listitem').map((li) => li.textContent).slice(0, 3))
-    .toEqual(['1전송정상', '2준비도구 27개', '3추론진행 중']);
+  expect(screen.getAllByRole('listitem').map((li) => li.textContent))
+    .toEqual(['1전송정상', '2분류아직 측정하지 않음', '3수치 계산아직 측정하지 않음', '4준비도구 27개', '5추론진행 중',
+      '6도구아직 측정하지 않음', '7답변아직 측정하지 않음']);
 });
 
 it('a tool name may break after its underscores', () => {

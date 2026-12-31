@@ -26,7 +26,13 @@ export default function AttentionRow({
       name: item.name,
       signals: signals.join('; '),
       period: t('home.basis.hourPair'),
-    }));
+    }), {
+      deep: true,
+      ...(item.kind === 'alarm' ? { kind: 'attention' }
+        : item.kind === 'monitor' ? { kind: 'collection' }
+        // The list shows every category, whatever the filter of the page is.
+        : { kind: 'workload', focus: [item.name], view: { category: 'all' } }),
+    });
 
   return (
     <li

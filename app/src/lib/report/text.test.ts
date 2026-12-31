@@ -3,6 +3,8 @@ import type { Lang } from '../i18n/lang';
 import { failure, NOW, report, surge } from './fixture';
 import { parsePeriod } from './period';
 import { tOf } from './test-words';
+import { readScope } from '../chat/scope';
+import { parseView } from '../chat/types';
 import { actionFacts, askText, changeText, endName, fileName, pairName, summaryLines, words } from './text';
 import type { PeriodReport } from './types';
 
@@ -137,5 +139,9 @@ describe('actionFacts', () => {
   it('gives the chatbot the target, the period and the findings', () => {
     expect(askText(failure, w('ko'))).toBe('2026. 12. 21.부터 2026. 12. 27.까지 default/kubernetes ↔ shop/agent 통신에서 다음 내용이 확인되었습니다. '
       + '타임아웃이 계속되었습니다. 모두 10,000건이며 일부 연결이 실패했을 수 있습니다. 재전송이 GB당 1,200.5건으로 기준 10건을 넘었습니다. 원인과 확인할 순서를 알려 주세요.');
+  });
+
+  it.each(['ko', 'en'] as const)('asks about days that the pages do not have, so the chat shows no figures of the last days (%s)', (lang) => {
+    expect(readScope(askText(failure, w(lang)), parseView({}), [])).toBeNull();
   });
 });
