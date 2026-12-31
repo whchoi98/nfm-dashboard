@@ -1,0 +1,240 @@
+// The words of the report, shared by the page, the Markdown file and the CSV files.
+import { MIN_EVENTS, MIN_JUDGED_BYTES, ratePerGb } from '../analytics/aggregate';
+import { AZ_TRANSFER_USD_PER_GB, bytesToUsd } from '../analytics/cost';
+import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '../analytics/reliability';
+import {
+  calendarDay, formatBytes, formatDateTime, formatInteger, formatNumber, formatUsd, formatUsdExact,
+} from '../format';
+import type { Lang } from '../i18n/lang';
+import { FAILURE_BUCKETS, FAILURE_BUCKETS_CRITICAL, MIN_CHANGED_BYTES, SURGE } from './actions';
+import { ARCHIVE_START, type Period } from './period';
+import type { Action, Compared, Counts, Daily, Ends, PeriodReport, Received } from './types';
+
+export type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** A report with the language it is written in. */
+export interface Words {
+  report: PeriodReport;
+  t: Translate;
+  lang: Lang;
+  /** Days of this period per day of the prior one: only months differ. */
+  scale: number;
+  /** Data is missing in one of the periods, so a change can come from that. */
+  careful: boolean;
+}
+
+const ENOUGH_RECEIVED = 0.95;
+/** Less than this is "about the same" in a sentence. */
+const SAME = 0.03;
+const DASH = '—';
+
+export const receivedShare = (r: Received) => r.received / r.expected;
+
+export function words(report: PeriodReport, t: Translate, lang: Lang): Words {
+  const { period, coverage } = report;
+  const low = (r: Received | null | undefined) => r != null && receivedShare(r) < ENOUGH_RECEIVED;
+  return {
+    report, t, lang,
+    scale: period.prior ? period.days / period.prior.days : 1,
+    careful: low(coverage?.buckets.current) || low(coverage?.buckets.prior),
+  };
+}
+
+/** `nfm-report-week-2026-12-21`, with the name of a table behind it. */
+export const fileName = (period: Period, table?: string) =>
+  ['nfm-report', period.type, period.from, table].filter(Boolean).join('-');
+
+export function endName(code: string, t: Translate, addresses = 0): string {
+  const [kind, name] = [code.slice(0, 2), code.slice(2)];
+  if (kind === 'w:') return name.replace(/^\//, '');
+  if (kind !== 'x:') return name;
+  if (name === 'INTER_REGION') return t('report.end.region');
+  if (name !== 'UNCLASSIFIED') return t(`category.${name}`);
+  return addresses > 0 ? t('report.end.unclassifiedCount', { n: addresses }) : t('report.end.unclassified');
+}
+
+export function pairName({ a, b, addresses }: Ends, t: Translate): string {
+  const [from, to] = [endName(a, t, addresses), endName(b, t, addresses)];
+  return a === b ? from : `${from} ↔ ${to}`;
+}
+
+export const percent = (share: number) => `${formatNumber(share * 100)}%`;
+
+/** The change as a share of the prior value; null without a prior period, 'new' for something out of nothing. */
+export function changeOf({ current, prior }: Compared<number>, scale = 1): number | 'new' | null {
+  if (prior === null) return null;
+  if (prior === 0) return current === 0 ? 0 : 'new';
+  return current / (prior * scale) - 1;
+}
+
+/** The change for a column. The sums of a month are compared by their daily mean, `rate` values as they are. */
+export function changeText(value: Compared<number>, { t, lang, scale }: Words, { rate = false } = {}): string {
+  const change = changeOf(value, rate ? 1 : scale);
+  if (change === null) return DASH;
+  if (change === 'new') return t('report.change.new');
+  if (change >= 10) return t('report.change.times', { n: formatInteger(change + 1, lang) });
+  const text = percent(change);
+  return change > 0 && text !== '0.0%' ? `+${text}` : text;
+}
+
+const rates = (c: Counts) => ({
+  retransmissions: ratePerGb(c.retransmissions, c.bytes), timeouts: ratePerGb(c.timeouts, c.bytes),
+});
+
+/** Estimated dollars of both periods over all billed categories. */
+export function costOf(daily: Daily): Compared<number> {
+  const sum = (which: 'current' | 'prior') =>
+    daily.categories.reduce((usd, c) => usd + bytesToUsd(c[which]?.bytes ?? 0, c.category), 0);
+  return { current: sum('current'), prior: daily.totals.prior && sum('prior') };
+}
+
+export function ratesOf({ current, prior }: Compared<Counts>): Record<'retransmissions' | 'timeouts', Compared<number>> {
+  const [now, before] = [rates(current), prior && rates(prior)];
+  return {
+    retransmissions: { current: now.retransmissions, prior: before && before.retransmissions },
+    timeouts: { current: now.timeouts, prior: before && before.timeouts },
+  };
+}
+
+/** "직전 주보다 7.7% 늘었습니다." The end of a sentence that began with the value. */
+function compareText(value: Compared<number>, { t, report: { period }, scale }: Words, rate: boolean): string | null {
+  const change = changeOf(value, rate ? 1 : scale);
+  if (change === null) return null;
+  const prior = t(`report.prior.${period.type}`);
+  if (change === 'new') return t('report.compare.new', { prior });
+  if (Math.abs(change) < SAME - 1e-9) return t(`report.compare.same.${period.type}`);
+  const key = `report.compare.${change > 0 ? 'up' : 'down'}${period.type === 'month' && !rate ? 'Daily' : ''}`;
+  return t(key, { prior, percent: percent(Math.abs(change)) });
+}
+
+function valueSentence(
+  metric: 'traffic' | 'retransmissions' | 'timeouts' | 'cost', value: Compared<number>, text: string, w: Words,
+): string {
+  if (metric !== 'traffic' && value.current === 0) return w.t(`report.sum.${metric}.zero`);
+  const compare = compareText(value, w, metric === 'retransmissions' || metric === 'timeouts');
+  return compare === null ? w.t(`report.sum.${metric}.alone`, { value: text }) : w.t(`report.sum.${metric}`, { value: text, compare });
+}
+
+const isEmpty = (c: Counts) => c.bytes === 0 && c.retransmissions === 0 && c.timeouts === 0;
+
+/** Three to five sentences made by rules, so that the same period always reads the same. */
+export function summaryLines(w: Words): string[] {
+  const { t, report: { daily, actions } } = w;
+  if (daily && isEmpty(daily.totals.current)) return [t('report.sum.nothing')];
+  const missing = (...sections: string[]) => `${sections.map((s) => t(`report.section.${s}`)).join(', ')}: ${t('report.notRead')}`;
+  const lines: string[] = [];
+  if (daily) {
+    const { totals } = daily;
+    const { retransmissions, timeouts } = ratesOf(totals);
+    const cost = costOf(daily);
+    lines.push(
+      valueSentence('traffic', { current: totals.current.bytes, prior: totals.prior && totals.prior.bytes }, formatBytes(totals.current.bytes), w),
+      valueSentence('retransmissions', retransmissions, formatNumber(retransmissions.current), w),
+      valueSentence('timeouts', timeouts, formatNumber(timeouts.current), w),
+      valueSentence('cost', cost, formatUsd(cost.current, t), w),
+    );
+  } else {
+    lines.push(missing('traffic', 'reliability', 'cost'));
+  }
+  if (!actions) return [...lines, missing('actions')];
+  const [first] = actions.problems;
+  return [...lines, first
+    ? t('report.sum.problems', { n: actions.problemCount, target: pairName(first, t), fact: actionFacts(first, w)[0] })
+    : t('report.sum.noProblems')];
+}
+
+/** What was found about an action item, one sentence per rule. */
+export function actionFacts(action: Action, { t, lang, report: { period } }: Words): string[] {
+  const { current, prior, usd } = action;
+  const monthly = period.type === 'month';
+  // A month is compared by its daily mean, so the sentence has to show daily means too.
+  const perDay = (now: number, before: number, text: (n: number) => string) => ({
+    current: text(monthly ? now / period.days : now),
+    prior: text(monthly && period.prior ? before / period.prior.days : before),
+  });
+  const over = (kind: 'retransmissions' | 'timeouts', rate: number | null, bar: number) =>
+    t(`report.action.${kind}`, { value: formatNumber(rate), bar });
+  return action.kinds.map((kind) => {
+    switch (kind) {
+      case 'failure': return t('report.action.failure', { n: formatInteger(current.timeouts, lang) });
+      case 'retransmissions': return over(kind, action.retransRate, DEFAULT_RETRANS_RATE);
+      case 'timeouts': return over(kind, action.timeoutRate, DEFAULT_TIMEOUT_RATE);
+      case 'surge': case 'drop': {
+        const bytes = perDay(current.bytes, prior?.bytes ?? 0, formatBytes);
+        if (!prior?.bytes) return t('report.action.appeared', { current: formatBytes(current.bytes) });
+        if (current.bytes === 0) return t('report.action.gone', { prior: formatBytes(prior.bytes) });
+        return t(`report.action.${kind}${monthly ? 'Daily' : ''}`, bytes);
+      }
+      case 'cost': return t(`report.action.cost${monthly ? 'Daily' : ''}`, perDay(usd.current, usd.prior ?? 0, formatUsdExact));
+    }
+  });
+}
+
+/** Whether it goes on, and since when. */
+export function actionState(action: Action, { t }: Words): string {
+  if (action.badDays === 0) return '';
+  const began = t(action.sinceBefore ? 'report.action.sinceBefore' : 'report.action.began');
+  return action.ended ? `${t('report.action.ended')}, ${began}` : began;
+}
+
+export const actionDays = (action: Action, { t, report: { period } }: Words) =>
+  (action.badDays > 0 ? t('report.action.days', { n: action.badDays, total: period.days }) : '');
+
+export const koreanTime = (at: number | null, lang: Lang) => (at === null ? '' : formatDateTime(at, lang, { korea: true }));
+
+export const daySpan = ({ from, to }: { from: string; to: string }, { t, lang }: Pick<Words, 't' | 'lang'>) =>
+  t('common.range', { from: calendarDay(from, lang, { year: true }), to: calendarDay(to, lang, { year: true }) });
+
+export function askText(action: Action, w: Words): string {
+  const { t, lang, report: { period } } = w;
+  return t('report.action.question', {
+    from: calendarDay(period.from, lang, { year: true }), to: calendarDay(period.to, lang, { year: true }),
+    target: pairName(action, t), fact: actionFacts(action, w).join(' '),
+  });
+}
+
+/** The lines under the title: what the document covers and how much of the data there is. */
+export function headerFacts(w: Words): { label: string; value: string }[] {
+  const { t, lang, report: { period, namespace, madeAt, coverage } } = w;
+  const share = coverage?.buckets.current;
+  return [
+    { label: t('report.period'), value: daySpan(period, w) },
+    { label: t('report.compared'), value: period.prior
+      ? daySpan(period.prior, w)
+      : t('report.comparedNone', { day: calendarDay(ARCHIVE_START, lang, { year: true }) }) },
+    { label: t('report.scope'), value: namespace === null ? t('report.scopeAll') : t('report.scopeNamespace', { name: namespace }) },
+    { label: t('report.madeAt'), value: t('report.koreaTime', { time: koreanTime(madeAt, lang) }) },
+    { label: t('report.received'), value: share
+      ? t('report.receivedValue', { percent: percent(receivedShare(share)), expected: share.expected, received: share.received })
+      : t('report.notRead') },
+  ];
+}
+
+export function carefulNote({ t, careful, report: { coverage } }: Words): string | null {
+  if (!careful || !coverage) return null;
+  const { current, prior } = coverage.buckets;
+  return prior
+    ? t('report.carefulNote', { current: percent(receivedShare(current)), prior: percent(receivedShare(prior)) })
+    : t('report.carefulNoteAlone', { current: percent(receivedShare(current)) });
+}
+
+/** At the pace of the period, in dollars per 30 days. */
+export const monthlyCost = (daily: Daily, period: Period) => (costOf(daily).current / period.days) * 30;
+
+/** The appendix without its tables: thresholds, terms, cost basis and what the data covers. */
+export function appendix({ t }: Words): { title: string; lines: string[] }[] {
+  return [
+    { title: t('report.appendix.rules'), lines: [
+      t('report.appendix.rule.rates', {
+        retrans: DEFAULT_RETRANS_RATE, timeout: DEFAULT_TIMEOUT_RATE, bytes: formatBytes(MIN_JUDGED_BYTES), events: MIN_EVENTS,
+      }),
+      t('report.appendix.rule.failure', { warn: FAILURE_BUCKETS, critical: FAILURE_BUCKETS_CRITICAL }),
+      t('report.appendix.rule.change', { surge: SURGE, bytes: formatBytes(MIN_CHANGED_BYTES) }),
+    ] },
+    { title: t('report.appendix.terms'), lines: ['retransmission', 'timeout', 'rtt', 'nhi'].map((term) => t(`report.appendix.term.${term}`)) },
+    { title: t('report.appendix.cost'), lines: [
+      t('report.appendix.cost.rate', { rate: AZ_TRANSFER_USD_PER_GB }), t('report.appendix.cost.estimate'),
+    ] },
+    { title: t('report.appendix.scope'), lines: ['monitors', 'once', 'days'].map((line) => t(`report.appendix.scope.${line}`)) },
+  ];
+}
