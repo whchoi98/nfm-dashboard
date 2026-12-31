@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { findActions } from './actions';
+import type { PairDay, PairRecord } from './build';
+import { addDays, parsePeriod } from './period';
+import type { Counts } from './types';
+
+const NOW = Date.parse('2026-12-31T03:00:00Z');
+const week = parsePeriod({ type: 'week', from: '2026-12-21' }, NOW);
+const november = parsePeriod({ type: 'month', from: '2026-11-01' }, NOW);
+const zero: Counts = { bytes: 0, retransmissions: 0, timeouts: 0 };
+
+const pair = (a: string, over: Partial<PairRecord> = {}): PairRecord => ({
+  a, b: 'w:z/z', addresses: 0, pods: 0, billedCategory: null, days: [],
+  current: { ...zero, bytes: 1e8 }, prior: { ...zero, bytes: 1e8 }, usd: { current: 0, prior: 0 }, ...over,
+});
+/** A day with the given events, spread over the whole day unless told otherwise. */
+const day = (name: string, over: Partial<PairDay>): PairDay => ({
+  day: name, ...zero, timeoutBuckets: 0, timeoutSpan: over.timeouts ? [0, 287] : null,
+  retransSpan: over.retransmissions ? [0, 287] : null, ...over,
+});
+const items = (pairs: PairRecord[], period = week) => findActions(pairs, period).items;
+const facts = (pairs: PairRecord[], period = week) => items(pairs, period).map((i) => [i.a, i.severity, ...i.kinds].join(' '));
+
+describe('thresholds per day', () => {
+  it('names a day over a threshold with at least 10 MB', () => {
+    expect(facts([
+      pair('w:warn', { days: [day('2026-12-27', { bytes: 1e9, retransmissions: 15 })] }), // over 10 per GB
+      pair('w:critical', { days: [day('2026-12-27', { bytes: 1e9, timeouts: 11 })] }), // over twice 5 per GB
+      pair('w:at', { days: [day('2026-12-27', { bytes: 1e9, retransmissions: 10, timeouts: 5 })] }),
+      pair('w:small', { days: [day('2026-12-27', { bytes: 9e6, retransmissions: 500 })] }),
+    ])).toEqual(['w:critical critical timeouts', 'w:warn warn retransmissions']);
+  });
+
+  it('is one item per pair, with the rates of its bad days and their first and last time', () => {
+    const [item] = items([pair('w:a', {
+      pods: 3,
+      days: [
+        day('2026-12-22', { bytes: 1e9, retransmissions: 30, retransSpan: [12, 200] }),
+        day('2026-12-24', { bytes: 1e9, retransmissions: 5 }), // under the threshold
+        day('2026-12-25', { bytes: 3e9, retransmissions: 50, timeouts: 21, timeoutSpan: [5, 100], retransSpan: [50, 60] }),
+      ],
+    })]);
+    expect(item).toMatchObject({ kinds: ['retransmissions', 'timeouts'], severity: 'critical', badDays: 2, pods: 3, retransRate: 20, timeoutRate: 5.25 });
+    expect(new Date(item.first!).toISOString()).toBe('2026-12-21T16:00:00.000Z'); // 01:00 in Korea on the 22nd
+    expect(new Date(item.last!).toISOString()).toBe('2026-12-24T23:20:00.000Z'); // the last timeout, 08:20 on the 25th
+  });
+
+  it('is over when the last day was good, and knows a problem that is older than the period', () => {
+    const bad = (name: string) => day(name, { bytes: 1e9, retransmissions: 30 });
+    const [now, over] = items([
+      pair('w:over', { days: [bad('2026-12-21'), bad('2026-12-26')] }), pair('w:now', { days: [bad('2026-12-20'), bad('2026-12-27')] }),
+    ]);
+    expect([now.a, now.ended, now.sinceBefore, now.badDays]).toEqual(['w:now', false, true, 1]);
+    expect([over.a, over.ended, over.sinceBefore, over.badDays]).toEqual(['w:over', true, false, 2]);
+    // Bad before the period only: nothing to do now.
+    expect(items([pair('w:past', { days: [bad('2026-12-20')] })])).toEqual([]);
+  });
+});
+
+describe('lasting connection failures', () => {
+  const failing = (buckets: number, over: Partial<PairDay> = {}) =>
+    [pair('w:a', { days: [day('2026-12-27', { timeouts: buckets, timeoutBuckets: buckets, ...over })] })];
+
+  it('go by the 5-minute buckets of a day with timeouts, whatever the traffic', () => {
+    expect(facts(failing(11))).toEqual([]);
+    expect(facts(failing(12))).toEqual(['w:a warn failure']);
+    expect(facts(failing(71))).toEqual(['w:a warn failure']);
+    expect(facts(failing(72))).toEqual(['w:a critical failure']);
+    expect(items(failing(72))[0].timeoutRate).toBeNull();
+  });
+
+  it('are none where the timeouts are few for the traffic', () => {
+    expect(facts(failing(288, { bytes: 100e9 }))).toEqual([]);
+    // Over the threshold it is a failure and not also a timeout item.
+    expect(facts(failing(288, { bytes: 1e9 }))).toEqual(['w:a critical failure']);
+    expect(facts([pair('w:a', { days: [
+      day('2026-12-25', { bytes: 1e9, timeouts: 8, timeoutBuckets: 4 }), day('2026-12-27', { timeouts: 12, timeoutBuckets: 12 }),
+    ] })])).toEqual(['w:a warn failure']);
+  });
+
+  it('are critical for a short time too when the timeouts are far over the threshold', () => {
+    expect(facts(failing(12, { bytes: 1e9, timeouts: 5000 }))).toEqual(['w:a critical failure']);
+  });
+
+  it('come first, also before a critical threshold: a month of failures that began before it', () => {
+    const days = Array.from({ length: 31 }, (_, i) => day(addDays('2026-10-31', i), { bytes: 6e8, timeouts: 220_000, timeoutBuckets: 288 }));
+    const [first, second] = items([
+      pair('w:one-day', { days: [day('2026-11-30', { bytes: 1e9, retransmissions: 9_000_000 })] }), pair('w:api', { pods: 4, days }),
+    ], november);
+    expect(second.a).toBe('w:one-day');
+    expect(first).toMatchObject({ a: 'w:api', kinds: ['failure'], severity: 'critical', badDays: 30, sinceBefore: true, ended: false, pods: 4 });
+    expect([new Date(first.first!).toISOString(), new Date(first.last!).toISOString()])
+      .toEqual(['2026-10-31T15:00:00.000Z', '2026-11-30T14:55:00.000Z']);
+  });
+});
+
+describe('changes of traffic and cost', () => {
+  const traffic = (a: string, current: number, prior: number | null, b = 'w:z/z') =>
+    pair(a, { b, current: { ...zero, bytes: current }, prior: prior === null ? null : { ...zero, bytes: prior } });
+
+  it('name three times the traffic or half of it, from 1 GB on', () => {
+    expect(facts([
+      traffic('w:up', 3e9, 1e9), traffic('w:less-up', 2.9e9, 1e9), traffic('w:down', 1e9, 2e9), traffic('w:less-down', 1.1e9, 2e9),
+      traffic('w:small', 9e8, 1e8),
+    ])).toEqual(['w:up info surge', 'w:down info drop']);
+  });
+
+  it('compare a month with the daily mean of the month before', () => {
+    expect(facts([traffic('w:up', 3.0e9, 1.03e9), traffic('w:not', 2.9e9, 1.03e9)], november)).toEqual(['w:up info surge']);
+  });
+
+  it('take a new or a missing pair only when both ends have a lasting name', () => {
+    expect(facts([
+      traffic('w:new', 2e9, 0), traffic('i:new', 2e9, 0), traffic('w:gone', 0, 2e9), traffic('w:node-gone', 0, 2e9, 'a:10.0.0.1'),
+      traffic('w:outside', 2e9, 0, 'x:UNCLASSIFIED'), traffic('i:lasting', 9e9, 1e9),
+    ])).toEqual(['i:lasting info surge', 'w:gone info drop', 'w:new info surge', 'w:outside info surge']);
+  });
+
+  it('are none without a prior period', () => {
+    expect(facts([traffic('w:new', 9e9, null)], parsePeriod({ type: 'week', from: '2026-07-13' }, NOW))).toEqual([]);
+  });
+
+  it('name the three largest increases of cost of at least one cent', () => {
+    const cost = (a: string, current: number, prior: number) => pair(a, { usd: { current, prior } });
+    expect(facts([cost('w:1', 1, 0.5), cost('w:2', 5, 0), cost('w:3', 2, 1.9), cost('w:4', 0.5, 0.49), cost('w:5', 1, 3)]))
+      .toEqual(['w:2 info cost', 'w:1 info cost', 'w:3 info cost']);
+    expect(facts([cost('w:1', 0.009, 0)])).toEqual([]);
+  });
+
+  it('join the item of the same pair and leave its severity', () => {
+    const [item] = items([pair('w:a', {
+      current: { ...zero, bytes: 9e9 }, prior: { ...zero, bytes: 1e9 }, usd: { current: 1, prior: 0.1 },
+      days: [day('2026-12-27', { bytes: 1e9, retransmissions: 15 })],
+    })]);
+    expect([item.severity, item.kinds]).toEqual(['warn', ['retransmissions', 'surge', 'cost']]);
+  });
+});
+
+it('puts a failure of one day before a threshold of five, and five days before one with more events', () => {
+  const over = (n: number, retransmissions: number) =>
+    Array.from({ length: n }, (_, i) => day(addDays('2026-12-27', i - n + 1), { bytes: 1e9, retransmissions }));
+  expect(items([
+    pair('w:one', { days: over(1, 9000) }), pair('w:five', { days: over(5, 90) }),
+    pair('w:failing', { days: [day('2026-12-27', { timeouts: 72, timeoutBuckets: 72 })] }),
+  ]).map((i) => i.a)).toEqual(['w:failing', 'w:five', 'w:one']);
+});
+
+it('shows 15 items: what still happens before what is over, then by severity and by days', () => {
+  const bad = (n: number, last: string, retransmissions = 15) =>
+    Array.from({ length: n }, (_, i) => day(addDays(last, i - n + 1), { bytes: 1e9, retransmissions }));
+  const many = [
+    pair('w:over', { days: bad(5, '2026-12-25', 90) }), pair('w:short', { days: bad(1, '2026-12-27') }),
+    pair('w:long', { days: bad(4, '2026-12-27') }), pair('w:critical', { days: bad(1, '2026-12-27', 90) }),
+    ...Array.from({ length: 13 }, (_, i) => pair(`w:change${i}`, { current: { ...zero, bytes: 9e9 + i }, prior: { ...zero, bytes: 1e9 } })),
+  ];
+  const { items: shown, more } = findActions(many, week);
+  expect([shown.length, more]).toEqual([15, 2]);
+  expect(shown.slice(0, 4).map((i) => i.a)).toEqual(['w:critical', 'w:long', 'w:short', 'w:change12']);
+  expect(findActions(many.slice(0, 5), week).items.at(-1)?.a).toBe('w:over');
+});
