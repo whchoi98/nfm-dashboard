@@ -1,6 +1,7 @@
 // What the insight tabs show on given data: marks only for problems, a status once, no box in a box.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Lang } from '@/lib/i18n/lang';
 import { CATEGORY_ORDER } from '@/lib/chart-tokens';
@@ -20,9 +21,13 @@ import ScorecardTab from './ScorecardTab';
 let poll: { data: unknown; error: string | null; loading: boolean };
 vi.mock('@/lib/use-polling', () => ({ usePolling: () => poll }));
 
-const show = (Tab: React.ComponentType<{ filters: typeof DEFAULT_FILTERS }>, data: unknown, lang: Lang = 'ko') => {
+const show = (
+  Tab: React.ComponentType<{ filters: typeof DEFAULT_FILTERS }>, data: unknown, lang: Lang = 'ko', cluster = 'all', clusters: string[] = [],
+) => {
   poll = { data, error: null, loading: data === null };
-  return render(<LanguageProvider initialLang={lang}><Tab filters={DEFAULT_FILTERS} /></LanguageProvider>);
+  return render(
+    <LanguageProvider initialLang={lang}><ClusterProvider clusters={clusters}><Tab filters={{ ...DEFAULT_FILTERS, cluster }} /></ClusterProvider></LanguageProvider>,
+  );
 };
 const text = (id: string) => screen.getByTestId(id).textContent!;
 /** Pills of the status mark; a normal status is a plain word. */
@@ -124,6 +129,33 @@ describe('DNS', () => {
     show(DnsTab, dns({ bySource: { coredns: { ...stat, failRate: 0 }, resolver: { ...stat, failRate: 0.065 } } }));
     const rows = within(screen.getByTestId('dns-resolver-compare')).getAllByRole('row').slice(1);
     expect(rows.map((r) => within(r).getAllByRole('cell').at(-1)!.textContent)).toEqual(['0.0%', '주의6.5%']);
+  });
+
+  describe('with several clusters', () => {
+    const TWO = ['blue', 'green'];
+    const from = () => screen.queryByTestId('dns-clusters')?.textContent ?? null;
+
+    it('has no figures of a cluster without a query log, and names those that have one', () => {
+      show(DnsTab, dns({ clusters: ['green'] }), 'ko', 'blue', TWO);
+      expect(text('widget-dns-uncollected')).toContain('이 클러스터의 DNS 쿼리 로그는 수집하지 않습니다');
+      expect(text('widget-dns-uncollected')).toContain('DNS 쿼리 로그를 수집하는 클러스터: green');
+      expect(screen.queryByTestId('widget-dns-latency')).toBeNull();
+    });
+
+    it('says whose queries it shows', () => {
+      show(DnsTab, dns({ clusters: ['green'] }), 'ko', 'all', TWO);
+      expect(from()).toBe('DNS 쿼리 로그를 수집하는 클러스터: green');
+      cleanup();
+      show(DnsTab, dns({ clusters: ['green'] }), 'ko', 'green', TWO);
+      expect(from()).toBeNull();
+      expect(screen.getByTestId('widget-dns-latency')).toBeTruthy();
+      cleanup();
+      show(DnsTab, dns({ clusters: TWO }), 'ko', 'green', TWO);
+      expect(from()).toBe('DNS 쿼리 로그를 수집하는 클러스터: blue, green. 이 탭의 값은 클러스터별로 나누지 않고 합한 것입니다');
+      cleanup();
+      show(DnsTab, dns({ clusters: ['green'] }), 'ko', 'all', ['green']);
+      expect(from()).toBeNull();
+    });
   });
 
   it('loads with the common skeleton, never with the notice that logging is off', () => {

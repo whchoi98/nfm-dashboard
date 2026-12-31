@@ -1,15 +1,25 @@
 // A source that could not be read must not look like "nothing there".
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import AlertsPage from './page';
 
 let data: Record<string, unknown>;
+const asked: (string | null)[] = [];
 vi.mock('@/lib/use-polling', () => ({
-  usePolling: () => ({ data, error: null, loading: false }),
+  usePolling: (url: string | null) => {
+    asked.push(url);
+    return { data, error: null, loading: false };
+  },
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  asked.length = 0;
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
 
 const renderPage = (over: Record<string, unknown>) => {
   data = { alarms: [], events: [], composite: [], compared: true, unavailable: [], ...over };
@@ -86,4 +96,15 @@ it('marks only an alarm that went off', () => {
   expect(pills(rowOf('calm'))).toEqual([]);
   expect(rowOf('calm').textContent).toContain('정상');
   expect(rowOf('new').textContent).toContain('데이터 부족');
+});
+
+it('asks for the events of one cluster, and says that the alarms are those of all', () => {
+  data = { alarms: [], events: [], composite: [], compared: true, unavailable: [] };
+  const note = 'CloudWatch 경보와 수집 이벤트는 클러스터를 선택해도 모두 표시합니다';
+  render(<LanguageProvider><ClusterProvider clusters={['blue', 'green']}><AlertsPage /></ClusterProvider></LanguageProvider>);
+  expect(new Set(asked)).toEqual(new Set([null, '/api/alerts']));
+  expect(screen.queryByText(note)).toBeNull();
+  fireEvent.change(screen.getByLabelText('클러스터'), { target: { value: 'blue' } });
+  expect(asked.at(-1)).toBe('/api/alerts?cluster=blue');
+  expect(screen.getByText(note)).toBeTruthy();
 });

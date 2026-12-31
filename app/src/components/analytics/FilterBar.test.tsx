@@ -2,6 +2,7 @@
 // with range/cluster/namespace/category/metric selects wired to setFilter.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import { DEFAULT_FILTERS } from '@/lib/analytics/filters';
@@ -11,8 +12,8 @@ import FilterBar from './FilterBar';
 // register itself — clean the DOM between tests explicitly.
 afterEach(cleanup);
 
-function wrap(ui: React.ReactElement) {
-  return render(<LanguageProvider>{ui}</LanguageProvider>);
+function wrap(ui: React.ReactElement, clusters = ['eks-a', 'eks-b']) {
+  return render(<LanguageProvider><ClusterProvider clusters={clusters}>{ui}</ClusterProvider></LanguageProvider>);
 }
 
 describe('FilterBar', () => {
@@ -21,7 +22,6 @@ describe('FilterBar', () => {
       <FilterBar
         filters={DEFAULT_FILTERS}
         setFilter={vi.fn()}
-        clusters={['eks-a']}
         namespaces={['default']}
       />,
     );
@@ -39,7 +39,6 @@ describe('FilterBar', () => {
       <FilterBar
         filters={DEFAULT_FILTERS}
         setFilter={setFilter}
-        clusters={['eks-a']}
         namespaces={['default']}
       />,
     );
@@ -69,12 +68,10 @@ describe('FilterBar', () => {
     expect(within(root).getByLabelText(ko['filter.category'])).toBeTruthy();
   });
 
-  it('renders without optional clusters/namespaces (only "all" offered)', () => {
-    wrap(<FilterBar filters={DEFAULT_FILTERS} setFilter={vi.fn()} />);
-    const cluster = screen.getByLabelText(ko['filter.cluster']) as HTMLSelectElement;
-    const namespace = screen.getByLabelText(ko['filter.namespace']) as HTMLSelectElement;
-    expect(cluster.options).toHaveLength(1);
-    expect(namespace.options).toHaveLength(1);
+  it('renders without namespaces (only "all" offered), and without the cluster when there is one', () => {
+    wrap(<FilterBar filters={DEFAULT_FILTERS} setFilter={vi.fn()} />, ['eks-a']);
+    expect(screen.queryByLabelText(ko['filter.cluster'])).toBeNull();
+    expect((screen.getByLabelText(ko['filter.namespace']) as HTMLSelectElement).options).toHaveLength(1);
   });
 
   it('is sticky from md up only, because it would cover a fifth of a phone screen', () => {

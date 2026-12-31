@@ -4,15 +4,18 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LAST_HOUR } from '@/lib/chat/page-analysis';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { useClusterChoice } from '@/lib/hooks/useClusterChoice';
 import { usePolling } from '@/lib/use-polling';
 import type { FlowEdge } from '@/lib/types';
 import type { CategoryStreamPoint } from '@/lib/analytics/cost';
+import { clusterQuery } from '@/lib/analytics/filters';
 import { flowAggregates } from '@/lib/flow-aggregates';
 import { CATEGORY_ORDER } from '@/lib/chart-tokens';
 import { clockTime, formatBytes } from '@/lib/format';
 import FlowTable from '@/components/FlowTable';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
+import ClusterSelect from '@/components/analytics/ClusterSelect';
 import Widget from '@/components/analytics/Widget';
 import Toplist from '@/components/analytics/Toplist';
 import CategoryDonut from '@/components/charts/CategoryDonut';
@@ -59,6 +62,7 @@ function FlowsContent() {
   const [pod, setPod] = useState(linkPod);
   const [applied, setApplied] = useState({ ns: linkNs, pod: linkPod });
   const [limit, setLimit] = useState('200');
+  const { cluster, setCluster, ready } = useClusterChoice();
 
   // The link can change while the page is open.
   useEffect(() => {
@@ -88,6 +92,7 @@ function FlowsContent() {
   const effectiveBucket = bucket || buckets[1];
 
   const url = useMemo(() => {
+    if (!ready) return null;
     const p = new URLSearchParams({ limit });
     if (applied.ns && applied.pod) {
       p.set('ns', applied.ns);
@@ -96,15 +101,15 @@ function FlowsContent() {
       p.set('bucket', effectiveBucket);
       if (monitor) p.set('monitor', monitor);
     }
-    return `/api/flows?${p.toString()}`;
-  }, [effectiveBucket, monitor, applied, limit]);
+    return `/api/flows?${p.toString()}${clusterQuery(cluster)}`;
+  }, [effectiveBucket, monitor, applied, limit, cluster, ready]);
 
   const { data, error, loading } = usePolling<{ flows: FlowEdge[] }>(url);
   const answered = useMemo(() => (data ? data.flows ?? [] : null), [data]);
   // Following the latest bucket changes the url every 5 minutes. The rows of the last answer
   // stay until the next one, so that an open detail and the chosen sort survive; a changed
   // filter is another request and never shows them.
-  const request = JSON.stringify([bucket, monitor, applied.ns, applied.pod, limit]);
+  const request = JSON.stringify([bucket, monitor, applied.ns, applied.pod, limit, cluster]);
   const [held, setHeld] = useState<{ request: string; rows: FlowEdge[] | null }>({ request, rows: null });
   if (held.request !== request || (answered && held.rows !== answered)) {
     setHeld({ request, rows: answered });
@@ -138,7 +143,7 @@ function FlowsContent() {
   // set (top talkers + category mix), plus the server-cached cost-lens stream
   // for the window-wide activity chart.
   const aggregates = useMemo(() => flowAggregates(flows), [flows]);
-  const activity = usePolling<{ stream: CategoryStreamPoint[] }>('/api/analytics/cost?buckets=12');
+  const activity = usePolling<{ stream: CategoryStreamPoint[] }>(ready ? `/api/analytics/cost?buckets=12${clusterQuery(cluster)}` : null);
   const stream = useMemo(() => activity.data?.stream ?? [], [activity.data]);
   const streamKeys = useMemo(
     () => CATEGORY_ORDER.filter((c) => stream.some((p) => (p.values[c] ?? 0) > 0)),
@@ -169,6 +174,15 @@ function FlowsContent() {
             onChange={setBucket}
             allLabel={t('flows.latestBucket', { time: clockTime(buckets[1]) })}
             options={bucketOptions}
+          />
+          <ClusterSelect
+            value={cluster}
+            onChange={(v) => {
+              setCluster(v);
+              // Its monitors are other ones.
+              setMonitor('');
+              setMonitors([]);
+            }}
           />
           <Select
             label={t('flows.monitor')}

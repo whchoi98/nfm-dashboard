@@ -2,6 +2,7 @@
 // fetched urls show what the page actually asks for on load.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { NetPair } from '@/lib/analytics/network-analytics';
 import NetworkPage from './page';
@@ -67,6 +68,14 @@ it('?category=all shows all categories although one is stored', async () => {
     '/api/network?buckets=12&namespace=shop&src=service&dst=service&metric=volume',
   ]));
   expect(radio('category', 'all').checked).toBe(true);
+});
+
+it('asks for the chosen cluster and lets it be changed', async () => {
+  window.history.replaceState(null, '', '/network?range=1h&namespace=all&cluster=blue');
+  render(<LanguageProvider><ClusterProvider clusters={['blue', 'green']}><NetworkPage /></ClusterProvider></LanguageProvider>);
+  await waitFor(() => expect(networkUrls()).toEqual(['/api/network?buckets=12&cluster=blue&src=service&dst=service&metric=volume']));
+  await act(async () => fireEvent.change(screen.getByLabelText('클러스터'), { target: { value: 'green' } }));
+  expect(networkUrls().at(-1)).toContain('&cluster=green&');
 });
 
 describe('the retransmission rate of a pair', () => {

@@ -19,6 +19,8 @@ export interface AttentionPayload {
   compared: boolean;
   /** The clusters for which that does not hold although the others are compared. */
   notCompared: string[];
+  /** The clusters whose monitors reported anything in the last hour. */
+  observedIn: string[];
 }
 
 /** With the thresholds of the request: ?retrans=, ?timeout= and ?sigma=. */
@@ -40,6 +42,7 @@ export function attentionNow(req: Request): Promise<AttentionPayload> {
         { ...opts, skip: notComparable(pair, BUCKETS), clusterOf: (monitor) => clusters[monitor] }),
       observed: current.length > 0,
       compared,
+      observedIn: [...new Set(current.flatMap((f) => clusters[f.monitor] ?? []))].sort(),
       notCompared: compared ? lackingMonitors(pair, BUCKETS).flatMap((m) => clusters[m] ?? []).sort() : [],
     };
   });

@@ -2,6 +2,7 @@
 // operate on the CURRENTLY loaded /api/flows result set only.
 import type { DestCategory, EndpointInfo, FlowEdge } from './types';
 import { CATEGORY_ORDER } from './chart-tokens';
+import { withCluster } from './cluster-name';
 import { countOnce } from './count-once';
 
 export interface FlowAggregates {
@@ -11,11 +12,12 @@ export interface FlowAggregates {
   byCategory: Record<DestCategory, number>;
 }
 
-/** Stable display label: pod ns/name > serviceName > ip > instanceId > 'unknown'. */
+/** Stable display label: pod ns/name > serviceName > ip > instanceId > 'unknown', a name with its cluster where the row says it. */
 function endpointLabel(e: EndpointInfo): string {
-  if (e.podName) return e.podNamespace ? `${e.podNamespace}/${e.podName}` : e.podName;
+  if (e.podName) return withCluster(e.podNamespace ? `${e.podNamespace}/${e.podName}` : e.podName, e.cluster);
   // The collector stores a missing name as an empty text.
-  return e.serviceName || e.ip || e.instanceId || 'unknown';
+  if (e.serviceName) return withCluster(e.serviceName, e.cluster);
+  return e.ip || e.instanceId || 'unknown';
 }
 
 /**
@@ -31,7 +33,9 @@ export function flowAggregates(flows: FlowEdge[], n = 8): FlowAggregates {
     CATEGORY_ORDER.map((c) => [c, 0]),
   ) as Record<DestCategory, number>;
 
-  for (const f of countOnce(flows)) {
+  // /api/flows says the cluster of the names when there are several (nameClusters).
+  const clusters = new Map(flows.map((f) => [f.monitor, f.a.cluster ?? f.b.cluster] as const).filter(([, cluster]) => cluster));
+  for (const f of countOnce(flows, (monitor) => clusters.get(monitor))) {
     if (f.metric !== 'DATA_TRANSFERRED') continue;
     const label = endpointLabel(f.a);
     byTalker.set(label, (byTalker.get(label) ?? 0) + f.value);

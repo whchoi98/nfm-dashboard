@@ -102,6 +102,23 @@ describe('layoutMap', () => {
     expect(two.cards.size).toBe(2);
   });
 
+  it('leaves room for a second title line where a box names its cluster', () => {
+    const space = (cards: In[], card: In) => {
+      const { boxes, cards: places } = layoutMap(cards);
+      const { x, y } = places.get(card.id)!;
+      const box = boxes.find((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h)!;
+      return { title: box.titleH, above: y - box.y, below: box.y + box.h - y };
+    };
+    const [cart, blue, vpc] = [ns('shop', 'cart'), ns('shop', 'cart', 'blue'), out('vpc:vpc-a')];
+    const one = space([cart], cart);
+    expect(one.above).toBe(one.title);
+    const two = space([cart, blue, vpc], blue);
+    expect(two.above).toBe(two.title);
+    expect(two.title).toBeGreaterThan(one.title);
+    expect(two.below).toBe(one.below);
+    expect(space([cart, blue, vpc], vpc)).toEqual(one);
+  });
+
   it('keeps the live sizes within one screen', () => {
     expect(live).toHaveLength(35);
     const { width, height } = layoutMap(live);

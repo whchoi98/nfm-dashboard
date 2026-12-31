@@ -4,6 +4,7 @@
 // widget reads the same AnalyticsFilters; 'all' is passed as an explicit option
 // value (Select's allLabel/"" convention is not used — our sentinel is 'all').
 import { Select } from '@/components/ui/Controls';
+import ClusterSelect from './ClusterSelect';
 import { CATEGORY_ORDER } from '@/lib/chart-tokens';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import {
@@ -19,7 +20,6 @@ export type FilterBarField = 'range' | 'cluster' | 'namespace' | 'category' | 'm
 export default function FilterBar({
   filters,
   setFilter,
-  clusters = [],
   namespaces = [],
   hide = [],
   onReset,
@@ -27,9 +27,8 @@ export default function FilterBar({
 }: {
   filters: AnalyticsFilters;
   setFilter: <K extends keyof AnalyticsFilters>(k: K, v: AnalyticsFilters[K]) => void;
-  clusters?: string[];
   namespaces?: string[];
-  /** Controls to omit (e.g. the insights hub hides cluster/metric it does not wire). */
+  /** Controls to omit, because the page does not follow them. */
   hide?: FilterBarField[];
   onReset?: () => void;
   /** The reset button shows only when this is false. */
@@ -60,12 +59,7 @@ export default function FilterBar({
         />
       ) : null}
       {show('cluster') ? (
-        <Select
-          label={t('filter.cluster')}
-          value={filters.cluster}
-          onChange={(v) => setFilter('cluster', v)}
-          options={withAll(clusters)}
-        />
+        <ClusterSelect value={filters.cluster} onChange={(v) => setFilter('cluster', v)} />
       ) : null}
       {show('namespace') ? (
         <Select

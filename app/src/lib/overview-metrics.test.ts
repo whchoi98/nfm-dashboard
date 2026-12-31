@@ -10,6 +10,7 @@ import {
   errorRateSeries,
   halfWindowDeltaPct,
   kpiStatus,
+  dnsCovers,
   dnsFailureRows,
   dnsFleetFailRate,
   trafficByMonitor,
@@ -305,4 +306,10 @@ describe('trafficByMonitor', () => {
 it('kpiStatus says ok for fewer than 5 events in a short range', () => {
   expect(kpiStatus(4, 1, 100, 3)).toBe('ok');
   expect(kpiStatus(5, 1, 100, 3)).toBe('warn');
+});
+
+it('dnsCovers: a cluster whose queries are not logged is not covered; an older collector does not say', () => {
+  const dns = (clusters?: string[]) => ({ enabled: true, clusters }) as DnsAggregate;
+  expect([dnsCovers(dns(['blue']), 'blue'), dnsCovers(dns(['blue']), 'green'), dnsCovers(dns([]), 'blue')]).toEqual([true, false, false]);
+  expect([dnsCovers(dns(['blue']), 'all'), dnsCovers(dns(), 'green')]).toEqual([true, true]);
 });

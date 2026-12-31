@@ -110,6 +110,17 @@ describe('the connections to check', () => {
     expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
   });
 
+  it('names the cluster of a connection when the map has several', () => {
+    const other = card('ns:blue/checkout/web', 'web', { name: 'checkout', cluster: 'blue' });
+    const known = { ...postgres, box: { ...postgres.box, cluster: 'demo' } };
+    list({ cards: [api, known, other, s3], links: [critical, link(api, other, m(1e9, 0, 6)), link(s3, other, m(2e9, 30))] });
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+      '!! 위험 Amazon S3, webblue, 재전송 15.0/GB, 전송량 2 GB',
+      '!! 위험 api, postgresdemo, 재전송 13.0/GB, 전송량 1 GB',
+      '! 주의 api, webdemo, blue, 타임아웃 6.0/GB, 전송량 1 GB',
+    ]);
+  });
+
   it('reads as plain English', () => {
     list({}, null, 'en');
     expect(screen.getByRole('heading').textContent).toBe('Connections to check 2');

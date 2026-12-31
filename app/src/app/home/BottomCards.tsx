@@ -37,27 +37,32 @@ function ErrorRateChart({ points }: { points: ErrorRatePoint[] }) {
 
 export default function BottomCards({
   current,
+  cluster,
   kpisFailed,
   errorRates,
   errorRatesFailed,
 }: {
   current: KpisPayload | null;
+  /** The chosen cluster or 'all'. */
+  cluster: string;
   kpisFailed: boolean;
   errorRates: ErrorRatePoint[] | null;
   errorRatesFailed: boolean;
 }) {
   const { t } = useLanguage();
+  // One collection and one inventory for the whole account.
+  const basis = cluster === 'all' ? undefined : t('home.basis.allClusters');
   return (
     <HoverSyncProvider>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <TrafficWidget traffic={current?.traffic ?? null} error={kpisFailed} className="min-w-0" />
+        <TrafficWidget traffic={current?.traffic ?? null} error={kpisFailed} cluster={cluster} className="min-w-0" />
         <Widget title={t('overview.goldenSignals')} testId="widget-overview-golden" className="min-w-0">
           {errorRates ? <ErrorRateChart points={errorRates} /> : <Pending error={errorRatesFailed} />}
         </Widget>
         {current ? (
           <>
-            <CollectionStatusCard status={current.status} />
-            <CoverageCard coverage={current.coverage} />
+            <CollectionStatusCard status={current.status} basis={basis} />
+            <CoverageCard coverage={current.coverage} basis={basis} />
           </>
         ) : (
           <>

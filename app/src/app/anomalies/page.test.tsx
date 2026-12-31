@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import AnomaliesPage from './page';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Anomaly } from '@/lib/analytics/anomalies';
 import ko from '@/lib/i18n/translations/ko.json';
@@ -113,6 +114,13 @@ describe('AnomaliesPage shared filters', () => {
     ]);
     expect(screen.getByTestId('filter-bar')).toBeTruthy();
   });
+});
+
+it('asks for the chosen cluster', () => {
+  window.sessionStorage.setItem('nfm-analytics-filters', JSON.stringify({ cluster: 'blue' }));
+  render(<LanguageProvider><ClusterProvider clusters={['blue', 'green']}><AnomaliesPage /></ClusterProvider></LanguageProvider>);
+  expect(new Set(polled)).toEqual(new Set(['/api/anomalies?buckets=12&cluster=blue&retrans=10&timeout=5&sigma=3']));
+  expect(screen.getByLabelText<HTMLSelectElement>('클러스터').value).toBe('blue');
 });
 
 describe('AnomaliesPage count tiles', () => {

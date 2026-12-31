@@ -22,6 +22,15 @@ it('aggregates DATA_TRANSFERRED bytes per local endpoint (a), sorted desc', () =
   ]);
 });
 
+it('keeps the same names of two clusters apart, although their edgeHash is the same', () => {
+  const pod = (cluster: string, ip: string) => ({ podNamespace: 'db', podName: 'mysql-0', cluster, ip });
+  const r = flowAggregates([
+    flow({ edgeHash: 'h', monitor: 'nfm-eks-blue', value: 100, a: pod('blue', '10.0.0.1'), b: { ip: '10.0.0.2' } }),
+    flow({ edgeHash: 'h', monitor: 'nfm-eks-green', value: 70, a: pod('green', '10.1.0.1'), b: { ip: '10.1.0.2' } }),
+  ]);
+  expect(r.topTalkers).toEqual([{ label: 'db/mysql-0@blue', value: 100 }, { label: 'db/mysql-0@green', value: 70 }]);
+});
+
 it('labels endpoints pod ns/name > serviceName > ip > instanceId > unknown', () => {
   const r = flowAggregates([
     flow({ value: 5, a: { podName: 'p', ip: '1.1.1.1' } }),

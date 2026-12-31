@@ -78,7 +78,6 @@ function InsightsHub() {
     if (TABS.some((x) => x.key === urlTab)) setTab(urlTab as string);
   }
 
-  // Cluster/metric are hidden — the hub does not wire them.
   const namespaces = useNamespaceOptions();
 
   const selectTab = (key: string) => {
@@ -101,7 +100,7 @@ function InsightsHub() {
         filters={filters}
         setFilter={setFilter}
         namespaces={namespaces}
-        hide={['cluster', 'metric']}
+        hide={['metric']}
         onReset={resetFilters}
         isDefault={isDefault}
       />

@@ -13,20 +13,24 @@ import {
   type KpisPayload,
   type OverviewKpiKey,
 } from '@/lib/overview-metrics';
+import { cloudWatchBasis } from './basis';
 
 export default function KpiRow({
   data,
   error,
+  cluster,
   filtered,
 }: {
   /** The payload of the selected range, or null while there is none. */
   data: KpisPayload | null;
   error: boolean;
+  /** The chosen cluster or 'all'. */
+  cluster: string;
   /** A namespace or category is selected, which CloudWatch metrics cannot follow. */
   filtered: boolean;
 }) {
   const { t } = useLanguage();
-  const note = filtered ? t('home.basis.fleet') : undefined;
+  const note = filtered ? t(cluster === 'all' ? 'home.basis.fleet' : 'home.basis.fleetCluster') : undefined;
 
   const tile = (
     key: OverviewKpiKey,
@@ -57,7 +61,7 @@ export default function KpiRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <h2 className="ui-section-title">{t('home.kpi.title')}</h2>
-          <p className="text-xs text-muted">{t('home.basis.cloudwatch')}</p>
+          <p className="text-xs text-muted">{cloudWatchBasis(t, cluster)}</p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-xs text-muted">{t('monitors.nhi')}</span>

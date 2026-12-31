@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import { stubReactFlowDom } from '@/components/topology/map/reactflow-jsdom';
 import { requestRefresh } from '@/lib/refresh-bus';
@@ -60,9 +61,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const open = async (search = '', lang: 'ko' | 'en' = 'ko') => {
+const open = async (search = '', lang: 'ko' | 'en' = 'ko', clusters: string[] = []) => {
   window.history.replaceState(null, '', `/topology${search}`);
-  render(<LanguageProvider initialLang={lang}><TopologyPage /></LanguageProvider>);
+  render(<LanguageProvider initialLang={lang}><ClusterProvider clusters={clusters}><TopologyPage /></ClusterProvider></LanguageProvider>);
   await waitFor(() => expect(mapUrls()).not.toEqual([]));
 };
 const ready = () => screen.findByTestId('topology-map');
@@ -269,4 +270,21 @@ it('keeps the matrix view, which reads its own data', async () => {
   expect(screen.getByLabelText('클러스터')).toBeTruthy();
   fireEvent.click(screen.getByTestId('topology-view-map'));
   await ready();
+});
+
+it('shows one cluster in the map and in the matrix, and both share the choice', async () => {
+  await open('?cluster=blue', 'ko', ['blue', 'green']);
+  await ready();
+  expect(new Set(mapUrls())).toEqual(new Set(['/api/topology/map?buckets=12&cluster=blue']));
+  fireEvent.click(screen.getByTestId('topology-view-matrix'));
+  const choice = () => screen.getByLabelText<HTMLSelectElement>('클러스터');
+  expect(choice().value).toBe('blue');
+  fireEvent.click(screen.getByTestId('topology-matrix-mode-health'));
+  await waitFor(() => expect(asked.at(-1)).toMatch(/^\/api\/flows\?bucket=.*&limit=1000&cluster=blue$/));
+  fireEvent.change(choice(), { target: { value: '' } });
+  await waitFor(() => expect(asked.at(-1)).toMatch(/^\/api\/flows\?bucket=.*&limit=1000$/));
+  fireEvent.change(choice(), { target: { value: 'green' } });
+  fireEvent.click(screen.getByTestId('topology-view-map'));
+  await waitFor(() => expect(mapUrls().at(-1)).toBe('/api/topology/map?buckets=12&cluster=green'));
+  expect(choice().value).toBe('green');
 });

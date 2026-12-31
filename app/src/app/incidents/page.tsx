@@ -4,6 +4,7 @@
 // `?id=` opens one of them; the links in the messages lead there.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import ClusterSelect from '@/components/analytics/ClusterSelect';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import StatusMark from '@/components/cards/StatusMark';
 import PageHeader from '@/components/PageHeader';
@@ -13,10 +14,11 @@ import TabList from '@/components/ui/TabList';
 import { withQuery } from '@/app/home/links';
 import { LensState } from '@/app/insights/tabs/shared';
 import { formatInteger, koreanMinute } from '@/lib/format';
+import { useClusterChoice } from '@/lib/hooks/useClusterChoice';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { kindsText, targetsText } from '@/lib/incidents/text';
 import { INCIDENT_STATES, type IncidentRow, type IncidentState, type JudgeStatus } from '@/lib/incidents/types';
-import { inPeriod, judgeIsLate, orderRows, PERIOD_DAYS } from '@/lib/incidents/view';
+import { inCluster, inPeriod, judgeIsLate, orderRows, PERIOD_DAYS } from '@/lib/incidents/view';
 import { usePolling } from '@/lib/use-polling';
 import { useSortableRows } from '@/lib/use-sortable';
 import IncidentPanel, { StateMark } from './IncidentPanel';
@@ -78,6 +80,7 @@ export default function IncidentsPage() {
   const [days, setDays] = useState(7);
   const [namespace, setNamespace] = useState('');
   const [onlySent, setOnlySent] = useState(false);
+  const { cluster, setCluster } = useClusterChoice();
   const url = useMemo(() => `/api/incidents?from=${encodeURIComponent(new Date(Date.now() - days * 86_400_000).toISOString())}`, [days]);
   const { data, error, loading, refresh } = usePolling<{ items: IncidentRow[]; judge: JudgeStatus }>(url);
 
@@ -85,8 +88,10 @@ export default function IncidentsPage() {
   const namespaces = useMemo(() => [...new Set([
     ...all.flatMap((row) => row.targets.flatMap((x) => x.namespace ?? [])), ...(namespace ? [namespace] : []),
   ])].sort(), [all, namespace]);
-  const matching = useMemo(() => all.filter((row) => (!namespace || row.targets.some((x) => x.namespace === namespace)) && (!onlySent || row.sentAt !== null)),
+  const everywhere = useMemo(() => all.filter((row) => (!namespace || row.targets.some((x) => x.namespace === namespace)) && (!onlySent || row.sentAt !== null)),
     [all, namespace, onlySent]);
+  const matching = useMemo(() => everywhere.filter((row) => inCluster(row, cluster)), [everywhere, cluster]);
+  const elsewhere = everywhere.length - matching.length;
   const shown = useMemo(() => matching.filter((row) => state === 'all' || row.state === state), [matching, state]);
   const { sorted, sort, onSort } = useSortableRows(shown, [
     { key: 'state', type: 'number', accessor: (r) => INCIDENT_STATES.indexOf(r.state) },
@@ -122,6 +127,7 @@ export default function IncidentsPage() {
           items={([...INCIDENT_STATES, 'all'] as const).map((id) => ({ id, label: `${t(id === 'all' ? 'filter.all' : `incidents.state.${id}`)}${count(id)}` }))} />
         <Select label={t('filter.range')} value={String(days)} onChange={(v) => setDays(Number(v))}
           options={PERIOD_DAYS.map((n) => ({ value: String(n), label: t(`incidents.period.${n}`) }))} />
+        <ClusterSelect value={cluster} onChange={setCluster} />
         <Select label={t('filter.namespace')} value={namespace} onChange={setNamespace} allLabel={t('filter.all')}
           options={namespaces.map((name) => ({ value: name, label: name }))} />
         <label className="flex min-h-9 items-center gap-2 text-xs font-medium text-muted">
@@ -156,6 +162,14 @@ export default function IncidentsPage() {
               </div>
             </LensState>
           )}
+          {elsewhere > 0 ? (
+            <p data-testid="incidents-hidden" className="mt-3 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+              {t('incidents.hiddenByCluster', { n: elsewhere })}
+              <button type="button" onClick={() => setCluster('all')} className="min-h-9 rounded-lg px-2 font-medium text-secondary underline hover:bg-black/5 dark:hover:bg-white/10">
+                {t('incidents.showAllClusters')}
+              </button>
+            </p>
+          ) : null}
           {data ? <JudgeNote judge={data.judge} /> : null}
         </div>
       </Card>

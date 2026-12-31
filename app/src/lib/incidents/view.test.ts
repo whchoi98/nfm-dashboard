@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Incident, IncidentEvent, IncidentRow, JudgeStatus } from './types';
-import { incidentByTarget, inPeriod, judgeIsLate, orderRows, questionAbout, timeline } from './view';
+import { incidentByTarget, inCluster, inPeriod, judgeIsLate, orderRows, questionAbout, timeline } from './view';
 
 const NOW = Date.parse('2026-12-31T06:10:00Z');
 const row = (id: string, over: Partial<IncidentRow>) => ({ id, state: 'active', start: '2026-12-31T00:00:00.000Z', last: '2026-12-31T06:00:00.000Z', endedAt: null, ...over }) as IncidentRow;
@@ -22,6 +22,19 @@ describe('inPeriod', () => {
     expect(inPeriod(ended('2026-12-30T06:11:00.000Z'), 1, NOW)).toBe(true);
     expect(inPeriod(ended('2026-12-30T06:09:00.000Z'), 1, NOW)).toBe(false);
     expect(inPeriod(row('x', { start: '2026-11-01T00:00:00.000Z', state: 'stopped' }), 1, NOW)).toBe(true);
+  });
+});
+
+describe('inCluster', () => {
+  it('has the incidents of the cluster and those that concern the whole account', () => {
+    const inBlue = (over: Partial<IncidentRow>) => inCluster(row('x', { scope: 'flows', clusters: [], ...over }), 'blue');
+    expect(inBlue({ clusters: ['blue', 'green'] })).toBe(true);
+    expect(inBlue({ clusters: ['green'] })).toBe(false);
+    expect(inBlue({ scope: 'health' })).toBe(true);
+    // A monitor belongs to its cluster; flows of a monitor of VPCs belong to none.
+    expect(inBlue({ scope: 'health', clusters: ['green'] })).toBe(false);
+    expect(inBlue({})).toBe(false);
+    expect(inCluster(row('x', { scope: 'flows', clusters: [] }), 'all')).toBe(true);
   });
 });
 

@@ -145,10 +145,12 @@ export function enoughParts(current: number, prior: number, buckets: number): bo
 export const comparable = (pair: { current: FlowEdge[]; prior: FlowEdge[] }, buckets: number): boolean =>
   enoughParts(partsIn(pair.current), partsIn(pair.prior), buckets);
 
+/** `&cluster=…`, or nothing for all clusters. */
+export const clusterQuery = (cluster: string): string => (cluster === 'all' ? '' : `&cluster=${encodeURIComponent(cluster)}`);
+
 /** Query string for /api/analytics/* lens routes derived from the hub filters. */
 export function lensQuery(filters: AnalyticsFilters): string {
-  let qs = `?buckets=${rangeToBuckets(filters.range)}`;
-  if (filters.cluster !== 'all') qs += `&cluster=${encodeURIComponent(filters.cluster)}`;
+  let qs = `?buckets=${rangeToBuckets(filters.range)}${clusterQuery(filters.cluster)}`;
   if (filters.namespace !== 'all') qs += `&namespace=${encodeURIComponent(filters.namespace)}`;
   if (filters.category !== 'all') qs += `&category=${encodeURIComponent(filters.category)}`;
   return qs;

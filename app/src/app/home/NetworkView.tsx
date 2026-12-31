@@ -1,7 +1,7 @@
 'use client';
 // Network role: reliability, concentration and breaches, then paths, components and categories.
 import { MIN_EVENTS } from '@/lib/analytics/aggregate';
-import type { AnalyticsFilters } from '@/lib/analytics/filters';
+import { clusterQuery, type AnalyticsFilters } from '@/lib/analytics/filters';
 import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '@/lib/analytics/reliability';
 import { scoreStatus, type ScorecardResult } from '@/lib/analytics/scorecard';
 import { CATEGORY_COLORS, type DestCategory } from '@/lib/chart-tokens';
@@ -9,6 +9,7 @@ import { componentTypeText } from '@/lib/component-name';
 import { formatBytes, formatCount } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
+import { lastHourBasis } from './basis';
 import { networkWithFilters, pathsHref } from './links';
 import RankCard, { useExcludedNote } from './RankCard';
 import SummaryCard, { statusFor } from './SummaryCard';
@@ -21,7 +22,7 @@ const BREACH_DANGER = 5;
 export default function NetworkView({ data, error, filters }: ViewProps<'network'> & { filters: AnalyticsFilters }) {
   const { t } = useLanguage();
   const excluded = useExcludedNote();
-  const scorecard = usePolling<ScorecardResult>('/api/analytics/scorecard?buckets=12');
+  const scorecard = usePolling<ScorecardResult>(`/api/analytics/scorecard?buckets=12${clusterQuery(filters.cluster)}`);
   // A score over no monitors is 0 by construction, not a measurement.
   const overall = scorecard.data && scorecard.data.monitors.length > 0 ? scorecard.data.overall : null;
   const availability = overall?.availabilityPct;
@@ -46,7 +47,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
               : t('overview.summary.availability', { p: availability?.toFixed(1) ?? '—' })
           }
           status={overall && availability != null ? scoreStatus(overall.score) : undefined}
-          basis={t('home.basis.fleetHour')}
+          basis={lastHourBasis(t, filters.cluster)}
           error={scorecard.error !== null}
         />
         <SummaryCard

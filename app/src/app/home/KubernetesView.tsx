@@ -3,12 +3,13 @@
 import { useRouter } from 'next/navigation';
 import { LensState } from '@/app/insights/tabs/shared';
 import Widget from '@/components/analytics/Widget';
+import { useClusters } from '@/components/ClusterContext';
 import type { RankRow } from '@/lib/analytics/entity-ranking';
 import { lensQuery, type AnalyticsFilters } from '@/lib/analytics/filters';
 import type { MoversResult } from '@/lib/analytics/movers';
 import { formatBytes, formatCount, timeAgo } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { dnsFailureRows, dnsFleetFailRate } from '@/lib/overview-metrics';
+import { dnsCovers, dnsFailureRows, dnsFleetFailRate } from '@/lib/overview-metrics';
 import type { DnsAggregate } from '@/lib/types';
 import { usePolling } from '@/lib/use-polling';
 import { networkWithFilters, topologyHref } from './links';
@@ -32,14 +33,20 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
     `/api/analytics/movers${lensQuery({ ...filters, range: '1h' })}&named=1`,
   );
   const dns = usePolling<DnsAggregate>('/api/analytics/dns');
-  const off = dns.data?.enabled === false;
+  const clusters = useClusters();
+  const off = dns.data !== null && (!dns.data.enabled || !dnsCovers(dns.data, filters.cluster));
 
   const dnsValue = (format: (d: DnsAggregate) => string) =>
     off ? t('overview.summary.dnsOff') : dns.data ? format(dns.data) : dns.error ? '—' : '…';
-  const failRate = dnsFleetFailRate(dns.data);
-  const dnsBasis = dns.data?.cycleTs
-    ? t('home.basis.fleetLatest', { ago: timeAgo(dns.data.cycleTs, t) })
-    : t('home.basis.fleetLatestUnknown');
+  const failRate = off ? null : dnsFleetFailRate(dns.data);
+  // The figures are those of every cluster with a query log together. They are named when that is not all.
+  const logged = clusters.length > 1 && dns.data?.clusters && clusters.some((c) => !dnsCovers(dns.data!, c)) ? dns.data.clusters : null;
+  const ago = dns.data?.cycleTs ? timeAgo(dns.data.cycleTs, t) : null;
+  const dnsBasis =
+    off && dns.data?.enabled ? undefined
+    : !ago ? t('home.basis.fleetLatestUnknown')
+    : logged ? t('home.basis.clustersLatest', { names: logged.join(', '), ago })
+    : t('home.basis.fleetLatest', { ago });
 
   const failures = dns.data && !off ? dnsFailureRows(dns.data) : null;
   const clientIps = new Set(failures?.filter((f) => f.isClientIp).map((f) => f.key));
@@ -112,7 +119,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
         </Widget>
         {off ? (
           <Widget title={t('home.rank.dnsFailures')} testId="rank-dns-failures" className="min-w-0">
-            <p className="mb-2 text-xs text-muted">{dnsBasis}</p>
+            {dnsBasis ? <p className="mb-2 text-xs text-muted">{dnsBasis}</p> : null}
             <LensState loading={false} error={null} empty emptyLabel={t('overview.summary.dnsOff')}>{null}</LensState>
           </Widget>
         ) : (

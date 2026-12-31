@@ -13,6 +13,8 @@ describe('endpointLabel', () => {
     expect(endpointLabel({ podName: '', serviceName: '', instanceId: '', ip: '10.0.0.7' })).toBe('10.0.0.7');
     expect(endpointLabel({ serviceName: '', instanceId: 'i-0a' })).toBe('i-0a');
     expect(endpointLabel({ serviceName: '' })).toBe('—');
+    expect(endpointLabel({ podName: 'api-1', podNamespace: 'shop', cluster: 'blue' })).toBe('shop/api-1@blue');
+    expect(endpointLabel({ serviceName: 'api', cluster: 'blue' })).toBe('api@blue');
   });
 });
 

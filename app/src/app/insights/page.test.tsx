@@ -12,7 +12,8 @@ vi.mock('@/lib/hooks/useAnalyticsFilters', () => ({
   useAnalyticsFilters: () => ({ filters: {}, ready: false, isDefault: true }),
 }));
 vi.mock('@/lib/hooks/useNamespaceOptions', () => ({ useNamespaceOptions: () => [] }));
-vi.mock('@/components/analytics/FilterBar', () => ({ default: () => null }));
+let hidden: string[] = [];
+vi.mock('@/components/analytics/FilterBar', () => ({ default: ({ hide }: { hide: string[] }) => { hidden = hide; return null; } }));
 
 afterEach(() => {
   cleanup();
@@ -59,4 +60,9 @@ it('asks the chat about the open tab', () => {
     return clickAnalyze()?.hint?.kind;
   });
   expect(kinds).toEqual(['cost', 'reliability', 'latency', 'traffic', 'dns', 'cost', 'scorecard', 'changes']);
+});
+
+it('has the cluster among its filters', () => {
+  render(view());
+  expect(hidden).toEqual(['metric']);
 });

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import type { CostExplorerResult } from '@/lib/analytics/cost-explorer';
 import { CATEGORY_ORDER } from '@/lib/chart-tokens';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Lang } from '@/lib/i18n/lang';
 import CostPage from './page';
@@ -55,4 +56,16 @@ it('shows the advice in full under a long path, and no small trend line in the t
   expect(advice.parentElement!.className).toContain('flex-col');
   expect(advice.className).not.toContain('truncate');
   expect(screen.getByTestId('widget-cost-summary').querySelector('.ztd-root')).toBeNull();
+});
+
+it('asks for the costs of the chosen cluster', async () => {
+  window.history.replaceState(null, '', '/cost?cluster=blue');
+  const asked = vi.fn(async (url: string) => (url.startsWith('/api/cost-explorer') ? Response.json(cost) : Response.json({ nodes: [] })));
+  vi.stubGlobal('fetch', asked);
+  render(<LanguageProvider><ClusterProvider clusters={['blue', 'green']}><CostPage /></ClusterProvider></LanguageProvider>);
+  await act(async () => {});
+  expect(asked.mock.calls.map(([u]) => u).filter((u) => u.startsWith('/api/cost'))).toEqual(['/api/cost-explorer?buckets=12&cluster=blue']);
+  expect(screen.getByLabelText<HTMLSelectElement>('클러스터').value).toBe('blue');
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
 });

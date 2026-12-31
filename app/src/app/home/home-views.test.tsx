@@ -6,6 +6,7 @@ import ZtdProvider from '@/components/charts/ztd/ZtdProvider';
 import type { HomePayload, RankRow, Ranking } from '@/lib/analytics/entity-ranking';
 import type { Mover } from '@/lib/analytics/movers';
 import { DEFAULT_FILTERS } from '@/lib/analytics/filters';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import HomePage from '../page';
 import ViewContent from './ViewContent';
@@ -122,9 +123,9 @@ afterEach(() => {
 });
 
 const at = (url: string) => window.history.replaceState(null, '', url);
-const renderHome = async (url = '/') => {
+const renderHome = async (url = '/', clusters: string[] = []) => {
   at(url);
-  const result = render(<LanguageProvider><ZtdProvider><HomePage /></ZtdProvider></LanguageProvider>);
+  const result = render(<LanguageProvider><ClusterProvider clusters={clusters}><ZtdProvider><HomePage /></ZtdProvider></ClusterProvider></LanguageProvider>);
   await act(async () => {});
   return result;
 };
@@ -582,5 +583,52 @@ describe('failures', () => {
     expect(text('coverage-card')).toContain('7');
     expect(text('coverage-card')).toContain('1/1');
     expect(screen.getByText('수집 상태')).toBeTruthy();
+  });
+});
+
+describe('one of several clusters', () => {
+  const TWO = ['blue', 'green'];
+  const DNS = ['summary-card-dns', 'summary-card-dns-p95', 'rank-dns-failures'];
+
+  it('is asked for by the rankings, the scorecard and the changes', async () => {
+    await renderHome('/?view=network&cluster=blue', TWO);
+    expect(requested('/api/analytics/scorecard')).toEqual(['/api/analytics/scorecard?buckets=12&cluster=blue']);
+    expect(text('summary-card-reliability')).toContain('blue 클러스터, 최근 1시간');
+    await tab('쿠버네티스');
+    expect(requested('/api/home').at(-1)).toBe('/api/home?view=kubernetes&buckets=12&cluster=blue');
+    expect(requested('/api/analytics/movers')).toEqual(['/api/analytics/movers?buckets=12&cluster=blue&named=1']);
+  });
+
+  it('has no DNS figures when only other clusters have a query log', async () => {
+    replies['/api/analytics/dns'] = { ...dnsOn, clusters: ['green'], cycleTs: new Date(Date.now() - 200_000).toISOString() };
+    await renderHome('/?view=kubernetes&cluster=blue', TWO);
+    for (const id of DNS) {
+      expect(text(id)).toContain('DNS 수집 안 함');
+      expect(text(id)).not.toMatch(/\d%|\d ?ms/);
+      // Nothing to date.
+      expect(text(id)).not.toContain('집계');
+    }
+  });
+
+  it('says whose DNS figures are shown when they are not those of all clusters', async () => {
+    const cycleTs = new Date(Date.now() - 200_000).toISOString();
+    replies['/api/analytics/dns'] = { ...dnsOn, clusters: ['green'], cycleTs };
+    await renderHome('/?view=kubernetes', TWO);
+    for (const id of DNS) expect(text(id)).toContain('green, 3분 전 집계');
+    cleanup();
+    replies['/api/analytics/dns'] = { ...dnsOn, clusters: TWO, cycleTs };
+    await renderHome('/?view=kubernetes&cluster=blue', TWO);
+    for (const id of DNS) expect(text(id)).toContain('전체, 3분 전 집계');
+  });
+
+  it('says that the collection and the coverage are those of all clusters', async () => {
+    replies['/api/kpis'] = (url: string) => ({
+      kpis: {}, buckets: Number(param(url, 'buckets')), traffic: [], nhi: null, metricsAvailable: true,
+      status: null, coverage: { eksNodeCount: 7, standalone: [] },
+    });
+    await renderHome('/?view=infra', TWO);
+    expect(screen.queryByText('모든 클러스터 기준')).toBeNull();
+    await act(async () => fireEvent.change(screen.getByLabelText('클러스터'), { target: { value: 'blue' } }));
+    expect(screen.getAllByText('모든 클러스터 기준')).toHaveLength(2);
   });
 });

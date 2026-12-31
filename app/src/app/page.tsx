@@ -5,7 +5,7 @@ import { Suspense } from 'react';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import FilterBar from '@/components/analytics/FilterBar';
-import { rangeToBuckets } from '@/lib/analytics/filters';
+import { clusterQuery, rangeToBuckets } from '@/lib/analytics/filters';
 import { neverCollected, useCollectionStatus } from '@/lib/collection-status';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
@@ -30,7 +30,7 @@ function Home() {
   const namespaces = useNamespaceOptions();
   const status = useCollectionStatus();
   const buckets = rangeToBuckets(filters.range);
-  const kpis = usePolling<KpisPayload>(ready ? `/api/kpis?buckets=${buckets}` : null);
+  const kpis = usePolling<KpisPayload>(ready ? `/api/kpis?buckets=${buckets}${clusterQuery(filters.cluster)}` : null);
   const kpisFailed = kpis.error !== null;
 
   return (
@@ -41,21 +41,26 @@ function Home() {
         filters={filters}
         setFilter={setFilter}
         namespaces={namespaces}
-        hide={['cluster', 'metric']}
+        hide={['metric']}
         onReset={resetFilters}
         isDefault={isDefault}
       />
       {neverCollected(status) ? <CollectingCard /> : null}
       <AttentionCard
         status={status}
+        cluster={filters.cluster}
         namespace={filters.namespace}
         category={filters.category}
         ready={ready}
-        onClearNamespace={() => setFilter('namespace', 'all')}
+        onClear={() => {
+          if (filters.namespace !== 'all') setFilter('namespace', 'all');
+          if (filters.cluster !== 'all') setFilter('cluster', 'all');
+        }}
       />
       <KpiRow
         data={kpis.data}
         error={kpisFailed}
+        cluster={filters.cluster}
         filtered={filters.namespace !== 'all' || filters.category !== 'all'}
       />
       <ViewContent view={view} filters={filters} ready={ready} current={kpis.data} kpisFailed={kpisFailed} />

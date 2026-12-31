@@ -60,6 +60,6 @@ it('is listed on the home for its rate alone, and said to be not compared', asyn
 
 it('has no spike in the event feed', async () => {
   const { GET } = await import('./alerts/route');
-  const { events } = await (await GET()).json();
+  const { events } = await (await GET(new Request('http://x/api/alerts'))).json();
   expect(events.filter((e: { kind: string }) => e.kind === 'spike').map((e: { label: string }) => e.label)).toEqual(['shop/cart@one']);
 });

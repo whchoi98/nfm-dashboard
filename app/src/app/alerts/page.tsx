@@ -5,11 +5,14 @@
 // breaches, collection gaps, retrans/timeout spikes). Polls /api/alerts.
 import Link from 'next/link';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { useClusterChoice } from '@/lib/hooks/useClusterChoice';
 import { usePolling } from '@/lib/use-polling';
 import type { AlarmState } from '@/lib/cw-alarms';
 import type { AlertEvent, AlertSeverity } from '@/lib/alerts';
 import type { CompositeRow } from '@/lib/analytics/composite-conditions';
+import { withQuery } from '@/app/home/links';
 import { entityLabel, formatNumber, formatRate, timeAgo } from '@/lib/format';
+import ClusterSelect from '@/components/analytics/ClusterSelect';
 import Widget from '@/components/analytics/Widget';
 import { LensState } from '@/app/insights/tabs/shared';
 import StatusMark, { type MarkStatus } from '@/components/cards/StatusMark';
@@ -120,7 +123,11 @@ function SourceNote({ text }: { text: string }) {
 
 export default function AlertsPage() {
   const { t } = useLanguage();
-  const { data, error, loading } = usePolling<AlertsResponse>('/api/alerts');
+  const { cluster, setCluster, ready } = useClusterChoice();
+  const one = cluster !== 'all';
+  const { data, error, loading } = usePolling<AlertsResponse>(
+    ready ? withQuery('/api/alerts', { cluster: one ? cluster : undefined }) : null,
+  );
   const alarms = data?.alarms ?? [];
   const events = data?.events ?? [];
   const composite = data?.composite ?? [];
@@ -132,6 +139,11 @@ export default function AlertsPage() {
     <div data-testid="alerts-page" className="flex flex-col gap-4">
       <PageHeader page="alerts" title={t('alerts.title')}
         actions={<AnalyzeButton topic="alerts" view={{ namespace: 'all' }} />} />
+
+      <div className="flex flex-wrap items-end gap-3 empty:hidden">
+        <ClusterSelect value={cluster} onChange={setCluster} />
+        {one ? <p className="min-h-9 content-center text-xs text-muted">{t('alerts.allClusters')}</p> : null}
+      </div>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Widget title={t('alerts.alarms')} testId="alerts-alarms">

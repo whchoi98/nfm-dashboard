@@ -1,12 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import MonitorsPage from './page';
 
 type Reply = { data: unknown; error: string | null; loading: boolean };
 let reply: Reply;
-vi.mock('@/lib/use-polling', () => ({ usePolling: () => reply }));
+const asked: (string | null)[] = [];
+vi.mock('@/lib/use-polling', () => ({ usePolling: (url: string | null) => { asked.push(url); return reply; } }));
 
 const monitor = (name: string, over: object = {}) =>
   ({ name, nhi: 0, dataTransferred: 1e9, retransmissions: 2, timeouts: 0, spark: [], ...over });
@@ -58,4 +60,15 @@ it('says what the state of a monitor is about', () => {
   show({ data: { monitors: [monitor('calm')] } });
   const nhi = screen.getByTitle(ko['monitors.nhi']);
   expect(nhi.textContent).toBe('NHI정상');
+});
+
+it('asks for the monitors of the chosen cluster', () => {
+  window.history.replaceState(null, '', '/monitors?cluster=blue');
+  asked.length = 0;
+  reply = { data: { monitors: [monitor('calm', { cluster: 'blue' })] }, error: null, loading: false };
+  render(<LanguageProvider><ClusterProvider clusters={['blue', 'green']}><MonitorsPage /></ClusterProvider></LanguageProvider>);
+  expect(new Set(asked)).toEqual(new Set([null, '/api/monitors?cluster=blue']));
+  expect(screen.getByLabelText<HTMLSelectElement>('클러스터').value).toBe('blue');
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
 });

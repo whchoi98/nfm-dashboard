@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHAT_ASK_EVENT, type ChatAsk } from '@/lib/chat-launcher';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Incident, IncidentDetail, IncidentEvent, IncidentRow, JudgeStatus } from '@/lib/incidents/types';
 import IncidentsPage from './page';
@@ -76,9 +77,10 @@ beforeEach(() => {
   }));
   window.history.replaceState(null, '', '/incidents');
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); });
 
-const open = (lang: 'ko' | 'en' = 'ko') => render(<LanguageProvider initialLang={lang}><IncidentsPage /></LanguageProvider>);
+const open = (lang: 'ko' | 'en' = 'ko', clusters: string[] = []) =>
+  render(<LanguageProvider initialLang={lang}><ClusterProvider clusters={clusters}><IncidentsPage /></ClusterProvider></LanguageProvider>);
 const rows = () => screen.queryAllByTestId('incident-row').map((r) => r.textContent!);
 const cells = (n: number) => within(screen.getAllByTestId('incident-row')[n]).getAllByRole('cell').map((c) => c.textContent);
 const panel = async () => within(await screen.findByRole('dialog'));
@@ -123,6 +125,30 @@ describe('the list', () => {
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['진행 중 1', '멈춤 0', '종료 0', '전체 1']);
     fireEvent.click(screen.getAllByRole('tab')[1]);
     expect(screen.getByText('조건에 맞는 이상이 없습니다')).toBeTruthy();
+  });
+
+  it('shows the incidents of one cluster, with what belongs to no cluster, and counts the others', async () => {
+    list = { status: 200, body: { items: [
+      row(ID), row('b', { targets: [target('batch/export@green')], clusters: ['green'] }),
+      row('both', { targets: [target('shop/a@blue'), target('shop/b@green')], clusters: ['blue', 'green'] }),
+      row('alarm', { scope: 'health', targets: [target('an-alarm', { kind: 'alarm', namespace: null })], clusters: [] }),
+      row('vpc', { targets: [target('shop/vpc')], clusters: [] }),
+    ], judge: JUDGE } };
+    window.history.replaceState(null, '', '/incidents?cluster=blue');
+    open('ko', ['blue', 'green']);
+    await screen.findAllByTestId('incident-row');
+    const names = () => screen.getAllByTestId('incident-row').map((_, i) => cells(i)[1]).sort();
+    expect(names()).toEqual(['an-alarm', 'shop/a@blue, shop/b@green', 'shop/cart, shop/redis']);
+    const note = () => screen.queryByTestId('incidents-hidden')?.textContent ?? null;
+    expect(note()).toContain('다른 클러스터의 이상 2건은 표시하지 않았습니다');
+    // Only what the other filters would show is counted.
+    fireEvent.change(screen.getByLabelText('네임스페이스'), { target: { value: 'batch' } });
+    expect(note()).toContain('다른 클러스터의 이상 1건은 표시하지 않았습니다');
+    fireEvent.change(screen.getByLabelText('네임스페이스'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '모든 클러스터 보기' }));
+    expect(names()).toHaveLength(5);
+    expect(note()).toBeNull();
+    expect(screen.getByLabelText<HTMLSelectElement>('클러스터').value).toBe('all');
   });
 
   it('asks for the last seven days, or for another period', async () => {

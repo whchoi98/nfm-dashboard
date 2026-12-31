@@ -32,6 +32,14 @@ describe('deriveEvents', () => {
     expect(events[0].measured).toBeUndefined();
   });
 
+  it('says the cluster of a degraded monitor where it is known', () => {
+    const events = deriveEvents({ ...EMPTY, now: NOW, nhiByMonitor: [
+      { monitor: 'a', degraded: true, cluster: 'blue' }, { monitor: 'b', degraded: true },
+    ] });
+    expect(events.map((e) => e.cluster)).toEqual(['blue', undefined]);
+    expect('cluster' in events[1]).toBe(false);
+  });
+
   it('each reliability breach → warn breach event with rates in the detail', () => {
     const events = deriveEvents({
       ...EMPTY,

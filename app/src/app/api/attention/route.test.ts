@@ -68,7 +68,17 @@ it.each([
 
 it('says that an empty current window was not observed', async () => {
   read.mockResolvedValue({ current: [], prior: window_(totals) });
-  expect((await get()).body).toEqual({ items: [], observed: false, compared: false, notCompared: [] });
+  expect((await get()).body).toEqual({ items: [], observed: false, compared: false, notCompared: [], observedIn: [] });
+});
+
+it('names the clusters that have data of the last hour', async () => {
+  vi.stubEnv('MONITORS', 'nfm-eks-blue=blue,nfm-eks-green=green,nfm-vpc-all');
+  const of = (monitor: string, flows: FlowEdge[]) => flows.map((f) => ({ ...f, monitor }));
+  read.mockResolvedValue({
+    current: [...of('nfm-eks-blue', window_(totals)), ...of('nfm-vpc-all', window_(totals))], prior: of('nfm-eks-green', window_(totals)),
+  });
+  expect((await get()).body.observedIn).toEqual(['blue']);
+  vi.unstubAllEnvs();
 });
 
 it('answers 500 without detail when the flow read fails', async () => {

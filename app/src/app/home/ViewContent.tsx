@@ -54,6 +54,7 @@ export default function ViewContent({
       </div>
       <BottomCards
         current={current}
+        cluster={filters.cluster}
         kpisFailed={kpisFailed}
         errorRates={data?.errorRates ?? null}
         errorRatesFailed={error !== null}

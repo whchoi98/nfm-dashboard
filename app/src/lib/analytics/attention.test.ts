@@ -347,7 +347,7 @@ describe('buildAttentionView', () => {
   it('all ok and nothing hidden → notice empty', () => {
     expect(view()).toEqual({
       items: [], hidden: 0, notice: 'empty', alertsFailed: false,
-      failedQueries: null, notCompared: false, alertsLoading: false,
+      failedQueries: null, notCompared: false, lacking: [], silent: [], alertsLoading: false,
     });
   });
 
@@ -394,5 +394,46 @@ describe('buildAttentionView', () => {
     const alerts = { state: 'loading' as const, data: null };
     expect(view({ alerts, flow: flow({ items: two }) })).toMatchObject({ notice: null, alertsLoading: true });
     expect(view({ alerts })).toMatchObject({ notice: 'loading', alertsLoading: false });
+  });
+
+  describe('with several clusters', () => {
+    const clusters = ['blue', 'green'];
+    const items = [
+      flowItem('shop/cart@blue', 'shop', { clusters: ['blue'] }), flowItem('shop/cart@green', 'shop', { clusters: ['green'] }),
+      flowItem('10.0.0.1', null, { clusters }), flowItem('10.0.0.9', null),
+    ];
+    const seen = flow({ items, observedIn: clusters, notCompared: [] });
+
+    it('one cluster shows its own items by their plain names, counts the others and keeps the keys of the incidents', () => {
+      const out = view({ flow: seen, clusters, cluster: 'blue' });
+      expect(out.items.map((i) => [i.key, i.name])).toEqual([['service:10.0.0.1', '10.0.0.1'], ['service:shop/cart@blue', 'shop/cart']]);
+      expect(out.hidden).toBe(2);
+      expect(view({ flow: seen, clusters, cluster: 'blue', namespace: 'shop' })).toMatchObject({ hidden: 3, items: [{ name: 'shop/cart' }] });
+      expect(view({ flow: seen, clusters }).items).toHaveLength(4);
+    });
+
+    it('keeps the alarms and hides the monitors of the other clusters', () => {
+      const data = payload({ ...alarming, events: [{ ...event('nhi', 'mon-blue'), cluster: 'blue' }, { ...event('nhi', 'mon-green'), cluster: 'green' }, event('nhi', 'mon-vpc')] });
+      const out = view({ flow: flow({ observedIn: clusters }), alerts: { state: 'ok', data }, clusters, cluster: 'blue' });
+      expect(out.items.map((i) => i.name)).toEqual(['mon-blue', 'nfm-dashboard-x']);
+      expect(out.hidden).toBe(2);
+    });
+
+    it('never calls a cluster without data clear: neither a chosen one nor one of all', () => {
+      const quiet = flow({ observedIn: ['blue'] });
+      expect(view({ flow: quiet, clusters, cluster: 'green' })).toMatchObject({ notice: 'silent', silent: ['green'] });
+      expect(view({ flow: quiet, clusters, cluster: 'gone' })).toMatchObject({ notice: 'silent', silent: ['gone'] });
+      expect(view({ flow: quiet, clusters })).toMatchObject({ notice: null, silent: ['green'] });
+      expect(view({ flow: quiet, clusters, cluster: 'blue' })).toMatchObject({ notice: 'empty', silent: [] });
+      // A single cluster has nothing to be told apart from.
+      expect(view({ flow: flow({ observedIn: [] }), clusters: ['blue'] })).toMatchObject({ notice: 'empty', silent: [] });
+    });
+
+    it('names the clusters whose changes could not be compared, and says it of the chosen one', () => {
+      const part = flow({ observedIn: clusters, notCompared: ['green'] });
+      expect(view({ flow: part, clusters })).toMatchObject({ notice: null, lacking: ['green'], notCompared: false });
+      expect(view({ flow: part, clusters, cluster: 'green' })).toMatchObject({ notice: null, lacking: [], notCompared: true });
+      expect(view({ flow: part, clusters, cluster: 'blue' })).toMatchObject({ notice: 'empty', lacking: [], notCompared: false });
+    });
   });
 });

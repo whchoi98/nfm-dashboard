@@ -8,6 +8,8 @@ import Link from 'next/link';
 import { ArrowRight, X } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
+import { clusterQuery } from '@/lib/analytics/filters';
+import { useClusterChoice } from '@/lib/hooks/useClusterChoice';
 import type { DestCategory, FlowEdge, MetricName, TopoEdge, TopologySnapshot } from '@/lib/types';
 import { filterTopology, resolveEdge, type TierLevel } from '@/lib/topology';
 import type { HealthLevel } from '@/lib/analytics/edge-health';
@@ -17,6 +19,7 @@ import { formatMetricValue } from '@/lib/format';
 import AdjacencyMatrix from '@/components/topology/AdjacencyMatrix';
 import { switchCls, switchGroupCls } from '@/components/topology/map/MapToolbar';
 import TopEdgesPanel from '@/components/topology/TopEdgesPanel';
+import { useClusters } from '@/components/ClusterContext';
 import HopPath from '@/components/HopPath';
 import { CategoryChip } from '@/components/FlowTable';
 import { Card, Select } from '@/components/ui/Controls';
@@ -139,8 +142,10 @@ export default function MatrixView() {
   const { data, loading, error } = usePolling<TopologySnapshot>('/api/topology');
   const [level, setLevel] = useState<TierLevel>('namespace');
   const [metric, setMetric] = useState<MetricName>('DATA_TRANSFERRED');
-  // '' = all (the Select's allLabel option): no filtering on that axis.
-  const [cluster, setCluster] = useState('');
+  // The choice of the map and the other pages. '' = all (the Select's allLabel option), here and for the category.
+  const choice = useClusterChoice();
+  const configured = useClusters();
+  const cluster = choice.cluster === 'all' ? '' : choice.cluster;
   const [category, setCategory] = useState<DestCategory | ''>('');
   // Kept as the edge object (not id) so a poll refresh can't blank the panel.
   const [selectedEdge, setSelectedEdge] = useState<TopoEdge | null>(null);
@@ -165,18 +170,19 @@ export default function MatrixView() {
     return () => clearInterval(id);
   }, [flowsActive]);
   const { data: flowsData } = usePolling<{ flows: FlowEdge[] }>(
-    `/api/flows?bucket=${encodeURIComponent(flowBucket)}&limit=1000`,
+    `/api/flows?bucket=${encodeURIComponent(flowBucket)}&limit=1000${clusterQuery(choice.cluster)}`,
     30000,
     flowsActive && !!flowBucket,
   );
   // Each new bucket is a new url without data for a moment: keep the last matrix until then.
-  const lastFlows = useRef<FlowEdge[]>([]);
-  if (flowsData) lastFlows.current = flowsData.flows;
-  const healthFlows = flowsData?.flows ?? lastFlows.current;
+  const lastFlows = useRef<{ cluster: string; flows: FlowEdge[] }>({ cluster, flows: [] });
+  if (flowsData || lastFlows.current.cluster !== cluster) lastFlows.current = { cluster, flows: flowsData?.flows ?? [] };
+  const healthFlows = lastFlows.current.flows;
 
   const clusters = useMemo(
-    () => [...new Set((data?.nodes ?? []).map((n) => n.cluster).filter((c): c is string => !!c))].sort(),
-    [data],
+    // The ones to choose elsewhere, and a chosen one, are listed also when the snapshot does not have them.
+    () => [...new Set([...(data?.nodes ?? []).map((n) => n.cluster), ...configured, cluster].filter((c): c is string => !!c))].sort(),
+    [data, configured, cluster],
   );
   // Cluster/category scoping applied BEFORE the tier/matrix/top-edges builders.
   const topology = useMemo(
@@ -248,7 +254,7 @@ export default function MatrixView() {
         <Select
           label={t('topology.cluster')}
           value={cluster}
-          onChange={setCluster}
+          onChange={(v) => choice.setCluster(v || 'all')}
           allLabel={t('filter.all')}
           options={clusters.map((c) => ({ value: c, label: c }))}
         />

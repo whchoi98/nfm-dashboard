@@ -3,7 +3,7 @@
 // alerts feed through buildAttentionView, so only types may be imported from
 // server modules (cw-alarms, cw-metrics, ddb).
 import type { AlertEvent } from '../alerts';
-import { withCluster } from '../cluster-name';
+import { withCluster, withoutCluster } from '../cluster-name';
 import type { AlarmState } from '../cw-alarms';
 import type { CycleStats, EndpointInfo, FlowEdge, MetricName } from '../types';
 import { entityKey, MIN_JUDGED_BYTES, RETRANS_RATE_DANGER } from './aggregate';
@@ -191,44 +191,56 @@ export interface AlertsPayload { alarms: AlarmState[]; events: AlertEvent[]; una
 export type SourceState = 'loading' | 'ok' | 'failed';
 export interface AttentionView {
   items: AttentionItem[]; hidden: number;
-  /** 'empty' only when every source was checked and nothing was hidden. */
-  notice: 'loading' | 'empty' | 'stale' | 'failed' | null;
+  /** 'empty' only when every source was checked and nothing was hidden; 'silent': the chosen cluster has no data. */
+  notice: 'loading' | 'empty' | 'stale' | 'failed' | 'silent' | null;
   alertsFailed: boolean;
   /** Some, not all, queries of the last collection failed. */
   failedQueries: { failed: number; started: number } | null;
   /** The two hours were too incomplete to compare, so no change was looked for. */
   notCompared: boolean;
+  /** Of all clusters, those for which that holds although the others were compared. */
+  lacking: string[];
+  /** The clusters without any data of the last hour: of all, or the chosen one. */
+  silent: string[];
   /** Alarms are still loading and no notice says so. */
   alertsLoading: boolean;
 }
 
 /** An ALARM alarm or a degraded monitor: critical, and above any measured magnitude. */
-function alertItem(kind: 'alarm' | 'monitor', name: string): AttentionItem {
+function alertItem(kind: 'alarm' | 'monitor', name: string, cluster?: string): AttentionItem {
   return {
     key: `${kind}:${name}`, name, kind, namespace: null, severity: 'critical', magnitude: Number.MAX_SAFE_INTEGER,
     signals: [{ kind: kind === 'alarm' ? 'alarm' : 'nhi', metric: null, severity: 'critical',
       value: null, baseline: null, changePct: null }],
+    ...(cluster ? { clusters: [cluster] } : {}),
   };
 }
 
 /** What the list shows, given how far each of its three sources got. */
 export function buildAttentionView(input: {
-  /** `observed`: the last hour holds data; `compared`: both hours were complete enough. */
-  flow: { state: SourceState; items: AttentionItem[]; observed: boolean; compared: boolean };
+  /** `observed`: the last hour holds data; `compared`: both hours were complete enough. For the others see AttentionPayload. */
+  flow: { state: SourceState; items: AttentionItem[]; observed: boolean; compared: boolean; notCompared?: string[]; observedIn?: string[] };
   alerts: { state: SourceState; data: AlertsPayload | null };
   status: { state: SourceState; stale: boolean; stats: CycleStats | null };
   namespace: string;
+  /** The chosen cluster or 'all', and the ones that are collected. */
+  cluster?: string;
+  clusters?: string[];
 }): AttentionView {
-  const { flow, alerts, status, namespace } = input;
+  const { flow, alerts, status, namespace, cluster = 'all', clusters = [] } = input;
   const stale = status.state === 'ok' && status.stale;
   // Held back while the status loads: they would vanish again if collection is delayed.
   const current = stale || status.state === 'loading' ? [] : flow.items;
-  const shown = namespace === 'all' ? current : current.filter((i) => i.namespace === namespace);
-  const hidden = current.length - shown.length;
+  // The items of all clusters come here, so that each has the key of its incident.
+  const inCluster = (i: AttentionItem) => cluster === 'all' || Boolean(i.clusters?.includes(cluster));
+  const shown = current.filter((i) => (namespace === 'all' || i.namespace === namespace) && inCluster(i))
+    .map((i) => (cluster === 'all' ? i : { ...i, name: withoutCluster(i.name, cluster) }));
   const alarms = (alerts.data?.alarms ?? [])
     .filter((a) => a.stateValue === 'ALARM').map((a) => alertItem('alarm', a.name));
-  const monitors = (alerts.data?.events ?? [])
-    .filter((e) => e.kind === 'nhi').map((e) => alertItem('monitor', e.label ?? ''));
+  const degraded = (alerts.data?.events ?? [])
+    .filter((e) => e.kind === 'nhi').map((e) => alertItem('monitor', e.label ?? '', e.cluster));
+  const monitors = degraded.filter(inCluster);
+  const hidden = current.length - shown.length + degraded.length - monitors.length;
   const items = [...alarms, ...monitors, ...shown].sort(byUrgency);
   const alertsFailed = alerts.state === 'failed' || (alerts.data?.unavailable.length ?? 0) > 0;
 
@@ -236,15 +248,24 @@ export function buildAttentionView(input: {
   const stats = status.state === 'ok' ? status.stats : null;
   const collectedNothing = stats !== null && stats.started > 0 && stats.succeeded === 0;
 
+  const judged = flow.state === 'ok' && flow.observed && !stale;
+  const notCompared = flow.notCompared ?? [];
+  // A single cluster is what `observed` is about.
+  const asked = cluster !== 'all' ? [cluster] : clusters.length > 1 ? clusters : [];
+  const silent = judged && flow.observedIn ? asked.filter((c) => !flow.observedIn!.includes(c)) : [];
+  const lacking = judged && cluster === 'all' ? notCompared : [];
+  const compared = flow.compared && !notCompared.includes(cluster);
+
   const notice = ((): AttentionView['notice'] => {
     if (flow.state === 'failed') return 'failed';
     if (stale) return 'stale';
     if (flow.state === 'loading' || status.state === 'loading') return 'loading';
     if (collectedNothing || !flow.observed) return 'failed';
+    if (cluster !== 'all' && silent.length > 0) return 'silent';
     if (items.length > 0) return null;
     if (alerts.state === 'loading') return 'loading';
     if (status.state === 'failed') return 'failed';
-    const checkedAll = hidden === 0 && !alertsFailed && flow.compared && (stats?.failed ?? 0) === 0;
+    const checkedAll = hidden === 0 && !alertsFailed && compared && lacking.length === 0 && silent.length === 0 && (stats?.failed ?? 0) === 0;
     return checkedAll ? 'empty' : null;
   })();
 
@@ -256,7 +277,9 @@ export function buildAttentionView(input: {
     failedQueries: stats && !stale && !collectedNothing && stats.failed > 0
       ? { failed: stats.failed, started: stats.started }
       : null,
-    notCompared: flow.state === 'ok' && flow.observed && !stale && !flow.compared,
+    notCompared: judged && !compared,
+    lacking,
+    silent,
     alertsLoading: alerts.state === 'loading' && notice === null,
   };
 }

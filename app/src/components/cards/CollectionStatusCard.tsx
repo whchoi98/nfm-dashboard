@@ -7,7 +7,11 @@ import { Card } from '@/components/ui/Controls';
 import StatusMark, { STATUS_WORD } from './StatusMark';
 
 /** Last collection cycle stats (started/succeeded/failed/throttled + cycle time). */
-export default function CollectionStatusCard({ status }: { status: CollectionStatus | null }) {
+export default function CollectionStatusCard({ status, basis }: {
+  status: CollectionStatus | null;
+  /** What it covers, when the page is about less. */
+  basis?: string;
+}) {
   const { t, lang } = useLanguage();
   const stats = status?.stats;
   const cells: { key: string; value: number | undefined; alert?: boolean }[] = [
@@ -18,6 +22,7 @@ export default function CollectionStatusCard({ status }: { status: CollectionSta
   ];
   return (
     <Card title={t('overview.collection')}>
+      {basis ? <p className="mb-2 text-xs text-muted">{basis}</p> : null}
       {status ? (
         <>
           <dl className="grid grid-cols-2 gap-3">

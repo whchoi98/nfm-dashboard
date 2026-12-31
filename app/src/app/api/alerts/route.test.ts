@@ -27,8 +27,8 @@ const window_ = (bytes: number, parts: number) => [flow('RETRANSMISSIONS', 100, 
   ...Array.from({ length: parts }, (_, i) => flow('DATA_TRANSFERRED', bytes / parts, `b${i}`))];
 const alarm = { AlarmName: 'nfm-dashboard-x', StateValue: 'ALARM' };
 
-const get = async () => {
-  const res = await GET();
+const get = async (query = '') => {
+  const res = await GET(new Request(`http://x/api/alerts${query}`));
   return { status: res.status, body: await res.json() };
 };
 
@@ -77,6 +77,20 @@ it('keeps the alarms of earlier pages when a later page fails', async () => {
   const { body } = await get();
   expect(body.alarms).toEqual([{ name: 'nfm-dashboard-x', stateValue: 'ALARM' }]);
   expect(body.unavailable).toEqual(['alarms']);
+});
+
+it('with ?cluster= looks at the flows and the monitors of this cluster alone', async () => {
+  vi.stubEnv('MONITORS', 'nfm-eks-blue=blue,nfm-eks-green=green,nfm-vpc-all');
+  const health = (monitor: string) => [`HealthIndicator:${monitor}`, { monitor, metric: 'HealthIndicator', timestamps: ['t'], values: [1] }];
+  metrics.mockResolvedValue(Object.fromEntries(['nfm-eks-blue', 'nfm-eks-green', 'nfm-vpc-all'].map(health)));
+  const degraded = async (query: string) => (await get(query)).body.events.map((e: { label: string; cluster?: string }) => [e.label, e.cluster]);
+  expect(await degraded('')).toEqual([['nfm-eks-blue', 'blue'], ['nfm-eks-green', 'green'], ['nfm-vpc-all', undefined]]);
+  expect(await degraded('?cluster=blue')).toEqual([['nfm-eks-blue', 'blue']]);
+  expect(flows.mock.lastCall?.[1]).toMatchObject({ cluster: 'blue' });
+  expect(pair.mock.lastCall?.[1]).toMatchObject({ cluster: 'blue' });
+  // The alarms belong to the whole dashboard.
+  expect((await get('?cluster=blue')).body.alarms).toHaveLength(1);
+  vi.unstubAllEnvs();
 });
 
 it('still answers 500 when DynamoDB fails', async () => {

@@ -30,6 +30,12 @@ function inCluster(e: EndpointInfo, cluster: string): EndpointInfo {
   return copy;
 }
 
+const named = (f: FlowEdge, cluster?: string): FlowEdge =>
+  (cluster ? { ...f, a: inCluster(f.a, cluster), b: inCluster(f.b, cluster) } : f);
+
+/** Every report, its named ends with the cluster of the monitor: for a list of several clusters. */
+export const nameClusters = (flows: FlowEdge[], clusterOf: ClusterOf): FlowEdge[] => flows.map((f) => named(f, clusterOf(f.monitor)));
+
 /**
  * One row per bucket, metric, category and edge: the first report, with the
  * largest value that any report has.
@@ -58,7 +64,7 @@ export function countOnce(flows: FlowEdge[], clusterOf?: ClusterOf): FlowEdge[] 
       if (f.value > once[i].value) once[i] = { ...once[i], value: f.value };
       continue;
     }
-    const at = once.push(cluster ? { ...f, a: inCluster(f.a, cluster), b: inCluster(f.b, cluster) } : f) - 1;
+    const at = once.push(named(f, cluster)) - 1;
     if (known.length) others.set(key, [...known.slice(1), at]);
     else first.set(key, at);
   }

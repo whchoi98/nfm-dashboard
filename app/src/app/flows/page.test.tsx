@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { clickAnalyze } from '@/components/chat/test-click';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import FlowsPage from './page';
@@ -17,9 +18,9 @@ const loading: Reply = { data: null, error: null, loading: true };
 // What a url has answered; the same object on every render, as the real hook keeps it.
 let answer: (url: string) => Reply = () => loading;
 vi.mock('@/lib/use-polling', () => ({
-  usePolling: (url: string) => {
-    urls.push(url);
-    return answer(url);
+  usePolling: (url: string | null) => {
+    if (url) urls.push(url);
+    return url ? answer(url) : loading;
   },
 }));
 
@@ -32,6 +33,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
 });
 
 const view = () => (
@@ -148,4 +151,30 @@ it('asks the chat about the last hour of all flows, or about the pod on the scre
   rerender(view());
   expect(clickAnalyze()).toMatchObject({ question: expect.stringContaining('shop/cart-1'),
     hint: { kind: 'workload', focus: ['shop/cart-1'], view: lastHour } });
+});
+
+it('asks for the flows of the chosen cluster, also of a pod, and drops the monitor of another one', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-30T10:07:00Z'));
+  window.history.replaceState(null, '', '/flows?cluster=blue');
+  answer = (url) => (url.startsWith('/api/flows') ? answered : loading);
+  const page = <ClusterProvider clusters={['blue', 'green']}><FlowsPage /></ClusterProvider>;
+  const { rerender } = render(<LanguageProvider initialLang="ko">{page}</LanguageProvider>);
+  // Nothing was asked before the choice was known.
+  expect(urls.filter((u) => u.startsWith('/api/') && !u.includes('cluster=blue'))).toEqual([]);
+  expect(flowsUrl()).toBe('/api/flows?limit=200&bucket=2026-12-30T10%3A00%3A00Z&cluster=blue');
+  expect(urls.filter((u) => u.includes('/cost')).at(-1)).toBe('/api/analytics/cost?buckets=12&cluster=blue');
+
+  fireEvent.change(screen.getByLabelText(ko['flows.monitor']), { target: { value: 'm1' } });
+  expect(flowsUrl()).toContain('monitor=m1');
+  answer = () => loading;
+  fireEvent.change(screen.getByLabelText('클러스터'), { target: { value: 'green' } });
+  expect(flowsUrl()).toBe('/api/flows?limit=200&bucket=2026-12-30T10%3A00%3A00Z&cluster=green');
+  // The rows of the other cluster are gone at once, and so are its monitors.
+  expect(screen.queryByRole('table')).toBeNull();
+  expect(within(screen.getByLabelText(ko['flows.monitor'])).getAllByRole('option')).toHaveLength(1);
+
+  query = 'ns=shop&pod=cart-1';
+  rerender(<LanguageProvider initialLang="ko">{page}</LanguageProvider>);
+  expect(flowsUrl()).toBe('/api/flows?limit=200&ns=shop&pod=cart-1&cluster=green');
 });

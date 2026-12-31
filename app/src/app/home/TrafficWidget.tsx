@@ -9,15 +9,19 @@ import { cloudWatchMetricsUrl } from '@/lib/cloudwatch-url';
 import { formatBytes } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { KpisPayload } from '@/lib/overview-metrics';
+import { cloudWatchBasis } from './basis';
 
 export default function TrafficWidget({
   traffic,
   error,
+  cluster,
   className,
 }: {
   /** The series of the selected range, or null while there is none. */
   traffic: KpisPayload['traffic'] | null;
   error: boolean;
+  /** The chosen cluster or 'all'. */
+  cluster: string;
   className?: string;
 }) {
   const { t } = useLanguage();
@@ -39,7 +43,7 @@ export default function TrafficWidget({
         </a>
       }
     >
-      <p className="mb-2 text-xs text-muted">{t('home.basis.cloudwatch')}</p>
+      <p className="mb-2 text-xs text-muted">{cloudWatchBasis(t, cluster)}</p>
       <LensState loading={!traffic} error={!traffic && error ? 'failed' : null}>
         <TimeSeries
           series={(traffic ?? []).map((s) => ({ name: s.label, points: s.points }))}

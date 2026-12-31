@@ -252,6 +252,19 @@ describe('the lines', () => {
   });
 });
 
+it('names the cluster of a box on a line of its own, and in the label of a card, when there are two', () => {
+  const green = card('ns:green/checkout/api', 'api', { kind: 'namespace', name: 'checkout', cluster: 'green-cluster' });
+  draw({ map: { ...map, cards: [...map.cards, green] } });
+  const line = screen.getByText('green-cluster');
+  expect(line.previousElementSibling?.textContent).toBe('checkout');
+  expect(cardOf(green).getAttribute('aria-label')).toMatch(/^api, checkout, green-cluster, /);
+  expect(cardOf(s3).getAttribute('aria-label')).not.toContain('null');
+  cleanup();
+  draw();
+  expect(screen.queryByText('demo')).toBeNull();
+  expect(cardOf(api).getAttribute('aria-label')).not.toContain('demo');
+});
+
 it('names the boxes and offers zoom and the whole map', () => {
   draw({ lang: 'en' });
   expect(screen.getByText('Outside, AWS')).toBeTruthy();

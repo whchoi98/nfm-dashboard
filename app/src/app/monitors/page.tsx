@@ -5,6 +5,7 @@
 // sparkline. Each card links to the per-monitor page (/monitors/[name]).
 import Link from 'next/link';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { useClusterChoice } from '@/lib/hooks/useClusterChoice';
 import { usePolling } from '@/lib/use-polling';
 import type { MonitorListItem } from '@/lib/monitors';
 import {
@@ -17,6 +18,8 @@ import {
 } from '@/lib/analytics/aggregate';
 import { formatBytes, formatRate } from '@/lib/format';
 import { SERIES_COLORS } from '@/lib/chart-tokens';
+import { withQuery } from '@/app/home/links';
+import ClusterSelect from '@/components/analytics/ClusterSelect';
 import StatusBadge from '@/components/cards/StatusBadge';
 import StatusMark, { type MarkStatus } from '@/components/cards/StatusMark';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
@@ -54,12 +57,17 @@ function Spark({ values }: { values: number[] }) {
 
 export default function MonitorsPage() {
   const { t } = useLanguage();
-  const { data, error, loading } = usePolling<{ monitors: MonitorListItem[] }>('/api/monitors');
+  const { cluster, setCluster, ready } = useClusterChoice();
+  const { data, error, loading } = usePolling<{ monitors: MonitorListItem[] }>(
+    ready ? withQuery('/api/monitors', { cluster: cluster === 'all' ? undefined : cluster }) : null,
+  );
   const monitors = data?.monitors ?? [];
 
   return (
     <div className="flex flex-col gap-4">
       <PageHeader page="monitors" title={t('monitors.title')} actions={<AnalyzeButton topic="monitors" />} />
+
+      <div className="flex empty:hidden"><ClusterSelect value={cluster} onChange={setCluster} /></div>
 
       {data?.monitors.length && !error ? (
         <div

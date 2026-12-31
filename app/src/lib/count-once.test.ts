@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clusterMonitorsFirst, countOnce, isClusterMonitor, isVpcMonitor } from './count-once';
+import { clusterMonitorsFirst, countOnce, isClusterMonitor, isVpcMonitor, nameClusters } from './count-once';
 import type { FlowEdge } from './types';
 
 const row = (over: Partial<FlowEdge> = {}): FlowEdge => ({
@@ -86,5 +86,16 @@ describe('monitor names', () => {
   it('puts cluster monitors first, so that an equal report keeps its cluster', () => {
     expect(clusterMonitorsFirst(['nfm-vpc-all', 'nfm-eks-b', 'other', 'nfm-eks-a']))
       .toEqual(['nfm-eks-b', 'nfm-eks-a', 'nfm-vpc-all', 'other']);
+  });
+});
+
+describe('nameClusters', () => {
+  it('puts the cluster of each report on its named ends and keeps every row', () => {
+    const clusterOf = (monitor: string) => (monitor === 'nfm-vpc-all' ? undefined : monitor.slice('nfm-eks-'.length));
+    const pod = { podName: 'api-1', podNamespace: 'shop' };
+    const rows = [row({ a: pod, b: { ip: '10.0.0.2' } }), row({ monitor: 'nfm-vpc-all', a: pod })];
+    const before = structuredClone(rows);
+    expect(nameClusters(rows, clusterOf)).toEqual([{ ...rows[0], a: { ...pod, cluster: 'demo' } }, rows[1]]);
+    expect(rows).toEqual(before);
   });
 });

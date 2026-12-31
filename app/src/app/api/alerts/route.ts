@@ -4,9 +4,10 @@ import { getCollectionHistory, getFlowsWindow, getFlowsWindowPair } from '@/lib/
 import { reliabilityLens } from '@/lib/analytics/reliability';
 import { notComparable } from '@/lib/analytics/comparison';
 import { moversLens } from '@/lib/analytics/movers';
-import { comparable } from '@/lib/analytics/filters';
+import { comparable, parseLensParams } from '@/lib/analytics/filters';
 import { compositeConditions } from '@/lib/analytics/composite-conditions';
 import { deriveEvents } from '@/lib/alerts';
+import { metricsOf, parseMonitorConfig, parseMonitorsEnv } from '@/lib/monitors';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,9 +24,12 @@ const PAIR_BUCKETS = 6;
  * events. CloudWatch failures degrade to partial sections and
  * are named in `unavailable` ('alarms', 'metrics'), so that an empty list is not
  * read as "all clear" — only the DDB-backed signals failing produces a 500.
+ * With ?cluster= the feed and the composite conditions are those of one EKS cluster;
+ * the alarms and the collection cycles belong to the whole dashboard.
  */
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const { cluster } = parseLensParams(req);
     let metricsOk = true;
     const [{ alarms, ok: alarmsOk }, cwSeries, flows, pair, history] = await Promise.all([
       readAlarms(),
@@ -34,15 +38,17 @@ export async function GET() {
         metricsOk = false;
         return {} as Awaited<ReturnType<typeof getNfmMetrics>>;
       }),
-      getFlowsWindow(),
-      getFlowsWindowPair(PAIR_BUCKETS),
+      getFlowsWindow(undefined, { cluster }),
+      getFlowsWindowPair(PAIR_BUCKETS, { cluster }),
       getCollectionHistory(),
     ]);
 
     // Degraded ⇔ the monitor's latest HealthIndicator sample > 0 (cw-metrics contract).
-    const nhiByMonitor = Object.values(cwSeries)
+    const clusters = parseMonitorsEnv(process.env.MONITORS);
+    const watched = cluster && cluster !== 'all' ? metricsOf(cwSeries, parseMonitorConfig(process.env.MONITORS), cluster) : cwSeries;
+    const nhiByMonitor = Object.values(watched)
       .filter((s) => s.metric === 'HealthIndicator')
-      .map((s) => ({ monitor: s.monitor, degraded: (s.values[s.values.length - 1] ?? 0) > 0 }));
+      .map((s) => ({ monitor: s.monitor, degraded: (s.values[s.values.length - 1] ?? 0) > 0, cluster: clusters[s.monitor] }));
 
     // A partial window reports spikes that did not happen.
     const compared = comparable(pair, PAIR_BUCKETS);

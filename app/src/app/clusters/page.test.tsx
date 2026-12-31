@@ -68,6 +68,16 @@ it('has no home and no zero for a cluster that is not collected', () => {
   expect(cells('other').slice(2)).toEqual(['—', '—', '—', '—', '—', '4', '—']);
 });
 
+it('does not call a cluster without data clear', () => {
+  show({ data: payload([row('dark', { state: 'empty', ...nothing }), row('clear')]) });
+  expect(cells('dark')[2]).toBe('—');
+  // Last in both directions.
+  for (let click = 0; click < 2; click++) {
+    fireEvent.click(screen.getByTestId('sort-header-attention'));
+    expect(screen.getAllByTestId(/^cluster-/).map((r) => r.getAttribute('data-testid'))).toEqual(['cluster-clear', 'cluster-dark']);
+  }
+});
+
 it('sorts by the values, not by their texts', () => {
   show({ data: payload([row('a', { dataTransferred: 9e6 }), row('b', { dataTransferred: 2e9 }), row('c', nothing)]) });
   fireEvent.click(screen.getByTestId('sort-header-dataTransferred'));

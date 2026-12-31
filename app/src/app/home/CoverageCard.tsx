@@ -6,7 +6,7 @@ import { formatCount } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { Coverage } from '@/lib/types';
 
-export default function CoverageCard({ coverage }: { coverage: Coverage | null }) {
+export default function CoverageCard({ coverage, basis }: { coverage: Coverage | null; /** What it covers, when the page is about less. */ basis?: string }) {
   const { t } = useLanguage();
   const standalone = coverage?.standalone ?? [];
   const cells = coverage
@@ -28,6 +28,7 @@ export default function CoverageCard({ coverage }: { coverage: Coverage | null }
         </Link>
       }
     >
+      {basis ? <p className="mb-2 text-xs text-muted">{basis}</p> : null}
       {coverage ? (
         <dl className="grid grid-cols-2 gap-3">
           {cells.map(([key, value]) => (

@@ -1,11 +1,13 @@
 'use client';
 // DNS tab (Task 4b): renders the precomputed DNS#latest aggregate — the route
 // takes NO lens query (the aggregate is independent of range/namespace/category
-// filters, so the tab ignores TabProps). When resolver query logging is off a
+// filters). When resolver query logging is off, or the chosen cluster has none, a
 // single guidance card replaces the grid.
 import { useMemo } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
+import { useClusters } from '@/components/ClusterContext';
+import { dnsCovers } from '@/lib/overview-metrics';
 import { capSankeyLinks, SANKEY_MAX_LINKS } from '@/lib/analytics/dependencies';
 import {
   internalExternalSplit,
@@ -14,6 +16,7 @@ import {
   topResolvers,
 } from '@/lib/analytics/dns-insights';
 import type { DnsAggregate, DnsSourceStat } from '@/lib/types';
+import type { T } from '@/lib/i18n/translate';
 import { formatCount } from '@/lib/format';
 import { Card } from '@/components/ui/Controls';
 import Widget from '@/components/analytics/Widget';
@@ -22,7 +25,7 @@ import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 import StatDelta from '@/components/charts/StatDelta';
 import Gauge from '@/components/charts/Gauge';
 import Sankey from '@/components/charts/Sankey';
-import { LensState } from './shared';
+import { LensState, type TabProps } from './shared';
 
 /** DNS resolver latency is MILLISECONDS (durationMs) — never formatMicros. */
 const formatMs = (v: number) => `${v.toFixed(1)} ms`;
@@ -100,10 +103,18 @@ export function ResolverCompare({ bySource }: { bySource: DnsAggregate['bySource
   );
 }
 
-// Accepts no props on purpose: () => JSX is assignable to ComponentType<TabProps>,
-// and the DNS aggregate has no filter inputs to consume.
-export default function DnsTab() {
+/** Whose queries the figures are, when that is not plain: the aggregate has no figures per cluster. */
+function clustersNote(t: T, dns: DnsAggregate, cluster: string, configured: string[]): string | null {
+  if (configured.length < 2 || !dns.clusters?.length) return null;
+  const names = t('dns.clusters', { names: dns.clusters.join(', ') });
+  if (cluster === 'all' || !dnsCovers(dns, cluster)) return names;
+  return dns.clusters.length > 1 ? `${names}. ${t('dns.merged')}` : null;
+}
+
+// Of the filters only the cluster concerns the aggregate: whether it has a query log at all.
+export default function DnsTab({ filters: { cluster } }: TabProps) {
   const { t } = useLanguage();
+  const configured = useClusters();
   const { data, error, loading } = usePolling<DnsAggregate>('/api/analytics/dns');
   const firstLoad = loading && !data;
 
@@ -220,10 +231,23 @@ export default function DnsTab() {
     );
   }
 
+  const note = clustersNote(t, data, cluster, configured);
+  if (!dnsCovers(data, cluster)) {
+    return (
+      <Widget title={t('insights.dns.title')} testId="widget-dns-uncollected">
+        <div className="flex min-h-24 flex-col items-center justify-center gap-1 px-4 text-center text-sm text-muted">
+          <p>{t('dns.notCollected')}</p>
+          {note ? <p>{note}</p> : null}
+        </div>
+      </Widget>
+    );
+  }
+
   const lat = data.latency;
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {note ? <p data-testid="dns-clusters" className="col-span-full text-xs text-muted">{note}</p> : null}
       <Widget title={t('insights.dns.latency')} testId="widget-dns-latency">
         <LensState loading={firstLoad} error={error} empty={lat.count === 0}>
           <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-3">

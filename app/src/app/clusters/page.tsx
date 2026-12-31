@@ -25,11 +25,14 @@ const NONE = '—';
 const STATE_MARK: Record<ClusterState, MarkStatus> = { ok: 'ok', late: 'warn', empty: 'warn', uncollected: 'unknown' };
 const STATES: ClusterState[] = ['empty', 'late', 'ok', 'uncollected'];
 
+/** Without data of the last hour nothing was compared, so "none" would be a claim. */
+const isUnchecked = (c: ClusterRow) => c.state === 'empty' || c.state === 'uncollected';
+
 const COLUMNS: SortColumn<ClusterRow>[] = [
   { key: 'name', type: 'string', accessor: (c) => c.name },
   { key: 'state', type: 'number', accessor: (c) => STATES.indexOf(c.state) },
   // One critical item outweighs any number of warnings.
-  { key: 'attention', type: 'number', accessor: (c) => (c.state === 'uncollected' ? null : c.critical * 1e6 + c.warn) },
+  { key: 'attention', type: 'number', accessor: (c) => (isUnchecked(c) ? null : c.critical * 1e6 + c.warn) },
   { key: 'dataTransferred', type: 'number', accessor: (c) => c.dataTransferred },
   { key: 'retransmissions', type: 'number', accessor: (c) => c.retransmissions },
   { key: 'timeouts', type: 'number', accessor: (c) => c.timeouts },
@@ -40,7 +43,7 @@ const COLUMNS: SortColumn<ClusterRow>[] = [
 
 function Attention({ cluster }: { cluster: ClusterRow }) {
   const { t } = useLanguage();
-  if (cluster.state === 'uncollected') return NONE;
+  if (isUnchecked(cluster)) return NONE;
   if (cluster.critical + cluster.warn === 0) return <span className="text-xs font-medium text-muted">{t('clusters.attention.none')}</span>;
   return (
     <span className="flex gap-1.5">

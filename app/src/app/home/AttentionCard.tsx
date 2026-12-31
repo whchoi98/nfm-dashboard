@@ -2,14 +2,15 @@
 // "Needs attention now": the last hour against the hour before, plus CloudWatch
 // alarms and degraded monitors. It does not follow the range filter.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useClusters } from '@/components/ClusterContext';
 import { MIN_EVENTS } from '@/lib/analytics/aggregate';
 import {
   ATTENTION_MIN_BYTES,
   buildAttentionView,
   type AlertsPayload,
-  type AttentionItem,
   type SourceState,
 } from '@/lib/analytics/attention';
+import type { AttentionPayload } from '@/lib/attention-now';
 import { isStale, neverCollected, type StatusPayload } from '@/lib/collection-status';
 import { clockTime, formatBytes } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -32,22 +33,27 @@ const textButtonCls =
 
 export default function AttentionCard({
   status,
+  cluster,
   namespace,
   category,
   ready,
-  onClearNamespace,
+  onClear,
 }: {
   status: Polling<StatusPayload>;
+  /** The chosen one or 'all'. The list is made for all clusters and filtered here. */
+  cluster: string;
   namespace: string;
   /** This list does not follow it, which the card says while one is set. */
   category: string;
   /** False until the saved filters and settings are read. */
   ready: boolean;
-  onClearNamespace: () => void;
+  /** Clears the filters that hide items: namespace and cluster. */
+  onClear: () => void;
 }) {
   const { t } = useLanguage();
   const { settings } = useSettings();
-  const flow = usePolling<{ items: AttentionItem[]; observed: boolean; compared: boolean }>(
+  const clusters = useClusters();
+  const flow = usePolling<AttentionPayload>(
     ready
       ? `/api/attention?retrans=${settings.retransThreshold}&timeout=${settings.timeoutThreshold}&sigma=${settings.anomalySigma}`
       : null,
@@ -62,6 +68,8 @@ export default function AttentionCard({
       items: flow.data?.items ?? [],
       observed: flow.data?.observed ?? false,
       compared: flow.data?.compared ?? false,
+      notCompared: flow.data?.notCompared,
+      observedIn: flow.data?.observedIn,
     },
     alerts: { state: stateOf(alerts), data: alerts.data },
     status: {
@@ -70,6 +78,8 @@ export default function AttentionCard({
       stats: status.data?.stats ?? null,
     },
     namespace,
+    cluster,
+    clusters,
   });
 
   const [expanded, setExpanded] = useState(false);
@@ -140,6 +150,8 @@ export default function AttentionCard({
         {[
           view.failedQueries ? t('home.attention.partial', view.failedQueries) : null,
           view.notCompared ? t('home.attention.notCompared') : null,
+          view.lacking.length > 0 ? t('home.attention.lacking', { names: view.lacking.join(', ') }) : null,
+          cluster === 'all' && view.silent.length > 0 ? t('home.attention.silentIn', { names: view.silent.join(', ') }) : null,
           view.alertsFailed ? t('home.attention.alertsFailed') : null,
           view.alertsLoading ? t('home.attention.alertsLoading') : null,
         ].map((line) => (line ? (
@@ -168,8 +180,8 @@ export default function AttentionCard({
         {view.hidden > 0 ? (
           <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
             {t('home.attention.hidden', { n: view.hidden })}
-            <button type="button" onClick={onClearNamespace} className={textButtonCls}>
-              {t('home.attention.showHidden')}
+            <button type="button" onClick={onClear} className={textButtonCls}>
+              {t(namespace === 'all' ? 'home.attention.showOtherClusters' : cluster === 'all' ? 'home.attention.showHidden' : 'home.attention.showHiddenBoth')}
             </button>
           </p>
         ) : null}

@@ -30,6 +30,7 @@ import { entityLabel, formatBytes, formatCount, formatMicros, formatNumber, form
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import { Card, Select } from '@/components/ui/Controls';
 import FacetRail, { type FacetGroup } from '@/components/analytics/FacetRail';
+import ClusterSelect from '@/components/analytics/ClusterSelect';
 import { ResetFiltersButton } from '@/components/analytics/FilterBar';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import Sparkline from '@/components/charts/Sparkline';
@@ -185,6 +186,7 @@ function NetworkPageInner() {
             onChange={(v) => setFilter('range', v as TimeRange)}
             options={TIME_RANGES.map((r) => ({ value: r, label: t(`filter.range.${r}`) }))}
           />
+          <ClusterSelect value={filters.cluster} onChange={(v) => setFilter('cluster', v)} />
           {isDefault ? null : <ResetFiltersButton onClick={resetFilters} />}
           <div
             role="group"

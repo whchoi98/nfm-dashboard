@@ -26,6 +26,10 @@ export const incidentByTarget = (rows: IncidentRow[]): Map<string, IncidentRow> 
 export const inPeriod = (row: IncidentRow, days: number, now: number): boolean =>
   row.endedAt === null || Date.parse(row.endedAt) >= now - days * DAY;
 
+/** As on the operations home: an alarm or the collection itself concerns every cluster. */
+export const inCluster = (row: IncidentRow, cluster: string): boolean =>
+  cluster === 'all' || row.clusters.includes(cluster) || (row.scope === 'health' && row.clusters.length === 0);
+
 export const judgeIsLate = ({ cycleTs }: JudgeStatus, now: number): boolean =>
   cycleTs === null || now - Date.parse(cycleTs) > LATE_AFTER_MIN * MINUTE;
 

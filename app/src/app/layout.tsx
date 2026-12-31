@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from 'next';
 import { cookies, headers } from 'next/headers';
+import { ClusterProvider } from '@/components/ClusterContext';
 import AppShell from '@/components/layout/AppShell';
 import RumProvider from '@/components/RumProvider';
 import ServiceWorker from '@/components/ServiceWorker';
 import { LANG_COOKIE, resolveLang } from '@/lib/i18n/lang';
+import { clusterNames } from '@/lib/monitors';
 import { nanumSquare } from './fonts';
 import './globals.css';
 
@@ -37,7 +39,9 @@ export default async function RootLayout({
     <html lang={lang} suppressHydrationWarning className={`${nanumSquare.variable} antialiased`}>
       <body className="min-h-screen bg-white text-ink dark:bg-ink dark:text-white">
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-        <AppShell initialLang={lang}>{children}</AppShell>
+        <ClusterProvider clusters={clusterNames(process.env.MONITORS)}>
+          <AppShell initialLang={lang}>{children}</AppShell>
+        </ClusterProvider>
         <RumProvider />
         <ServiceWorker />
       </body>

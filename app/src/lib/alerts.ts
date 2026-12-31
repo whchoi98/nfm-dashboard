@@ -22,6 +22,8 @@ export interface AlertEvent {
   title: string;
   /** The monitor or entity the event is about; a collection cycle has none. */
   label?: string;
+  /** The EKS cluster of a degraded monitor. */
+  cluster?: string;
   /** What was measured: the page renders t(measured.key, measured.params). */
   measured?: { key: string; params: Record<string, string | number> };
   /** ISO timestamp: the cycle's own ts for collection events, `now` otherwise. */
@@ -31,7 +33,7 @@ export interface AlertEvent {
 
 export interface AlertsInput {
   /** Latest CW HealthIndicator per monitor: degraded ⇔ latest value > 0. */
-  nhiByMonitor: { monitor: string; degraded: boolean }[];
+  nhiByMonitor: { monitor: string; degraded: boolean; cluster?: string }[];
   /** reliabilityLens(...).breaches — already threshold-filtered. */
   breaches: (Counts & { label: string; retransRate: number; timeoutRate: number })[];
   /** Collector cycles (CollectionStatus.stats flattened). */
@@ -68,6 +70,7 @@ export function deriveEvents(input: AlertsInput): AlertEvent[] {
       kind: 'nhi',
       title: 'alerts.event.nhi',
       label: m.monitor,
+      ...(m.cluster ? { cluster: m.cluster } : {}),
       ts: now,
       href: `/monitors/${encodeURIComponent(m.monitor)}`,
     });

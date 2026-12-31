@@ -2,6 +2,7 @@
 // The real hooks run; only fetch and the router are replaced.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { AttentionItem, AttentionSignal } from '@/lib/analytics/attention';
 import { formatDateTime } from '@/lib/format';
@@ -98,8 +99,8 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-const renderHome = async () => {
-  const result = render(<LanguageProvider><HomePage /></LanguageProvider>);
+const renderHome = async (clusters: string[] = []) => {
+  const result = render(<LanguageProvider><ClusterProvider clusters={clusters}><HomePage /></ClusterProvider></LanguageProvider>);
   await act(async () => {});
   return result;
 };
@@ -633,5 +634,89 @@ describe('independent failures and first collection', () => {
     await waitFor(() => expect(screen.getByText(hint)).toBeTruthy());
     expect(within(card()).getByText('수집 중')).toBeTruthy();
     expect(card().textContent).not.toContain('수집이 지연되어');
+  });
+});
+
+describe('one of several clusters', () => {
+  const TWO = ['blue', 'green'];
+  const blue = item('shop/cart@blue', { clusters: ['blue'] });
+  const green = item('pay/api@green', { clusters: ['green'] });
+  const both = (over: object = {}) => ({ ...attention([blue, green]), notCompared: [], observedIn: TWO, ...over });
+  const choose = (label: string, value: string) =>
+    act(async () => { fireEvent.change(screen.getByLabelText(label), { target: { value } }); });
+
+  beforeEach(() => { replies['/api/attention'] = both(); });
+
+  it('is asked for by every request that can follow it', async () => {
+    at('/?view=infra&cluster=blue');
+    await renderHome(TWO);
+    expect(requested('/api/kpis')).toEqual(['/api/kpis?buckets=12&cluster=blue']);
+    expect(requested('/api/home')).toEqual(['/api/home?view=infra&buckets=12&cluster=blue']);
+    expect(requested('/api/analytics/scorecard')).toEqual(['/api/analytics/scorecard?buckets=12&cluster=blue']);
+    // The list is made for all clusters, so that its items are the incidents.
+    expect(requested('/api/attention').every((u) => !u.includes('cluster'))).toBe(true);
+    expect(within(screen.getByTestId('kpi-row')).getByText('CloudWatch, blue 클러스터 기준')).toBeTruthy();
+    expect(within(screen.getByTestId('widget-overview-traffic')).getByText('CloudWatch, blue 클러스터 기준')).toBeTruthy();
+    expect(within(screen.getByTestId('summary-card-monitors')).getByText('blue 클러스터, 최근 1시간')).toBeTruthy();
+  });
+
+  it('says of a KPI that it does not follow the namespace, but the cluster', async () => {
+    at('/?cluster=blue&namespace=shop');
+    await renderHome(TWO);
+    expect(within(tile('kpi-dataTransferred')).getByText('클러스터 전체 기준')).toBeTruthy();
+    expect(screen.queryByText('전체 기준')).toBeNull();
+  });
+
+  it('shows its items under their plain names and counts the others', async () => {
+    await renderHome(TWO);
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('pay/api@green'), expect.stringContaining('shop/cart@blue')]);
+    await choose('클러스터', 'blue');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain('shop/cart');
+    expect(card().textContent).not.toContain('@');
+    expect(card().textContent).toContain('필터 때문에 표시하지 않은 항목 1건');
+    await act(async () => fireEvent.click(button(card(), '클러스터 필터 해제')));
+    expect(rows()).toHaveLength(2);
+    expect(new URLSearchParams(window.location.search).get('cluster')).toBe('all');
+  });
+
+  it('clears both filters when both are set', async () => {
+    at('/?cluster=blue&namespace=pay');
+    await renderHome(TWO);
+    expect(rows()).toHaveLength(0);
+    await act(async () => fireEvent.click(button(card(), '네임스페이스와 클러스터 필터 해제')));
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('never calls a cluster without data clear', async () => {
+    replies['/api/attention'] = { ...attention([]), notCompared: [], observedIn: ['blue'] };
+    at('/?cluster=green');
+    await renderHome(TWO);
+    expect(card().textContent).toContain('최근 1시간에 이 클러스터의 자료가 없어 확인하지 못했습니다');
+    expect(card().textContent).not.toContain('확인할 항목이 없습니다');
+    await choose('클러스터', 'all');
+    expect(card().textContent).toContain('최근 1시간에 자료가 없어 확인하지 못한 클러스터: green');
+    expect(card().textContent).not.toContain('확인할 항목이 없습니다');
+    await choose('클러스터', 'blue');
+    expect(card().textContent).toContain('확인할 항목이 없습니다');
+  });
+
+  it('names the clusters whose changes were not looked for', async () => {
+    replies['/api/attention'] = both({ notCompared: ['green'] });
+    await renderHome(TWO);
+    expect(card().textContent).toContain('최근 2시간의 데이터가 부족해 증감을 비교하지 않은 클러스터: green');
+    await choose('클러스터', 'green');
+    expect(card().textContent).toContain('최근 2시간의 데이터가 부족해 증감은 비교하지 않았습니다');
+    await choose('클러스터', 'blue');
+    expect(card().textContent).not.toContain('비교하지 않');
+  });
+
+  it('keeps a cluster that is not configured any more, says so and leads out of it', async () => {
+    at('/?cluster=old');
+    await renderHome(['blue']);
+    expect(screen.getByLabelText<HTMLSelectElement>('클러스터').selectedOptions[0].textContent).toBe('old (수집 설정에 없음)');
+    expect(card().textContent).toContain('최근 1시간에 이 클러스터의 자료가 없어 확인하지 못했습니다');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '필터 초기화' })));
+    expect(screen.queryByLabelText('클러스터')).toBeNull();
   });
 });

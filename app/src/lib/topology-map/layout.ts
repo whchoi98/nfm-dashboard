@@ -7,7 +7,10 @@ export interface Rect { x: number; y: number; w: number; h: number }
 export interface PlacedBox extends Rect {
   kind: MapCard['box']['kind'];
   name: string | null;
+  /** Named only when the map shows several clusters. */
   cluster: string | null;
+  /** The part above the first card: one line, or two with the cluster. */
+  titleH: number;
 }
 
 export const CARD_W = 132;
@@ -17,6 +20,8 @@ export const CARD_H = 52;
 const PAD = 8;
 /** The title of a box, above its first card. */
 export const TITLE_H = 22;
+/** What a second line with the name of the cluster adds. */
+export const CLUSTER_H = 14;
 const ROW_GAP = 8;
 const BOX_GAP = 10;
 const BOX_W = CARD_W + 2 * PAD;
@@ -58,16 +63,22 @@ const namespaceRank = (name: string | null) => (name === null ? 2 : name.startsW
 const OUTSIDE_ORDER = ['out:AMAZON_S3', 'out:AMAZON_DYNAMODB', 'out:vpc:', 'out:INTER_REGION', 'out:ip', 'out:unclassified'];
 const outsideRank = (id: string) => OUTSIDE_ORDER.findIndex((start) => id.startsWith(start));
 
-const boxSize = (cards: number, columns: number, width: number) => {
+/** Whether the workloads of a map belong to several clusters, so that a name alone is not enough. */
+export function hasSeveralClusters(cards: Iterable<Pick<MapCard, 'box'>>): boolean {
+  const clusters = new Set<string>();
+  for (const { box } of cards) if (box.kind === 'namespace' && box.cluster) clusters.add(box.cluster);
+  return clusters.size > 1;
+}
+
+const boxSize = (cards: number, columns: number, width: number, titleH: number) => {
   const rows = Math.ceil(cards / columns);
-  return { w: width, h: TITLE_H + rows * CARD_H + (rows - 1) * ROW_GAP + PAD };
+  return { w: width, h: titleH + rows * CARD_H + (rows - 1) * ROW_GAP + PAD };
 };
 
 export function layoutMap(cards: Card[]): {
   cards: Map<string, Rect>; boxes: PlacedBox[]; width: number; height: number;
 } {
-  const clusters = new Set(cards.filter((c) => c.box.kind === 'namespace' && c.box.cluster).map((c) => c.box.cluster));
-  const split = clusters.size > 1;
+  const split = hasSeveralClusters(cards);
 
   const groups = new Map<string, Group>();
   for (const card of cards) {
@@ -91,12 +102,13 @@ export function layoutMap(cards: Card[]): {
   const place = (g: Group, x: number, y: number, w: number): PlacedBox => {
     // The outside and node areas stay one card wide, else the map would not fit beside the panel.
     const columns = g.kind === 'namespace' && g.cards.length > ONE_COLUMN_MAX ? 2 : 1;
-    const box = { kind: g.kind, name: g.name, cluster: g.cluster, x, y, ...boxSize(g.cards.length, columns, w) };
+    const titleH = TITLE_H + (g.cluster ? CLUSTER_H : 0);
+    const box = { kind: g.kind, name: g.name, cluster: g.cluster, titleH, x, y, ...boxSize(g.cards.length, columns, w, titleH) };
     const gap = columns === 2 ? w - 2 * PAD - 2 * CARD_W : 0;
     g.cards.forEach((card, i) => {
       placed.set(card.id, {
         x: x + PAD + (i % columns) * (CARD_W + gap),
-        y: y + TITLE_H + Math.floor(i / columns) * (CARD_H + ROW_GAP),
+        y: y + titleH + Math.floor(i / columns) * (CARD_H + ROW_GAP),
         w: CARD_W,
         h: CARD_H,
       });

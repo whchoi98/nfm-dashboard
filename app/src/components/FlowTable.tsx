@@ -5,6 +5,7 @@ import { ArrowDown, ArrowRight, Download, X } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { EndpointInfo, FlowEdge } from '@/lib/types';
 import { CATEGORY_COLORS, type DestCategory } from '@/lib/chart-tokens';
+import { withCluster } from '@/lib/cluster-name';
 import { componentName, componentTypeText } from '@/lib/component-name';
 import { formatDateTime, formatMetricValue } from '@/lib/format';
 import { downloadText, toCsv } from '@/lib/csv';
@@ -12,9 +13,10 @@ import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import { SortableHeader } from '@/components/SortableHeader';
 
 export function endpointLabel(e: EndpointInfo): string {
-  if (e.podName) return e.podNamespace ? `${e.podNamespace}/${e.podName}` : e.podName;
+  if (e.podName) return withCluster(e.podNamespace ? `${e.podNamespace}/${e.podName}` : e.podName, e.cluster);
   // The collector stores a missing name as an empty text.
-  return e.serviceName || e.instanceId || e.ip || '—';
+  if (e.serviceName) return withCluster(e.serviceName, e.cluster);
+  return e.instanceId || e.ip || '—';
 }
 
 // Sort on the RAW field (e.g. `f.value`, `f.targetPort`), never the formatted
@@ -58,6 +60,7 @@ function EndpointDetail({ title, e }: { title: string; e: EndpointInfo }) {
     <div className="ui-hairline rounded-card p-4">
       <p className="mb-2 text-xs font-semibold text-muted">{title}</p>
       <div className="flex flex-col gap-1.5">
+        <Field label={t('filter.cluster')} value={e.cluster} />
         <Field label={t('field.pod')} value={e.podName} />
         <Field label={t('field.namespace')} value={e.podNamespace} />
         <Field label={t('field.service')} value={e.serviceName} />

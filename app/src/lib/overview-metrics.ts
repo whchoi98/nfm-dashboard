@@ -257,6 +257,13 @@ export function dnsFleetFailRate(dns: DnsAggregate | null): number | null {
   return fails / total;
 }
 
+/**
+ * Whether the DNS figures hold the queries of a cluster: not every cluster has a query log. An older
+ * collector does not say which ones do.
+ */
+export const dnsCovers = (dns: DnsAggregate, cluster: string): boolean =>
+  cluster === 'all' || !dns.clusters || dns.clusters.includes(cluster);
+
 export interface DnsFailureRow {
   key: string;
   label: string;

@@ -7,11 +7,12 @@ import Widget from '@/components/analytics/Widget';
 import type { StatStatus } from '@/components/charts/StatDelta';
 import AzHeatmap from '@/components/charts/ztd/AzHeatmap';
 import type { RankRow } from '@/lib/analytics/entity-ranking';
-import type { AnalyticsFilters } from '@/lib/analytics/filters';
+import { clusterQuery, type AnalyticsFilters } from '@/lib/analytics/filters';
 import type { ScorecardResult } from '@/lib/analytics/scorecard';
 import { formatBytes, formatUsd } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
+import { lastHourBasis } from './basis';
 import { networkWithFilters, pathsHref, searchHref } from './links';
 import RankCard, { useExcludedNote } from './RankCard';
 import SummaryCard from './SummaryCard';
@@ -43,7 +44,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
   const usd = (n: number) => formatUsd(n, t);
   const router = useRouter();
   const excluded = useExcludedNote();
-  const scorecard = usePolling<ScorecardResult>('/api/analytics/scorecard?buckets=12');
+  const scorecard = usePolling<ScorecardResult>(`/api/analytics/scorecard?buckets=12${clusterQuery(filters.cluster)}`);
   const pending = error ? '—' : '…';
   const health = scorecard.data
     ? monitorHealth(scorecard.data.monitors)
@@ -83,7 +84,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
           value={health.value}
           status={health.status}
           sub={health.unknown > 0 ? t('home.monitors.unknown', { n: health.unknown }) : undefined}
-          basis={t('home.basis.fleetHour')}
+          basis={lastHourBasis(t, filters.cluster)}
           error={scorecard.error !== null}
         />
       </div>

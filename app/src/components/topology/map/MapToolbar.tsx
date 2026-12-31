@@ -1,7 +1,8 @@
 'use client';
-// What the map shows: period, namespace and metric, the search, and the three view buttons.
+// What the map shows: period, cluster, namespace and metric, the search, and the three view buttons.
 import { useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
+import ClusterSelect from '@/components/analytics/ClusterSelect';
 import { ResetFiltersButton } from '@/components/analytics/FilterBar';
 import { NumberInput, Select } from '@/components/ui/Controls';
 import { TIME_RANGES, type AnalyticsFilters, type TimeRange } from '@/lib/analytics/filters';
@@ -66,6 +67,7 @@ export default function MapToolbar({
           onChange={(v) => setFilter('range', v as TimeRange)}
           options={TIME_RANGES.map((r) => ({ value: r, label: t(`filter.range.${r}`) }))}
         />
+        <ClusterSelect value={filters.cluster} onChange={(v) => setFilter('cluster', v)} />
         <Select
           label={t('filter.namespace')}
           value={filters.namespace}

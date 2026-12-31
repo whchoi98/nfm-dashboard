@@ -71,7 +71,7 @@ function CostExplorerPageInner() {
         filters={filters}
         setFilter={setFilter}
         namespaces={namespaces}
-        hide={['cluster', 'metric']}
+        hide={['metric']}
         onReset={resetFilters}
         isDefault={isDefault}
       />
