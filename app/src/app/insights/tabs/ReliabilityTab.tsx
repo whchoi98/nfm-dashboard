@@ -1,19 +1,24 @@
 'use client';
 // Reliability tab (Task 4a): summary tiles, retransmission hotspot toplist,
-// breach table, NHI timeseries + per-monitor swimlanes and the RTT×retrans
+// breach table, NHI (state and timeseries) + per-monitor swimlanes and the RTT×retrans
 // scatter. The NHI timeseries both PRODUCES the shared HoverSync activeT
 // (hover → setActiveT) and reads it back for the header badge/crosshair.
 import { useMemo } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { lensQuery } from '@/lib/analytics/filters';
-import type { ReliabilityLensResult, ReliabilityRow } from '@/lib/analytics/reliability';
-import { STATUS } from '@/lib/chart-tokens';
+import {
+  DEFAULT_RETRANS_RATE,
+  DEFAULT_TIMEOUT_RATE,
+  type ReliabilityLensResult,
+  type ReliabilityRow,
+} from '@/lib/analytics/reliability';
 import { clockTime, entityLabel, formatBytes, formatCount, formatMicros, formatNumber, formatRate } from '@/lib/format';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import { useHoverSync } from '@/components/analytics/HoverSync';
+import StatusBadge from '@/components/cards/StatusBadge';
 import StatDelta from '@/components/charts/StatDelta';
 import TimeSeries from '@/components/charts/TimeSeries';
 import Swimlane from '@/components/charts/Swimlane';
@@ -28,6 +33,8 @@ const BREACH_COLUMNS: SortColumn<ReliabilityRow>[] = [
   { key: 'timeoutRate', type: 'number', accessor: (r) => r.timeoutRate },
   { key: 'bytes', type: 'number', accessor: (r) => r.bytes },
 ];
+
+const numCls = 'whitespace-nowrap py-1.5 pl-3 text-right tabular-nums';
 
 export default function ReliabilityTab({ filters }: TabProps) {
   const { t } = useLanguage();
@@ -66,9 +73,6 @@ export default function ReliabilityTab({ filters }: TabProps) {
   );
 
   const nhiPoints = data?.nhi.points ?? [];
-  const nhiLast = nhiPoints.length > 0 ? nhiPoints[nhiPoints.length - 1] : undefined;
-  // nhiTimeline normalizes HealthIndicator to 0 = healthy / 1 = degraded.
-  const nhiHealthy = nhiLast ? nhiLast.v === 0 : undefined;
 
   const scatterPoints = useMemo(
     () =>
@@ -81,8 +85,8 @@ export default function ReliabilityTab({ filters }: TabProps) {
     [data, t],
   );
 
-  // Pearson r badge over the scatter's points (null = <2 points or zero variance).
-  // Dual-encoded: numeric r + qualitative word, with a token-hued dot (never color-alone).
+  // Pearson r over the scatter's points (null = <2 points or zero variance): the
+  // number and a word. A correlation is no status, so it has no status color.
   const corr = data?.correlation;
   const corrStrengthKey =
     corr?.r == null
@@ -100,27 +104,13 @@ export default function ReliabilityTab({ filters }: TabProps) {
     >
       <Widget title={t('insights.reliability.summary')} testId="widget-reliability-summary">
         <LensState loading={firstLoad} error={error}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <StatDelta
-              label={t('insights.reliability.breaches')}
-              value={breaches.length}
-              status={breaches.length > 0 ? 'danger' : 'ok'}
-              testId="stat-reliability-breaches"
-            />
-            <StatDelta
-              label={t('kpi.nhi')}
-              value={
-                nhiHealthy === undefined
-                  ? t('status.unknown')
-                  : nhiHealthy
-                    ? t('status.healthy')
-                    : t('status.degraded')
-              }
-              status={nhiHealthy === undefined ? undefined : nhiHealthy ? 'ok' : 'danger'}
-              spark={nhiPoints.map((p) => p.v)}
-              testId="stat-reliability-nhi"
-            />
-          </div>
+          <StatDelta
+            label={t('insights.reliability.breaches')}
+            value={breaches.length}
+            status={breaches.length > 0 ? 'danger' : 'ok'}
+            note={t('home.basis.breach', { retrans: DEFAULT_RETRANS_RATE, timeout: DEFAULT_TIMEOUT_RATE })}
+            testId="stat-reliability-breaches"
+          />
         </LensState>
       </Widget>
 
@@ -130,6 +120,7 @@ export default function ReliabilityTab({ filters }: TabProps) {
             rows={hotspotRows}
             valueFormatter={formatRate}
             testId="toplist-reliability-hotspots"
+            subFit="whole"
             sortable
             valueHeader={t('insights.reliability.colRetransRate')}
           />
@@ -145,24 +136,25 @@ export default function ReliabilityTab({ filters }: TabProps) {
         >
           {/* Capped height: dozens of breach rows must not stretch the bento row. */}
           <div className="max-h-96 overflow-auto">
-            <table className="w-full text-xs">
+            <table className="ui-table-dense w-full">
               <thead>
                 <tr className="text-left">
-                  <SortableHeader label={t('insights.reliability.colEntity')} columnKey="label" sort={breachSort} onSort={onBreachSort} className="pr-2" />
-                  <SortableHeader label={t('insights.reliability.colRetransRate')} columnKey="retransRate" sort={breachSort} onSort={onBreachSort} className="pr-2" />
-                  <SortableHeader label={t('insights.reliability.colTimeoutRate')} columnKey="timeoutRate" sort={breachSort} onSort={onBreachSort} className="pr-2" />
-                  <SortableHeader label={t('insights.reliability.colBytes')} columnKey="bytes" sort={breachSort} onSort={onBreachSort} />
+                  <SortableHeader label={t('insights.reliability.colEntity')} columnKey="label" sort={breachSort} onSort={onBreachSort} />
+                  <SortableHeader label={t('insights.reliability.colRetransRate')} columnKey="retransRate" sort={breachSort} onSort={onBreachSort} align="right" className="pl-3" />
+                  <SortableHeader label={t('insights.reliability.colTimeoutRate')} columnKey="timeoutRate" sort={breachSort} onSort={onBreachSort} align="right" className="pl-3" />
+                  <SortableHeader label={t('insights.reliability.colBytes')} columnKey="bytes" sort={breachSort} onSort={onBreachSort} align="right" className="pl-3" />
                 </tr>
               </thead>
               <tbody>
                 {sortedBreaches.map((r) => (
-                  <tr key={r.key} className="border-t border-black/5 dark:border-white/10">
-                    <td className="max-w-48 truncate py-1.5 pr-2 font-medium" title={r.label}>
-                      {entityLabel(r.label, t)}
+                  <tr key={r.key}>
+                    {/* max-w-0 gives the name the remaining width; two lines, so that an IP stays readable on a phone. */}
+                    <td className="w-full max-w-0 py-1.5 font-medium" title={entityLabel(r.label, t)}>
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]">{entityLabel(r.label, t)}</span>
                     </td>
-                    <td className="py-1.5 pr-2 tabular-nums">{formatNumber(r.retransRate)}</td>
-                    <td className="py-1.5 pr-2 tabular-nums">{formatNumber(r.timeoutRate)}</td>
-                    <td className="py-1.5 tabular-nums">{formatBytes(r.bytes)}</td>
+                    <td className={numCls}>{formatNumber(r.retransRate)}</td>
+                    <td className={numCls}>{formatNumber(r.timeoutRate)}</td>
+                    <td className={numCls}>{formatBytes(r.bytes)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -176,11 +168,11 @@ export default function ReliabilityTab({ filters }: TabProps) {
         testId="widget-reliability-nhi"
         className="md:col-span-2"
         actions={
-          activeT ? (
-            <span className="text-[11px] tabular-nums text-ink/50 dark:text-white/50">
-              {clockTime(activeT)}
-            </span>
-          ) : undefined
+          <span className="flex items-center gap-3">
+            {activeT ? <span className="text-xs tabular-nums text-muted">{clockTime(activeT)}</span> : null}
+            {/* The latest state. Before the first answer it is not unknown, only not read. */}
+            {data ? <StatusBadge value={nhiPoints.at(-1)?.v ?? null} testId="stat-reliability-nhi" /> : null}
+          </span>
         }
       >
         <LensState loading={firstLoad} error={error}>
@@ -203,25 +195,16 @@ export default function ReliabilityTab({ filters }: TabProps) {
       <Widget
         title={t('insights.reliability.scatter')}
         testId="widget-reliability-scatter"
+        wrap
         actions={
           corr ? (
             <span
               data-testid="reliability-correlation"
-              className="flex items-center gap-1.5 text-[11px] tabular-nums text-ink/50 dark:text-white/50"
+              className="text-xs tabular-nums text-muted"
             >
-              {corr.r === null || corrStrengthKey === null ? (
-                t('insights.reliability.correlationNA')
-              ) : (
-                <>
-                  <span
-                    className="inline-block h-2 w-2 rounded-full"
-                    style={{ backgroundColor: Math.abs(corr.r) >= 0.7 ? STATUS.warn : STATUS.ok }}
-                    aria-hidden
-                  />
-                  {t('insights.reliability.correlation', { r: corr.r.toFixed(2) })},{' '}
-                  {t(corrStrengthKey)}
-                </>
-              )}
+              {corr.r === null || corrStrengthKey === null
+                ? t('insights.reliability.correlationNA')
+                : `${t('insights.reliability.correlation', { r: corr.r.toFixed(2) })}, ${t(corrStrengthKey)}`}
             </span>
           ) : undefined
         }

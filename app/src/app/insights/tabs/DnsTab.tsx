@@ -15,9 +15,10 @@ import {
 } from '@/lib/analytics/dns-insights';
 import type { DnsAggregate, DnsSourceStat } from '@/lib/types';
 import { formatCount } from '@/lib/format';
-import { STATUS } from '@/lib/chart-tokens';
+import { Card } from '@/components/ui/Controls';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
+import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 import StatDelta from '@/components/charts/StatDelta';
 import Gauge from '@/components/charts/Gauge';
 import Sankey from '@/components/charts/Sankey';
@@ -28,13 +29,16 @@ const formatMs = (v: number) => `${v.toFixed(1)} ms`;
 /** failRate is a 0–1 fraction (collector/src/dns.ts). */
 const formatPct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
+const headCls = 'py-1.5 text-xs font-semibold text-muted';
+const numCls = 'whitespace-nowrap py-1.5 pl-3 text-right tabular-nums';
+
 /**
  * CoreDNS vs Route53 Resolver comparison panel (Task 4). Route53 Resolver
  * query logs carry NO per-query latency, so in production
  * `bySource.resolver.latencySampleCount` is always 0 and its
  * latencyP50/P95 are meaningless zeros — we must never render "0.0 ms" for
- * that case (would present fabricated data). Instead the latency cells fall
- * back to a `noLatency` placeholder whenever `latencySampleCount === 0`,
+ * that case (would present fabricated data). Instead one `noLatency` cell
+ * stands for both latencies whenever `latencySampleCount === 0`,
  * source-by-source (so coredns keeps rendering real numbers even if resolver
  * has none). The fail-rate column is always real for both sources and
  * always renders.
@@ -46,7 +50,7 @@ export function ResolverCompare({ bySource }: { bySource: DnsAggregate['bySource
     return (
       <p
         data-testid="dns-resolver-compare-empty"
-        className="flex min-h-24 items-center justify-center px-4 text-center text-sm text-ink/60 dark:text-white/60"
+        className="flex min-h-24 items-center justify-center px-4 text-center text-sm text-muted"
       >
         {t('dns.resolverCompare.awaiting')}
       </p>
@@ -58,57 +62,40 @@ export function ResolverCompare({ bySource }: { bySource: DnsAggregate['bySource
     { key: 'resolver', stat: bySource.resolver },
   ];
 
-  const latencyCell = (stat: DnsSourceStat, value: number) =>
-    stat.latencySampleCount === 0 ? (
-      <span className="text-ink/40 dark:text-white/40">{t('dns.resolverCompare.noLatency')}</span>
-    ) : (
-      <span className="font-semibold tabular-nums text-ink dark:text-white">{formatMs(value)}</span>
-    );
-
   return (
     <div data-testid="dns-resolver-compare">
-      <table className="w-full text-xs">
+      <table className="ui-table-dense w-full">
         <thead>
-          <tr className="text-left text-[11px] uppercase tracking-wide text-ink/50 dark:text-white/50">
-            <th className="py-1 pr-2 font-semibold">{t('common.name')}</th>
-            <th className="py-1 pr-2 text-right font-semibold">{t('dns.resolverCompare.p50')}</th>
-            <th className="py-1 pr-2 text-right font-semibold">{t('dns.resolverCompare.p95')}</th>
-            <th className="py-1 text-right font-semibold">{t('dns.resolverCompare.failRate')}</th>
+          <tr>
+            <th className={`${headCls} text-left`}>{t('common.name')}</th>
+            <th className={`${headCls} pl-3 text-right`}>{t('dns.resolverCompare.p50')}</th>
+            <th className={`${headCls} pl-3 text-right`}>{t('dns.resolverCompare.p95')}</th>
+            <th className={`${headCls} pl-3 text-right`}>{t('dns.resolverCompare.failRate')}</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ key, stat }) => {
-            // Dual-encode fail-rate severity: STATUS color dot + sr-only text
-            // label, alongside the always-visible percent (never color alone).
-            const status: keyof typeof STATUS = stat.failRate > 0 ? 'warn' : 'ok';
-            return (
-              <tr key={key} className="border-t border-black/5 dark:border-white/10">
-                <td className="py-1.5 pr-2 font-medium text-ink dark:text-white">
-                  {t(`dns.source.${key}`)}
-                </td>
-                <td className="py-1.5 pr-2 text-right">{latencyCell(stat, stat.latencyP50)}</td>
-                <td className="py-1.5 pr-2 text-right">{latencyCell(stat, stat.latencyP95)}</td>
-                <td className="py-1.5 text-right">
-                  <span className="inline-flex items-center justify-end gap-1.5">
-                    <span
-                      aria-hidden
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: STATUS[status] }}
-                    />
-                    <span className="sr-only">{t(`toplist.status.${status}`)}</span>
-                    <span className="font-semibold tabular-nums text-ink dark:text-white">
-                      {formatPct(stat.failRate)}
-                    </span>
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
+          {rows.map(({ key, stat }) => (
+            <tr key={key}>
+              <td className="py-1.5 font-medium">{t(`dns.source.${key}`)}</td>
+              {stat.latencySampleCount === 0 ? (
+                <td colSpan={2} className="py-1.5 pl-3 text-right text-muted">{t('dns.resolverCompare.noLatency')}</td>
+              ) : (
+                <>
+                  <td className={numCls}>{formatMs(stat.latencyP50)}</td>
+                  <td className={numCls}>{formatMs(stat.latencyP95)}</td>
+                </>
+              )}
+              <td className={numCls}>
+                <span className="inline-flex items-center gap-2">
+                  {stat.failRate > 0 ? <StatusMark status="warn" label={t(STATUS_WORD.warn)} /> : null}
+                  {formatPct(stat.failRate)}
+                </span>
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
-      <p className="mt-2 text-[11px] text-ink/50 dark:text-white/50">
-        {t('dns.resolverCompare.note')}
-      </p>
+      <p className="mt-2 break-keep text-xs text-muted">{t('dns.resolverCompare.note')}</p>
     </div>
   );
 }
@@ -158,7 +145,7 @@ export default function DnsTab() {
         .map((r) => ({
           label: r.label,
           value: r.failRate,
-          sub: `${formatCount(r.nxdomain)} NXDOMAIN / ${formatCount(r.servfail)} SERVFAIL`,
+          sub: `NXDOMAIN ${formatCount(r.nxdomain)}, SERVFAIL ${formatCount(r.servfail)}`,
           status: r.failRate > 0 ? ('warn' as const) : ('ok' as const),
         })),
     [data],
@@ -186,7 +173,10 @@ export default function DnsTab() {
         // rcode names are DNS protocol constants — not translated on purpose.
         { label: 'NXDOMAIN', value: rcode.nxdomain, status: 'warn' as const },
         { label: 'SERVFAIL', value: rcode.servfail, status: 'danger' as const },
-      ].sort((a, b) => b.value - a.value),
+      ]
+        // A failure that did not occur is no problem to mark.
+        .map((r) => (r.value > 0 ? r : { ...r, status: undefined }))
+        .sort((a, b) => b.value - a.value),
     [rcode],
   );
 
@@ -195,9 +185,9 @@ export default function DnsTab() {
     [data],
   );
 
-  // First load (aggregate not fetched yet): a pulsing skeleton approximating
-  // the real widget grid, so `widget-dns-disabled` renders ONLY once the
-  // aggregate is loaded and enabled===false — never as a flash while loading.
+  // First load (aggregate not fetched yet): the first cards of the grid with the
+  // common skeleton, so `widget-dns-disabled` renders ONLY once the aggregate is
+  // loaded and enabled===false, never as a flash while loading.
   // A first-load error falls through to the guidance card (LensState shows it).
   if (!data && !error) {
     return (
@@ -206,16 +196,11 @@ export default function DnsTab() {
         className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
         aria-busy="true"
       >
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="animate-pulse rounded-card bg-surface p-5 dark:bg-white/5">
-            <div className="mb-4 h-4 w-32 rounded-card bg-ink/10 dark:bg-white/10" />
-            <div className="h-28 rounded-card bg-ink/5 dark:bg-white/10" />
-          </div>
+        {['latency', 'topDomains', 'queryTypes', 'failures', 'internalExternal', 'nxdomainSources'].map((key) => (
+          <Card key={key} title={t(`insights.dns.${key}`)}>
+            <LensState loading error={null}>{null}</LensState>
+          </Card>
         ))}
-        <div className="animate-pulse rounded-card bg-surface p-5 md:col-span-2 dark:bg-white/5">
-          <div className="mb-4 h-4 w-40 rounded-card bg-ink/10 dark:bg-white/10" />
-          <div className="h-64 rounded-card bg-ink/5 dark:bg-white/10" />
-        </div>
       </div>
     );
   }
@@ -226,7 +211,7 @@ export default function DnsTab() {
       <div className="grid grid-cols-1 gap-4">
         <Widget title={t('insights.dns.title')} testId="widget-dns-disabled">
           <LensState loading={firstLoad} error={error}>
-            <p className="flex min-h-24 items-center justify-center px-4 text-center text-sm text-ink/60 dark:text-white/60">
+            <p className="flex min-h-24 items-center justify-center px-4 text-center text-sm text-muted">
               {t('dns.notEnabled')}
             </p>
           </LensState>
@@ -241,12 +226,12 @@ export default function DnsTab() {
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       <Widget title={t('insights.dns.latency')} testId="widget-dns-latency">
         <LensState loading={firstLoad} error={error} empty={lat.count === 0}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatDelta label={t('insights.latency.p50')} value={formatMs(lat.p50)} testId="stat-dns-p50" />
             <StatDelta label={t('insights.latency.p90')} value={formatMs(lat.p90)} testId="stat-dns-p90" />
             <StatDelta label={t('insights.latency.p95')} value={formatMs(lat.p95)} testId="stat-dns-p95" />
           </div>
-          <p className="mt-2 text-[11px] text-ink/50 dark:text-white/50" data-testid="dns-latency-max">
+          <p className="mt-2 text-xs text-muted" data-testid="dns-latency-max">
             {t('insights.dns.latencyMax', {
               max: formatMs(lat.max),
               count: formatCount(lat.count),
@@ -261,6 +246,7 @@ export default function DnsTab() {
             rows={domainRows}
             valueFormatter={formatCount}
             testId="toplist-dns-domains"
+            subFit="whole"
             sortable
             valueHeader={t('common.count')}
           />
@@ -285,6 +271,7 @@ export default function DnsTab() {
             rows={failureRows}
             valueFormatter={formatPct}
             testId="toplist-dns-failures"
+            subFit="below"
             sortable
             valueHeader={t('insights.dns.failRate')}
           />
@@ -303,7 +290,7 @@ export default function DnsTab() {
             label={t('insights.dns.internalShare')}
             valueFormatter={(v) => `${v.toFixed(1)}%`}
           />
-          <div className="mt-2 flex justify-center gap-6 text-xs text-ink/60 dark:text-white/60">
+          <div className="mt-2 flex justify-center gap-6 text-xs text-muted">
             <span>
               {t('dns.internal')}{' '}
               <span className="font-semibold text-ink tabular-nums dark:text-white">
@@ -326,6 +313,7 @@ export default function DnsTab() {
             rows={nxdomainRows}
             valueFormatter={formatCount}
             testId="toplist-dns-nxdomain"
+            subFit="below"
             sortable
             valueHeader={t('common.count')}
           />
@@ -354,7 +342,7 @@ export default function DnsTab() {
         </LensState>
       </Widget>
 
-      <Widget title={t('dns.resolverCompare.title')} testId="widget-dns-resolver-compare">
+      <Widget title={t('dns.resolverCompare.title')} testId="widget-dns-resolver-compare" wrap>
         <LensState loading={firstLoad} error={error}>
           <ResolverCompare bySource={data.bySource} />
         </LensState>
@@ -372,7 +360,7 @@ export default function DnsTab() {
             height={320}
           />
           {resolution?.truncated ? (
-            <p className="mt-2 text-[11px] text-ink/50 dark:text-white/50">
+            <p className="mt-2 text-xs text-muted">
               {t('insights.capFlows', { n: SANKEY_MAX_LINKS })}
             </p>
           ) : null}

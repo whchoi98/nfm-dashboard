@@ -30,16 +30,6 @@ export default function CostTab({ filters }: TabProps) {
   );
   const firstLoad = loading && !data;
 
-  // Sparkline for the stat tile: total estimated USD per bucket (sum of the
-  // lens' per-category series).
-  const spark = useMemo(() => {
-    const byT = new Map<string, number>();
-    for (const s of data?.series ?? []) {
-      for (const p of s.points) byT.set(p.t, (byT.get(p.t) ?? 0) + p.v);
-    }
-    return [...byT.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v);
-  }, [data]);
-
   const treemapData: TreemapDatum[] = useMemo(
     () =>
       CATEGORY_ORDER.map((c) => ({
@@ -78,7 +68,6 @@ export default function CostTab({ filters }: TabProps) {
             label={t('insights.cost.estimate')}
             value={usd(totalUsd)}
             status={status}
-            spark={spark}
             testId="stat-cost-total"
           />
         </LensState>
@@ -96,6 +85,7 @@ export default function CostTab({ filters }: TabProps) {
             rows={topRows}
             valueFormatter={usd}
             testId="toplist-cost-top"
+            subFit="below"
             sortable
             valueHeader={t('common.usd')}
           />

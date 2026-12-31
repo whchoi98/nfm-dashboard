@@ -28,7 +28,7 @@ const EMPTY_TREE: IcicleNode = { name: '', value: 0, children: [] };
 
 /** Footnote under a capped chart so the top-N truncation is not silent. */
 function CapNote({ text }: { text: string }) {
-  return <p className="mt-2 text-[11px] text-ink/50 dark:text-white/50">{text}</p>;
+  return <p className="mt-2 text-xs text-muted">{text}</p>;
 }
 
 export default function DependenciesTab({ filters }: TabProps) {
@@ -105,6 +105,7 @@ export default function DependenciesTab({ filters }: TabProps) {
             rows={portRows}
             valueFormatter={formatBytes}
             testId="toplist-deps-ports"
+            subFit="whole"
             sortable
             labelHeader={t('paths.port')}
             valueHeader={t('metric.DATA_TRANSFERRED')}
@@ -141,7 +142,7 @@ export default function DependenciesTab({ filters }: TabProps) {
           error={error}
           empty={!!data && (data.concentration?.n ?? 0) === 0}
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatDelta
               label={t('insights.dependencies.entropy')}
               value={(data?.concentration?.entropy ?? 0).toFixed(2)}
@@ -154,8 +155,7 @@ export default function DependenciesTab({ filters }: TabProps) {
             />
             <StatDelta
               label={t('insights.dependencies.topShare')}
-              value={((data?.concentration?.topShare ?? 0) * 100).toFixed(1)}
-              unit="%"
+              value={`${((data?.concentration?.topShare ?? 0) * 100).toFixed(1)}%`}
               testId="stat-dependencies-top-share"
             />
           </div>

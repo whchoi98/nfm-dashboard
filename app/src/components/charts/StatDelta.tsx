@@ -76,13 +76,13 @@ export default function StatDelta({
         </p>
         {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
       </div>
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+      <div className="@container mt-2 flex flex-wrap items-end justify-between gap-3">
         {/* At the top, so that a taller trend line or neighbor does not push the number down. */}
         <div className="self-start">
-          {/* A long value ("15,552.6/GB") is smaller on a phone, so it stays on one line of half a screen. */}
+          {/* A long value ("15,552.6/GB", "less than $0.01") is smaller in a narrow tile, so it stays on one line; the line height is the same. */}
           <p
-            className={`font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] [word-break:keep-all] ${
-              text.length > 8 ? 'text-xl sm:text-2xl' : 'text-2xl'
+            className={`leading-8 font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] [word-break:keep-all] ${
+              text.length > 8 ? 'text-xl @min-[11rem]:text-2xl' : 'text-2xl'
             }`}
           >
             {text}

@@ -3,7 +3,7 @@
 // entity — which entities' traffic / retransmissions / timeouts changed most
 // vs the prior window (incident triage). One Toplist per metric, rows arrive
 // from the lens pre-ranked by absolute change; the delta chip lives in `sub`
-// (▲/▼ + signed % or "new" when there is no prior baseline). A fourth
+// (% up or down, or "new" when there is no prior baseline). A fourth
 // "went silent" widget (Phase 11 Task 7) lists entities that dropped to zero
 // this window — a crashed / scaled-to-zero incident signal.
 import { useMemo } from 'react';
@@ -74,7 +74,7 @@ export default function MoversTab({ filters }: TabProps) {
         label: m.label,
         value: m.prior,
         display: (m.metric === 'DATA_TRANSFERRED' ? formatBytes : formatCount)(m.prior),
-        sub: `${t(`metric.${m.metric}`)}, ${t('insights.movers.priorValue')}`,
+        sub: t(`metric.${m.metric}`),
         status: 'danger' as const,
       })),
     [data, t],
@@ -93,20 +93,23 @@ export default function MoversTab({ filters }: TabProps) {
             empty={rowsBySection[i].length === 0}
             emptyLabel={notCompared ?? t('insights.movers.empty')}
           >
-            <p className="mb-2 text-[11px] text-ink/40 dark:text-white/40">
+            <p className="mb-2 text-xs text-muted">
               {t('insights.movers.vsPrior')}
             </p>
             <ChangeDumbbell
               rows={(data?.[field] ?? []).map((m) => ({ label: m.label, prior: m.prior, current: m.current }))}
               format={format}
             />
-            <Toplist
-              rows={rowsBySection[i]}
-              valueFormatter={format}
-              testId={`toplist-movers-${testId}`}
-              sortable
-              valueHeader={t(`metric.${metric}`)}
-            />
+            <div className="mt-3">
+              <Toplist
+                rows={rowsBySection[i]}
+                valueFormatter={format}
+                testId={`toplist-movers-${testId}`}
+                subFit="whole"
+                sortable
+                valueHeader={t(`metric.${metric}`)}
+              />
+            </div>
           </LensState>
         </Widget>
       ))}
@@ -117,13 +120,14 @@ export default function MoversTab({ filters }: TabProps) {
           empty={silentRows.length === 0}
           emptyLabel={notCompared ?? t('insights.movers.silentEmpty')}
         >
-          <p className="mb-2 text-[11px] text-ink/40 dark:text-white/40">
+          <p className="mb-2 text-xs text-muted">
             {t('insights.movers.vsPrior')}
           </p>
           <Toplist
             rows={silentRows}
             valueFormatter={formatCount}
             testId="toplist-movers-silent"
+            subFit="whole"
             sortable
             valueHeader={t('insights.movers.priorValue')}
           />

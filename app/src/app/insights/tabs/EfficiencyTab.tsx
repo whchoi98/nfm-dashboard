@@ -34,9 +34,6 @@ export default function EfficiencyTab({ filters }: TabProps) {
   const billedRatio = data?.billedRatio ?? 0;
   const ratioStatus = billedRatio < WARN_RATIO ? 'ok' : billedRatio < DANGER_RATIO ? 'warn' : 'danger';
 
-  // Sparkline for the run-rate tile: billed USD per bucket from the trend.
-  const spark = useMemo(() => (data?.trend.points ?? []).map((p) => p.v), [data]);
-
   // Toplist contract: rows must arrive pre-sorted desc by value (USD).
   const topRows: ToplistRow[] = useMemo(
     () =>
@@ -78,12 +75,10 @@ export default function EfficiencyTab({ filters }: TabProps) {
 
       <Widget title={t('insights.efficiency.runRate')} testId="widget-efficiency-runrate">
         <LensState loading={firstLoad} error={error}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-2">
             <StatDelta
               label={t('insights.efficiency.monthly')}
               value={usd(data?.monthlyUsdRunRate ?? 0)}
-              status={ratioStatus}
-              spark={spark}
               testId="stat-efficiency-monthly"
             />
             <StatDelta
@@ -101,6 +96,7 @@ export default function EfficiencyTab({ filters }: TabProps) {
             rows={topRows}
             valueFormatter={usd}
             testId="toplist-efficiency-top"
+            subFit="below"
             sortable
             valueHeader={t('common.usd')}
           />

@@ -1,5 +1,5 @@
 'use client';
-// Reliability scorecard tab (Phase 7 Task 2): per-monitor SLO cards (composite
+// Reliability scorecard tab (Phase 7 Task 2): per-monitor SLO rows (composite
 // score + NHI availability + retrans/timeout rates), overall availability gauge,
 // degraded-monitor breach timeline and the worst-services toplist. NHI is often
 // all-healthy/sparse in the lab, so every widget degrades to an empty state.
@@ -7,30 +7,25 @@ import { useMemo } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { lensQuery } from '@/lib/analytics/filters';
-import { scoreStatus, type MonitorScore, type ScorecardResult } from '@/lib/analytics/scorecard';
+import { scoreStatus, type ScorecardResult } from '@/lib/analytics/scorecard';
 import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '@/lib/analytics/reliability';
-import { STATUS } from '@/lib/chart-tokens';
-import { formatBytes, formatCount, formatRate } from '@/lib/format';
+import { formatBytes, formatCount, formatNumber, formatRate } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import { useHoverSync } from '@/components/analytics/HoverSync';
+import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 import Gauge from '@/components/charts/Gauge';
 import TimeSeries from '@/components/charts/TimeSeries';
 import { LensState, type TabProps } from './shared';
 
 
-/** Score status badge, dual-encoded (STATUS dot + text — never color alone). */
-function ScoreBadge({ status }: { status: MonitorScore['status'] }) {
-  const { t } = useLanguage();
+/** One figure of a monitor: what it is, and the number under it. */
+function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-ink dark:bg-white/10 dark:text-white">
-      <span
-        aria-hidden
-        className="h-2 w-2 rounded-full"
-        style={{ backgroundColor: STATUS[status] }}
-      />
-      {t(`toplist.status.${status}`)}
-    </span>
+    <div>
+      <p className="text-muted">{label}</p>
+      <p className="whitespace-nowrap text-lg font-semibold tabular-nums">{value}</p>
+    </div>
   );
 }
 
@@ -104,47 +99,24 @@ export default function ScorecardTab({ filters }: TabProps) {
           empty={monitors.length === 0}
           emptyLabel={t('insights.scorecard.empty')}
         >
-          <ul className="flex max-h-96 flex-col gap-2 overflow-auto">
+          <ul className="flex max-h-96 flex-col divide-y divide-black/5 overflow-auto dark:divide-white/10">
             {monitors.map((m) => (
-              <li
-                key={m.monitor}
-                data-testid="scorecard-monitor-row"
-                className="rounded-xl border border-black/5 p-3 dark:border-white/10"
-              >
+              <li key={m.monitor} data-testid="scorecard-monitor-row" className="py-3 first:pt-0 last:pb-0">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-sm font-medium" title={m.monitor}>
                     {m.monitor}
                   </span>
-                  <ScoreBadge status={m.status} />
+                  <StatusMark status={m.status} label={t(STATUS_WORD[m.status])} />
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-                  <div>
-                    <p className="text-ink/50 dark:text-white/50">{t('insights.scorecard.score')}</p>
-                    <p className="text-lg font-semibold tabular-nums">{m.score.toFixed(0)}</p>
-                  </div>
-                  <div>
-                    <p className="text-ink/50 dark:text-white/50">
-                      {t('insights.scorecard.availability')}
-                    </p>
-                    <p className="text-lg font-semibold tabular-nums">
-                      {m.nhiAvailabilityPct == null
-                        ? t('status.unknown')
-                        : `${m.nhiAvailabilityPct.toFixed(1)}%`}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-ink/50 dark:text-white/50">
-                      {t('insights.scorecard.retransRate')}
-                    </p>
-                    <p className="tabular-nums">{formatRate(m.retransRate)}</p>
-                    <p className="text-[11px] text-ink/40 dark:text-white/40">{formatBytes(m.bytes)}</p>
-                  </div>
-                  <div>
-                    <p className="text-ink/50 dark:text-white/50">
-                      {t('insights.scorecard.timeoutRate')}
-                    </p>
-                    <p className="tabular-nums">{formatRate(m.timeoutRate)}</p>
-                  </div>
+                <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
+                  <Figure label={t('insights.scorecard.score')} value={m.score.toFixed(0)} />
+                  <Figure
+                    label={t('insights.scorecard.availability')}
+                    value={m.nhiAvailabilityPct == null ? t('status.unknown') : `${m.nhiAvailabilityPct.toFixed(1)}%`}
+                  />
+                  <Figure label={t('insights.scorecard.retransRate')} value={formatNumber(m.retransRate)} />
+                  <Figure label={t('insights.scorecard.timeoutRate')} value={formatNumber(m.timeoutRate)} />
+                  <Figure label={t('insights.reliability.colBytes')} value={formatBytes(m.bytes)} />
                 </div>
               </li>
             ))}
@@ -158,6 +130,7 @@ export default function ScorecardTab({ filters }: TabProps) {
             rows={worstRows}
             valueFormatter={formatRate}
             testId="toplist-scorecard-worst"
+            subFit="below"
             sortable
             valueHeader={t('insights.scorecard.retransRate')}
           />
