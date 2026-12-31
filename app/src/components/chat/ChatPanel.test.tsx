@@ -164,6 +164,21 @@ describe('ChatPanel', () => {
     expect(screen.getByTestId('chat-retry')).toBeTruthy();
   });
 
+  it.each([
+    ['failed', () => act(() => handlers.onError?.({ message: 'HTTP 500' }))],
+    ['was stopped', () => fireEvent.click(screen.getByTestId('chat-stop'))],
+  ])('says below the text that an answer that %s is not complete', (_, end) => {
+    renderPanel();
+    typeAndSend('q');
+    act(() => handlers.onChunk?.({ delta: 'half of' }));
+    expect(screen.queryByText(ko['chat.export.partial'])).toBeNull();
+    end();
+    const answer = screen.getByTestId('chat-assistant-msg');
+    expect(answer.textContent).toContain('half of');
+    // Text and an icon, so that it does not depend on a color.
+    expect(within(answer).getByText(ko['chat.export.partial']).querySelector('svg')).not.toBeNull();
+  });
+
   it('tools_ready and tool_end do not change the chat', async () => {
     const real = await vi.importActual<typeof import('@/lib/use-sse')>('@/lib/use-sse');
     const frame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;

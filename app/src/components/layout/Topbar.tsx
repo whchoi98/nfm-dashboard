@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
 import { Moon, RotateCw, Search, Sun, TriangleAlert } from 'lucide-react';
 import { STATUS } from '@/lib/chart-tokens';
 import { isStale, useCollectionStatus } from '@/lib/collection-status';
@@ -12,11 +11,7 @@ import { useTheme } from '@/lib/theme/ThemeContext';
 
 function CollectionStatusLabel() {
   const { t } = useLanguage();
-  // /api/status needs a session, so /login would only get a 401.
-  const onLogin = usePathname() === '/login';
-  const { data, error } = useCollectionStatus(!onLogin);
-  if (onLogin) return null;
-
+  const { data, error } = useCollectionStatus();
   const time = data?.cycleTs ? clockTime(data.cycleTs) : null;
   // A failed read leaves the age unknown, so it replaces the delay verdict of the last response.
   const warning = error
@@ -68,7 +63,7 @@ function QuickJumpButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump?: () => void }) {
+export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump: () => void }) {
   const pending = usePendingRequests() > 0;
   const { lang, setLang, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
@@ -82,7 +77,7 @@ export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump?: () => vo
         <CollectionStatusLabel />
       </div>
       <div className="ml-2 flex shrink-0 items-center gap-1">
-        {onOpenQuickJump && <QuickJumpButton onClick={onOpenQuickJump} />}
+        <QuickJumpButton onClick={onOpenQuickJump} />
         <button
           type="button"
           onClick={requestRefresh}

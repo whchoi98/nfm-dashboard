@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDown, Loader2, RotateCcw, Send, Square } from 'lucide-react';
+import { ArrowDown, Loader2, RotateCcw, Send, Square, TriangleAlert } from 'lucide-react';
 import ChatMessages, { SaveButtons, type ChatMessage } from './ChatMessages';
 import { saveChat } from './save-chat';
 import type { ChatExportFormat } from '@/lib/chat-export';
@@ -342,14 +342,15 @@ export default function ChatPanel({
           {errorMsg && !streaming ? (
             <div
               role="alert"
-              className="flex items-center justify-between gap-2 rounded-card border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-600 dark:text-red-400"
+              className="flex items-center gap-2 rounded-card border border-black/10 px-3.5 py-2.5 text-sm dark:border-white/15"
             >
-              <span>{errorMsg}</span>
+              <TriangleAlert size={16} strokeWidth={1.5} className="shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1">{errorMsg}</span>
               <button
                 type="button"
                 data-testid="chat-retry"
                 onClick={retry}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-500/30 px-2.5 py-1 text-xs font-medium transition-colors hover:bg-red-500/15"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/10 px-2.5 py-1 text-xs font-medium text-secondary hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10"
               >
                 <RotateCcw size={12} strokeWidth={1.5} aria-hidden />
                 {t('chat.retry')}

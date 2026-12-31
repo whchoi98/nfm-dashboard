@@ -1,7 +1,7 @@
 'use client';
 
 import { memo } from 'react';
-import { Download, Loader2 } from 'lucide-react';
+import { Download, Loader2, TriangleAlert } from 'lucide-react';
 import Markdown from '@/components/Markdown';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { ChatExportFormat } from '@/lib/chat-export';
@@ -19,12 +19,8 @@ export interface ChatMessage {
   stages?: string[];
 }
 
-const assistantBubble = (error?: boolean) =>
-  `mr-6 max-w-[95%] rounded-card rounded-bl-md border px-3.5 py-2.5 ${
-    error
-      ? 'border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400'
-      : 'border-black/5 bg-surface text-ink dark:border-white/10 dark:bg-white/5 dark:text-white'
-  }`;
+const ASSISTANT_BUBBLE =
+  'mr-6 max-w-[95%] rounded-card rounded-bl-md border border-black/5 bg-surface px-3.5 py-2.5 text-ink dark:border-white/10 dark:bg-white/5 dark:text-white';
 
 const FORMATS: { format: ChatExportFormat; label: string }[] = [
   { format: 'md', label: 'MD' },
@@ -94,8 +90,14 @@ const Bubble = memo(function Bubble({
   const hasTrace = (m.usedTools?.length ?? 0) > 0 || (m.stages?.length ?? 0) > 0;
   return (
     <div className="flex justify-start">
-      <div data-testid="chat-assistant-msg" className={assistantBubble(m.error)}>
+      <div data-testid="chat-assistant-msg" className={ASSISTANT_BUBBLE}>
         <Markdown>{m.content}</Markdown>
+        {m.error || m.stopped ? (
+          <p className="mt-2 flex items-start gap-1.5 text-xs text-secondary">
+            <TriangleAlert size={14} strokeWidth={1.5} className="mt-px shrink-0" aria-hidden />
+            {t('chat.export.partial')}
+          </p>
+        ) : null}
         {hasTrace ? (
           <details
             data-testid="chat-usedtools"
@@ -156,7 +158,7 @@ export default function ChatMessages({
       ))}
       {streamText !== null ? (
         <div className="flex justify-start">
-          <div data-testid="chat-assistant-msg" className={assistantBubble()}>
+          <div data-testid="chat-assistant-msg" className={ASSISTANT_BUBBLE}>
             {streamText ? (
               <Markdown>{streamText}</Markdown>
             ) : (

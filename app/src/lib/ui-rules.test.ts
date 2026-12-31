@@ -21,6 +21,9 @@ const FLOATING: Record<string, number> = {
 /** Classes in front of a rule that take it out of the normal text. */
 const EXEMPT = /(^|:)(placeholder|disabled|aria-disabled):/;
 
+/** A color of Tailwind's own palette. The app has its own: ink, white, the accents and the chart tokens. */
+const PALETTE = /^(bg|text|border|ring|outline|divide|fill|stroke|from|via|to|decoration)-[a-z]+-(50|[1-9]00|950)(\/|$)/;
+
 /** Why a class is not allowed, or null. */
 function broken(token: string): string | null {
   const cut = token.lastIndexOf(':') + 1;
@@ -34,6 +37,7 @@ function broken(token: string): string | null {
   const size = /^text-\[([\d.]+)(px|rem|em)\]$/.exec(name);
   if (size && Number(size[1]) * (size[2] === 'px' ? 1 : 16) < 12) return 'text under 12px';
   if (name === 'uppercase') return 'uppercase label';
+  if (PALETTE.test(name)) return 'color outside the tokens';
   if (/^tracking-(wide|wider|widest|\[(?!-).*)$/.test(name)) return 'wide letter spacing';
   return null;
 }
@@ -74,11 +78,13 @@ describe('the rule itself', () => {
   it.each([
     'text-ink/60', 'dark:text-white/50', 'hover:text-ink/40', 'text-ink/[0.5]', 'text-[11px]', 'sm:text-[10px]',
     'text-[0.7rem]', 'uppercase', 'tracking-wide', 'tracking-widest', 'tracking-[0.1em]',
+    'text-red-600', 'dark:text-red-400', 'border-red-500/20', 'hover:bg-gray-100',
   ])('finds %s', (token) => expect(broken(token)).not.toBeNull());
 
   it.each([
     'text-ink/65', 'text-ink/80', 'dark:text-white/60', 'placeholder:text-ink/40', 'disabled:text-ink/40', 'bg-ink/5',
     'text-[13px]', 'text-xs', 'text-white', 'tracking-tight', 'normal-case',
+    'bg-accentLav', 'border-chartViolet/20', 'border-black/10', 'grid-cols-2',
   ])('accepts %s', (token) => expect(broken(token)).toBeNull());
 
   it('counts every class of a file and compares both ways', () => {
