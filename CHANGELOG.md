@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-31
+
 ### Added
 - The latency tab of the insights shows the round trip time of every monitor for the chosen range, with minimum, median and 95th percentile. Before, the tab stayed empty, because the flows carry no round trip time. The AI assistant answers with the same values.
 - You can log out from the menu. This also clears the chat and the filters of the browser tab.
@@ -395,7 +397,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...v0.16.1
@@ -434,6 +437,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다. 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.19.0] - 2026-12-31
 
 ### Added
 - 인사이트의 지연 탭에서 선택한 기간의 왕복 시간(RTT)을 모니터별로 최소, 중앙값, 95백분위와 함께 볼 수 있습니다. 전에는 흐름 데이터에 왕복 시간이 없어 탭이 비어 있었습니다. AI 어시스턴트도 같은 값으로 답합니다.
@@ -813,7 +818,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...v0.16.1
