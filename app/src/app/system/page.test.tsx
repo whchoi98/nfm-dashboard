@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { clockTime } from '@/lib/format';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import { requestRefresh } from '@/lib/refresh-bus';
-import { FLOWS } from '@/lib/system-map/map';
+import { FLOWS, NODE_IDS } from '@/lib/system-map/map';
 import type { SystemPayload, TracePayload } from '@/lib/system-map/state';
 import SystemPage from './page';
 
@@ -227,6 +227,22 @@ describe('/system', () => {
     fireEvent.click(steps()[3]);
     expect(detail()).toContain('Firehose가 S3 보관소에 씁니다');
     expect(detail()).toContain(clockTime(CHECKED));
+  });
+
+  it('introduces every part at the end of the page, the same for each flow', async () => {
+    await open();
+    const roles = screen.getByTestId('component-roles');
+    expect(roles.parentElement!.lastElementChild).toBe(roles);
+    expect(within(roles).getByRole('heading', { level: 2 }).textContent).toBe('구성 요소의 역할');
+    expect(within(roles).getAllByRole('heading', { level: 3 }).map((h) => h.textContent))
+      .toEqual(['화면 접속', '데이터 수집', '저장과 장기 보관', '이상 판정과 메시지', 'AI 분석']);
+    const terms = () => within(roles).getAllByRole('term').map((e) => e.textContent);
+    expect(terms()).toHaveLength(NODE_IDS.length);
+    expect(terms()).toContain('Decider - Strands v2 (Gemma 4)');
+    expect(within(roles).getAllByRole('definition').every((e) => e.textContent!.length > 20)).toBe(true);
+    const before = roles.textContent;
+    fireEvent.click(tab('AI 질문'));
+    expect(screen.getByTestId('component-roles').textContent).toBe(before);
   });
 
   it('page load and AI question show their parts as not measured yet and send nothing', async () => {

@@ -3,7 +3,7 @@ import { translate } from '../i18n/translate';
 import ko from '../i18n/translations/ko.json';
 import en from '../i18n/translations/en.json';
 import {
-  EDGES, FLOWS, ICON_SPACE, LABEL_PX, NODES, NODE_IDS, VALUE_PX, VIEW_BOX, textWidth,
+  EDGES, FLOWS, ICON_SPACE, LABEL_PX, NODES, NODE_IDS, ROLE_GROUPS, VALUE_PX, VIEW_BOX, textWidth,
   type MapEdge, type MapNode,
 } from './map';
 
@@ -25,6 +25,17 @@ const entersInterior = (s: Segment, n: MapNode) =>
 const onBorder = ([x, y]: [number, number], n: MapNode) =>
   x >= n.x && x <= n.x + n.w && y >= n.y && y <= n.y + n.h &&
   (x === n.x || x === n.x + n.w || y === n.y || y === n.y + n.h);
+
+describe('roles', () => {
+  it('every part of the drawing is introduced once', () => {
+    expect(ROLE_GROUPS.flatMap((g) => g.nodes).sort()).toEqual([...NODE_IDS].sort());
+  });
+
+  it.each(['ko', 'en'] as const)('every group and part has its text in %s', (lang) => {
+    const keys = ROLE_GROUPS.flatMap((g) => [g.labelKey, ...g.nodes.map((id) => `system.role.${id}`)]);
+    expect(keys.filter((key) => !dicts[lang][key])).toEqual([]);
+  });
+});
 
 describe('textWidth', () => {
   it('counts 1em for Hangul and full-width characters and 0.62em for the rest', () => {

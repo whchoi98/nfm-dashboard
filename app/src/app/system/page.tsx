@@ -5,6 +5,7 @@ import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { AskLog, AskPanel } from '@/components/system-map/AskPanel';
 import { CycleBars } from '@/components/system-map/CycleBars';
+import { RoleList } from '@/components/system-map/RoleList';
 import { SegmentTable } from '@/components/system-map/SegmentTable';
 import { StepDetail } from '@/components/system-map/StepDetail';
 import { StepStrip } from '@/components/system-map/StepStrip';
@@ -110,6 +111,7 @@ export default function SystemPage() {
           <SegmentTable flow={flow} view={view} />
         </div>
       </div>
+      <RoleList />
     </div>
   );
 }

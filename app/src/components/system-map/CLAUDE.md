@@ -1,12 +1,14 @@
 # app/src/components/system-map — System map (`/system`)
 
 ## Role
-Draws the system map and says the same in words. Structure and state are not decided here: `lib/system-map/map.ts` has the nodes, lines, flows and steps with their coordinates, and `lib/system-map/state.ts` turns answers and events into a `MapView`. A new service or step is a change to these two files and the translations; a service also needs its icon in `SystemMap.tsx`: the name of its file in `public/aws-icons/` for an AWS service, a lucide icon for anything else (browser, NFM agent, Decider).
+Draws the system map and says the same in words. Structure and state are not decided here: `lib/system-map/map.ts` has the nodes, lines, flows and steps with their coordinates, and `lib/system-map/state.ts` turns answers and events into a `MapView`. A new service or step is a change to these two files and the translations; a service also needs its icon in `icons.ts`, its place in `ROLE_GROUPS` of `map.ts` and its text `system.role.<id>`. The icon is the name of its file in `public/aws-icons/` for an AWS service, a lucide icon for anything else (browser, NFM agent, Decider).
 
 ## Key Files
 - `SystemMap.tsx` — the SVG (`role="img"` with a summary sentence). `step` brings out one step and dims the rest; `null` shows the whole flow alike.
 - `StepStrip.tsx` — the steps as buttons (arrow keys stop at the ends) and the playback, one step every 2.6 s. Its key is the flow and the request, so that a new one ends the playback.
 - `StepDetail.tsx` — text, values, source and time of the selected step.
+- `RoleList.tsx` — what each part is for, by group, at the end of the page and the same for every flow. The texts name no value that the drawing shows; a changed interval, retention or number of pods has to be changed there too.
+- `icons.ts` — the icon of each part, for the drawing and the list of roles.
 - `SegmentTable.tsx` — every part with its state in words, the text version of the drawing.
 - `TracePanel.tsx` — sends one page load to `/api/system/trace`, measures it from the click to the parsed body and gives up after 30 s.
 - `AskPanel.tsx` — sends one of three prepared questions to `/api/ai`, without a hint so that the Decider is asked, and records its events. What follows `done` or `error` is ignored, Stop ends a running question without a failure, and 45 s without an event end it as cut off (the server sends a keepalive every 15 s). `AskLog` lists the events with their times and shows total time (from the click), model and tools. The text of the answer is not shown, and nothing is written to the chat history.

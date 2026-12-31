@@ -17,8 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The system map introduces every part at the end of the page: what it does in the access to the dashboard, the data collection, the storage, the judging of problems and the AI analysis.
+
 ### Changed
 - The anomalies, the network analytics, the topology, the operations home and the other analysis pages show their values much sooner after a new collection and for long periods. The first visitor after every collection used to wait until the whole period had been read again, up to 16 seconds for 7 days. Now only the newest minutes are read, and the values are the same.
+
+### Fixed
+- The system map said that only the History page uses Athena. The reports use it as well.
 
 ## [0.19.0] - 2026-12-31
 
@@ -441,8 +447,14 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 
 ## [Unreleased]
 
+### Added
+- 시스템 구조 화면의 하단에서 모든 구성 요소의 역할을 소개합니다. 화면 접속, 데이터 수집, 저장과 장기 보관, 이상 판정과 메시지, AI 분석으로 나누어 설명합니다.
+
 ### Changed
 - 이상 징후, 네트워크 분석, 토폴로지, 운영 홈과 다른 분석 화면의 값이 새 수집 직후와 긴 기간에서도 훨씬 빨리 나타납니다. 전에는 수집이 끝날 때마다 처음 조회하는 사람이 전체 기간을 다시 읽는 동안 기다렸고 7일은 최대 16초가 걸렸습니다. 이제 가장 최근 몇 분만 새로 읽으며 값은 전과 같습니다.
+
+### Fixed
+- 시스템 구조 화면이 Athena를 히스토리 메뉴에서만 쓴다고 설명했습니다. 리포트도 Athena를 사용합니다.
 
 ## [0.19.0] - 2026-12-31
 

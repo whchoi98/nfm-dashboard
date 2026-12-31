@@ -69,6 +69,15 @@ export const NODES: readonly MapNode[] = [
   at('judge', 'd', 6), at('sns', 'e', 6),
 ];
 
+/** The parts by what they are for, for the introduction below the drawing (`system.role.<id>`). */
+export const ROLE_GROUPS: readonly { id: string; labelKey: string; nodes: NodeId[] }[] = Object.entries({
+  access: ['browser', 'cloudfront', 'alb', 'cognito', 'app'],
+  collect: ['scheduler', 'nfmAgent', 'nfm', 'dnsLogs', 'collector'],
+  store: ['dynamodb', 'cloudwatch', 'transform', 'firehose', 's3', 'athena'],
+  judge: ['judge', 'sns'],
+  ai: ['bedrock', 'decider', 'gateway', 'toolNfm', 'toolDdb', 'toolNetwork'],
+} satisfies Record<string, NodeId[]>).map(([id, nodes]) => ({ id, labelKey: `system.roles.${id}`, nodes }));
+
 const edge = (from: NodeId, to: NodeId, ...points: [number, number][]): MapEdge =>
   ({ id: `${from}-${to}` as EdgeId, from, to, points });
 
