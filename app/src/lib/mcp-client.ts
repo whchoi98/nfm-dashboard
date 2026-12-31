@@ -11,6 +11,8 @@ import { defaultProvider } from '@aws-sdk/credential-provider-node';
 const REGION = process.env.AWS_REGION ?? 'ap-northeast-2';
 const SERVICE = 'bedrock-agentcore';
 const CACHE_TTL_MS = 5 * 60 * 1000;
+/** How long the gateway may take. The Lambdas of the tools end after 60 s, so that their own error comes first. */
+const LIMIT_MS = { 'tools/list': 10_000, 'tools/call': 65_000 };
 
 export interface McpTool {
   name: string;
@@ -38,11 +40,12 @@ function getSigner(): SignatureV4 {
 
 let rpcId = 0;
 
-/** JSON-RPC 2.0 POST, SigV4-signed for bedrock-agentcore. Returns `result`, throws on `error`. */
+/** JSON-RPC 2.0 POST, SigV4-signed for bedrock-agentcore. Returns `result`, throws on `error`, after LIMIT_MS and when `abortSignal` ends it. */
 export async function mcpCall(
   url: string,
   method: 'tools/list' | 'tools/call',
   params?: Record<string, unknown>,
+  abortSignal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
   const u = new URL(url);
   const body = JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, ...(params ? { params } : {}) });
@@ -68,8 +71,17 @@ export async function mcpCall(
     body,
   });
   const signed = await getSigner().sign(unsigned);
-  const res = await fetch(url, { method: 'POST', headers: signed.headers as Record<string, string>, body });
-  const text = await res.text();
+  const limit = AbortSignal.timeout(LIMIT_MS[method]);
+  const signal = abortSignal ? AbortSignal.any([abortSignal, limit]) : limit;
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(url, { method: 'POST', headers: signed.headers as Record<string, string>, body, signal });
+    text = await res.text();
+  } catch (e) {
+    if (limit.aborted && !abortSignal?.aborted) throw new Error(`MCP ${method}: no answer within ${LIMIT_MS[method] / 1000} s`);
+    throw e;
+  }
   if (!res.ok) throw new Error(`MCP ${method} HTTP ${res.status}: ${text.slice(0, 500)}`);
 
   // Streamable HTTP may answer as JSON or as an SSE body — handle both.
@@ -91,13 +103,13 @@ export async function mcpCall(
 const toolsCache = new Map<string, { tools: McpTool[]; at: number }>();
 
 /** List gateway tools (paginated via nextCursor), 5-minute module cache. `cached`: the gateway was not asked. */
-export async function listTools(url: string): Promise<{ tools: McpTool[]; cached: boolean }> {
+export async function listTools(url: string, abortSignal?: AbortSignal): Promise<{ tools: McpTool[]; cached: boolean }> {
   const hit = toolsCache.get(url);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return { tools: hit.tools, cached: true };
   const tools: McpTool[] = [];
   let cursor: string | undefined;
   do {
-    const result = await mcpCall(url, 'tools/list', cursor ? { cursor } : undefined);
+    const result = await mcpCall(url, 'tools/list', cursor ? { cursor } : undefined, abortSignal);
     tools.push(...((result.tools as McpTool[] | undefined) ?? []));
     cursor = result.nextCursor as string | undefined;
   } while (cursor);
@@ -126,11 +138,12 @@ export async function callTool(
   url: string,
   name: string,
   args: Record<string, unknown>,
+  abortSignal?: AbortSignal,
 ): Promise<{ text: string; isError: boolean }> {
   const result = await mcpCall(url, 'tools/call', {
     name: restoreToolName(name),
     arguments: args,
-  });
+  }, abortSignal);
   const content = result.content as Array<{ type?: string; text?: string }> | undefined;
   const textItem = content?.find((c) => typeof c.text === 'string');
   const text = textItem?.text ?? JSON.stringify(result);

@@ -102,7 +102,7 @@ describe('POST /api/ai', () => {
       { role: 'assistant', content: [{ text: expect.any(String) }] },
       { role: 'user', content: [{ text: expect.any(String) }] },
     ]);
-    expect(callTool).toHaveBeenCalledWith('https://gateway.example', 'nfm', { a: 1 });
+    expect(callTool).toHaveBeenCalledWith('https://gateway.example', 'nfm', { a: 1 }, expect.any(AbortSignal));
     // Reasoning never reaches the answer text.
     // A new turn starts a new paragraph: "Checking. ## Result" would not be a heading.
     expect(sse).toContain('"content":"Checking. \\n\\nAnswer."');
@@ -115,6 +115,14 @@ describe('POST /api/ai', () => {
     { messageStop: { stopReason: 'tool_use' } },
   ];
   const answer = [delta(0, { text: 'Answer.' }), { messageStop: { stopReason: 'end_turn' } }];
+  /** One model turn that asks for a tool per name, with the given input text. */
+  const toolsTurn = (...tools: [name: string, input: string][]) => [
+    ...tools.flatMap(([name, input], i) => [
+      { contentBlockStart: { contentBlockIndex: i, start: { toolUse: { toolUseId: `t${i}`, name } } } },
+      delta(i, { toolUse: { input } }),
+    ]),
+    { messageStop: { stopReason: 'tool_use' } },
+  ];
 
   it('ends every request after a tool call with user text, so Bedrock streams the answer', async () => {
     const requests = mockTurns(toolTurn('t1'), toolTurn('t2'), answer);
@@ -132,6 +140,59 @@ describe('POST /api/ai', () => {
       const before = requests[i - 1].messages!;
       expect(requests[i].messages!.slice(0, before.length)).toEqual(before);
     }
+  });
+
+  it('with tools, every request keeps the end of the one before and its own end in the cache', async () => {
+    mockTurns(toolTurn('t1'), toolTurn('t2'), answer);
+    await ask();
+    expect(vi.mocked(sendConverseStream).mock.calls.map(([, , ends]) => ends)).toEqual([[1], [1, 5], [5, 9]]);
+  });
+
+  it('one answer from figures is not sent again, so nothing is cached', async () => {
+    mockTurns(answer);
+    await ask({ view: {}, hint: { kind: 'cost' } });
+    expect(vi.mocked(sendConverseStream).mock.calls.map(([, , ends]) => ends)).toEqual([[]]);
+  });
+
+  describe('usage', () => {
+    const usage = (inputTokens: number, outputTokens: number, cacheReadInputTokens = 0, cacheWriteInputTokens = 0) =>
+      ({ metadata: { usage: { inputTokens, outputTokens, totalTokens: 0, cacheReadInputTokens, cacheWriteInputTokens } } });
+    const lines = (log: { mock: { calls: unknown[][] } }) => log.mock.calls.map(([line]) => JSON.parse(line as string));
+
+    it('is written once per question, with the follow-up questions and without any text of it', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      vi.mocked(generateFollowups).mockImplementationOnce(async (_a, _q, _l, _s, onUsage) => {
+        onUsage?.({ inputTokens: 1, outputTokens: 1, totalTokens: 2 }); return []; });
+      mockTurns([...toolTurn('t1'), usage(10, 5, 0, 900)], [...answer, usage(20, 40, 900, 100)]);
+      await ask({ view: {}, hint: { kind: 'cost' }, detail: true });
+      expect(lines(log)).toEqual([{ event: 'ai_usage', source: 'chat', model: 'test-model', form: 'full', kind: 'cost', tools: 1, ended: 'done',
+        calls: 3, input: 31, cacheRead: 900, cacheWrite: 1000, output: 46 }]);
+      log.mockRestore();
+    });
+
+    it('is also written when the question failed', async () => {
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      mockTurns([{ messageStop: { stopReason: 'refusal' } }, usage(10, 0)]);
+      await ask();
+      expect(lines(log)).toEqual([expect.objectContaining({ ended: 'error', kind: null, calls: 1, input: 10 })]);
+      log.mockRestore(); quiet.mockRestore();
+    });
+  });
+
+  it('Stop ends the tool that is running, starts no other and is no error', async () => {
+    const stop = new AbortController();
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(callTool).mockImplementation((_url, _name, _input, signal) => new Promise((_, reject) => {
+      signal!.addEventListener('abort', () => reject(signal!.reason)); stop.abort(); }));
+    mockTurns(toolsTurn(['first', '{}'], ['second', '{}']), answer);
+    const res = await POST(new NextRequest('https://app.example/api/ai', { method: 'POST', signal: stop.signal,
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'q' }], lang: 'en' }) }));
+    expect(await res.text()).not.toMatch(/event: (tool_end|error|done)/);
+    expect(callTool).toHaveBeenCalledTimes(1);
+    expect(sendConverseStream).toHaveBeenCalledTimes(1);
+    expect(quiet).not.toHaveBeenCalled();
+    quiet.mockRestore();
   });
 
   it('tells the page when the tools are done and the model works on the results', async () => {
@@ -156,15 +217,6 @@ describe('POST /api/ai', () => {
     // Before anything the model caused.
     expect(sent.slice(0, 4).map((e) => e.data.stage ?? e.event)).toEqual(['decision', 'connecting', 'tools_ready', 'tool:nfm']);
   });
-
-  /** One model turn that asks for a tool per name, with the given input text. */
-  const toolsTurn = (...tools: [name: string, input: string][]) => [
-    ...tools.flatMap(([name, input], i) => [
-      { contentBlockStart: { contentBlockIndex: i, start: { toolUse: { toolUseId: `t${i}`, name } } } },
-      delta(i, { toolUse: { input } }),
-    ]),
-    { messageStop: { stopReason: 'tool_use' } },
-  ];
 
   it('sends tool_end after each tool with ok and ms, in call order', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });

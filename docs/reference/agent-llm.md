@@ -13,8 +13,9 @@ The AI chatbot streams Bedrock Converse responses over SSE and lets the model ca
 | Component | Path | Purpose |
 |---|---|---|
 | Chat endpoint | `app/src/app/api/ai/route.ts` | SSE streaming Converse loop with MCP tool calls + follow-up suggestions |
-| Bedrock client | `app/src/lib/bedrock.ts` | `MODEL_ID = global.anthropic.claude-sonnet-5-6`, fallback `global.anthropic.claude-sonnet-5-5`; Converse/ConverseStream helpers |
-| MCP client | `app/src/lib/mcp-client.ts` | SigV4-signed JSON-RPC 2.0 (streamable HTTP) client for the AgentCore gateway; tool-list cache (5 min TTL) |
+| Bedrock client | `app/src/lib/bedrock.ts` | `MODEL_ID = global.anthropic.claude-sonnet-5-6`, fallback `global.anthropic.claude-sonnet-5-5`; Converse/ConverseStream helpers; `sendConverseStream(request, signal, cacheEnds)` marks the prompt for the cache (ADR-020) |
+| MCP client | `app/src/lib/mcp-client.ts` | SigV4-signed JSON-RPC 2.0 (streamable HTTP) client for the AgentCore gateway; tool-list cache (5 min TTL); 10 s for the list, 65 s for a tool |
+| Usage log | `app/src/lib/ai-usage.ts` | One line `ai_usage` per answer of the chat and the diagnosis with its tokens, never with the question; [runbook](../runbooks/ai-usage.md) |
 | Gateway infra | `infra/lib/agentcore-stack.ts` | `NfmDash-AgentCore`: tool Lambdas (Python 3.13, arm64) + `nfm-dashboard-gateway-role` |
 | MCP tool Lambdas | `tools/nfm_mcp.py`, `tools/ddb_mcp.py`, `tools/network_mcp.py` | Gateway targets querying NFM, DynamoDB, and network resources |
 | Gateway setup | `scripts/setup-gateway.sh`, `tools/create_gateway.py` | Creates the gateway + targets; URL stored in SSM `/nfm-dashboard/gateway-url` (read via `app/src/lib/ssm.ts`) |
@@ -29,6 +30,7 @@ The AI chatbot streams Bedrock Converse responses over SSE and lets the model ca
 ### 3. Key Decisions
 - Figures before the answer, and a Decider that can fail without harm: [ADR-016](../decisions/ADR-016-figures-before-the-answer.md)
 - One button per page, and kinds of pages that the Decider does not know: [ADR-019](../decisions/ADR-019-ai-analysis-from-every-menu.md)
+- The prompt of an answer with tools is cached, and every answer logs its tokens: [ADR-020](../decisions/ADR-020-prompt-cache-and-usage-log.md)
 - The model gets `effort` through `additionalModelRequestFields.output_config`: `low` for a short answer, `medium` for a deep one and for every answer with all tools
 
 ### 4. Code Pointers
@@ -38,7 +40,7 @@ The AI chatbot streams Bedrock Converse responses over SSE and lets the model ca
 - `decision` (`{ by, state, kind, confidence, deep, resources, ms }`) says how the kind was found: `by` is `rule` or `decider`, `state` is `answered`, `unsure`, `not_configured`, `timeout`, `error` or `paused`. `figures` (`{ state, figures, ms }`, state `shown`, `none`, `timeout` or `error`) comes only for a kind other than `none`. Types in `app/src/lib/chat/types.ts`. Without a kind or without figures the answer is made as before, with all tools
 - The figures of the last question go into its user message (`<dashboard_figures>`). The browser sends those of earlier answers back as text in the history, so "the second one" can be understood
 - Events for measuring an answer, used by the system map (`/system`) and ignored by the chat: `tools_ready` (`{ count, ms, cached }`) once the tool list is there, where `ms` includes reading the gateway URL and `cached` says that the list was still in memory, so that nothing was asked of the gateway; `tool_end` (`{ name, ok, delivered, ms }`) after each tool. `ok` is false when the call throws, when the MCP result has `isError`, or when its text is JSON with `statusCode` 400 or above, which is how the tool Lambdas report a failure. `delivered` is false only when `callTool` threw: the gateway did not deliver the call and nothing is known about the tool. Tool input that is not JSON is never sent; it is a failure of the call (`ok: false`), not of the gateway (`delivered: true`). If the tool list cannot be read, `status: fallback` is sent instead of `tools_ready`
-- A question that nobody waits for ends on the server. When the request is aborted (Stop in the chat or on `/system`, a closed page) or the stream is cancelled, the running Bedrock call is closed through its abort signal, and no further model call, tool call or follow-up question starts. A tool that is already running ends by itself. Nothing is logged as an error. The app has to learn that the client is gone: whether CloudFront and the ALB pass that on has not been measured, so do not promise that Stop saves cost. `/api/diagnose` does not do this yet
+- A question that nobody waits for ends on the server. When the request is aborted (Stop in the chat or on `/system`, a closed page) or the stream is cancelled, the running Bedrock call is closed through its abort signal, the wait for a tool ends as well, and no further model call, tool call or follow-up question starts. The tool Lambda itself runs to its end. Nothing is logged as an error. The app has to learn that the client is gone: whether CloudFront and the ALB pass that on has not been measured, so do not promise that Stop saves cost. `/api/diagnose` does not do this yet
 - `app/src/lib/bedrock.ts` — `isModelUnavailable()` decides when to retry with `FALLBACK_MODEL_ID`; both helpers take an abort signal. An aborted stream breaks or just ends like a complete one, so check the signal after reading it
 - `app/src/lib/mcp-client.ts` — service `bedrock-agentcore`, region `ap-northeast-2`; TS port of awsops `streamable_http_sigv4.py`
 - `tools/prompts/` — prompt assets for the gateway tools
@@ -46,8 +48,8 @@ The AI chatbot streams Bedrock Converse responses over SSE and lets the model ca
 ### 5. Cross-references
 <!-- TODO -->
 - Related modules: `app/src/lib/CLAUDE.md`, `app/src/app/api/CLAUDE.md`, `infra/CLAUDE.md`
-- Related ADRs: ADR-013 (system map), ADR-016 (figures before the answer), ADR-019 (AI analysis from every menu)
-- Related runbooks:
+- Related ADRs: ADR-013 (system map), ADR-016 (figures before the answer), ADR-019 (AI analysis from every menu), ADR-020 (prompt cache and usage log)
+- Related runbooks: `docs/runbooks/ai-usage.md`, `docs/runbooks/decider.md`
 
 <a id="korean"></a>
 ## 한국어
@@ -59,8 +61,9 @@ AI 챗봇은 Bedrock Converse 응답을 SSE로 스트리밍하며, 모델이 Bed
 | 구성요소 | 경로 | 목적 |
 |---|---|---|
 | 채팅 엔드포인트 | `app/src/app/api/ai/route.ts` | MCP 툴 호출 + 후속 질문 제안을 포함한 SSE 스트리밍 Converse 루프 |
-| Bedrock 클라이언트 | `app/src/lib/bedrock.ts` | `MODEL_ID = global.anthropic.claude-sonnet-5-6`, 폴백 `global.anthropic.claude-sonnet-5-5`; Converse/ConverseStream 헬퍼 |
-| MCP 클라이언트 | `app/src/lib/mcp-client.ts` | AgentCore 게이트웨이용 SigV4 서명 JSON-RPC 2.0(streamable HTTP) 클라이언트; 툴 목록 캐시(TTL 5분) |
+| Bedrock 클라이언트 | `app/src/lib/bedrock.ts` | `MODEL_ID = global.anthropic.claude-sonnet-5-6`, 폴백 `global.anthropic.claude-sonnet-5-5`; Converse/ConverseStream 헬퍼. `sendConverseStream(request, signal, cacheEnds)`가 프롬프트에 캐시 지점을 표시한다(ADR-020) |
+| MCP 클라이언트 | `app/src/lib/mcp-client.ts` | AgentCore 게이트웨이용 SigV4 서명 JSON-RPC 2.0(streamable HTTP) 클라이언트; 툴 목록 캐시(TTL 5분). 제한 시간은 목록 10초, 도구 호출 65초 |
+| 사용량 로그 | `app/src/lib/ai-usage.ts` | 챗봇과 AI 진단의 답변마다 토큰 수를 `ai_usage` 한 줄로 남긴다. 질문은 남기지 않는다. [런북](../runbooks/ai-usage.md) |
 | 게이트웨이 인프라 | `infra/lib/agentcore-stack.ts` | `NfmDash-AgentCore`: 툴 Lambda(Python 3.13, arm64) + `nfm-dashboard-gateway-role` |
 | MCP 툴 Lambda | `tools/nfm_mcp.py`, `tools/ddb_mcp.py`, `tools/network_mcp.py` | NFM·DynamoDB·네트워크 리소스를 조회하는 게이트웨이 타깃 |
 | 게이트웨이 셋업 | `scripts/setup-gateway.sh`, `tools/create_gateway.py` | 게이트웨이 + 타깃 생성; URL은 SSM `/nfm-dashboard/gateway-url`에 저장(`app/src/lib/ssm.ts`로 조회) |
@@ -75,6 +78,7 @@ AI 챗봇은 Bedrock Converse 응답을 SSE로 스트리밍하며, 모델이 Bed
 ### 3. 주요 결정
 - 답변보다 수치를 먼저 보여 주고 Decider가 실패해도 답변에 영향이 없게 함: [ADR-016](../decisions/ADR-016-figures-before-the-answer.md)
 - 화면마다 버튼 하나를 두고 화면의 종류는 Decider에 알려 주지 않음: [ADR-019](../decisions/ADR-019-ai-analysis-from-every-menu.md)
+- 도구를 쓰는 답변의 프롬프트를 캐시하고 모든 답변의 토큰 수를 기록: [ADR-020](../decisions/ADR-020-prompt-cache-and-usage-log.md)
 - 모델의 `effort`는 `additionalModelRequestFields.output_config`로 전달. 짧은 답변은 `low`, 깊은 답변과 모든 도구를 쓰는 답변은 `medium`
 
 ### 4. 코드 포인터
@@ -84,7 +88,7 @@ AI 챗봇은 Bedrock Converse 응답을 SSE로 스트리밍하며, 모델이 Bed
 - `decision`(`{ by, state, kind, confidence, deep, resources, ms }`)은 종류를 어떻게 정했는지 알린다. `by`는 `rule`이나 `decider`, `state`는 `answered`, `unsure`, `not_configured`, `timeout`, `error`, `paused` 중 하나이다. `figures`(`{ state, figures, ms }`, state는 `shown`, `none`, `timeout`, `error`)는 종류가 정해졌고 `none`이 아닐 때만 보낸다. 타입은 `app/src/lib/chat/types.ts`에 있다. 종류나 수치가 없으면 이전처럼 모든 도구로 답한다
 - 마지막 질문의 수치는 그 사용자 메시지에 포함한다(`<dashboard_figures>`). 앞선 답변의 수치는 브라우저가 대화 기록에 텍스트로 다시 보내므로 "두 번째 것" 같은 질문도 이해한다
 - 답변 과정을 측정하는 이벤트. 시스템 구조 화면(`/system`)이 쓰고 채팅은 무시한다. `tools_ready`(`{ count, ms, cached }`)는 도구 목록이 준비되면 보낸다. `ms`에는 게이트웨이 URL을 읽는 시간도 포함된다. `cached`는 목록이 메모리에 남아 있어 게이트웨이에 묻지 않았다는 뜻이다. `tool_end`(`{ name, ok, delivered, ms }`)는 도구가 끝날 때마다 보낸다. 호출이 예외로 끝나거나 MCP 결과에 `isError`가 있거나 결과 텍스트가 `statusCode` 400 이상인 JSON이면 `ok`는 false이다. 도구 Lambda는 실패를 이 JSON으로 알린다. `delivered`는 `callTool`이 예외로 끝났을 때만 false이다. 게이트웨이가 호출을 전달하지 못했으므로 도구의 상태는 알 수 없다. JSON이 아닌 도구 입력은 보내지 않는다. 이때는 호출이 실패한 것이고(`ok: false`) 게이트웨이의 실패가 아니다(`delivered: true`). 도구 목록을 읽지 못하면 `tools_ready` 대신 `status: fallback`을 보낸다
-- 기다리는 사람이 없는 질문은 서버에서도 끝난다. 요청이 중단되거나(채팅이나 `/system`의 중지, 닫힌 페이지) 스트림이 취소되면 진행 중인 Bedrock 호출을 abort signal로 닫고 모델 호출, 도구 호출, 후속 질문을 새로 시작하지 않는다. 이미 실행 중인 도구는 스스로 끝난다. 오류로 기록하지 않는다. 앱이 클라이언트의 종료를 알아야 동작한다. CloudFront와 ALB가 이를 전달하는지는 측정하지 않았으므로 중지하면 비용이 줄어든다고 안내하지 않는다. `/api/diagnose`에는 아직 적용하지 않았다
+- 기다리는 사람이 없는 질문은 서버에서도 끝난다. 요청이 중단되거나(채팅이나 `/system`의 중지, 닫힌 페이지) 스트림이 취소되면 진행 중인 Bedrock 호출을 abort signal로 닫고 도구를 기다리는 것도 끝낸다. 모델 호출, 도구 호출, 후속 질문을 새로 시작하지 않는다. 도구 Lambda 자체는 끝까지 실행된다. 오류로 기록하지 않는다. 앱이 클라이언트의 종료를 알아야 동작한다. CloudFront와 ALB가 이를 전달하는지는 측정하지 않았으므로 중지하면 비용이 줄어든다고 안내하지 않는다. `/api/diagnose`에는 아직 적용하지 않았다
 - `app/src/lib/bedrock.ts` — `isModelUnavailable()`이 `FALLBACK_MODEL_ID` 재시도 여부 결정. 두 함수 모두 abort signal을 받는다. 중단된 스트림은 예외로 끝나기도 하고 완성된 것처럼 끝나기도 하므로 다 읽은 뒤 signal을 확인한다
 - `app/src/lib/mcp-client.ts` — 서비스 `bedrock-agentcore`, 리전 `ap-northeast-2`; awsops `streamable_http_sigv4.py`의 TS 포팅
 - `tools/prompts/` — 게이트웨이 툴용 프롬프트 자산
@@ -92,5 +96,5 @@ AI 챗봇은 Bedrock Converse 응답을 SSE로 스트리밍하며, 모델이 Bed
 ### 5. 상호 참조
 <!-- TODO -->
 - 관련 모듈: `app/src/lib/CLAUDE.md`, `app/src/app/api/CLAUDE.md`, `infra/CLAUDE.md`
-- 관련 ADR: ADR-013(시스템 구조), ADR-016(답변보다 먼저 보여 주는 수치), ADR-019(모든 메뉴의 AI 분석)
-- 관련 런북:
+- 관련 ADR: ADR-013(시스템 구조), ADR-016(답변보다 먼저 보여 주는 수치), ADR-019(모든 메뉴의 AI 분석), ADR-020(프롬프트 캐시와 사용량 로그)
+- 관련 런북: `docs/runbooks/ai-usage.md`, `docs/runbooks/decider.md`

@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import type { ContentBlock, Message, Tool, ToolUseBlock } from '@aws-sdk/client-bedrock-runtime';
+import { addUsage, noUsage, reportUsage } from '@/lib/ai-usage';
 import { sendConverseStream, MODEL_ID } from '@/lib/bedrock';
 import { listTools, callTool, toBedrockTools } from '@/lib/mcp-client';
 import { generateFollowups } from '@/lib/followups';
@@ -46,8 +47,7 @@ export async function POST(req: NextRequest) {
     : (req.headers.get('accept-language') ?? '').toLowerCase().startsWith('en') ? 'en' : 'ko';
 
   // Nobody waits for the answer any more: the request was aborted (Stop, a closed page, a lost
-  // connection) or the stream was cancelled. The model call under way ends and nothing new starts;
-  // a tool that is running ends by itself.
+  // connection) or the stream was cancelled. The model or tool call under way ends and nothing new starts.
   const cancelled = new AbortController();
   const stopped = AbortSignal.any([req.signal, cancelled.signal]);
 
@@ -65,12 +65,18 @@ export async function POST(req: NextRequest) {
       const t0 = Date.now();
       const usedTools: string[] = [];
       let modelUsed = MODEL_ID;
+      const usage = noUsage();
+      let ended = 'stopped';
+      let kind: string | null = null;
+      let form: string | null = null;
       try {
         const question = messages.findLast((m) => m.role === 'user')?.content ?? '';
         const view = parseView(body.view);
         const plan = await planAnswer({ question, view: body.view && typeof body.view === 'object' ? view : null, hint: parseHint(body.hint),
           detail: body.detail === true, send, signal: stopped });
-        const { figures, form } = plan;
+        const { figures } = plan;
+        form = plan.form;
+        kind = figures?.kind ?? null;
         // Gateway URL fetch + listTools + toBedrockTools together: an SSM or
         // gateway outage degrades to a tool-less answer, never a hard error.
         let gatewayUrl = '';
@@ -80,15 +86,16 @@ export async function POST(req: NextRequest) {
           const setupStart = Date.now();
           try {
             gatewayUrl = await getParam('/nfm-dashboard/gateway-url');
-            const list = await listTools(gatewayUrl);
+            const list = await listTools(gatewayUrl, stopped);
             tools = toBedrockTools(list.tools);
             send('tools_ready', { count: tools.length, ms: Date.now() - setupStart, cached: list.cached });
           } catch (e) {
+            stopped.throwIfAborted();
             console.error('[api/ai] gateway setup failed — tool-less fallback:', e);
             send('status', { stage: 'fallback' });
           }
         } else send('status', { stage: 'analyzing' });
-        const system = [{ text: systemPrompt(lang, { form, figures: figures !== null, tools: tools.length > 0, limits: view }) }];
+        const system = [{ text: systemPrompt(lang, { form: plan.form, figures: figures !== null, tools: tools.length > 0, limits: view }) }];
         const convo: Message[] = messages.map((m) => ({
           role: m.role,
           content: [{ text: m.content }],
@@ -97,16 +104,20 @@ export async function POST(req: NextRequest) {
         if (figures) convo.at(-1)!.content!.push({ text: figuresForModel(figures, lang) });
         let full = '';
         let stopReason = '';
+        // Only with tools is the conversation sent again: each call reads the one before from the cache
+        // and leaves itself for the next. Its end is marked twice, since Bedrock looks back only 20 blocks.
+        let cacheEnds: number[] = [];
         for (let turn = 1; ; turn++) {
           stopped.throwIfAborted();
+          if (tools.length) cacheEnds = [...cacheEnds.slice(-1), convo.length];
           const { response: res, modelId } = await sendConverseStream({
             modelId: modelUsed,
             system,
             messages: convo,
-            additionalModelRequestFields: { output_config: { effort: form === 'short' && !plan.tools ? 'low' : 'medium' } },
+            additionalModelRequestFields: { output_config: { effort: plan.form === 'short' && !plan.tools ? 'low' : 'medium' } },
             // BedrockTool matches the Tool.ToolSpecMember wire shape (plain JSON, no $unknown).
             ...(tools.length ? { toolConfig: { tools: tools as unknown as Tool[] } } : {}),
-          }, stopped);
+          }, stopped, cacheEnds);
           modelUsed = modelId; // stick with the fallback once engaged
           // Track tool-use blocks by contentBlockIndex so each delta maps to
           // its block deterministically (a delta arriving without a preceding
@@ -152,6 +163,7 @@ export async function POST(req: NextRequest) {
               }
               blk.input += ev.contentBlockDelta.delta.toolUse.input;
             } else if (ev.messageStop) stopReason = ev.messageStop.stopReason ?? '';
+            else if (ev.metadata) addUsage(usage, ev.metadata.usage);
           }
           stopped.throwIfAborted(); // an aborted stream may just end, like a complete one
           // Ordered list at messageStop; a lazily-created block that never got
@@ -184,11 +196,12 @@ export async function POST(req: NextRequest) {
             if (out === undefined) {
               // callTool restores the original MCP name if Bedrock's was truncated.
               try {
-                const result = await callTool(gatewayUrl, tu.name, input);
+                const result = await callTool(gatewayUrl, tu.name, input, stopped);
                 out = result.text;
                 ok = !result.isError;
               }
               catch (e) {
+                stopped.throwIfAborted();
                 delivered = false;
                 out = `tool error: ${(e as Error).message}`;
               }
@@ -210,18 +223,21 @@ export async function POST(req: NextRequest) {
         // done. generateFollowups never throws (any failure → []); the
         // keepalive stays running through this call.
         if (full.trim()) {
-          const fu = await generateFollowups(full, question, lang, stopped);
+          const fu = await generateFollowups(full, question, lang, stopped, (u) => addUsage(usage, u));
           if (fu.length) send('followups', { questions: fu });
         }
         // usedTools answers "WHICH tools were used" — a tool called twice must
         // appear once (duplicates also broke React list keys client-side).
         send('done', { content: full, usedTools: [...new Set(usedTools)],
           elapsedMs: Date.now() - t0, model: modelUsed, form });
+        ended = 'done';
       } catch (e) {
         if (stopped.aborted) return; // not an error, and there is nobody to tell
+        ended = 'error';
         console.error('[api/ai]', e);
         send('error', { message: (e as Error).message });
       } finally {
+        reportUsage('chat', modelUsed, usage, { form, kind, tools: usedTools.length, ended });
         endKeepalive();
         stopped.removeEventListener('abort', endKeepalive); // it would keep the conversation in memory
         if (!closed) { try { controller.close(); } catch { /* already closed */ } }

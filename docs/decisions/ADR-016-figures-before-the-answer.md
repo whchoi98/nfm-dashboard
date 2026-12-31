@@ -45,7 +45,7 @@ Approach 3, with a fallback to the way before it at every step.
 - A wrong kind shows figures for another question. Their title says what they are, the model is told to say so, and "Analyze in detail" is one click away.
 - A change of a page API is a change of the figures. `figures.test.ts` runs the real handlers, so a renamed field fails there.
 - The map knows links between groups only. For one Pod or one node of a larger group the figures show its own values first, and the peers are those of the group, which a note says.
-- Questions that need tools stay slow and cost 0.4 to 1.4 USD, since tool results are sent again with every call.
+- Questions that need tools stay slow and cost 0.4 to 1.4 USD, since tool results are sent again with every call. [ADR-020](ADR-020-prompt-cache-and-usage-log.md) lowers the cost by a quarter to a half.
 - `/system` shows the Decider and the step of the figures. Not configured is shown as unused, never as normal.
 
 ---
@@ -90,5 +90,5 @@ Approach 3, with a fallback to the way before it at every step.
 - 종류가 틀리면 다른 질문의 수치가 표시됩니다. 표의 제목에 무엇의 수치인지 나오고 모델은 질문과 맞지 않으면 그렇게 말하도록 지시받으며 "자세히 분석"으로 다시 물을 수 있습니다.
 - 화면 API를 바꾸면 수치도 바뀝니다. `figures.test.ts`가 실제 핸들러를 실행하므로 필드 이름이 바뀌면 테스트가 실패합니다.
 - 지도에는 묶음 사이의 연결만 있습니다. 큰 묶음에 속한 Pod나 노드 하나를 물으면 그 대상의 값을 먼저 보여 주고 통신 상대는 묶음 전체의 값이라고 안내합니다.
-- 도구가 필요한 질문은 여전히 느리고 0.4~1.4 USD가 듭니다. 도구 결과를 호출할 때마다 다시 보내기 때문입니다.
+- 도구가 필요한 질문은 여전히 느리고 0.4~1.4 USD가 듭니다. 도구 결과를 호출할 때마다 다시 보내기 때문입니다. [ADR-020](ADR-020-prompt-cache-and-usage-log.md)으로 비용이 25~52% 줄었습니다.
 - `/system`에 Decider와 수치 계산 단계가 나옵니다. 설정하지 않은 상태는 정상이 아니라 사용하지 않음으로 표시합니다.

@@ -91,4 +91,12 @@ describe('generateFollowups', () => {
     await expect(generateFollowups('   ', 'q', 'ko')).resolves.toEqual([]);
     expect(converseOnce).not.toHaveBeenCalled();
   });
+
+  it('passes on what the call used, also when the model wrote nothing usable', async () => {
+    const usage = { inputTokens: 300, outputTokens: 40, totalTokens: 340 };
+    vi.mocked(converseOnce).mockResolvedValue({ modelId: 'm', response: { output: { message: { content: [] } }, usage } } as never);
+    const onUsage = vi.fn();
+    expect(await generateFollowups('answer', 'q', 'en', undefined, onUsage)).toEqual([]);
+    expect(onUsage).toHaveBeenCalledExactlyOnceWith(usage);
+  });
 });

@@ -1,4 +1,5 @@
 /** Follow-up question generation for the chat SSE routes (/api/ai, /api/diagnose). */
+import type { TokenUsage } from '@aws-sdk/client-bedrock-runtime';
 import { converseOnce } from './bedrock';
 
 /**
@@ -18,13 +19,14 @@ export function parseFollowups(text: string): string[] {
  * Generate 3 suggested follow-up questions from the assistant's answer and the
  * user's last question, via a short NON-streaming Converse call. Graceful: any
  * failure (model error, throttle, timeout) resolves to `[]` — never throws. An
- * aborted `signal` ends the call; that is no failure and is not logged.
+ * aborted `signal` ends the call; that is no failure and is not logged. `onUsage` gets the tokens of the call.
  */
 export async function generateFollowups(
   answer: string,
   lastUser: string,
   lang: 'ko' | 'en',
   signal?: AbortSignal,
+  onUsage?: (usage: TokenUsage | undefined) => void,
 ): Promise<string[]> {
   if (!answer.trim()) return [];
   try {
@@ -45,6 +47,7 @@ export async function generateFollowups(
       inferenceConfig: { maxTokens: 1024 },
       additionalModelRequestFields: { output_config: { effort: 'low' } },
     }, signal);
+    onUsage?.(response.usage);
     const text = (response.output?.message?.content ?? [])
       .map((b) => ('text' in b && b.text) ? b.text : '')
       .join('\n');

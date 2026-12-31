@@ -17,6 +17,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Every AI answer leaves its number of tokens in the log, so its cost can be looked up per day (ADR-020). The question and the answer are not recorded.
+
+### Changed
+- A question that needs many tools costs a quarter to a half less. The part of the prompt that was sent before is read from a cache.
+- A new server of the dashboard is left in place for at least an hour after a release. The first pages after it are not slowed down twice.
+
+### Fixed
+- An answer no longer hangs when a tool does not respond. After 65 seconds the assistant goes on without it.
+
+### Security
+- The container image holds only what the dashboard needs to run. The scan found 78 known weaknesses in the image before and none in the new one.
+
 ## [0.17.0] - 2026-12-31
 
 ### Added
@@ -385,6 +398,19 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다. 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+### Added
+- AI 답변마다 사용한 토큰 수를 로그에 남기므로 날짜별 비용을 조회할 수 있습니다(ADR-020). 질문과 답변의 내용은 기록하지 않습니다.
+
+### Changed
+- 도구를 많이 쓰는 질문의 비용이 25~50% 줄었습니다. 앞에서 이미 보낸 프롬프트를 캐시에서 읽습니다.
+- 릴리스 직후 만들어진 대시보드 서버를 적어도 1시간 동안 옮기지 않습니다. 배포한 뒤 첫 화면이 두 번 느려지지 않습니다.
+
+### Fixed
+- 도구가 응답하지 않아도 답변이 멈추지 않습니다. 65초가 지나면 AI 어시스턴트가 그 도구 없이 답변을 계속합니다.
+
+### Security
+- 컨테이너 이미지에 대시보드 실행에 필요한 파일만 있습니다. 검사에서 이전 이미지는 알려진 취약점이 78건이었고 새 이미지는 0건입니다.
 
 ## [0.17.0] - 2026-12-31
 

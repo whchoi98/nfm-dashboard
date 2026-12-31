@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { addUsage, noUsage, reportUsage } from '@/lib/ai-usage';
 import { sendConverseStream, MODEL_ID } from '@/lib/bedrock';
 import { getTopology, getCollectionStatus } from '@/lib/ddb';
 import { buildDiagnoseContext, topAnomalies } from '@/lib/diagnose-context';
@@ -33,6 +34,8 @@ export async function POST(req: NextRequest) {
       const ka = setInterval(() => send('status', { stage: 'keepalive' }), 15000);
       const t0 = Date.now();
       let modelUsed = MODEL_ID;
+      const usage = noUsage();
+      let ended = 'error';
       try {
         send('status', { stage: 'analyzing' });
         const [topology, status] = await Promise.all([getTopology(), getCollectionStatus()]);
@@ -75,6 +78,7 @@ export async function POST(req: NextRequest) {
             full += ev.contentBlockDelta.delta.text;
             send('chunk', { delta: ev.contentBlockDelta.delta.text });
           } else if (ev.messageStop) stopReason = ev.messageStop.stopReason ?? '';
+          else if (ev.metadata) addUsage(usage, ev.metadata.usage);
         }
         if (!full.trim()) throw new Error(`model returned no answer text (stopReason: ${stopReason})`);
         // Follow-up suggestions: only for a non-empty diagnosis, emitted BEFORE
@@ -83,14 +87,16 @@ export async function POST(req: NextRequest) {
         if (full.trim()) {
           const lastUser = focus
             || (lang === 'ko' ? '네트워크 상태를 진단해 주세요' : 'Diagnose the network health');
-          const fu = await generateFollowups(full, lastUser, lang);
+          const fu = await generateFollowups(full, lastUser, lang, undefined, (u) => addUsage(usage, u));
           if (fu.length) send('followups', { questions: fu });
         }
         send('done', { content: full, elapsedMs: Date.now() - t0, model: modelUsed, regenerate });
+        ended = 'done';
       } catch (e) {
         console.error('[api/diagnose]', e);
         send('error', { message: (e as Error).message });
       } finally {
+        reportUsage('diagnose', modelUsed, usage, { ended });
         clearInterval(ka);
         if (!closed) { try { controller.close(); } catch { /* already closed */ } }
       }
