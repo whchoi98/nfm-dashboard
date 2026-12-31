@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { App } from 'aws-cdk-lib';
@@ -38,7 +38,8 @@ describe('NfmDash-Incidents', () => {
 
   it('the table survives the stack and can be restored to any point', () => {
     const table = only('AWS::DynamoDB::Table');
-    expect([table.DeletionPolicy, table.UpdateReplacePolicy]).toEqual(['Retain', 'Retain']);
+    // Except when its creation is rolled back: an empty table that is left over would block the next deployment.
+    expect([table.DeletionPolicy, table.UpdateReplacePolicy]).toEqual(['RetainExceptOnCreate', 'Retain']);
     expect(table.Properties).toMatchObject({
       TableName: 'nfm-incidents', BillingMode: 'PAY_PER_REQUEST',
       KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }, { AttributeName: 'sk', KeyType: 'RANGE' }],
@@ -52,6 +53,14 @@ describe('NfmDash-Incidents', () => {
   it('no role that exists can reach the table by its name', () => {
     // The ECS task role and the MCP tools have `table/nfm-dashboard-*`.
     expect(only('AWS::DynamoDB::Table').Properties.TableName).not.toMatch(/^nfm-dashboard-/);
+  });
+
+  it('the package of the judge holds its bundle and nothing else that lies next to it', () => {
+    const app = new App();
+    new IncidentsStack(app, 'T', { env: { account: ACCOUNT, region: 'ap-northeast-2' } });
+    const { directory } = app.synth();
+    const packages = readdirSync(directory).filter((name) => name.startsWith('asset.'));
+    expect(packages.map((name) => readdirSync(path.join(directory, name)))).toEqual([['handler.mjs']]);
   });
 
   it('one judge at a time, and a run that fails or comes too late is not repeated', () => {
@@ -118,7 +127,7 @@ describe('NfmDash-Incidents', () => {
     const byName = (name: string) => alarms.find((a) => a.AlarmName === name)!;
     expect(byName('nfm-incidents-collection')).toMatchObject({
       Namespace: 'NfmDashboard', MetricName: 'MinutesSinceCompleteCollection', Statistic: 'Maximum', Period: 300, EvaluationPeriods: 2,
-      Threshold: 20, ComparisonOperator: 'GreaterThanThreshold', TreatMissingData: 'breaching' });
+      Threshold: 25, ComparisonOperator: 'GreaterThanThreshold', TreatMissingData: 'breaching' });
     // The judge keeps silent when it cannot run, so only the first alarm needs to speak then.
     expect(byName('nfm-incidents-messages')).toMatchObject({
       Namespace: 'NfmDashboard', MetricName: 'MinutesOldestWaitingMessage', Statistic: 'Maximum', Period: 300, EvaluationPeriods: 1,

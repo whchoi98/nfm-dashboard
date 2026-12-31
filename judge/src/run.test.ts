@@ -10,6 +10,8 @@ const MIN = 60_000;
 const T0 = Date.parse('2026-12-31T05:00:00Z');
 const bucketAt = (ms: number) => new Date(Math.floor(ms / (5 * MIN)) * 5 * MIN).toISOString().replace('.000Z', 'Z');
 
+const isThird = (ms: number) => Math.floor(ms / (5 * MIN)) % 3 === 0;
+
 const svc = (name: string): EndpointInfo => ({ podNamespace: 'shop', serviceName: name, instanceId: `i-${name}`, az: 'az-a', vpcId: 'vpc-1' });
 const flow = (metric: FlowEdge['metric'], a: string, b: string, bucket: string, value: number): FlowEdge => ({
   edgeHash: `${a} ${b}`, monitor: 'nfm-eks-one', metric, category: 'INTRA_AZ', bucket, value, unit: '', a: svc(a), b: svc(b), targetPort: 80,
@@ -22,7 +24,10 @@ class World {
   store = new MemoryStore();
   pairs: [string, string][] = [['cart', 'redis']];
   bad = new Set<string>();
-  cycles: { cycleTs: string; failed: number }[] = [];
+  /** Two hours without a failure before the first judgement. */
+  cycles = Array.from({ length: 24 }, (_, i) => ({ cycleTs: new Date(T0 - (23 - i) * 5 * MIN + 12_345).toISOString(), failed: 0 }));
+  /** Two services of a category that is queried every third time only, until its query fails. */
+  rare = { pair: ['mail', 'smtp'], until: 0 };
   monitors: Record<string, number> = { 'nfm-eks-one': 0 };
   sent: Message[] = [];
   lines: string[] = [];
@@ -48,11 +53,12 @@ class World {
         this.beforeFlows();
         const once = this.pairs.flatMap(([a, b]) => [
           flow('DATA_TRANSFERRED', a, b, bucket, 1e9 / 12), ...(this.bad.has(bucket) ? [flow('RETRANSMISSIONS', a, b, bucket, 20)] : [])]);
+        if (isThird(Date.parse(bucket)) && Date.parse(bucket) < this.rare.until) once.push(flow('DATA_TRANSFERRED', this.rare.pair[0], this.rare.pair[1], bucket, 1e9));
         return Array.from({ length: this.copies }, (_, i) => once.map((f) => ({ ...f, monitor: i ? 'nfm-vpc-all' : f.monitor }))).flat();
       }, clusterOf)),
       health: step('health', () => this.health()),
       analyze: step('analyze', (incident: Incident, signal: AbortSignal) => { this.signals.push(signal); return this.analyze(incident, signal); }),
-      publish: step('publish', (message: Message) => this.publish(message)),
+      publish: step('publish', (message: Message, signal: AbortSignal) => this.publish(message, signal)),
       write: step('metrics', (line: string) => { this.lines.push(line); }),
       store: {
         readJudge: step('read', () => store.readJudge()), readIncidents: (ids) => store.readIncidents(ids), readEvents: (refs) => store.readEvents(refs),
@@ -149,8 +155,30 @@ describe('a new collection', () => {
     w.bad.clear();
     await w.cycle(1, 2);
     expect(w.store.state.open[0].absent).toBe(0);
+    // The next two do not say whether the query that failed works again.
+    await w.cycle(2);
+    expect(w.store.state.open[0].absent).toBe(0);
     await w.cycle();
     expect(w.store.state.open[0].absent).toBe(5);
+  });
+
+  it('does not tell that services are gone whose category cannot be queried', async () => {
+    w.bad.clear();
+    w.rare.until = w.time + 60 * MIN;
+    await w.cycle(11);
+    for (let i = 0; i < 36; i++) await w.cycle(1, isThird(w.time + 5 * MIN) ? 4 : 0);
+    expect(w.sent).toEqual([]);
+    expect(w.store.incidents.size).toBe(0);
+    // This is what the operators hear instead.
+    expect(w.metrics()!.MinutesSinceCompleteCollection).toBeGreaterThan(25);
+  });
+
+  it('tells it when every query works', async () => {
+    w.bad.clear();
+    w.rare.until = w.time + 60 * MIN;
+    await w.cycle(11 + 36);
+    expect([...w.store.incidents.values()].map((i) => i.kinds)).toContainEqual(['missing']);
+    expect(w.sent.length).toBeGreaterThan(0);
   });
 });
 
@@ -196,6 +224,26 @@ describe('a message', () => {
     expect(w.steps.filter((s) => s === 'publish')).toHaveLength(1);
     expect(w.store.state.cycleTs).toBe(w.cycles.at(-1)!.cycleTs);
     expect(w.metrics()).toMatchObject({ MinutesOldestWaitingMessage: 5 });
+  });
+
+  it('that SNS never answers does not stop the judging', async () => {
+    vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
+    w.publish = (_, signal) => { signals.push(signal); return new Promise(() => {}); };
+    let done = w.cycle();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await done;
+    expect(signals.map((s) => s.aborted)).toEqual([true]);
+    expect(w.store.state.outbox).toHaveLength(1);
+    expect(w.metrics()).toBeDefined();
+
+    done = w.cycle();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await done;
+    expect(signals).toHaveLength(2);
+    expect(w.store.state.cycleTs).toBe(w.cycles.at(-1)!.cycleTs);
+    expect(w.metrics()).toMatchObject({ MinutesOldestWaitingMessage: 5 });
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('goes out without an analysis when the model does not answer within 25 seconds', async () => {
@@ -418,6 +466,25 @@ describe('the end of a run', () => {
       MinutesSinceCompleteCollection: 6.8, MinutesOldestWaitingMessage: 0,
     });
     expect(w.lines).toHaveLength(1);
+  });
+
+  it('one failed collection is no alarm, one in three is', async () => {
+    const highest = async (cycles: number, fails: (i: number) => boolean) => {
+      const ages: number[] = [];
+      for (let i = 0; i < cycles; i++) {
+        // A collection is stored a good minute after it started.
+        for (let m = 0; m < 5; m++) {
+          w.time += MIN;
+          if (m === 1) w.collect(fails(i) ? 1 : 0);
+          await w.run();
+          ages.push(w.metrics()!.MinutesSinceCompleteCollection);
+        }
+      }
+      return Math.max(...ages);
+    };
+    expect(await highest(8, () => false)).toBeLessThan(7);
+    expect(await highest(8, (i) => i === 1)).toBeLessThan(23);
+    expect(await highest(9, (i) => i % 3 === 1)).toBeGreaterThan(25);
   });
 
   it('a collection in which every query failed is not complete, and none at all counts as two hours', async () => {

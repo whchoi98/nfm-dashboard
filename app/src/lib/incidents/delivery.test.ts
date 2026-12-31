@@ -64,6 +64,8 @@ describe('deliver', () => {
   it('does not send the start of a problem that is older than the switch', () => {
     const old = { state: { sendingSince: '2026-12-31T04:05:00.001Z' } };
     expect(reasons(deliver(step([event('a'), event('b', 'raised')], old), ON))).toEqual(['before', 'before']);
+    // One that was only recorded until now is new to everybody, whenever it started.
+    expect(reasons(deliver(step([event('b', 'raised', { at: '2026-12-31T04:10:00Z' })], old), ON))).toEqual(['pending']);
     // What is new since then is worth a message.
     expect(reasons(deliver(step([event('a', 'target'), event('b', 'kind'), event('c', 'worse')], old), ON))).toEqual(['pending', 'pending', 'pending']);
     expect(reasons(deliver(step([event('a')], { state: { sendingSince: '2026-12-31T04:05:00.000Z' } }), ON))).toEqual(['pending']);

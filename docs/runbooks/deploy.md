@@ -59,6 +59,9 @@ or `collector/dist/archive-transform.mjs` is missing:
 npm -w collector run build             # emits dist/handler.mjs + dist/archive-transform.mjs
 npm -w collector run test              # optional but recommended
 ```
+Every `cdk` command builds all stacks and stops when one of these bundles is missing. In a new clone,
+build both once.
+
 For a change of the **incidents** (`judge/`, `app/src/lib/incidents/` or a rule of the operations home),
 build the judge. Page and messages share these rules, so deploy the app and `NfmDash-Incidents` together:
 ```bash
@@ -216,6 +219,9 @@ bash scripts/build-push.sh "$SHA"      # -> "Pushed image tag: <SHA>"
 npm -w collector run build             # dist/handler.mjs + dist/archive-transform.mjs 생성
 npm -w collector run test              # 선택이지만 권장
 ```
+모든 `cdk` 명령은 스택 전체를 만들므로 이 번들 가운데 하나라도 없으면 멈춘다. 새로 clone한 곳에서는 둘 다 한 번
+빌드한다.
+
 **이상 이력**의 변경(`judge/`, `app/src/lib/incidents/`, 운영 홈의 규칙)은 판정 Lambda를 빌드한다. 화면과
 메시지가 같은 규칙을 쓰므로 앱과 `NfmDash-Incidents`를 함께 배포한다:
 ```bash

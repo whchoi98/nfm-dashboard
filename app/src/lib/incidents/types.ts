@@ -14,6 +14,8 @@ export const WORSE_AFTER_MIN = 60;
 export const MESSAGES_A_DAY = 20;
 export const REPEAT_DAYS = 7;
 export const KNOWN_MAX_DAYS = 30;
+/** Some categories are queried every third time only, so this many collections cover all of them. */
+export const ALL_CATEGORIES = 3;
 export const NOTE_MAX = 1000;
 
 export type RateKind = 'retrans' | 'timeout';
@@ -87,8 +89,8 @@ export interface JudgeState {
   cycleTs: string | null; healthAt: string | null;
   /** Incidents that have not ended: minutes without the problem, and since when a missing service is missing. */
   open: { id: string; absent: number; gone: Record<string, string> }[];
-  /** Targets of the last 7 days: last seen with a problem, and their incidents. */
-  targets: Record<string, { seen: string; incidents: string[] }>;
+  /** Targets of the last 7 days: their incidents, each with the time when it last had a problem of the target. */
+  targets: Record<string, Record<string, string>>;
   sendingSince: string | null; day: { date: string; messages: number; more: boolean }; summaryDay: string | null;
   outbox: Outbox[]; lastMessageAt: string | null;
 }

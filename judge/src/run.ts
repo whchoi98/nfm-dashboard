@@ -9,7 +9,7 @@ import { HOUR_BUCKETS, observe, type Seen } from '../../app/src/lib/incidents/ob
 import { judgeFlows, judgeHealth, type Step } from '../../app/src/lib/incidents/rules';
 import * as table from '../../app/src/lib/incidents/store';
 import { eventsMessage, moreMessage, summaryMessage, type Message } from '../../app/src/lib/incidents/text';
-import type { Incident, IncidentEvent, JudgeState, Outbox } from '../../app/src/lib/incidents/types';
+import { ALL_CATEGORIES, type Incident, type IncidentEvent, type JudgeState, type Outbox } from '../../app/src/lib/incidents/types';
 import type { CollectionStatus, FlowEdge } from '../../app/src/lib/types';
 
 const MIN = 60_000;
@@ -22,6 +22,8 @@ const HEALTH_EVERY = 4.5 * MIN;
 const READ_AT_ONCE = 6;
 const ANALYSES = 5;
 const ANALYSIS_TIME = 25_000;
+/** A message that is not accepted by then waits for the next minute, so it may arrive twice but holds nothing up. */
+const PUBLISH_TIME = 15_000;
 /** A message that waited longer goes out as it is. */
 const ANALYSIS_UNTIL = 2 * MIN;
 /** Messages are Korean (section 5 of the spec). */
@@ -44,7 +46,7 @@ export interface Deps {
   /** The health indicator per monitor, 0 is healthy. */
   health: () => Promise<Record<string, number>>;
   analyze: (incident: Incident, signal: AbortSignal) => Promise<{ ko: string; en: string } | null>;
-  publish: (message: Message) => Promise<void>;
+  publish: (message: Message, signal: AbortSignal) => Promise<void>;
   /** Writes a line to the log as it is, without the prefix of `console.log`. */
   write: (line: string) => void;
 }
@@ -59,6 +61,25 @@ export async function look(cycleTs: string, read: (bucket: string) => Promise<Fl
 }
 
 const isComplete = ({ stats }: CollectionStatus) => stats.failed === 0 && stats.succeeded > 0;
+/** How many of these collections were complete, from the newest back to the first that was not. */
+const wholeOf = (history: CollectionStatus[]) => history.length - 1 - history.findLastIndex((c) => !isComplete(c));
+/** The newest collection up to which every category was read. */
+const lastWhole = (history: CollectionStatus[]) =>
+  history.findLast((_, i) => history.slice(Math.max(0, i + 1 - ALL_CATEGORIES), i + 1).every(isComplete));
+
+/** The answer of `work`, or an error when there is none in time; the signal then ends the work. */
+async function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, fail) => {
+    timer = setTimeout(() => { fail(new Error(`no answer within ${ms / 1000} s`)); stop.abort(); }, ms);
+  });
+  try {
+    return await Promise.race([work(stop.signal), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const isStart = (e: { event: IncidentEvent['kind'] }) => e.event === 'start' || e.event === 'raised';
 
 function warn(event: string, error: unknown): void {
@@ -101,7 +122,7 @@ async function judgeAndSend(deps: Deps): Promise<void> {
   const newest = history.at(-1);
   if (newest && newest.cycleTs > (state.cycleTs ?? '')) {
     const seen = await deps.look(newest.cycleTs);
-    await keep(judgeFlows(state, open(), { ...seen, cycleTs: newest.cycleTs, complete: isComplete(newest) }));
+    await keep(judgeFlows(state, open(), { ...seen, cycleTs: newest.cycleTs, whole: wholeOf(history) }));
   }
 
   if (deps.now() - Date.parse(state.healthAt ?? '1970-01-01') >= HEALTH_EVERY) {
@@ -120,11 +141,10 @@ async function judgeAndSend(deps: Deps): Promise<void> {
 
   if (sendable) sendable = await empty();
 
-  const complete = history.findLast(isComplete);
   const age = (at: string | undefined) => (at ? Math.round((deps.now() - Date.parse(at)) / MIN * 10) / 10 : undefined);
   // The last line of a run that worked: when it is missing, the alarm goes off.
   deps.write(metricsLine(deps.now(), {
-    MinutesSinceCompleteCollection: age(complete?.cycleTs) ?? HISTORY_MIN,
+    MinutesSinceCompleteCollection: age(lastWhole(history)?.cycleTs) ?? HISTORY_MIN,
     MinutesOldestWaitingMessage: age(state.outbox[0]?.at) ?? 0,
   }));
 
@@ -138,7 +158,7 @@ async function judgeAndSend(deps: Deps): Promise<void> {
         continue;
       }
       try {
-        await deps.publish(message);
+        await within(PUBLISH_TIME, (signal) => deps.publish(message, signal));
       } catch (error) {
         warn('message_not_sent', error);
         return false;
@@ -168,18 +188,13 @@ async function judgeAndSend(deps: Deps): Promise<void> {
     const wanted = stored.filter((i) => isNew.has(i.id) && i.figures && !i.analysis).slice(0, ANALYSES);
     if (!wanted.length) return stored;
     const found = new Map<string, Incident['analysis']>();
-    const stop = new AbortController();
-    const all = Promise.all(wanted.map(async (incident) => {
-      const texts = await deps.analyze(incident, stop.signal);
+    await within(ANALYSIS_TIME, (signal) => Promise.all(wanted.map(async (incident) => {
+      const texts = await deps.analyze(incident, signal);
       if (!texts) return;
       const analysis = { ...texts, at: now() };
       found.set(incident.id, analysis);
       await store.setAnalysis(incident.id, analysis);
-    })).catch((error: unknown) => warn('analysis_not_kept', error));
-    let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<void>((done) => { timer = setTimeout(() => { stop.abort(); done(); }, ANALYSIS_TIME); });
-    await Promise.race([all, late]);
-    clearTimeout(timer);
+    }))).catch((error: unknown) => warn('analysis_not_kept', error));
     return stored.map((i) => ({ ...i, analysis: found.get(i.id) ?? i.analysis }));
   }
 }

@@ -63,7 +63,8 @@ operations home are as expected. Then write it into
 ```json
 "incidentSending": "on"
 ```
-Incidents that started before are not sent as new. They are in the summary at 09:00 Korean time.
+Incidents that would have been a message before are not sent as new. They are in the summary at 09:00
+Korean time. One that was only recorded until then is sent as soon as it meets the condition.
 
 ### 4. Stop everything at once
 ```bash
@@ -74,11 +75,14 @@ Pages and collection go on. The history shows what is stored. To start again, us
 and `enable-alarm-actions`. To stop the messages only, set `incidentSending` to `off` and deploy.
 
 ### 5. Alarm `nfm-incidents-collection`
-No complete collection for more than 20 minutes, or the judge does not run. Look at `/system` first.
+For more than 25 minutes some category of the flows was not collected, or the judge does not run. Look
+at `/system` first. One failed collection makes 22 minutes and no alarm: every category is only read
+again after three complete collections.
 
 | What `/system` shows | Next |
 |---|---|
 | Collection delayed or failed | [Collector errors](incident-response.md), log `/aws/lambda/nfm-dashboard-collector` |
+| One in three collections with failed queries | One of the four categories that are queried every third time (Internet, S3, DynamoDB, other Region) fails: log of the collector |
 | Collection normal, judge delayed | Log of the judge, below |
 
 ### 6. Alarm `nfm-incidents-messages`
@@ -104,7 +108,7 @@ filter @message like /"event"|ERROR|Task timed out/
 ### 8. A message was expected and did not come
 Open the incident on `/incidents`. If it was recorded, the panel says why it was not sent: a surge
 only, too short (events in fewer than 3 buckets of five minutes), known problem, more than 20 on that
-day, sending off, or a start before sending was switched on. If it is not there, the operations home did not call it critical in that hour.
+day, sending off, or it met the condition before sending was switched on. If it is not there, the operations home did not call it critical in that hour.
 
 ### 9. Too many messages
 Mark the incident as a known problem (up to 30 days): its targets and kinds are then only counted in
@@ -190,7 +194,8 @@ Slack은 Amazon Q Developer in chat applications에서 채널을 연결하고 �
 ```json
 "incidentSending": "on"
 ```
-켜기 전에 시작한 건은 새 이상으로 보내지 않고 09:00(한국 시간)의 하루 요약에 적습니다.
+켜기 전에 이미 보내는 조건에 해당한 건은 새 이상으로 보내지 않고 09:00(한국 시간)의 하루 요약에 적습니다.
+그때까지 기록만 하던 건은 조건에 해당하는 때에 보냅니다.
 
 ### 4. 한 번에 모두 멈추기
 ```bash
@@ -201,11 +206,13 @@ aws lambda put-function-concurrency --function-name nfm-incidents-judge --reserv
 `enable-alarm-actions`를 실행합니다. 메시지만 멈추려면 `incidentSending`을 `off`로 바꿔 배포합니다.
 
 ### 5. `nfm-incidents-collection` 알람
-모든 조회가 성공한 수집이 20분 넘게 없거나 판정이 실행되지 않는 상태입니다. `/system`을 먼저 봅니다.
+25분 넘게 수집하지 못한 범주가 있거나 판정이 실행되지 않는 상태입니다. `/system`을 먼저 봅니다. 수집 한 번이
+실패하면 22분까지 늘고 알람은 울리지 않습니다. 세 번 이어서 성공해야 모든 범주를 다시 읽은 것이기 때문입니다.
 
 | `/system`의 표시 | 다음 확인 |
 |---|---|
 | 수집이 지연이나 실패 | [수집기 오류](incident-response.md), 로그 `/aws/lambda/nfm-dashboard-collector` |
+| 수집 세 번에 한 번꼴로 조회 실패 | 세 번에 한 번만 조회하는 범주(인터넷, S3, DynamoDB, 다른 리전)의 실패. 수집기 로그 |
 | 수집은 정상이고 판정이 지연 | 아래 판정 로그 |
 
 ### 6. `nfm-incidents-messages` 알람
@@ -231,7 +238,7 @@ filter @message like /"event"|ERROR|Task timed out/
 ### 8. 올 메시지가 오지 않았을 때
 `/incidents`에서 그 건을 엽니다. 기록된 건이면 보내지 않은 이유가 패널에 있습니다. 급증만 있었거나, 짧았거나(이벤트가
 있는 5분 구간이 3개 미만), 알고 있는 문제이거나, 그날 20건을 넘었거나, 보내기가 꺼져 있었거나, 보내기를 켜기
-전에 시작한 경우입니다. 이력에
+전에 이미 조건에 해당한 경우입니다. 이력에
 없으면 그 시간에 운영 홈에서도 "위험"이 아니었습니다.
 
 ### 9. 메시지가 너무 많을 때

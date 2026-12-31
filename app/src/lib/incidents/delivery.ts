@@ -23,12 +23,11 @@ export function deliver(step: Step, { sending, now, known }: Policy): Step {
   const date = koreanDay(now);
   const day = step.state.day.date === date ? { ...step.state.day } : { date, messages: 0, more: false };
   const outbox = [...step.state.outbox];
-  const startOf = new Map(step.incidents.map((i) => [i.id, i.start]));
 
   const reasonOf = (e: IncidentEvent): HeldReason | null => {
     if (sendingSince === null) return 'off';
-    const older = Date.parse(startOf.get(e.incident) ?? e.at) < Date.parse(sendingSince);
-    if (older && (e.kind === 'start' || e.kind === 'raised')) return 'before';
+    // A start has the time of its first event, one that was only recorded until now that of the judgement.
+    if ((e.kind === 'start' || e.kind === 'raised') && Date.parse(e.at) < Date.parse(sendingSince)) return 'before';
     return isKnown(known, e.targets ?? [], e.kinds ?? [], now) ? 'known' : null;
   };
   const judged = step.events.map((event) => ({ event, waits: event.delivery === 'pending', reason: event.delivery === 'pending' ? reasonOf(event) : null }));

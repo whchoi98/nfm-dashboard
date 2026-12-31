@@ -9,8 +9,8 @@ import { parseMonitorsEnv } from '../../app/src/lib/monitors';
 import { look, run } from './run';
 
 const clusters = parseMonitorsEnv(process.env.MONITORS);
-// A topic that does not answer must not use up the time of the run: the message waits for the next one.
-const sns = new SNSClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 2_000, requestTimeout: 5_000 } });
+// Without `throwOnRequestTimeout` a request that is not answered is only warned about and goes on.
+const sns = new SNSClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 2_000, requestTimeout: 5_000, throwOnRequestTimeout: true } });
 
 export const handler = async (): Promise<void> => {
   const clusterOf = (monitor: string) => clusters[monitor] ?? null;
@@ -24,8 +24,8 @@ export const handler = async (): Promise<void> => {
     look: (cycleTs) => look(cycleTs, queryFlowsByBucket, clusterOf),
     health: () => getHealthIndicators(),
     analyze,
-    publish: async (message) => {
-      await sns.send(new PublishCommand({ TopicArn: process.env.TOPIC_ARN, Subject: message.subject, MessageStructure: 'json', Message: snsPayload(message) }));
+    publish: async (message, abortSignal) => {
+      await sns.send(new PublishCommand({ TopicArn: process.env.TOPIC_ARN, Subject: message.subject, MessageStructure: 'json', Message: snsPayload(message) }), { abortSignal });
     },
     write: (line) => { process.stdout.write(`${line}\n`); },
   });

@@ -25,6 +25,6 @@ Production runs on EKS (`NfmDash-Eks`, `k8s/`) behind the distribution of `NfmDa
 ## Rules
 - ALL cdk commands require `-c imageTag`: `cd infra && npx cdk deploy <Stack> --require-approval never -c imageTag=<sha>`. Non-App stacks may use `-c imageTag=unused`.
 - The App image is built/pushed by `bash scripts/build-push.sh <sha>` BEFORE deploying `NfmDash-App` with that tag.
-- Deploying `NfmDash-Data` requires a fresh collector build (`npm -w collector run build`), deploying `NfmDash-Incidents` a fresh build of the judge (`npm -w judge run build`).
+- Deploying `NfmDash-Data` requires a fresh collector build (`npm -w collector run build`), deploying `NfmDash-Incidents` a fresh build of the judge (`npm -w judge run build`). Every cdk command builds all stacks, so all of them stop when `collector/dist` or `judge/dist/handler.mjs` is missing.
 - Auth toggle: set `authDisabled: true` in `cdk.json` context (or `-c authDisabled=true`) to disable login on App deploys; remove it (default) to enforce login. The env-only flag needs no image rebuild — redeploy `NfmDash-App` with any pushed `imageTag` (ADR-005).
 - After deploy, verify with `bash scripts/smoke.sh`.

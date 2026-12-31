@@ -39,8 +39,10 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.useRealTimers(); 
 describe('handler', () => {
   it('publishes a waiting message to the topic, for mail and for a chat', async () => {
     await (await start('on'))();
-    const [{ args: [{ input }] }, ...more] = sns.commandCalls(PublishCommand);
+    const [{ args }, ...more] = sns.commandCalls(PublishCommand);
+    const [{ input }, options] = args as [PublishCommand, unknown?];
     expect(more).toEqual([]);
+    expect(options).toMatchObject({ abortSignal: expect.any(AbortSignal) });
     expect(input).toMatchObject({ TopicArn: TOPIC, MessageStructure: 'json', Subject: expect.stringContaining('[NFM') });
     const body = JSON.parse(input.Message!);
     expect(Object.keys(body)).toEqual(['default', 'email', 'https']);

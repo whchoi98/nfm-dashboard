@@ -37,14 +37,15 @@ export class IncidentsStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: cdk.StackProps) {
     super(scope, id, props);
 
-    // Unlike the flows, owners and notes cannot be collected again.
+    // Unlike the flows, owners and notes cannot be collected again. Only a creation that is rolled
+    // back takes its empty table along, whose fixed name would block the next deployment.
     const table = new ddb.Table(this, 'Incidents', {
       tableName: 'nfm-incidents', // not `nfm-dashboard-*`, which older roles may read and delete
       partitionKey: { name: 'pk', type: ddb.AttributeType.STRING },
       sortKey: { name: 'sk', type: ddb.AttributeType.STRING },
       billingMode: ddb.BillingMode.PAY_PER_REQUEST, timeToLiveAttribute: 'ttl',
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
-      removalPolicy: cdk.RemovalPolicy.RETAIN });
+      removalPolicy: cdk.RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE });
     table.addGlobalSecondaryIndex({ indexName: 'byMonth',
       partitionKey: { name: 'month', type: ddb.AttributeType.STRING },
       sortKey: { name: 'start', type: ddb.AttributeType.STRING } });
@@ -77,7 +78,7 @@ export class IncidentsStack extends cdk.Stack {
     const judge = new lambda.Function(this, 'Judge', {
       functionName: JUDGE, runtime: lambda.Runtime.NODEJS_22_X, architecture: lambda.Architecture.ARM_64,
       handler: 'handler.handler', memorySize: 1024, timeout: cdk.Duration.seconds(120),
-      code: lambda.Code.fromAsset(dist, { exclude: ['replay.mjs'] }), role, logGroup,
+      code: lambda.Code.fromAsset(dist, { exclude: ['*', '!handler.mjs'] }), role, logGroup,
       // The metrics are log lines, which the JSON format would wrap.
       loggingFormat: lambda.LoggingFormat.TEXT,
       // The next minute is the retry. A second judge at the same time would only lose the race for the state.
@@ -103,8 +104,9 @@ export class IncidentsStack extends cdk.Stack {
       created.addAlarmAction(new cwActions.SnsAction(operators));
       created.addOkAction(new cwActions.SnsAction(operators));
     };
-    alarm('Collection', 'MinutesSinceCompleteCollection', 20, 2, cloudwatch.TreatMissingData.BREACHING,
-      'For more than 20 minutes no collection of the flows was complete, or the judge does not run. '
+    // One failed collection makes 22 minutes: the two after it do not query every category.
+    alarm('Collection', 'MinutesSinceCompleteCollection', 25, 2, cloudwatch.TreatMissingData.BREACHING,
+      'For more than 25 minutes some category of the flows was not collected, or the judge does not run. '
       + 'New network problems are not found.');
     alarm('Messages', 'MinutesOldestWaitingMessage', 10, 1, cloudwatch.TreatMissingData.NOT_BREACHING,
       'A message about an incident has waited for more than 10 minutes: SNS refuses it.');

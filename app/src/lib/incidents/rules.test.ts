@@ -25,7 +25,7 @@ const entry = (name: string, now: number, e: Entry = {}): Observation => {
 };
 
 type List = Record<string, Entry>;
-interface More { complete?: boolean; compared?: boolean; observed?: boolean; idle?: string[] }
+interface More { whole?: number; compared?: boolean; observed?: boolean; idle?: string[] }
 
 /** Runs judgements one after the other, as the judge does. */
 class Judge {
@@ -43,9 +43,9 @@ class Judge {
   }
   private open = () => this.state.open.map(({ id }) => this.incidents.get(id)!);
 
-  see(min: number, list: List = {}, { complete = true, compared = true, observed = true, idle = [] }: More = {}) {
+  see(min: number, list: List = {}, { whole = 24, compared = true, observed = true, idle = [] }: More = {}) {
     return this.take(judgeFlows(this.state, this.open(), {
-      at: at(min), cycleTs: at(min).replace('00Z', '07Z'), complete, compared, observed,
+      at: at(min), cycleTs: at(min).replace('00Z', '07Z'), whole, compared, observed,
       observations: Object.entries(list).map(([name, e]) => entry(name, min, e)),
       bytes: (key) => (idle.includes(key.replace('service:', '')) ? 0 : 1e9), figures: () => ({ ...FIGURES, at: at(min) }),
     }));
@@ -283,8 +283,15 @@ describe('states', () => {
     j.hold(5, 1440);
     j.see(8 * 1440, { cart: {} });
     expect(j.all.map((i) => i.nth)).toEqual([1, 1]);
-    expect(Object.keys(j.state.targets)).toEqual(['service:cart']);
-    expect(j.state.targets['service:cart'].incidents).toHaveLength(1);
+    expect(j.state.targets).toEqual({ 'service:cart': { [j.all[1].id]: at(8 * 1440) } });
+  });
+
+  it('counts an incident that started long ago and was there within 7 days', () => {
+    const j = new Judge();
+    j.hold(0, 10 * 1440, { cart: {} });
+    j.hold(10 * 1440 + 5, 11 * 1440);
+    j.see(11 * 1440 + 5, { cart: {} });
+    expect(j.all.map((i) => [i.state, i.nth])).toEqual([['ended', 1], ['active', 2]]);
   });
 
   it('says that there is no traffic instead of calling it solved', () => {
@@ -335,17 +342,36 @@ describe('a missing service', () => {
 });
 
 describe('collections that are not whole', () => {
-  it('adds no absent time while queries fail', () => {
+  // Some categories are queried every third time only: their failure is behind two complete collections.
+  it('adds no absent time until three collections in a row were complete', () => {
     const j = new Judge();
     j.see(0, { cart: {} });
-    j.hold(5, 300, {}, { complete: false });
+    for (let m = 5; m <= 300; m += 5) j.see(m, {}, { whole: (m / 5) % 3 });
     expect(j.one.state).toBe('active');
+    expect(j.state.open[0].absent).toBe(0);
+    j.see(305, {}, { whole: 3 });
+    expect(j.state.open[0].absent).toBe(5);
   });
 
-  it('judges no spike and no missing service while queries fail, but a rate', () => {
+  it('judges a rate always, a missing service after a complete hour and a spike after two', () => {
+    const seen = (whole: number) => {
+      const j = new Judge();
+      j.see(0, { a: { kinds: ['spike'] }, b: { kinds: ['missing'] }, c: { kinds: ['retrans', 'spike'] } }, { whole, idle: ['b'] });
+      return j.all.map((i) => [i.targets[0].name, i.kinds]);
+    };
+    for (const whole of [0, 11]) expect(seen(whole)).toEqual([['c', ['retrans']]]);
+    for (const whole of [12, 23]) expect(seen(whole)).toEqual([['b', ['missing']], ['c', ['retrans']]]);
+    expect(seen(24)).toEqual([['a', ['spike']], ['b', ['missing']], ['c', ['retrans', 'spike']]]);
+  });
+
+  it('does not call a spike over while it cannot be judged', () => {
     const j = new Judge();
-    j.see(0, { a: { kinds: ['spike'] }, b: { kinds: ['missing'] }, c: { kinds: ['retrans', 'spike'] } }, { complete: false });
-    expect(j.one).toMatchObject({ kinds: ['retrans'], targets: [{ name: 'c' }] });
+    j.see(0, { cart: { kinds: ['spike'] } });
+    j.hold(5, 60, { cart: { kinds: ['spike'] } }, { whole: 11 });
+    expect(j.one.state).toBe('active');
+    expect(j.state.open[0].absent).toBe(0);
+    j.hold(65, 90, {}, { whole: 18 });
+    expect(j.one.state).toBe('stopped');
   });
 
   it('changes nothing when the hours cannot be compared or hold nothing', () => {
@@ -396,7 +422,7 @@ describe('judging again', () => {
     const j = new Judge();
     j.see(0, { cart: {} });
     const [state, open] = [structuredClone(j.state), structuredClone(j.all)];
-    const input = { at: at(5), cycleTs: at(5), complete: true, compared: true, observed: true, observations: [entry('cart', 5, { rate: 99 }), entry('mail', 5)],
+    const input = { at: at(5), cycleTs: at(5), whole: 24, compared: true, observed: true, observations: [entry('cart', 5, { rate: 99 }), entry('mail', 5)],
       bytes: () => 1, figures: () => FIGURES };
     const first = judgeFlows(state, open, input);
     expect(judgeFlows(state, open, input)).toEqual(first);

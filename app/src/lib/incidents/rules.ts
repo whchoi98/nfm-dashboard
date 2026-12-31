@@ -1,8 +1,8 @@
 // The rules of the incidents (ADR-021, section 5 of the spec): what one judgement changes. Pure
 // functions, no I/O, no clock: the same input always gives the same incidents with the same ids.
-import type { Observation, Seen } from './observe';
+import { HOUR_BUCKETS, type Observation, type Seen } from './observe';
 import {
-  ENDED_AFTER_MIN, MIN_EVENT_BUCKETS, REPEAT_DAYS, STOPPED_AFTER_MIN, WORSE_AFTER_MIN, WORSE_FACTOR,
+  ALL_CATEGORIES, ENDED_AFTER_MIN, MIN_EVENT_BUCKETS, REPEAT_DAYS, STOPPED_AFTER_MIN, WORSE_AFTER_MIN, WORSE_FACTOR,
   type EventKind, type HeldReason, type Incident, type IncidentEvent, type IncidentKind, type JudgeState, type RateKind,
 } from './types';
 
@@ -69,7 +69,8 @@ interface Judgement extends Pick<Seen, 'observations' | 'bytes'> {
   scope: Incident['scope']; at: string;
   /** Minutes since the judgement before this one. */
   passed: number;
-  complete: boolean;
+  /** How many collections up to this one had no failed query, without a break. */
+  whole: number;
   /** False for a target of which nothing was read: its incident stays as it is. */
   read: (key: string) => boolean;
   figures: Seen['figures'] | null;
@@ -78,7 +79,7 @@ interface Judgement extends Pick<Seen, 'observations' | 'bytes'> {
 type Live = { incident: Incident; absent: number; gone: Record<string, string> };
 
 function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
-  const { at, scope, complete, bytes } = input;
+  const { at, scope, whole, bytes } = input;
   const events: IncidentEvent[] = [];
   const before = new Map(open.map((i) => [i.id, JSON.stringify(i)]));
   const byId = new Map(open.map((i) => [i.id, structuredClone(i)]));
@@ -92,10 +93,13 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
     events.push({ incident: incident.id, at: time, kind, ...(same ? { seq: same + 1 } : {}), ...more });
   };
 
-  // While queries fail, a missing row can look like a change, but not like a retransmission.
-  const listed = complete ? input.observations
-    : input.observations.map((o) => ({ ...o, kinds: o.kinds.filter((k) => k !== 'spike' && k !== 'missing') }))
+  // A failed query can look like a change, but not like a retransmission: nothing is gone unless the
+  // whole hour was read, and nothing has grown unless the hour before was read as well.
+  const untrue: IncidentKind[] = [...(whole < HOUR_BUCKETS ? ['missing' as const] : []), ...(whole < 2 * HOUR_BUCKETS ? ['spike' as const] : [])];
+  const listed = !untrue.length ? input.observations
+    : input.observations.map((o) => ({ ...o, kinds: o.kinds.filter((k) => !untrue.includes(k)) }))
       .filter((o) => o.kinds.length || Object.keys(o.rates).length);
+  const unsure = new Set(input.observations.filter((o) => o.kinds.some((k) => untrue.includes(k))).map((o) => o.key));
   const raised = listed.filter((o) => o.kinds.length);
 
   const holding = (key: string | null) =>
@@ -117,7 +121,7 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
     });
   }
 
-  const seenLately = (key: string) => key in targets && minutesBetween(targets[key].seen, at) <= DAY_MIN;
+  const seenLately = (key: string) => Object.values(targets[key] ?? {}).some((seen) => minutesBetween(seen, at) <= DAY_MIN);
   for (const [l, observed] of members) {
     const { incident } = l;
     const joined = observed.filter((o) => !incident.targets.some((t) => t.key === o.key));
@@ -129,7 +133,7 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
   }
   // Only now: the targets of one step must not make each other known.
   for (const [{ incident }, observed] of members) {
-    for (const { key } of observed) targets[key] = { seen: at, incidents: union(targets[key]?.incidents ?? [], [incident.id]) };
+    for (const { key } of observed) targets[key] = { ...targets[key], [incident.id]: at };
   }
 
   /** What is new in an incident, in events; the first message covers everything that is known then. */
@@ -211,10 +215,10 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
     else for (const t of incident.targets) if (arrived.some((o) => o.key === t.key)) t.told = true;
   }
 
-  /** The incidents of these targets that started within 7 days before `start`. */
+  /** The incidents that these targets were in within 7 days before `start`, however long ago those began. */
   function earlier(observed: Observation[], start: string): string[] {
-    const from = stamp(new Date(Date.parse(start) - REPEAT_DAYS * DAY_MIN * MIN).toISOString());
-    return union([], observed.flatMap((o) => targets[o.key]?.incidents ?? [])).filter((id) => id >= from);
+    return union([], observed.flatMap((o) => Object.entries(targets[o.key] ?? {})
+      .filter(([, seen]) => minutesBetween(seen, start) <= REPEAT_DAYS * DAY_MIN).map(([id]) => id)));
   }
 
   for (const l of live) {
@@ -242,7 +246,7 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
       }
       continue;
     }
-    if (!complete) continue;
+    if (whole < ALL_CATEGORIES || incident.targets.some((t) => unsure.has(t.key))) continue;
     l.absent += input.passed;
     if (overdue || l.absent >= ENDED_AFTER_MIN) {
       Object.assign(incident, { state: 'ended', outcome: overdue ? 'notReturned' : 'quiet', endedAt: at });
@@ -275,9 +279,9 @@ function begin(group: Observation[], scope: Incident['scope']): Incident {
 
 /** What is needed to count the incidents of 7 days. */
 function recent(targets: JudgeState['targets'], at: string): JudgeState['targets'] {
-  const from = new Date(Date.parse(at) - REPEAT_DAYS * DAY_MIN * MIN).toISOString();
-  return Object.fromEntries(Object.entries(targets).filter(([, t]) => t.seen >= from)
-    .map(([key, t]) => [key, { seen: t.seen, incidents: t.incidents.filter((id) => id >= stamp(from)) }]));
+  return Object.fromEntries(Object.entries(targets)
+    .map(([key, seen]) => [key, Object.fromEntries(Object.entries(seen).filter(([, last]) => minutesBetween(last, at) <= REPEAT_DAYS * DAY_MIN))] as const)
+    .filter(([, seen]) => Object.keys(seen).length));
 }
 
 const passedSince = (last: string | null, at: string) =>
@@ -286,7 +290,7 @@ const bucketOf = (iso: string) => new Date(Math.floor(Date.parse(iso) / BUCKET) 
 
 /** `at` is the newest bucket of the collection `cycleTs`. Nothing changes when the two hours cannot be compared. */
 export function judgeFlows(
-  state: JudgeState, open: Incident[], input: { at: string; cycleTs: string; complete: boolean } & Seen,
+  state: JudgeState, open: Incident[], input: { at: string; cycleTs: string; whole: number } & Seen,
 ): Step {
   const { cycleTs, observed, compared, ...rest } = input;
   if (!observed || !compared) return { state: { ...state, cycleTs }, incidents: [], events: [] };
@@ -304,7 +308,7 @@ export function judgeHealth(
   const keyOf = (name: string) => `monitor:${name}`;
   const read = new Set(monitors.map((m) => keyOf(m.name)));
   const step = judge(state, open, {
-    scope: 'health', at, complete: true, passed: passedSince(state.healthAt, at), read: (key) => read.has(key), bytes: () => 0, figures: null,
+    scope: 'health', at, whole: Infinity, passed: passedSince(state.healthAt, at), read: (key) => read.has(key), bytes: () => 0, figures: null,
     observations: monitors.filter((m) => m.degraded).map((m) => ({
       key: keyOf(m.name), name: m.name, kind: 'monitor', namespace: null, severity: 'critical', kinds: ['nhi'], rates: {}, buckets: 0,
       first: at, last: at, peer: null, clusters: m.cluster ? [m.cluster] : [], vpcs: [],
