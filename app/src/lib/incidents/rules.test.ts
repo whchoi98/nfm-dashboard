@@ -77,7 +77,7 @@ describe('what is recorded and what is told', () => {
       targets: [{ key: 'service:cart', name: 'cart', kind: 'service', namespace: 'shop', since: at(-20), fresh: true, told: true }],
     });
     expect(j.one.figures?.at).toBe(at(0));
-    expect(j.events).toEqual([{ incident: j.one.id, at: at(-20), kind: 'start', targets: ['service:cart'], kinds: ['retrans'], delivery: 'pending' }]);
+    expect(j.events).toEqual([{ incident: j.one.id, at: at(-20), kind: 'start', targets: ['service:cart'], kinds: ['retrans'], rates: { retrans: { value: 30, bar: 10 } }, delivery: 'pending' }]);
   });
 
   it('only records a rate with events in one or two buckets, and tells of it once it has three', () => {
@@ -413,5 +413,35 @@ describe('judging again', () => {
     const j = new Judge();
     j.see(0, { cart: {}, mail: {} });
     expect(j.see(5, { cart: {} }).incidents.map(j.names)).toEqual([['cart']]);
+  });
+});
+
+describe('what an event says', () => {
+  it('carries the highest value of its targets and the threshold', () => {
+    const j = new Judge();
+    j.see(0, { a: { rate: 30, peer: 'b' }, b: { rate: 63, peer: 'a' } });
+    expect(j.events[0]).toMatchObject({ kind: 'start', rates: { retrans: { value: 63, bar: 10 } } });
+    j.see(5, { a: { rate: 30, peer: 'b' }, b: { rate: 63, peer: 'a' }, c: { rate: 41, peer: 'b' } });
+    expect(j.events[1]).toMatchObject({ kind: 'target', targets: ['service:c'], rates: { retrans: { value: 41, bar: 10 } } });
+    j.see(10, { a: { kinds: ['retrans', 'timeout'], rate: 30, timeouts: 22, peer: 'b' } });
+    expect(j.events[2]).toMatchObject({ kind: 'kind', kinds: ['timeout'] });
+    expect(j.events[2].rates).toEqual({ timeout: { value: 22, bar: 5 } });
+    j.see(80, { a: { rate: 200, peer: 'b' } });
+    expect(j.events.at(-1)).toMatchObject({ kind: 'worse', rates: { retrans: { value: 200, bar: 10 } }, worse: { before: 63 } });
+  });
+
+  it('has none for a missing service', () => {
+    const j = new Judge();
+    j.see(0, { a: { kinds: ['missing'] } }, { idle: ['a'] });
+    expect(j.events[0]).toMatchObject({ kind: 'start', kinds: ['missing'] });
+    expect(j.events[0].rates).toEqual({});
+  });
+
+  it('can be told apart from another one of the same kind at the same time', () => {
+    const j = new Judge();
+    j.see(0, { a: { kinds: ['retrans', 'timeout'], rate: 30, timeouts: 20 } });
+    j.see(70, { a: { kinds: ['retrans', 'timeout'], rate: 300, timeouts: 200 } });
+    const worse = j.events.filter((e) => e.kind === 'worse');
+    expect(worse.map((e) => [e.at, e.kinds, e.seq])).toEqual([[at(70), ['retrans'], undefined], [at(70), ['timeout'], 2]]);
   });
 });

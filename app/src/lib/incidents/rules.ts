@@ -39,6 +39,16 @@ const tellable = (o: Observation): IncidentKind[] =>
 
 const whyHeld = (kinds: IncidentKind[]): HeldReason => (kinds.some(isRate) ? 'short' : 'spike');
 
+/** The highest rate of each of these kinds. */
+function ratesOf(list: Observation[], kinds: IncidentKind[]): NonNullable<IncidentEvent['rates']> {
+  const rates: IncidentEvent['rates'] = {};
+  for (const kind of kinds.filter(isRate)) {
+    const highest = list.flatMap((o) => o.rates[kind] ?? []).sort((x, y) => y.value - x.value)[0];
+    if (highest) rates[kind] = highest;
+  }
+  return rates;
+}
+
 /** Observations that are connected over the end with the most events, in the order of the list. */
 function groupsOf(raised: Observation[]): Observation[][] {
   const root = new Map(raised.map((o) => [o.key, o.key]));
@@ -77,8 +87,10 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
     return incident ? [{ incident, absent, gone: { ...gone } }] : [];
   });
   const targets = structuredClone(state.targets);
-  const say = (incident: Incident, kind: EventKind, more: Partial<IncidentEvent> = {}, time = at) =>
-    events.push({ incident: incident.id, at: time, kind, ...more });
+  const say = (incident: Incident, kind: EventKind, more: Partial<IncidentEvent> = {}, time = at) => {
+    const same = events.filter((e) => e.incident === incident.id && e.at === time && e.kind === kind).length;
+    events.push({ incident: incident.id, at: time, kind, ...(same ? { seq: same + 1 } : {}), ...more });
+  };
 
   // While queries fail, a missing row can look like a change, but not like a retransmission.
   const listed = complete ? input.observations
@@ -137,7 +149,7 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
       incident.toldKinds = union(incident.toldKinds, loudKinds);
       incident.messageAt = at;
     };
-    const highest = (kind: RateKind) => Math.max(...loud.filter((o) => tellable(o).includes(kind)).map((o) => o.rates[kind]?.value ?? 0));
+    const highest = (kind: RateKind) => ratesOf(loud.filter((o) => tellable(o).includes(kind)), [kind])[kind]?.value ?? 0;
 
     if (!incident.told && loud.length) {
       incident.told = true;
@@ -145,14 +157,15 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
       incident.figures = input.figures?.(incident.targets.map((t) => t.key)) ?? null;
       for (const kind of loudKinds.filter(isRate)) incident.peaks[kind] = highest(kind);
       tellAll();
-      say(incident, isNew ? 'start' : 'raised', { targets: keys(loud), kinds: loudKinds, delivery: 'pending' }, isNew ? incident.start : at);
+      say(incident, isNew ? 'start' : 'raised',
+        { targets: keys(loud), kinds: loudKinds, rates: ratesOf(loud, loudKinds), delivery: 'pending' }, isNew ? incident.start : at);
       return;
     }
     const held = whyHeld(incident.kinds);
     if (!incident.told) incident.held = held;
     if (isNew) {
       incident.figures = input.figures?.(incident.targets.map((t) => t.key)) ?? null;
-      say(incident, 'start', { targets: keys(observed), kinds, delivery: 'held', held }, incident.start);
+      say(incident, 'start', { targets: keys(observed), kinds, rates: ratesOf(observed, kinds), delivery: 'held', held }, incident.start);
       return;
     }
 
@@ -164,15 +177,24 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
     const quietly = joined.filter((o) => !fresh.includes(o));
     if (quietly.length) {
       const loudToo = quietly.every((o) => tellable(o).length);
-      say(incident, 'target', { targets: keys(quietly), kinds: union([], quietly.flatMap((o) => o.kinds)),
+      const theirs = union([], quietly.flatMap((o) => o.kinds));
+      say(incident, 'target', { targets: keys(quietly), kinds: theirs, rates: ratesOf(quietly, theirs),
         // A target that somebody was told of within a day is not worth another message.
-        ...(loudToo ? {} : { delivery: 'held', held: whyHeld(quietly.flatMap((o) => o.kinds)) }) });
+        ...(loudToo ? {} : { delivery: 'held', held: whyHeld(theirs) }) });
     }
-    if (quietKinds.length) say(incident, 'kind', { targets: withKind(observed, quietKinds), kinds: quietKinds, delivery: 'held', held: whyHeld(quietKinds) });
+    if (quietKinds.length) {
+      say(incident, 'kind', { targets: withKind(observed, quietKinds), kinds: quietKinds, rates: ratesOf(observed, quietKinds),
+        delivery: 'held', held: whyHeld(quietKinds) });
+    }
 
     const messages = events.length;
-    if (fresh.length) say(incident, 'target', { targets: keys(fresh), kinds: union([], fresh.flatMap(tellable)), delivery: 'pending' });
-    if (untoldKinds.length) say(incident, 'kind', { targets: withKind(loud, untoldKinds), kinds: untoldKinds, delivery: 'pending' });
+    if (fresh.length) {
+      const theirs = union([], fresh.flatMap(tellable));
+      say(incident, 'target', { targets: keys(fresh), kinds: theirs, rates: ratesOf(fresh, theirs), delivery: 'pending' });
+    }
+    if (untoldKinds.length) {
+      say(incident, 'kind', { targets: withKind(loud, untoldKinds), kinds: untoldKinds, rates: ratesOf(loud, untoldKinds), delivery: 'pending' });
+    }
     const waited = incident.messageAt === null || minutesBetween(incident.messageAt, at) >= WORSE_AFTER_MIN;
     for (const kind of incident.told ? loudKinds.filter(isRate) : []) {
       const value = highest(kind);
@@ -182,7 +204,7 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
       } else if (waited) {
         incident.peaks[kind] = value;
         const worst = loud.filter((o) => o.rates[kind]?.value === value);
-        say(incident, 'worse', { targets: keys(worst), kinds: [kind], worse: { kind, value, before: peak }, delivery: 'pending' });
+        say(incident, 'worse', { targets: keys(worst), kinds: [kind], rates: ratesOf(worst, [kind]), worse: { kind, value, before: peak }, delivery: 'pending' });
       }
     }
     if (events.length > messages) tellAll();

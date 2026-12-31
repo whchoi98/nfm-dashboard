@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calendarDay, calendarMonth, clockTime, formatBytes, formatCount, formatDate, formatDateTime, formatInteger, formatMicros,
-  formatNumber, formatRate, formatUsd, formatUsdExact, weekdayNames,
+  formatNumber, formatRate, formatUsd, formatUsdExact, koreanMinute, weekdayNames,
 } from './format';
 import type { Lang } from './i18n/lang';
 import ko from './i18n/translations/ko.json';
@@ -201,5 +201,13 @@ describe('days and times of the report', () => {
     const at = Date.parse('2026-11-30T14:55:00Z');
     expect(formatDateTime(at, 'ko', { korea: true })).toBe('2026. 11. 30. 23:55');
     expect(formatDateTime(at, 'en', { korea: true })).toBe('Nov 30, 2026, 23:55');
+  });
+});
+
+describe('koreanMinute', () => {
+  it('writes Korean time that sorts, for messages and logs', () => {
+    expect(koreanMinute('2026-12-31T04:05:59Z')).toBe('2026-12-31 13:05');
+    expect(koreanMinute('2026-12-31T15:00:00Z')).toBe('2027-01-01 00:00');
+    expect(koreanMinute(null)).toBe('—');
   });
 });

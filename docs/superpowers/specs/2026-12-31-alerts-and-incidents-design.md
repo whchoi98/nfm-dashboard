@@ -138,7 +138,7 @@ shop/cart와 shop/redis 사이에서 재전송이 1GB당 63건 발생했습니�
 
 시작      2026-12-31 13:05
 최근 1시간  재전송 28건, 전송량 0.45GB, 5분 구간 12개 중 7개에서 발생
-위치      클러스터 shop-01, ap-northeast-2a와 ap-northeast-2c 사이, 노드 2대
+위치      클러스터 shop-01, VPC vpc-0a1b, ap-northeast-2a와 ap-northeast-2c 사이, 노드 2대
 반복      지난 7일 동안 3번째
 
 AI 1차 분석

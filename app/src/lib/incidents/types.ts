@@ -65,8 +65,12 @@ export type EventKind = 'start' | 'raised' | 'target' | 'kind' | 'worse' | 'stop
   | 'take' | 'release' | 'note' | 'known' | 'unknown';
 export interface IncidentEvent {
   incident: string; at: string; kind: EventKind;
+  /** From the second event of the same kind at the same time on: 2, 3, ... */
+  seq?: number;
   /** Keys of the targets it is about. */
   targets?: string[]; kinds?: IncidentKind[];
+  /** The highest rate of these targets for each of these kinds. */
+  rates?: Partial<Record<RateKind, Rate>>;
   worse?: { kind: RateKind; value: number; before: number };
   by?: string; text?: string; until?: string;
   delivery?: 'pending' | 'sent' | 'held'; held?: HeldReason; sentAt?: string;
@@ -75,7 +79,7 @@ export interface IncidentEvent {
 export interface Known { target: string; kind: IncidentKind; until: string; by: string }
 
 export type Outbox =
-  | { kind: 'events'; at: string; refs: { id: string; at: string; event: EventKind }[] }
+  | { kind: 'events'; at: string; refs: { id: string; at: string; event: EventKind; seq?: number }[] }
   | { kind: 'more' | 'summary'; at: string };
 export interface JudgeState {
   /** Counts the writes: a write is refused when somebody else wrote in between. */

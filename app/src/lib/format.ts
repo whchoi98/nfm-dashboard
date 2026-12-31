@@ -152,6 +152,11 @@ export const formatDateTime = (
     ...(korea ? { timeZone: 'Asia/Seoul' } : {}),
   });
 
+/** "2026-12-31 13:05" in Korean time, wherever it is written: messages to people and texts that are sorted. */
+export const koreanMinute = (at: Time) =>
+  // The Swedish way to write a date is the ISO one.
+  timeText(at, 'sv-SE', { year: 'numeric', month: '2-digit', day: '2-digit', ...HOURS_MINUTES, timeZone: 'Asia/Seoul' });
+
 /** A calendar day of the report ("2026-12-21"): "12. 21." or "Dec 21". The same day in every time zone. */
 export const calendarDay = (day: string, lang: Lang, { year = false }: { year?: boolean } = {}) =>
   timeText(day, lang, { ...(year ? { year: 'numeric' } : {}), ...dayOf(lang), timeZone: 'UTC' });
