@@ -71,7 +71,7 @@ interface Judgement extends Pick<Seen, 'observations' | 'bytes'> {
   passed: number;
   /** How many collections up to this one had no failed query, without a break. */
   whole: number;
-  /** False for a target of which nothing was read: its incident stays as it is. */
+  /** False for a target of which nothing was read: its incident stays as it is, for a day. */
   read: (key: string) => boolean;
   figures: Seen['figures'] | null;
 }
@@ -221,9 +221,18 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
       .filter(([, seen]) => minutesBetween(seen, start) <= REPEAT_DAYS * DAY_MIN).map(([id]) => id)));
   }
 
+  const end = (incident: Incident, outcome: Incident['outcome']) => {
+    Object.assign(incident, { state: 'ended', outcome, endedAt: at });
+    say(incident, 'end');
+  };
   for (const l of live) {
     const { incident } = l;
-    if (incident.scope !== scope || !incident.targets.some((t) => input.read(t.key))) continue;
+    if (incident.scope !== scope) continue;
+    if (!incident.targets.some((t) => input.read(t.key))) {
+      // A monitor that was deleted has no value ever again.
+      if (minutesBetween(incident.last, at) >= ENDED_AFTER_MIN) end(incident, 'unread');
+      continue;
+    }
     const own = listed.filter((o) => incident.targets.some((t) => t.key === o.key));
     // The list may hold a target for its traffic alone; the times are those of the problem.
     for (const o of own) if ((o.buckets > 0 || o.kinds.length) && o.last > incident.last) incident.last = o.last;
@@ -249,8 +258,7 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
     if (whole < ALL_CATEGORIES || incident.targets.some((t) => unsure.has(t.key))) continue;
     l.absent += input.passed;
     if (overdue || l.absent >= ENDED_AFTER_MIN) {
-      Object.assign(incident, { state: 'ended', outcome: overdue ? 'notReturned' : 'quiet', endedAt: at });
-      say(incident, 'end');
+      end(incident, overdue ? 'notReturned' : 'quiet');
     } else if (incident.state === 'active' && l.absent >= STOPPED_AFTER_MIN) {
       incident.state = 'stopped';
       say(incident, 'stop');

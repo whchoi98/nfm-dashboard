@@ -33,7 +33,7 @@ Approach B: the stack `NfmDash-Incidents`.
 - **One judgement for page and message.** The judge imports the functions of the operations home (`attentionItems`, same hours, default thresholds). The rules, the texts and the table live in `app/src/lib/incidents/` without React, and `judge/` holds only the order of a run.
 - **An incident is a problem, not a reading.** Both ends of a connection are one incident. It stops after 30 minutes without the problem and ends after 24 hours. What comes back before that goes on. This and three buckets of five minutes with events brought 88 messages a day down to 1.9.
 - **Everything critical is recorded, less is sent.** Surges, short problems and known ones are only in the history, each with the reason why it was not sent. The end of an incident is not a message either; it stands in the summary at 09:00.
-- **Stored before sent.** State, incidents and events are written in one transaction with the revision of the state as its condition. Messages wait in the state until SNS has taken them. A run that is cut off can send a message twice but never lose one.
+- **Stored before sent.** State, incidents and events are written in one transaction with the revision of the state as its condition. Messages wait in the state until SNS has taken them. A run that is cut off can send a message twice but never lose one. Only a message that SNS refuses for its content is given up, after a day, and the incident says so.
 - **People and the judge write different rows.** Owner, notes and known problems are rows of their own, so that neither can undo the other. No role can delete.
 - **What could not be read is not gone.** Four categories are queried every third time only, so one collection does not show that everything was read. A service is missing only after an hour of complete collections, a surge needs two, and an incident comes closer to its end only after three in a row.
 - **Silence is an alarm.** A run that worked writes how long ago every category had been read. When that is over 25 minutes (one failed collection makes 22), or no run worked, the topic of the operators hears of it. This also covers a collector that is never started, which no alarm saw before.
@@ -81,7 +81,7 @@ Approach B: the stack `NfmDash-Incidents`.
 - **화면과 메시지의 판정이 같습니다.** 운영 홈의 함수(`attentionItems`), 같은 두 시간, 기본 임계값을 그대로 씁니다. 규칙, 문구, 테이블은 React가 없는 `app/src/lib/incidents/`에 있고 `judge/`에는 한 번 실행하는 순서만 있습니다.
 - **건 하나는 측정값 하나가 아니라 문제 하나입니다.** 연결의 양쪽 끝은 한 건입니다. 30분 동안 없으면 멈춤, 24시간 동안 없으면 종료이고 그 전에 다시 나타나면 같은 건으로 이어집니다. 이 규칙과 이벤트가 있는 5분 구간 3개 조건으로 하루 88건이 1.9건으로 줄었습니다.
 - **"위험"은 모두 기록하고 일부만 보냅니다.** 급증, 짧은 문제, 알고 있는 문제는 이력에만 남기고 보내지 않은 이유를 함께 적습니다. 종료도 따로 보내지 않고 09:00의 하루 요약에 적습니다.
-- **저장한 뒤에 보냅니다.** 상태, 건, 경과를 한 트랜잭션으로 쓰고 상태의 번호를 조건으로 겁니다. 메시지는 SNS가 받을 때까지 상태에 남아 있습니다. 실행이 중간에 끊기면 메시지가 두 번 갈 수는 있어도 없어지지는 않습니다.
+- **저장한 뒤에 보냅니다.** 상태, 건, 경과를 한 트랜잭션으로 쓰고 상태의 번호를 조건으로 겁니다. 메시지는 SNS가 받을 때까지 상태에 남아 있습니다. 실행이 중간에 끊기면 메시지가 두 번 갈 수는 있어도 없어지지는 않습니다. SNS가 내용 때문에 거절한 메시지만 하루 뒤에 포기하고 그 건에 이유를 남깁니다.
 - **사람과 판정 Lambda는 서로 다른 행에 씁니다.** 담당자, 메모, 알고 있는 문제는 별도 행이라 서로의 값을 덮어쓰지 않습니다. 삭제 권한은 어느 역할에도 없습니다.
 - **읽지 못한 것을 사라진 것으로 보지 않습니다.** 네 범주는 세 번에 한 번만 조회하므로 수집 하나가 성공해도 모두 읽었다고 할 수 없습니다. 사라진 서비스는 1시간, 급증은 2시간의 수집이 모두 성공했을 때만 판정하고, 멈춤과 종료로 가는 시간은 세 번 이어서 성공했을 때만 셉니다.
 - **조용하면 알람입니다.** 성공한 실행은 모든 범주를 마지막으로 읽은 것이 몇 분 전인지 남깁니다. 25분(수집 한 번이 실패하면 22분)을 넘거나 성공한 실행이 없으면 운영 토픽으로 알립니다. 지금까지 어떤 알람도 찾지 못한, 수집기가 아예 실행되지 않는 경우도 여기에 포함됩니다.

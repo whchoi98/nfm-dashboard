@@ -217,6 +217,50 @@ describe('a message', () => {
     expect(w.sent).toHaveLength(1);
   });
 
+  describe('that SNS refuses for what is in it', () => {
+    const refused = () => Object.assign(new Error('Invalid parameter: Subject'), { name: 'InvalidParameterException' });
+    beforeEach(async () => {
+      w.publish = async () => { throw refused(); };
+      await w.cycle();
+      w.publish = async (m) => { if (m.subject.includes('cart')) throw refused(); w.sent.push(m); };
+    });
+    const another = async () => {
+      w.pairs = [['cart', 'redis'], ['mail', 'smtp']];
+      // The first pair goes on, and the other one is new.
+      w.bad.add(bucketAt(w.time + 5 * MIN));
+      await w.cycle();
+    };
+
+    it('does not hold back the messages after it, and still counts as waiting', async () => {
+      await another();
+      expect(w.sent.map((m) => m.subject)).toEqual([expect.stringContaining('mail')]);
+      expect(w.steps.filter((s) => s === 'publish')).toHaveLength(2);
+      expect(w.store.state.outbox).toHaveLength(1);
+      // The alarm on this number is how somebody hears of it.
+      expect(w.metrics()).toMatchObject({ MinutesOldestWaitingMessage: 5 });
+      expect(warnings.join()).toContain('InvalidParameterException');
+    });
+
+    it('goes out once it is accepted', async () => {
+      w.publish = async (m) => { w.sent.push(m); };
+      w.time += MIN;
+      await w.run();
+      expect(w.sent).toHaveLength(1);
+      expect(w.store.state.outbox).toEqual([]);
+    });
+
+    it('is given up after a day, and the incident says why', async () => {
+      w.time += 24 * 60 * MIN - 1;
+      await w.run();
+      expect(w.store.state.outbox.filter((o) => o.kind === 'events')).toHaveLength(1);
+      w.time += 1;
+      await w.run();
+      expect(w.store.state.outbox.filter((o) => o.kind === 'events')).toEqual([]);
+      expect(w.events('start')).toMatchObject([{ delivery: 'held', held: 'refused' }]);
+      expect(w.incident()).toMatchObject({ sentAt: null, held: 'refused' });
+    });
+  });
+
   it('is tried once in a run, and what cannot be sent does not stop the judging', async () => {
     w.publish = async () => { throw new Error('SNS is away'); };
     await w.cycle();

@@ -163,6 +163,8 @@ describe('the message of a change', () => {
     const i = example({ targets: [target('shop/cart'), target('shop/redis'), target('shop/api')] });
     const { subject, body } = message(i, about({ kind: 'target', targets: ['service:shop/api'], rates: { retrans: { value: 41, bar: 10 } } }));
     expect(subject).toBe('[NFM 위험] shop/cart의 이상에 shop/api 추가');
+    // The new one was recorded first, but nobody was told of it until now.
+    expect(message(example(), about({ kind: 'target', targets: ['service:shop/cart'] })).subject).toBe('[NFM 위험] shop/redis의 이상에 shop/cart 추가');
     expect(body).toBe(`이미 기록된 이상에 새 대상이 추가되었습니다.
 shop/api에서 재전송이 1GB당 41건 발생했습니다. 기준은 10건입니다.
 

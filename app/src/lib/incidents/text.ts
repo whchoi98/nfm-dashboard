@@ -153,8 +153,10 @@ function cut(name: string, max: number): string {
 function headline(t: T, inc: Incident, events: IncidentEvent[], max: number): string {
   const e = [...events].sort((x, y) => WEIGHT.indexOf(x.kind) - WEIGHT.indexOf(y.kind))[0];
   const kinds = e.kinds ?? [];
+  // A target that is new to the reader must not stand for the incident that they know.
+  const before = inc.targets.filter((x) => e.kind !== 'target' || !e.targets?.includes(x.key));
   return t(`incidents.headline.${isStart(e) ? 'start' : e.kind}`, {
-    name: cut(incidentName(inc), max), target: cut(namesOf(inc, e)[0] ?? '', max),
+    name: cut(incidentName(before.length ? { targets: before } : inc), max), target: cut(namesOf(inc, e)[0] ?? '', max),
     what: kinds.map((k) => t(`incidents.title.${k}`)).join(', '),
     kinds: kinds.map((k) => (k === 'retrans' || k === 'timeout' ? t(`incidents.per.${k}`) : t(`incidents.kind.${k}`))).join(', '),
   });
@@ -206,7 +208,7 @@ export function summaryMessage(
       names: listed(t, i.targets.filter((x) => x.told).map((x) => oneLine(x.name))), kinds: kindsText(t, i.toldKinds), start: koreanMinute(i.start),
       owner: i.owner ? t('incidents.summary.owner', { name: i.owner }) : t('incidents.summary.noOwner'),
     }),
-    i.outcome === 'notReturned' ? t('incidents.summary.notReturned') : i.noTraffic ? t('incidents.summary.noTraffic') : null,
+    i.outcome === 'notReturned' || i.outcome === 'unread' ? t(`incidents.summary.${i.outcome}`) : i.noTraffic ? t('incidents.summary.noTraffic') : null,
   ].filter(Boolean).join(', ')}`;
   const sections = SECTIONS.map(([state, title]) => ({ state, title, rows: toList.filter((i) => i.state === state) })).filter((s) => s.rows.length);
   const left = marked.length && recorded ? t('incidents.summary.knownAndRecorded', { known: marked.length, recorded })

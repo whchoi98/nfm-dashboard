@@ -24,7 +24,7 @@ export type IncidentKind = (typeof INCIDENT_KINDS)[number];
 export const INCIDENT_STATES = ['active', 'stopped', 'ended'] as const;
 export type IncidentState = (typeof INCIDENT_STATES)[number];
 /** Why nothing was sent: too few buckets, only a spike, marked as known, older than the switch, switched off, day limit. */
-export type HeldReason = 'short' | 'spike' | 'known' | 'before' | 'off' | 'limit';
+export type HeldReason = 'short' | 'spike' | 'known' | 'before' | 'off' | 'limit' | 'refused';
 
 /** Events per GB and the threshold. */
 export interface Rate { value: number; bar: number }
@@ -49,7 +49,7 @@ export interface IncidentFigures {
 }
 
 export interface Incident {
-  id: string; scope: 'flows' | 'health'; state: IncidentState; outcome: 'quiet' | 'notReturned' | null;
+  id: string; scope: 'flows' | 'health'; state: IncidentState; outcome: 'quiet' | 'notReturned' | 'unread' | null;
   /** First and last five-minute bucket with events, not the time of the judgement. */
   start: string; last: string; endedAt: string | null;
   targets: IncidentTarget[]; kinds: IncidentKind[]; toldKinds: IncidentKind[];

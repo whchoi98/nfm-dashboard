@@ -26,6 +26,8 @@ const ANALYSIS_TIME = 25_000;
 const PUBLISH_TIME = 15_000;
 /** A message that waited longer goes out as it is. */
 const ANALYSIS_UNTIL = 2 * MIN;
+/** A message that SNS refuses is tried for a day, so that the alarm on waiting messages goes off. */
+const REFUSED_UNTIL = 24 * 60 * MIN;
 /** Messages are Korean (section 5 of the spec). */
 const t = translator('ko');
 
@@ -80,6 +82,8 @@ async function within<T>(ms: number, work: (signal: AbortSignal) => Promise<T>):
     clearTimeout(timer);
   }
 }
+/** SNS does not take this message for what is in it; any other failure would meet the next one as well. */
+const isRefused = (error: unknown) => (error as Error).name.startsWith('InvalidParameter');
 const isStart = (e: { event: IncidentEvent['kind'] }) => e.event === 'start' || e.event === 'raised';
 
 function warn(event: string, error: unknown): void {
@@ -115,6 +119,8 @@ async function judgeAndSend(deps: Deps): Promise<void> {
   }
   const open = () => state.open.flatMap(({ id }) => incidents.get(id) ?? []);
 
+  /** How many messages at the front of the outbox were refused in this run; new ones come after them. */
+  let refused = 0;
   // What waits goes out first: a failure further down must not hold it back.
   let sendable = await empty();
 
@@ -148,22 +154,26 @@ async function judgeAndSend(deps: Deps): Promise<void> {
     MinutesOldestWaitingMessage: age(state.outbox[0]?.at) ?? 0,
   }));
 
-  /** Sends what is in the outbox, or closes it when sending is off. False when it could not be sent. */
+  /** Sends what is in the outbox, or closes it when sending is off. False when nothing can be sent now. */
   async function empty(): Promise<boolean> {
-    while (state.outbox.length) {
-      const message = sending ? await compose(state.outbox[0]) : null;
+    while (state.outbox.length > refused) {
+      const entry = state.outbox[refused];
+      const message = sending ? await compose(entry) : null;
       if (!message) {
         // Switched off, or a summary without anything to list, which has no events to keep a reason.
-        state = await store.withheld(state, 0, 'off');
+        state = await store.withheld(state, refused, 'off');
         continue;
       }
       try {
         await within(PUBLISH_TIME, (signal) => deps.publish(message, signal));
       } catch (error) {
         warn('message_not_sent', error);
-        return false;
+        if (!isRefused(error)) return false;
+        if (deps.now() - Date.parse(entry.at) >= REFUSED_UNTIL) state = await store.withheld(state, refused, 'refused');
+        else refused += 1;
+        continue;
       }
-      state = await store.delivered(state, 0, now());
+      state = await store.delivered(state, refused, now());
     }
     return true;
   }

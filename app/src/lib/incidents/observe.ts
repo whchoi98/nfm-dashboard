@@ -25,7 +25,7 @@ export interface Observation extends TargetRef {
   /** Buckets of the last hour with a retransmission or timeout. */
   buckets: number;
   first: string; last: string;
-  /** The other end with the most events. */
+  /** The other end with the most events; of a missing one the end with the most traffic that is missing as well. */
   peer: string | null;
   clusters: string[]; vpcs: string[];
 }
@@ -50,6 +50,7 @@ class Tally {
   eventBuckets = new Set<string>();
   trafficBuckets = new Set<string>();
   peers = new Map<string, number>();
+  partners = new Map<string, number>();
   clusters = new Map<string, number>();
   vpcs = new Map<string, number>();
 
@@ -73,6 +74,7 @@ function tallies(flows: FlowEdge[], keyOf: KeyOf, clusterOf: ClusterOf): Map<str
       if (!t) all.set(key, (t = new Tally()));
       if (f.metric === 'DATA_TRANSFERRED') {
         t.bytes += f.value;
+        if (peer) add(t.partners, peer, f.value);
         if (f.value > 0) t.trafficBuckets.add(f.bucket);
       } else {
         if (f.metric === 'RETRANSMISSIONS') t.retrans += f.value;
@@ -165,6 +167,7 @@ export function observe(pair: { current: FlowEdge[]; prior: FlowEdge[] }, at: st
     for (const id of new Set([f.a.instanceId, f.b.instanceId])) if (id) add(onInstance, `instance:${id}`, f.value);
   }
 
+  const gone = new Set(items.filter((i) => i.signals.some((s) => s.kind === 'missing')).map((i) => i.key));
   const observations = items.map((item): Observation => {
     const { kinds, rates } = kindsAndRates(item);
     const { key, name, kind, namespace, severity } = item;
@@ -177,7 +180,9 @@ export function observe(pair: { current: FlowEdge[]; prior: FlowEdge[] }, at: st
     const places = missing ? past : t;
     return {
       key, name, kind: kind as Observation['kind'], namespace, severity, kinds, rates, buckets: events.length,
-      first: times[0] ?? at, last: times.at(-1) ?? at, peer: ranked(t.peers)[0] ?? null,
+      first: times[0] ?? at, last: times.at(-1) ?? at,
+      // A connection that vanished is one problem, although it takes both of its ends from the list.
+      peer: (missing ? ranked(past.partners).find((k) => gone.has(k)) : ranked(t.peers)[0]) ?? null,
       clusters: ranked(places.clusters), vpcs: ranked(places.vpcs).slice(0, PLACES),
     };
   });

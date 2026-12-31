@@ -72,6 +72,18 @@ describe('observe', () => {
     expect(s.bytes('service:shop/cart')).toBeCloseTo(1e9);
   });
 
+  it('names the other end of a missing connection only when that is missing as well', () => {
+    const [front, back] = [svc('front'), svc('back')];
+    const both = seen(traffic(front, back, -12));
+    expect(of(both, 'shop/front')).toMatchObject({ kinds: ['missing'], peer: 'service:shop/back' });
+    expect(of(both, 'shop/back')).toMatchObject({ kinds: ['missing'], peer: 'service:shop/front' });
+    // Most of its traffic went to a service that is still there.
+    const one = seen([...traffic(front, redis, -12), ...traffic(front, redis, -12), ...traffic(front, back, -12)]);
+    expect(of(one, 'shop/front').peer).toBe('service:shop/back');
+    const alone = seen(traffic(front, redis, -12));
+    expect(of(alone, 'shop/front')).toMatchObject({ kinds: ['missing'], peer: null });
+  });
+
   it('counts the traffic of the pods of an instance as traffic of the instance', () => {
     expect(seen([]).bytes('instance:i-1')).toBeCloseTo(1e9);
   });

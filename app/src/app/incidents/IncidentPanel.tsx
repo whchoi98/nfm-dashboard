@@ -27,7 +27,7 @@ const linkCls =
 /** Only a problem that goes on stands out. */
 export function StateMark({ incident: { state, noTraffic, outcome } }: { incident: Pick<IncidentRow, 'state' | 'noTraffic' | 'outcome'> }) {
   const { t } = useLanguage();
-  const more = outcome === 'notReturned' ? 'incidents.notReturned' : noTraffic ? 'incidents.noTraffic' : null;
+  const more = outcome === 'notReturned' || outcome === 'unread' ? `incidents.${outcome}` : noTraffic ? 'incidents.noTraffic' : null;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2">
       <StatusMark status={state === 'active' ? 'warn' : 'unknown'} label={t(`incidents.state.${state}`)} />

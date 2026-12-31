@@ -86,8 +86,12 @@ again after three complete collections.
 | Collection normal, judge delayed | Log of the judge, below |
 
 ### 6. Alarm `nfm-incidents-messages`
-SNS did not take a message for more than 10 minutes. Look for `message_not_sent` in the log. The
-message stays and goes out when the cause is gone.
+SNS did not take a message for more than 10 minutes. Look for `message_not_sent` in the log.
+
+| Error | What happens |
+|---|---|
+| Name begins with `InvalidParameter`: SNS refuses this one message for its subject, text or size | The messages after it go out. It is tried every minute for 24 hours, then it is given up and the incident says so |
+| Anything else: no permission, no topic, no answer | All messages wait and go out when the cause is gone |
 
 ### 7. Read the log
 CloudWatch, Logs Insights, log group `/aws/lambda/nfm-incidents-judge`:
@@ -99,7 +103,7 @@ filter @message like /"event"|ERROR|Task timed out/
 | Event | Meaning |
 |---|---|
 | `judged` | Something changed: collection, open incidents, kinds of changes, waiting messages. No line when nothing changed |
-| `message_not_sent` | SNS refused or did not answer; the next minute tries again |
+| `message_not_sent` | SNS refused or did not answer; the next minute tries again (step 6) |
 | `health_not_read` | CloudWatch did not give the health of the monitors; the next minute tries again |
 | `incident_analysis_failed`, `analysis_not_kept` | The message went out without a first analysis |
 | `judged_by_somebody_else` | Another run wrote in between. Once is harmless; often means that the function runs twice at a time |
@@ -108,7 +112,7 @@ filter @message like /"event"|ERROR|Task timed out/
 ### 8. A message was expected and did not come
 Open the incident on `/incidents`. If it was recorded, the panel says why it was not sent: a surge
 only, too short (events in fewer than 3 buckets of five minutes), known problem, more than 20 on that
-day, sending off, or it met the condition before sending was switched on. If it is not there, the operations home did not call it critical in that hour.
+day, sending off, refused by SNS, or it met the condition before sending was switched on. If it is not there, the operations home did not call it critical in that hour.
 
 ### 9. Too many messages
 Mark the incident as a known problem (up to 30 days): its targets and kinds are then only counted in
@@ -216,8 +220,12 @@ aws lambda put-function-concurrency --function-name nfm-incidents-judge --reserv
 | 수집은 정상이고 판정이 지연 | 아래 판정 로그 |
 
 ### 6. `nfm-incidents-messages` 알람
-SNS가 10분 넘게 메시지를 받지 않은 상태입니다. 로그에서 `message_not_sent`를 찾습니다. 메시지는 남아 있다가
-원인이 없어지면 나갑니다.
+SNS가 10분 넘게 메시지를 받지 않은 상태입니다. 로그에서 `message_not_sent`를 찾습니다.
+
+| 오류 | 동작 |
+|---|---|
+| 이름이 `InvalidParameter`로 시작: 제목, 본문, 크기 때문에 SNS가 그 메시지 하나를 거절 | 뒤의 메시지는 먼저 나갑니다. 거절된 메시지는 24시간 동안 1분마다 다시 시도한 뒤 포기하고 그 건에 이유를 남깁니다 |
+| 그 밖의 오류: 권한 없음, 토픽 없음, 응답 없음 | 모든 메시지가 기다렸다가 원인이 없어지면 나갑니다 |
 
 ### 7. 로그 읽기
 CloudWatch의 Logs Insights에서 로그 그룹 `/aws/lambda/nfm-incidents-judge`를 선택합니다.
@@ -229,7 +237,7 @@ filter @message like /"event"|ERROR|Task timed out/
 | 이벤트 | 뜻 |
 |---|---|
 | `judged` | 바뀐 것이 있음. 수집 시각, 종료되지 않은 건수, 변경 종류, 기다리는 메시지 수. 바뀐 것이 없으면 줄이 없음 |
-| `message_not_sent` | SNS가 거절했거나 응답하지 않음. 1분 뒤 다시 시도 |
+| `message_not_sent` | SNS가 거절했거나 응답하지 않음. 1분 뒤 다시 시도(6단계) |
 | `health_not_read` | CloudWatch에서 모니터 상태를 읽지 못함. 1분 뒤 다시 시도 |
 | `incident_analysis_failed`, `analysis_not_kept` | AI 1차 분석 없이 메시지를 보냄 |
 | `judged_by_somebody_else` | 그사이 다른 실행이 먼저 씀. 한 번은 문제가 없고 자주 나오면 함수가 동시에 두 번 실행되는 것 |
@@ -237,7 +245,7 @@ filter @message like /"event"|ERROR|Task timed out/
 
 ### 8. 올 메시지가 오지 않았을 때
 `/incidents`에서 그 건을 엽니다. 기록된 건이면 보내지 않은 이유가 패널에 있습니다. 급증만 있었거나, 짧았거나(이벤트가
-있는 5분 구간이 3개 미만), 알고 있는 문제이거나, 그날 20건을 넘었거나, 보내기가 꺼져 있었거나, 보내기를 켜기
+있는 5분 구간이 3개 미만), 알고 있는 문제이거나, 그날 20건을 넘었거나, 보내기가 꺼져 있었거나, SNS가 거절했거나, 보내기를 켜기
 전에 이미 조건에 해당한 경우입니다. 이력에
 없으면 그 시간에 운영 홈에서도 "위험"이 아니었습니다.
 
