@@ -8,7 +8,7 @@ import { translator } from '@/lib/i18n/translate';
 const ROLE = 'You are an AWS network operations assistant for an NFM (Network Flow Monitor) dashboard.';
 const COUNTING = 'The monitor nfm-vpc-all also sees the traffic of the nfm-eks-* monitors: never add up their values, and count flow rows with the same bucket, metric, category and edgeHash once.';
 const LENGTH: Record<AnswerForm, string> = {
-  short: ' Answer in at most five short sentences, without headings, lists or tables.',
+  short: ' Answer in at most five short sentences, without headings, lists or tables. The result is the first paragraph, one or two sentences; what it means and what to check is the second.',
   deep: ' Explain the likely causes in order of probability and what to check or do next, in at most twelve sentences. A short list is fine for the steps.',
   full: ' The user wants more than the figures: first call the tools to look into what the figures leave open, and do not leave a check to the user that a tool can make. Then answer in full: what happened, the likely causes in order of probability and what to do next.',
 };
