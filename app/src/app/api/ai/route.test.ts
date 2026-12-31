@@ -289,7 +289,7 @@ describe('POST /api/ai', () => {
 
       expect(askDecider).not.toHaveBeenCalled();
       expect(readFigures).toHaveBeenCalledWith({ kind: 'cost', question: 'q', view: VIEW, focus: [], deep: false });
-      expect(stages(sse)).toEqual(['decision', 'figures', 'figures', 'chunk', 'done']);
+      expect(stages(sse)).toEqual(['decision', 'figures', 'figures', 'analyzing', 'chunk', 'done']);
       expect(sent[0].data).toEqual({ by: 'rule', state: 'answered', kind: 'cost', confidence: null, deep: false, resources: false, ms: null });
       expect(sent[2]).toEqual({ event: 'figures', data: { state: 'shown', figures: FIGURES, ms: 5 } });
       expect(sent.at(-1)!.data).toMatchObject({ content: 'Answer.', form: 'short', usedTools: [] });
@@ -311,7 +311,7 @@ describe('POST /api/ai', () => {
       mockTurns(answer);
       const sse = await ask({ view: VIEW });
       expect(askDecider).toHaveBeenCalledWith('q', expect.any(AbortSignal));
-      expect(stages(sse)).toEqual(['deciding', 'decision', 'figures', 'figures', 'chunk', 'done']);
+      expect(stages(sse)).toEqual(['deciding', 'decision', 'figures', 'figures', 'analyzing', 'chunk', 'done']);
     });
 
     it.each<[string, Partial<Decision>, string, string, boolean]>([

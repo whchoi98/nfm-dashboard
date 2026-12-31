@@ -59,17 +59,17 @@ describe('SystemMap', () => {
   it('the summary says that a step without a value is in order', () => {
     const answered = askState([{ at: 0, type: 'sent' }, { at: 900, type: 'chunk' }]);
     const name = draw('ask', answered).getAttribute('aria-label')!;
-    expect(name).toContain('전송: 정상; 준비: 아직 측정하지 않음;');
+    expect(name).toContain('전송: 정상; 분류: 아직 측정하지 않음;');
     expect(name).toContain('답변: 진행 중, 첫 글자 0.9초.');
   });
 
-  it('draws all 21 nodes and 21 edges in every flow', () => {
+  it('draws all 22 nodes and 22 edges in every flow', () => {
     for (const [flow, view] of [
       ['collect', collectState(payload(), false)], ['trace', traceDone], ['ask', askState([])],
     ] as const) {
       const map = draw(flow, view);
-      expect(map.querySelectorAll('[data-node]')).toHaveLength(21);
-      expect(map.querySelectorAll('[data-edge]')).toHaveLength(21);
+      expect(map.querySelectorAll('[data-node]')).toHaveLength(22);
+      expect(map.querySelectorAll('[data-edge]')).toHaveLength(22);
       cleanup();
     }
   });
@@ -146,8 +146,9 @@ describe('SystemMap', () => {
 
     // The same without a selected step, while the answer comes in.
     draw('ask', askState([{ at: 0, type: 'sent' }, { at: 900, type: 'chunk' }]));
-    expect(moving().sort()).toEqual([...FLOWS.ask.steps[4].edges].sort());
-    for (const id of FLOWS.ask.steps[4].edges) expect(ends(id), id).toEqual(backwards(id));
+    const { edges } = FLOWS.ask.steps.at(-1)!;
+    expect(moving().sort()).toEqual([...edges].sort());
+    for (const id of edges) expect(ends(id), id).toEqual(backwards(id));
   });
 
   it('the scroll box can be focused and has a name in both languages', () => {

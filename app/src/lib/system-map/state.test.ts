@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ANALYSIS_KINDS, type Decision } from '../chat/types';
 import en from '../i18n/translations/en.json';
 import ko from '../i18n/translations/ko.json';
 import { EDGES, FLOWS, NODE_IDS, type EdgeId, type NodeId } from './map';
@@ -339,8 +340,8 @@ describe('traceState', () => {
   });
 });
 
-const ASK_NODES: NodeId[] = ['browser', 'cloudfront', 'alb', 'app', 'gateway', 'bedrock',
-  'toolNetwork', 'toolNfm', 'toolDdb'];
+const ASK_NODES: NodeId[] = ['browser', 'cloudfront', 'alb', 'app', 'decider', 'dynamodb', 'cloudwatch', 'gateway',
+  'bedrock', 'toolNetwork', 'toolNfm', 'toolDdb'];
 const NFM_TOOL = 'nfm-mcp-target___list_monitors';
 const DDB_TOOL = 'ddb-mcp-target___get_top_talkers';
 
@@ -674,6 +675,112 @@ describe('askState', () => {
     const v = askState([sent, status(1, 'connecting'), ready(2), chunk(2100), ...between, broken(4000)]);
     expect(v.steps.answer).toEqual({ state: 'failed', value: text('system.v.firstChunk', { s: 2.1 }), note: null });
     expect(v.log.find((r) => r.text.key === 'system.step.ask.answer')!.ok).toBe(false);
+  });
+
+  describe('the Decider and the figures', () => {
+    const decision = (at: number, part: Partial<Decision>): AskEvent => ({ type: 'decision', at,
+      decision: { by: 'decider', state: 'answered', kind: 'reliability', confidence: 0.91, deep: false, resources: false,
+        ms: 240, ...part } });
+    const figures = (at: number, part: Partial<Extract<AskEvent, { type: 'figures' }>> = {}): AskEvent =>
+      ({ type: 'figures', at, state: 'shown', sources: ['dynamodb'], ms: 900, ...part });
+    const asked = [sent, status(20, 'deciding')];
+    const short = [...asked, decision(270, {}), status(271, 'figures'), figures(1180), status(1181, 'analyzing'),
+      chunk(2600), finished(4000)];
+
+    it('follows a question that is answered from the figures, state by state', () => {
+      const active = [
+        [...PATH, 'step:send'].sort(),
+        ['app', 'app-decider', 'decider', 'step:decide'],
+        [],
+        ['app', 'app-cloudwatch', 'app-dynamodb', 'cloudwatch', 'dynamodb', 'step:figures'],
+        [],
+        THINKING,
+        ANSWERING,
+        [],
+      ];
+      active.forEach((ids, i) =>
+        expect(inState(askState(short.slice(0, i + 1)), 'active'), `after ${short[i].type} ${i}`).toEqual(ids));
+
+      const v = askState(short);
+      expect(v.nodes.decider).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 240 }) });
+      expect(v.edges['app-decider']).toBe('ok');
+      expect(v.steps.decide).toEqual({ state: 'ok', value: text('system.v.kind.reliability'), note: null });
+      expect(v.steps.figures).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 900 }), note: null });
+      // Only what the figures were read from.
+      expect(v.nodes.dynamodb.state).toBe('ok');
+      expect(v.edges['app-dynamodb']).toBe('ok');
+      expect(v.nodes.cloudwatch).toEqual({ state: 'unused', value: null });
+      expect(v.edges['app-cloudwatch']).toBe('unused');
+      // No tools were needed.
+      expect([v.steps.prepare.state, v.steps.tool.state, v.nodes.gateway.state]).toEqual(['unused', 'unused', 'unused']);
+      expect(v.log.map((r) => [r.at, r.text.key, r.ok, r.ms])).toEqual([
+        [0, 'system.step.ask.send', true, null],
+        [20, 'system.v.kind.reliability', true, 240],
+        [271, 'system.step.ask.figures', true, 900],
+        [1181, 'system.step.ask.think', true, null],
+        [2600, 'system.step.ask.answer', true, null],
+      ]);
+    });
+
+    it('a Decider that is not configured is unused and says so', () => {
+      const events = [sent, decision(2, { state: 'not_configured', kind: null, confidence: null, ms: null })];
+      const v = askState(events);
+      const value = text('system.v.notConfigured');
+      expect(v.nodes.decider).toEqual({ state: 'unused', value });
+      expect(v.edges['app-decider']).toBe('unused');
+      expect(v.steps.decide).toEqual({ state: 'unused', value, note: text('system.note.noDecider') });
+      // It is not something that happened, and the question is still on its way.
+      expect(v.log.map((r) => r.text.key)).toEqual(['system.step.ask.send']);
+      const done = askState([...events, status(3, 'connecting'), ready(9), chunk(20), finished(30)]);
+      expect(done.steps.decide.state).toBe('unused');
+      expect(done.steps.figures).toEqual({ state: 'unused', value: null, note: null });
+    });
+
+    it.each([['timeout', 'system.v.decideTimeout', 1000], ['error', 'system.v.decideError', 12],
+      ['paused', 'system.v.decidePaused', null]] as const)('a Decider that did not answer (%s) stays failed', (state, key, ms) => {
+      const v = askState([...asked, decision(1020, { state, kind: null, confidence: null, ms }),
+        status(1021, 'connecting'), ready(1300), chunk(4000), finished(6000)]);
+      expect(inState(v, 'failed')).toEqual(['app-decider', 'decider', 'step:decide']);
+      expect(v.nodes.decider.value).toEqual(text(key));
+      expect(v.steps.decide).toEqual({ state: 'failed', value: text(key), note: text('system.note.noDecider') });
+      expect(v.log[1]).toEqual({ at: 20, text: text(key), ok: false, ms });
+      expect(v.steps.answer.state).toBe('ok');
+    });
+
+    it('an unsure answer is an answer, and the question goes the way without figures', () => {
+      const v = askState([...asked, decision(300, { state: 'unsure', kind: null, confidence: 0.41, ms: 280 })]);
+      expect(v.nodes.decider).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 280 }) });
+      expect(v.steps.decide).toEqual({ state: 'ok', value: text('system.v.unsure'), note: text('system.note.unsure') });
+      expect(v.log[1]).toEqual({ at: 20, text: text('system.v.unsure'), ok: true, ms: 280 });
+    });
+
+    it('a kind that a button knew is no answer of the Decider', () => {
+      const v = askState([sent, decision(2, { by: 'rule', ms: null, confidence: null })]);
+      expect(v.nodes.decider).toEqual({ state: 'unused', value: null });
+      expect(v.steps.decide).toEqual({ state: 'unused', value: text('system.v.kind.reliability'), note: null });
+    });
+
+    it.each([['timeout', 'failed', null], ['error', 'failed', null],
+      ['none', 'ok', text('system.note.noFigures')]] as const)('figures that ended with %s do not say what was read', (state, step, note) => {
+      const v = askState([...asked, decision(270, {}), status(271, 'figures'), figures(1180, { state, sources: [] }),
+        status(1190, 'connecting')]);
+      expect(v.steps.figures).toEqual({ state: step, value: text('system.v.ms', { ms: 900 }), note });
+      expect(v.log[2].ok).toBe(step === 'ok');
+      for (const id of ['dynamodb', 'cloudwatch'] as const) {
+        expect(v.nodes[id], id).toEqual({ state: 'unknown', value: null });
+        expect(v.edges[`app-${id}`]).toBe('unknown');
+      }
+    });
+
+    it('a question stopped while it waits for the Decider leaves its result open', () => {
+      const v = askState([...asked, stopped(200)]);
+      expect(v.steps.decide).toEqual({ state: 'unknown', value: null, note: text('system.v.stopped') });
+      expect(v.nodes.decider.state).toBe('unknown');
+    });
+
+    it.each(ANALYSIS_KINDS)('the kind %s has a text', (kind) => {
+      for (const dict of [ko, en] as Record<string, string>[]) expect(dict[`system.v.kind.${kind}`]).toBeTruthy();
+    });
   });
 
   it('every text is translated and gets all its placeholders', () => {

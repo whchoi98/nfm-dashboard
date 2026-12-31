@@ -1,6 +1,7 @@
 // Turns what the server reported into the colour and text of each part of the system map.
 // Pure, and runs in the browser: only types from the server modules.
 import type { ArchiveMetrics } from '../archive-metrics';
+import type { DeciderState, Decision, Figures, FiguresState } from '../chat/types';
 import { STALE_SECONDS } from '../collection-status';
 import type { CycleStats } from '../types';
 import { EDGES, FLOWS, NODE_IDS, type EdgeId, type FlowId, type NodeId } from './map';
@@ -30,7 +31,8 @@ export type TraceInput = { status: 'idle' | 'running' }
 
 /** What the page heard about one question; `at` is milliseconds since it was sent. */
 export type AskEvent = { at: number } & (
-  | { type: 'sent' } | { type: 'status'; stage: string }
+  | { type: 'sent' } | { type: 'status'; stage: string } | { type: 'decision'; decision: Decision }
+  | { type: 'figures'; state: FiguresState; sources: Figures['sources']; ms: number }
   | { type: 'tools_ready'; count: number; ms: number; cached: boolean }
   | { type: 'tool_end'; name: string; ok: boolean; delivered: boolean; ms: number } | { type: 'chunk' }
   | { type: 'done'; model: string; usedTools: string[] }
@@ -198,6 +200,11 @@ export const toolName = (full: string) => {
 /** Milliseconds as seconds with at most one decimal. */
 export const seconds = (ms: number) => Math.round(ms / 100) / 10;
 
+/** Why the Decider gave no answer although it is configured. */
+const NO_DECISION: Partial<Record<DeciderState, string>> = {
+  timeout: 'system.v.decideTimeout', error: 'system.v.decideError', paused: 'system.v.decidePaused',
+};
+
 /** The AI question flow: the events of one question, replayed into what is under way now. */
 export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
   const view = blankView('ask', 'idle');
@@ -239,6 +246,44 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
   for (const e of events) {
     if (e.type === 'sent') {
       begin(e.at, 'send', text('system.step.ask.send'));
+    } else if (e.type === 'status' && e.stage === 'deciding') {
+      begin(e.at, 'decide', text('system.step.ask.decide'));
+    } else if (e.type === 'decision') {
+      const { by, state, kind, ms } = e.decision;
+      const kindText = kind && text(`system.v.kind.${kind}`);
+      const failure = NO_DECISION[state];
+      if (by === 'rule' || state === 'not_configured') {
+        // Nobody was asked: nothing began, and what is under way goes on.
+        const value = by === 'rule' ? null : text('system.v.notConfigured');
+        view.nodes.decider = { state: 'unused', value };
+        view.edges['app-decider'] = 'unused';
+        view.steps.decide = { state: 'unused', value: value ?? kindText, note: value && text('system.note.noDecider') };
+        continue;
+      }
+      const result = failure ? text(failure) : kindText ?? text('system.v.unsure');
+      if (open) Object.assign(open, { text: result, ms });
+      close(!failure);
+      replace('active', 'ok');
+      const end = failure ? 'failed' : 'ok';
+      view.nodes.decider = { state: end, value: failure || ms === null ? result : text('system.v.ms', { ms }) };
+      view.edges['app-decider'] = end;
+      view.steps.decide = { state: end, value: result,
+        note: failure ? text('system.note.noDecider') : kindText ? null : text('system.note.unsure') };
+    } else if (e.type === 'status' && e.stage === 'figures') {
+      begin(e.at, 'figures', text('system.step.ask.figures'));
+    } else if (e.type === 'figures') {
+      const failed = e.state === 'timeout' || e.state === 'error';
+      if (open) open.ms = e.ms;
+      close(!failed);
+      replace('active', 'ok');
+      // Without figures nobody knows what was read of them.
+      for (const id of ['dynamodb', 'cloudwatch'] as const) {
+        const state = e.state !== 'shown' ? 'unknown' : e.sources.includes(id) ? 'ok' : 'unused';
+        view.nodes[id] = { state, value: null };
+        view.edges[`app-${id}`] = state;
+      }
+      view.steps.figures = { state: failed ? 'failed' : 'ok', value: text('system.v.ms', { ms: e.ms }),
+        note: e.state === 'none' ? text('system.note.noFigures') : null };
     } else if (e.type === 'status' && e.stage === 'connecting') {
       const value = text('system.v.toolList');
       begin(e.at, 'prepare', value);

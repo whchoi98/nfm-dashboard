@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
             console.error('[api/ai] gateway setup failed — tool-less fallback:', e);
             send('status', { stage: 'fallback' });
           }
-        }
+        } else send('status', { stage: 'analyzing' });
         const system = [{ text: systemPrompt(lang, { form, figures: figures !== null, tools: tools.length > 0 }) }];
         const convo: Message[] = messages.map((m) => ({
           role: m.role,

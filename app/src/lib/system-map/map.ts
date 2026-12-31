@@ -3,11 +3,11 @@
 
 export const NODE_IDS = ['browser', 'cloudfront', 'alb', 'app', 'cognito', 'bedrock', 'gateway', 'toolNetwork', 'toolNfm',
   'toolDdb', 'cloudwatch', 'dynamodb', 'athena', 's3', 'firehose', 'transform', 'collector', 'scheduler', 'nfm',
-  'nfmAgent', 'dnsLogs'] as const;
+  'nfmAgent', 'dnsLogs', 'decider'] as const;
 export type NodeId = (typeof NODE_IDS)[number];
 export type FlowId = 'collect' | 'trace' | 'ask';
 export type EdgeId =
-  | 'browser-cloudfront' | 'cloudfront-alb' | 'alb-app' | 'browser-cognito' | 'app-bedrock' | 'app-gateway'
+  | 'browser-cloudfront' | 'cloudfront-alb' | 'alb-app' | 'browser-cognito' | 'app-bedrock' | 'app-gateway' | 'app-decider'
   | 'gateway-toolNetwork' | 'gateway-toolNfm' | 'gateway-toolDdb' | 'app-cloudwatch' | 'app-dynamodb' | 'app-athena'
   | 'athena-s3' | 'dynamodb-transform' | 'transform-firehose' | 'firehose-s3' | 'scheduler-collector'
   | 'nfmAgent-nfm' | 'nfm-collector' | 'dnsLogs-collector' | 'collector-dynamodb';
@@ -52,7 +52,7 @@ const at = (id: NodeId, col: keyof typeof COL, row: number): MapNode =>
 
 export const NODES: readonly MapNode[] = [
   at('browser', 'a', 0), at('cloudfront', 'b', 0), at('alb', 'c', 0), at('app', 'd', 0), at('bedrock', 'e', 0),
-  at('cognito', 'a', 1), at('gateway', 'e', 1),
+  at('cognito', 'a', 1), at('decider', 'd', 1), at('gateway', 'e', 1),
   at('toolNetwork', 'f', 0), at('toolNfm', 'f', 1), at('toolDdb', 'f', 2),
   at('cloudwatch', 'e', 2),
   at('nfmAgent', 'a', 3),
@@ -82,6 +82,7 @@ export const EDGES: readonly MapEdge[] = [
   edge('alb', 'app', [528, mid(0)], [552, mid(0)]),
   edge('browser', 'cognito', [86, rowY(0) + NODE_H], [86, rowY(1)]),
   edge('app', 'bedrock', [728, mid(0)], [760, mid(0)]),
+  edge('app', 'decider', [640, rowY(0) + NODE_H], [640, rowY(1)]),
   appCall('gateway', mid(1)),
   appCall('cloudwatch', mid(2)),
   // Above the collector's arrow into the same node.
@@ -126,6 +127,8 @@ export const FLOWS: Record<FlowId, MapFlow> = {
   ], ['cognito', 'athena']),
   ask: flow('ask', [
     step('ask', 'send', REQUEST_NODES, REQUEST_EDGES),
+    step('ask', 'decide', ['app', 'decider'], ['app-decider']),
+    step('ask', 'figures', ['app', 'dynamodb', 'cloudwatch'], ['app-dynamodb', 'app-cloudwatch']),
     step('ask', 'prepare', ['app', 'gateway'], ['app-gateway']),
     step('ask', 'think', ['app', 'bedrock'], ['app-bedrock']),
     step('ask', 'tool', ['app', 'gateway', 'toolNetwork', 'toolNfm', 'toolDdb'],

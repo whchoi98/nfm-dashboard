@@ -128,6 +128,39 @@ it('the map follows the events; the log lists them with their times', async () =
   ]);
 });
 
+it('shows what the Decider and the figures came to', async () => {
+  show();
+  await press();
+  await hear(20, 'status', { stage: 'deciding' });
+  expect(active()).toEqual(['app', 'decider']);
+  await hear(230, 'decision', { by: 'decider', state: 'answered', kind: 'reliability', confidence: 0.9, deep: false,
+    resources: false, ms: 228 });
+  expect(node('decider').getAttribute('data-state')).toBe('ok');
+  expect(node('decider').textContent).toContain('228 ms');
+  await hear(0, 'status', { stage: 'figures' });
+  expect(active()).toEqual(['app', 'cloudwatch', 'dynamodb']);
+  await hear(900, 'figures', { state: 'shown', figures: { kind: 'reliability', sources: ['dynamodb'] }, ms: 890 });
+  await hear(0, 'status', { stage: 'analyzing' });
+  expect(node('dynamodb').getAttribute('data-state')).toBe('ok');
+  expect(node('cloudwatch').getAttribute('data-state')).not.toBe('ok');
+  expect(log()).toEqual([
+    ['0초', '전송', '정상'],
+    ['0초', '재전송과 타임아웃', '228 ms', '정상'],
+    ['0.3초', '수치 계산', '890 ms', '정상'],
+    ['1.2초', '추론', '진행 중'],
+  ]);
+});
+
+it('says that no Decider is configured', async () => {
+  show();
+  await press();
+  await hear(5, 'decision', { by: 'decider', state: 'not_configured', kind: null, confidence: null, deep: false,
+    resources: false, ms: null });
+  await hear(1, 'status', { stage: 'connecting' });
+  expect(node('decider').getAttribute('data-state')).toBe('unused');
+  expect(node('decider').textContent).toContain('설정하지 않음');
+});
+
 it('records chunks that follow each other once', async () => {
   show();
   await press();
