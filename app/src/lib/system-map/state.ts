@@ -252,6 +252,13 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
       const { by, state, kind, ms } = e.decision;
       const kindText = kind && text(`system.v.kind.${kind}`);
       const failure = NO_DECISION[state];
+      if (!kind || kind === 'none') {
+        // The figures are passed over, whatever becomes of the question.
+        const { nodes, edges } = FLOWS.ask.steps.find((s) => s.id === 'figures')!;
+        for (const id of nodes) if (id !== 'app') view.nodes[id] = { state: 'unused', value: null };
+        for (const id of edges) view.edges[id] = 'unused';
+        view.steps.figures = { state: 'unused', value: null, note: null };
+      }
       if (by === 'rule' || state === 'not_configured') {
         // Nobody was asked: nothing began, and what is under way goes on.
         const value = by === 'rule' ? null : text('system.v.notConfigured');
@@ -261,7 +268,7 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
         continue;
       }
       const result = failure ? text(failure) : kindText ?? text('system.v.unsure');
-      if (open) Object.assign(open, { text: result, ms });
+      if (open) open.ms = ms;
       close(!failure);
       replace('active', 'ok');
       const end = failure ? 'failed' : 'ok';

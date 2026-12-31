@@ -715,7 +715,7 @@ describe('askState', () => {
       expect([v.steps.prepare.state, v.steps.tool.state, v.nodes.gateway.state]).toEqual(['unused', 'unused', 'unused']);
       expect(v.log.map((r) => [r.at, r.text.key, r.ok, r.ms])).toEqual([
         [0, 'system.step.ask.send', true, null],
-        [20, 'system.v.kind.reliability', true, 240],
+        [20, 'system.step.ask.decide', true, 240],
         [271, 'system.step.ask.figures', true, 900],
         [1181, 'system.step.ask.think', true, null],
         [2600, 'system.step.ask.answer', true, null],
@@ -743,7 +743,7 @@ describe('askState', () => {
       expect(inState(v, 'failed')).toEqual(['app-decider', 'decider', 'step:decide']);
       expect(v.nodes.decider.value).toEqual(text(key));
       expect(v.steps.decide).toEqual({ state: 'failed', value: text(key), note: text('system.note.noDecider') });
-      expect(v.log[1]).toEqual({ at: 20, text: text(key), ok: false, ms });
+      expect(v.log[1]).toEqual({ at: 20, text: text('system.step.ask.decide'), ok: false, ms });
       expect(v.steps.answer.state).toBe('ok');
     });
 
@@ -751,8 +751,16 @@ describe('askState', () => {
       const v = askState([...asked, decision(300, { state: 'unsure', kind: null, confidence: 0.41, ms: 280 })]);
       expect(v.nodes.decider).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 280 }) });
       expect(v.steps.decide).toEqual({ state: 'ok', value: text('system.v.unsure'), note: text('system.note.unsure') });
-      expect(v.log[1]).toEqual({ at: 20, text: text('system.v.unsure'), ok: true, ms: 280 });
+      expect(v.log[1]).toEqual({ at: 20, text: text('system.step.ask.decide'), ok: true, ms: 280 });
     });
+
+    it.each([['not_configured', null], ['unsure', null], ['timeout', null], ['answered', 'none']] as const)(
+      'without a kind (%s, %s) the figures are passed over, which a question stopped later does not hide', (state, kind) => {
+        const v = askState([sent, status(1, 'deciding'), decision(20, { state, kind }), status(21, 'connecting'), stopped(30)]);
+        expect(v.steps.figures).toEqual({ state: 'unused', value: null, note: null });
+        expect([v.nodes.dynamodb.state, v.nodes.cloudwatch.state, v.edges['app-dynamodb']]).toEqual(['unused', 'unused', 'unused']);
+        expect(v.steps.tool.state).toBe('unknown');
+      });
 
     it('a kind that a button knew is no answer of the Decider', () => {
       const v = askState([sent, decision(2, { by: 'rule', ms: null, confidence: null })]);

@@ -145,7 +145,7 @@ it('shows what the Decider and the figures came to', async () => {
   expect(node('cloudwatch').getAttribute('data-state')).not.toBe('ok');
   expect(log()).toEqual([
     ['0초', '전송', '정상'],
-    ['0초', '재전송과 타임아웃', '228 ms', '정상'],
+    ['0초', '분류', '228 ms', '정상'],
     ['0.3초', '수치 계산', '890 ms', '정상'],
     ['1.2초', '추론', '진행 중'],
   ]);
