@@ -517,6 +517,7 @@
   "chat.figures.t.pairs": "전송량이 많은 통신",
   "chat.figures.t.services": "전송량이 많은 대상",
   "chat.figures.t.namespaces": "전송량이 많은 네임스페이스",
+  "chat.figures.t.peersErrors": "재전송과 타임아웃이 많은 통신 상대",
   "chat.figures.t.peers": "통신 상대",
   "chat.figures.t.monitors": "모니터",
   "chat.figures.c.severity": "심각도",

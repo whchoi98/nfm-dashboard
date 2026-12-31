@@ -517,6 +517,7 @@
   "chat.figures.t.pairs": "Connections with the most traffic",
   "chat.figures.t.services": "Most traffic",
   "chat.figures.t.namespaces": "Namespaces with the most traffic",
+  "chat.figures.t.peersErrors": "Peers with the most retransmissions and timeouts",
   "chat.figures.t.peers": "Peers",
   "chat.figures.t.monitors": "Monitors",
   "chat.figures.c.severity": "Severity",

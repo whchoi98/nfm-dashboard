@@ -166,8 +166,10 @@ describe('readFigures', () => {
     const byId = await shown('workload', '이 대상의 문제', { focus: ['ns:/shop/web'], deep: true });
     expect(byId).toEqual(figures);
     expect(fact(figures, 'workload')).toMatchObject({ name: 'web' });
-    expect(figures.tables[0].rows.map((r) => [(r[0] as { name: string }).name, ...r.slice(1)]))
-      .toEqual([['api', 2 * GB, 30, 0], ['cart', 5 * GB, 0, 4]]);
+    // After a problem: the peers with errors, then those with the most traffic, each under its own title.
+    expect(figures.tables.map((t) => [t.titleKey, ...t.rows.map((r) => [(r[0] as { name: string }).name, ...r.slice(1)])])).toEqual([
+      ['chat.figures.t.peersErrors', ['api', 2 * GB, 30, 0], ['cart', 5 * GB, 0, 4]],
+      ['chat.figures.t.peers', ['cart', 5 * GB, 0, 4], ['api', 2 * GB, 30, 0]]]);
     const named = await shown('workload', 'cart는 누구와 통신하나요?');
     expect(named.tables[0].rows.map((r) => (r[0] as { name: string }).name)).toEqual(['web', 'loki']);
     expect(fact(await shown('workload', 'shop/api 상태'), 'workload')).toMatchObject({ name: 'api' });

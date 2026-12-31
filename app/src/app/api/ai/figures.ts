@@ -259,8 +259,14 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
     const peer = cards.get(link.a === card.id ? link.b : link.b === card.id ? link.a : '');
     return peer && (!other || peer.id === other.card.id) ? [{ peer, ...link.metrics }] : [];
   });
-  const errors = (p: { retransmissions: number; timeouts: number }) => p.retransmissions + p.timeouts;
+  type Peer = (typeof peers)[number];
+  const errors = (p: Peer) => p.retransmissions + p.timeouts;
+  const volume = (p: Peer) => p.bytes;
+  const failing = peers.filter((p) => errors(p) > 0);
   const target = (c: MapCard): FigureValue => ({ id: c.id, box: c.box, name: c.name });
+  const peerTable = (title: string, rows: Peer[]) => table(title, rows, [
+    [column('chat.figures.c.peer', 'card'), (p) => target(p.peer)],
+    [BYTES, volume], [RETRANS, (p) => p.retransmissions], [TIMEOUTS, (p) => p.timeouts]]);
   const { bytes, retransmissions, timeouts } = card.metrics;
   return {
     namespace: null, category: null,
@@ -272,10 +278,11 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
       { labelKey: 'metric.TIMEOUTS', unit: 'count', value: timeouts },
       { labelKey: 'chat.figures.f.inside', unit: 'bytes', value: card.inside.bytes },
     ],
-    // After a problem the peers with errors come first, otherwise those with the most traffic.
-    tables: [table('peers', peers.sort(byNumber<(typeof peers)[number]>(...(ctx.deep ? [errors] : []), (p) => p.bytes)), [
-      [column('chat.figures.c.peer', 'card'), (p) => target(p.peer)],
-      [BYTES, (p) => p.bytes], [RETRANS, (p) => p.retransmissions], [TIMEOUTS, (p) => p.timeouts]])],
+    // Behind a problem are the peers with errors, which are not always those with the most traffic.
+    tables: [
+      ...(ctx.deep && !other && failing.length ? [peerTable('peersErrors', failing.sort(byNumber(errors, volume)))] : []),
+      peerTable('peers', peers.sort(byNumber(volume))),
+    ],
     // The page looks for names, not for IDs of cards.
     href: withQuery('/topology', {
       range, focus: name !== card.id ? name : card.box.name ? `${card.box.name}/${card.name}` : card.name,
