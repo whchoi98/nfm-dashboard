@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-31
+
+### Added
+- A question typed into the chat shows its figures first as well. A Strands Decider on a GPU node of its own names the analysis of the question, in 206 ms in the median. When it does not answer within a second or is not sure, the question is answered with all tools as before (ADR-018).
+- The stack `NfmDash-Decider`, `k8s/decider.yaml`, `scripts/deploy-decider.sh` and a runbook for it. The node costs about 1,695 USD a month, used or not.
+- The alarm `nfm-dashboard-decider-fallback` for a Decider that stays silent.
+
 ## [0.16.0] - 2026-12-31
 
 ### Added
@@ -325,7 +332,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...v0.14.0
@@ -361,6 +369,13 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다 — 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.16.1] - 2026-12-31
+
+### Added
+- 채팅에 직접 입력한 질문도 수치를 먼저 보여 줍니다. 전용 GPU 노드의 Strands Decider가 질문의 분석 종류를 정하며 중앙값으로 206밀리초가 걸립니다. 1초 안에 답하지 않거나 확신이 낮으면 전과 같이 모든 도구로 답합니다(ADR-018).
+- 이를 위한 `NfmDash-Decider` 스택, `k8s/decider.yaml`, `scripts/deploy-decider.sh`, 런북을 추가했습니다. 노드 비용은 사용량과 관계없이 한 달에 약 1,695달러입니다.
+- Decider가 계속 답하지 않으면 알리는 `nfm-dashboard-decider-fallback` 알람을 추가했습니다.
 
 ## [0.16.0] - 2026-12-31
 
@@ -670,7 +685,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.1...HEAD
+[0.16.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...v0.14.0

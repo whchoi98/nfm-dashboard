@@ -26,7 +26,7 @@ const PLACEHOLDERS = ['APP_IMAGE', 'APP_URL', 'COGNITO_CLIENT_ID', 'COGNITO_DOMA
 // Environment values that envsubst fills; all others are written out.
 const PLACEHOLDER_ENV = ['APP_URL', 'COGNITO_USER_POOL_ID', 'COGNITO_CLIENT_ID', 'COGNITO_DOMAIN', 'MONITORS'];
 
-it('the pod gets the ECS environment plus KEEP_ALIVE_TIMEOUT and ORIGIN_VERIFY_SECRET', () => {
+it('the pod gets the ECS environment plus KEEP_ALIVE_TIMEOUT, ORIGIN_VERIFY_SECRET and DECIDER_URL', () => {
   const template = Template.fromStack(new AppStack(
     new App({ context: { imageTag: 'test', nfmMonitors: 'm=c' } }), 'T',
     { env: { account: '123456789012', region: 'ap-northeast-2' } }));
@@ -38,7 +38,7 @@ it('the pod gets the ECS environment plus KEEP_ALIVE_TIMEOUT and ORIGIN_VERIFY_S
   const names = [...manifest().matchAll(/^\s+- name: ([A-Z][A-Z0-9_]+)$/gm)].map((m) => m[1]);
   expect(names.sort()).toEqual([...new Set([
     ...environment.map((e) => e.Name), ...secrets.map((s) => s.Name),
-    'KEEP_ALIVE_TIMEOUT', 'ORIGIN_VERIFY_SECRET'])].sort());
+    'KEEP_ALIVE_TIMEOUT', 'ORIGIN_VERIFY_SECRET', 'DECIDER_URL'])].sort());
 
   // Values written out in the manifest must not drift from the task definition.
   const values = new Map([...manifest().matchAll(/- name: ([A-Z0-9_]+)\n +value: "([^"]*)"/g)]
@@ -51,6 +51,12 @@ it('the pod gets the ECS environment plus KEEP_ALIVE_TIMEOUT and ORIGIN_VERIFY_S
     }
   }
   expect(values.get('KEEP_ALIVE_TIMEOUT')).toBe('125000');
+  // The service of k8s/decider.yaml, reachable only inside the cluster.
+  const decider = fs.readFileSync(path.join(__dirname, '../../k8s/decider.yaml'), 'utf8')
+    .split(/^---$/m).find((d) => kindOf(d) === 'Service')!;
+  const [name, namespace, port] = [/^  name: (\S+)$/m, /^  namespace: (\S+)$/m, /^      port: (\d+)$/m]
+    .map((field) => decider.match(field)![1]);
+  expect(values.get('DECIDER_URL')).toBe(`http://${name}.${namespace}.svc.cluster.local:${port}`);
   // A pod without the origin check must not start.
   expect(manifest()).toMatch(new RegExp('- name: ORIGIN_VERIFY_SECRET\\n +valueFrom:\\n'
     + ' +secretKeyRef:\\n +name: nfm-dashboard-origin-verify\\n +key: ORIGIN_VERIFY_SECRET\\n'));

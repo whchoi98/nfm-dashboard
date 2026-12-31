@@ -22,6 +22,10 @@ topic (`nfm-dashboard-alarms`) on both `ALARM` and `OK`:
 | `nfm-dashboard-alb-no-healthy-hosts` | target group `HealthyHostCount` (Minimum) | `< 1` for **3** consecutive 1-min periods |
 | `nfm-dashboard-alb-5xx` | ALB `HTTPCode_ELB_5XX_Count` (Sum) | `> 10` in **1** 5-min period |
 
+The stack `NfmDash-Decider` adds `nfm-dashboard-decider-fallback` to the same topic: at least half of
+the typed chat questions were answered without the Decider. The chat still works; see
+[the runbook of the Decider](decider.md).
+
 > The topic has **no subscriptions created in code** — the stack only emits the
 > `AlarmTopicArn` output. An operator MUST subscribe out-of-band (below), or
 > alarms will fire silently.
@@ -228,6 +232,9 @@ curl -s -o /dev/null -w "%{http_code}\n" https://dv4r4bnlhlpcx.cloudfront.net/  
 | `nfm-dashboard-collector-errors` | `AWS/Lambda` `Errors`(Sum), 차원 `FunctionName=nfm-dashboard-collector` | 연속 **3**개 5분 구간 동안 `>= 1` |
 | `nfm-dashboard-alb-no-healthy-hosts` | 타깃 그룹 `HealthyHostCount`(Minimum) | 연속 **3**개 1분 구간 동안 `< 1` |
 | `nfm-dashboard-alb-5xx` | ALB `HTTPCode_ELB_5XX_Count`(Sum) | **1**개 5분 구간에서 `> 10` |
+
+`NfmDash-Decider` 스택은 같은 토픽에 `nfm-dashboard-decider-fallback`을 추가한다. 직접 입력한 챗봇 질문의
+절반 이상이 Decider 없이 처리됐다는 뜻이며 챗봇은 계속 동작한다. [Decider 런북](decider.md)을 따른다.
 
 > 토픽에는 **코드로 생성된 구독이 없다** — 스택은 `AlarmTopicArn` 출력만 내보낸다.
 > 운영자가 반드시 별도로 구독해야 하며(아래), 그렇지 않으면 알람이 조용히

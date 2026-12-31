@@ -163,6 +163,10 @@ spec:
             # a connection the ALB is about to reuse.
             - name: KEEP_ALIVE_TIMEOUT
               value: "125000"
+            # Finds the kind of a typed chat question (k8s/decider.yaml). Without it, or when it
+            # does not answer within a second, the chat answers with all tools.
+            - name: DECIDER_URL
+              value: "http://decider.nfm-decider.svc.cluster.local:8080"
             - name: ORIGIN_VERIFY_SECRET
               valueFrom:
                 secretKeyRef:

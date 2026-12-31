@@ -21,6 +21,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 | Auth routes | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Hosted UI + PKCE login/callback/logout |
 | SigV4 MCP client | `app/src/lib/mcp-client.ts` | Signs AgentCore gateway requests (service `bedrock-agentcore`); unsigned requests get 401 |
 | Network perimeter | `infra/lib/eks-app-stack.ts` | Internal ALB; its SG allows port 80 only from the CloudFront VPC origin SG |
+| Decider of the chat | `k8s/decider.yaml` | No login of its own: no address outside the cluster, and a NetworkPolicy lets only the dashboard pods connect to port 8080. It gets the text of typed questions and stores none (ADR-018) |
 | Former perimeter (ECS, no user traffic) | `infra/lib/app-stack.ts` | Public ALB whose SG allows only the CloudFront origin-facing managed prefix list; also generates the origin-verify secret into Secrets Manager |
 | Admin secret script | `scripts/save-cognito-secret.sh` | Stores Cognito admin credentials in Secrets Manager |
 
@@ -47,7 +48,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 ### 5. Cross-references
 <!-- TODO -->
 - Related modules: `app/CLAUDE.md`, `infra/CLAUDE.md`
-- Related ADRs: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`, `docs/decisions/ADR-015-pwa-stores-only-an-offline-notice.md`
+- Related ADRs: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`, `docs/decisions/ADR-015-pwa-stores-only-an-offline-notice.md`, `docs/decisions/ADR-018-decider-on-its-own-gpu-node.md`
 - Related runbooks: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, `docs/runbooks/eks-cutover.md`
 
 <a id="korean"></a>
@@ -68,6 +69,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 | 인증 라우트 | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Hosted UI + PKCE 로그인/콜백/로그아웃 |
 | SigV4 MCP 클라이언트 | `app/src/lib/mcp-client.ts` | AgentCore 게이트웨이 요청 서명(서비스 `bedrock-agentcore`); 미서명 요청은 401 |
 | 네트워크 경계 | `infra/lib/eks-app-stack.ts` | 내부 ALB. 보안 그룹은 CloudFront VPC Origin 보안 그룹에서 오는 80번만 허용 |
+| 채팅의 Decider | `k8s/decider.yaml` | 자체 로그인이 없음. 클러스터 밖의 주소가 없고 NetworkPolicy가 대시보드 Pod의 8080 포트 연결만 허용함. 직접 입력한 질문의 텍스트를 받으며 저장하지 않음(ADR-018) |
 | 이전 경계(ECS, 사용자 요청 없음) | `infra/lib/app-stack.ts` | 공개 ALB. 보안 그룹은 CloudFront origin-facing 관리형 prefix list만 허용. origin-verify 시크릿도 이 스택이 Secrets Manager에 생성 |
 | 관리자 시크릿 스크립트 | `scripts/save-cognito-secret.sh` | Cognito 관리자 자격증명을 Secrets Manager에 저장 |
 
@@ -94,5 +96,5 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 ### 5. 상호 참조
 <!-- TODO -->
 - 관련 모듈: `app/CLAUDE.md`, `infra/CLAUDE.md`
-- 관련 ADR: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`, `docs/decisions/ADR-015-pwa-stores-only-an-offline-notice.md`
+- 관련 ADR: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`, `docs/decisions/ADR-015-pwa-stores-only-an-offline-notice.md`, `docs/decisions/ADR-018-decider-on-its-own-gpu-node.md`
 - 관련 런북: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, `docs/runbooks/eks-cutover.md`

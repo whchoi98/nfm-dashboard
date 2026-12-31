@@ -5,6 +5,7 @@ Plain Kubernetes YAML that runs the Next.js app as pods on the existing cluster 
 
 ## Key Files
 - `nfm-dashboard.yaml` — Namespace, ServiceAccount, Service, TargetGroupBinding, PodDisruptionBudget, Deployment, in this order: the readiness gate is added when a pod is created, so the binding has to exist before the Deployment
+- `decider.yaml` — Strands Decider of the chat (ADR-018, `docs/runbooks/decider.md`): namespace `nfm-decider`, a NodePool for one `g6e.xlarge`, Service, NetworkPolicy, Deployment. Applied by `scripts/deploy-decider.sh`, which fills `DECIDER_IMAGE` and `MODEL_BUCKET`. The node costs about 2.3 USD an hour while the pod exists
 - `../infra/test/k8s-manifest.test.ts` — text checks (environment matches the ECS task definition, placeholders, probes, shutdown timing)
 
 ## Placeholders
@@ -20,6 +21,7 @@ Filled by `envsubst`: `APP_IMAGE`, `TARGET_GROUP_ARN`, `APP_URL`, `COGNITO_USER_
 - `preStop` 20 s, grace period 330 s: the pod keeps serving while it is deregistered, then finishes a chat response of up to 300 s.
 - Memory limit 4Gi with a 3072 MB heap: as on ECS (2026-07-14 incident).
 - TargetGroupBinding without `spec.networking`: with it the AWS Load Balancer Controller writes rules to the node security group that the whole cluster shares.
+- `DECIDER_URL`: the Service of `decider.yaml`. Without it a typed question is answered with all tools; removing it is the way back.
 - `automountServiceAccountToken: false`: the app does not call the Kubernetes API. Pod Identity injects its own token volume through its webhook, which does not depend on this field.
 - The image has no non-root user of its own; the pod sets uid and gid 1000.
 
