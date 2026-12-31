@@ -336,6 +336,7 @@ describe('POST /api/ai', () => {
       expect(askDecider).not.toHaveBeenCalled();
       expect(effort(requests[0])).toBe('medium');
       expect(requests[0].toolConfig).toBeDefined();
+      expect(requests[0].system![0].text).toContain('look into what the figures leave open');
       expect(sent.at(-1)!.data).toMatchObject({ form: 'full', usedTools: ['nfm'] });
       // The conversation only grows, also behind figures.
       expect(requests[0].messages!.map((m) => m.content!.length)).toEqual([1, 1, 2]);

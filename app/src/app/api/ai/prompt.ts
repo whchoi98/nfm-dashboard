@@ -10,7 +10,7 @@ const COUNTING = 'The monitor nfm-vpc-all also sees the traffic of the nfm-eks-*
 const LENGTH: Record<AnswerForm, string> = {
   short: ' Answer in at most five short sentences, without headings, lists or tables.',
   deep: ' Explain the likely causes in order of probability and what to check or do next, in at most twelve sentences. A short list is fine for the steps.',
-  full: '',
+  full: ' Use the tools to look into what the figures leave open, then answer in full: what happened, the likely causes in order of probability and what to do next.',
 };
 
 /** `figures`: the last question comes with figures. Without them this is the prompt from before there were any. */
