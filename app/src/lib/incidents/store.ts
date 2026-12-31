@@ -83,7 +83,7 @@ async function readState(): Promise<JudgeState> {
 }
 
 const readKnown = async (): Promise<Known[]> =>
-  (await query({ KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': 'KNOWN' } })).map((r) => bare<Known>(r));
+  (await query({ KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': 'KNOWN' }, ConsistentRead: true })).map((r) => bare<Known>(r));
 
 export const readIncidents = async (ids: string[]): Promise<Incident[]> => (await rowsOf(ids.map(infoKey))).map(incidentOf);
 
@@ -132,7 +132,8 @@ export async function listIncidents(which: { from: string; to: string } | { open
 
 export async function getIncident(id: string): Promise<IncidentDetail | null> {
   const [rows, known] = await Promise.all([
-    query({ KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': infoKey(id).pk } }), readKnown(),
+    // Consistent, because the answer to an action shows what it wrote.
+    query({ KeyConditionExpression: 'pk = :pk', ExpressionAttributeValues: { ':pk': infoKey(id).pk }, ConsistentRead: true }), readKnown(),
   ]);
   const info = rows.find((r) => r.sk === 'info');
   if (!info) return null;

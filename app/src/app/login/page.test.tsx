@@ -54,6 +54,16 @@ describe.each(['server', 'browser'] as const)('/login from the %s', (where) => {
   });
 });
 
+it('hands over where to go after the login, but no other site', () => {
+  search = `next=${encodeURIComponent('/incidents?id=a&b=1')}`;
+  render(app);
+  expect(screen.getByRole('link').getAttribute('href')).toBe(`/api/auth/login?next=${encodeURIComponent('/incidents?id=a&b=1')}`);
+  cleanup();
+  search = 'next=//evil.example';
+  render(app);
+  expect(screen.getByRole('link').getAttribute('href')).toBe('/api/auth/login');
+});
+
 it('says that a login failed, with an icon', () => {
   search = 'error=1';
   render(app);

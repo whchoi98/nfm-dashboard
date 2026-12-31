@@ -7,6 +7,8 @@ const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60; // 8h
 export const PKCE_COOKIE_NAME = 'nfm_pkce';
 export const STATE_COOKIE_NAME = 'nfm_state';
 export const NONCE_COOKIE_NAME = 'nfm_nonce';
+/** Where the login leads to, percent-encoded (`return-path.ts`). */
+export const NEXT_COOKIE_NAME = 'nfm_next';
 const TRANSIENT_MAX_AGE_SECONDS = 600; // 10 min — enough to complete the Hosted UI login.
 
 export interface AuthEnv {

@@ -5,6 +5,7 @@ import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { LogIn, TriangleAlert } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { returnPath, withNext } from '@/lib/return-path';
 
 function LoginError() {
   const { t } = useLanguage();
@@ -17,6 +18,24 @@ function LoginError() {
   );
 }
 
+function LoginLink({ next = '/' }: { next?: string }) {
+  const { t } = useLanguage();
+  return (
+    <a
+      href={withNext('/api/auth/login', next)}
+      className="mt-6 flex min-h-10 items-center justify-center gap-2 rounded-lg bg-ink px-4 text-sm font-medium text-white hover:opacity-90 dark:bg-white dark:text-ink"
+    >
+      <LogIn size={16} strokeWidth={1.5} aria-hidden />
+      {t('auth.login')}
+    </a>
+  );
+}
+
+/** The address is only known in the browser: the page itself is built once for everybody. */
+function LoginLinkWithTarget() {
+  return <LoginLink next={returnPath(useSearchParams().get('next'))} />;
+}
+
 export default function LoginPage() {
   const { t } = useLanguage();
   return (
@@ -27,13 +46,9 @@ export default function LoginPage() {
         <Suspense>
           <LoginError />
         </Suspense>
-        <a
-          href="/api/auth/login"
-          className="mt-6 flex min-h-10 items-center justify-center gap-2 rounded-lg bg-ink px-4 text-sm font-medium text-white hover:opacity-90 dark:bg-white dark:text-ink"
-        >
-          <LogIn size={16} strokeWidth={1.5} aria-hidden />
-          {t('auth.login')}
-        </a>
+        <Suspense fallback={<LoginLink />}>
+          <LoginLinkWithTarget />
+        </Suspense>
       </div>
     </main>
   );

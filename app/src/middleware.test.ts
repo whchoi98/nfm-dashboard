@@ -27,7 +27,17 @@ describe('session gate (default: auth enforced)', () => {
   it('redirects unauthenticated page requests to /login', async () => {
     const res = await middleware(req('/topology'));
     expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('https://app.example/login');
+    expect(res.headers.get('location')).toBe('https://app.example/login?next=%2Ftopology');
+  });
+
+  it('hands over where the request wanted to go, and nothing for the home', async () => {
+    const target = async (path: string) => new URL((await middleware(req(path))).headers.get('location')!);
+    expect((await target('/incidents?id=20261231-0405-7k2m&x=1')).searchParams.get('next')).toBe('/incidents?id=20261231-0405-7k2m&x=1');
+    expect((await target('/?view=network')).searchParams.get('next')).toBe('/?view=network');
+    expect((await target('/')).href).toBe('https://app.example/login');
+    // A path that a browser would read as another site.
+    const odd = await target('//evil.example/x');
+    expect([odd.origin, odd.pathname, odd.search]).toEqual(['https://app.example', '/login', '']);
   });
 
   it('returns 401 JSON for unauthenticated API requests', async () => {
@@ -97,7 +107,7 @@ describe('files of the installed app (ADR-015)', () => {
     'opens nothing beside them: %s', async (path) => {
       const res = await middleware(req(path));
       expect(res.status).toBe(302);
-      expect(res.headers.get('location')).toBe('https://app.example/login');
+      expect(new URL(res.headers.get('location')!).pathname).toBe('/login');
     });
 
   it.each(['/api/offline.html', '/api/manifest.webmanifest', '/api/sw.js'])(

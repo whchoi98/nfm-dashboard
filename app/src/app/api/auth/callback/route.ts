@@ -5,12 +5,14 @@ import {
   safeEqual,
   sessionCookie,
   verifyIdToken,
+  NEXT_COOKIE_NAME,
   NONCE_COOKIE_NAME,
   PKCE_COOKIE_NAME,
   STATE_COOKIE_NAME,
 } from '@/lib/auth';
+import { returnPath, withNext } from '@/lib/return-path';
 
-const TRANSIENT_COOKIES = [PKCE_COOKIE_NAME, STATE_COOKIE_NAME, NONCE_COOKIE_NAME];
+const TRANSIENT_COOKIES = [PKCE_COOKIE_NAME, STATE_COOKIE_NAME, NONCE_COOKIE_NAME, NEXT_COOKIE_NAME];
 
 // Marks that we already auto-restarted this login once, so a second transient
 // failure surfaces the error instead of looping.
@@ -48,6 +50,8 @@ function clearRetryMarker(res: NextResponse): NextResponse {
 
 export async function GET(req: NextRequest) {
   const base = process.env.APP_URL || req.nextUrl.origin;
+  // Checked again: a cookie can be set by others than this app.
+  const next = returnPath(req.cookies.get(NEXT_COOKIE_NAME)?.value);
   try {
     const code = req.nextUrl.searchParams.get('code');
     if (!code) throw new RetryableAuthError('missing code');
@@ -86,7 +90,7 @@ export async function GET(req: NextRequest) {
     const user = await verifyIdToken(idToken, { nonce });
     if (!user) throw new Error('id_token verification failed');
 
-    const redirect = NextResponse.redirect(new URL('/', base), 302);
+    const redirect = NextResponse.redirect(new URL(next, base), 302);
     redirect.headers.set('Set-Cookie', sessionCookie(idToken));
     return clearRetryMarker(clearTransients(redirect));
   } catch (err) {
@@ -106,13 +110,13 @@ export async function GET(req: NextRequest) {
     const alreadyRetried = req.cookies.get(RETRY_COOKIE_NAME)?.value === '1';
     if (err instanceof RetryableAuthError && !alreadyRetried) {
       return setRetryMarker(
-        clearTransients(NextResponse.redirect(new URL('/api/auth/login', base), 302)),
+        clearTransients(NextResponse.redirect(new URL(withNext('/api/auth/login', next), base), 302)),
       );
     }
 
     // Real failure, or the retry also failed → surface it and clear the marker.
     return clearRetryMarker(
-      clearTransients(NextResponse.redirect(new URL('/login?error=1', base), 302)),
+      clearTransients(NextResponse.redirect(new URL(withNext('/login?error=1', next), base), 302)),
     );
   }
 }

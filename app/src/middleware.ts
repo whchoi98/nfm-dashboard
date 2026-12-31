@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME, safeEqual, verifyIdToken } from '@/lib/auth';
+import { returnPath, withNext } from '@/lib/return-path';
 
 // The last two belong to the installed app (ADR-015): the browser fetches the manifest without
 // cookies, and the worker fetches its offline page without them. Neither holds any data.
@@ -45,7 +46,7 @@ export async function middleware(req: NextRequest) {
     if (pathname.startsWith('/api/')) {
       return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
     }
-    return NextResponse.redirect(new URL('/login', req.url), 302);
+    return NextResponse.redirect(new URL(withNext('/login', returnPath(`${pathname}${req.nextUrl.search}`)), req.url), 302);
   }
   return NextResponse.next();
 }
