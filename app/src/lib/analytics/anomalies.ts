@@ -3,7 +3,7 @@
 // windows (getFlowsWindowPair). Two rules:
 //  (a) THRESHOLD — current-window retransmission/timeout rate in events per GB
 //      (reliability's ratePer normalization) strictly above the configured
-//      threshold → kind 'retrans' | 'timeout';
+//      threshold, from MIN_EVENTS events on → kind 'retrans' | 'timeout';
 //  (b) SPIKE — window-over-window jump per entity × metric total.
 //
 // SPIKE deviation rule (deterministic, documented): the prior window yields a
@@ -23,7 +23,7 @@
 // Ranked by severity, then magnitude (value/baseline) desc, then key/kind.
 // Consumed by /api/anomalies — the route exposes {anomalies} as JSON verbatim.
 import type { FlowEdge, MetricName } from '../types';
-import { entityKey } from './aggregate';
+import { entityKey, judgedRate, severityOver } from './aggregate';
 import { formatMetricValue, formatNumber, formatRate } from '../format';
 import { ratePer } from './reliability';
 
@@ -116,11 +116,6 @@ function sumsByEntity(flows: FlowEdge[], metric: MetricName): Map<string, number
   return acc;
 }
 
-/** 'critical' when value exceeds 2× the bar it already broke, else 'warn'. */
-function severityFor(value: number, bar: number): AnomalySeverity {
-  return value > 2 * bar ? 'critical' : 'warn';
-}
-
 /** Baseline-deviation anomalies over adjacent windows — see module header for the rules. */
 export function detectAnomalies(
   current: FlowEdge[],
@@ -131,18 +126,18 @@ export function detectAnomalies(
 
   // (a) THRESHOLD — events/GB on the current window (reliability normalization).
   for (const row of ratePer(current, 'service')) {
-    if (row.retransRate > opts.retransThreshold) {
+    if (judgedRate(row.retransmissions, row.bytes) > opts.retransThreshold) {
       anomalies.push({
         key: row.key, label: row.label, kind: 'retrans', metric: 'RETRANSMISSIONS',
         value: row.retransRate, baseline: opts.retransThreshold,
-        severity: severityFor(row.retransRate, opts.retransThreshold),
+        severity: severityOver(row.retransRate, opts.retransThreshold),
       });
     }
-    if (row.timeoutRate > opts.timeoutThreshold) {
+    if (judgedRate(row.timeouts, row.bytes) > opts.timeoutThreshold) {
       anomalies.push({
         key: row.key, label: row.label, kind: 'timeout', metric: 'TIMEOUTS',
         value: row.timeoutRate, baseline: opts.timeoutThreshold,
-        severity: severityFor(row.timeoutRate, opts.timeoutThreshold),
+        severity: severityOver(row.timeoutRate, opts.timeoutThreshold),
       });
     }
   }
@@ -158,7 +153,7 @@ export function detectAnomalies(
       anomalies.push({
         key, label: key, kind: 'spike', metric,
         value, baseline,
-        severity: severityFor(value, opts.sigma * baseline),
+        severity: severityOver(value, opts.sigma * baseline),
       });
     }
   }

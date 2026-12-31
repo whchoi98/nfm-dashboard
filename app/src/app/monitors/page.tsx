@@ -8,6 +8,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import type { MonitorListItem } from '@/lib/monitors';
 import {
+  judgedRate,
   ratePerGb,
   RETRANS_RATE_DANGER,
   RETRANS_RATE_WARN,
@@ -86,12 +87,12 @@ export default function MonitorsPage() {
                   <StatusMark
                     testId="monitor-chip-retrans"
                     label={t('monitors.retransChip', { rate: formatRate(retransRate) })}
-                    status={statusFor(retransRate, RETRANS_RATE_WARN, RETRANS_RATE_DANGER)}
+                    status={statusFor(judgedRate(m.retransmissions, m.dataTransferred), RETRANS_RATE_WARN, RETRANS_RATE_DANGER)}
                   />
                   <StatusMark
                     testId="monitor-chip-timeouts"
                     label={t('monitors.timeoutChip', { rate: formatRate(timeoutRate) })}
-                    status={statusFor(timeoutRate, TIMEOUT_RATE_WARN, TIMEOUT_RATE_DANGER)}
+                    status={statusFor(judgedRate(m.timeouts, m.dataTransferred), TIMEOUT_RATE_WARN, TIMEOUT_RATE_DANGER)}
                   />
                 </div>
                 <div className="mt-3 flex flex-wrap items-end justify-between gap-3">

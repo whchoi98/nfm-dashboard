@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { X } from 'lucide-react';
 import { networkHref, pathsHref } from '@/app/home/links';
 import { Card } from '@/components/ui/Controls';
+import { MIN_EVENTS } from '@/lib/analytics/aggregate';
 import type { AnalyticsFilters } from '@/lib/analytics/filters';
 import { LINK_COLORS } from '@/lib/chart-tokens';
 import { askInChat } from '@/lib/chat-launcher';
@@ -78,7 +79,7 @@ export function ProblemList({ problems, cards, selected, onSelect, className }: 
         <p className="text-[13px] text-muted">{t('topology.map.noProblems')}</p>
       )}
       {problems.excluded > 0 ? (
-        <p className="mt-2 text-xs text-muted">{t('topology.map.excluded', { n: problems.excluded })}</p>
+        <p className="mt-2 text-xs text-muted">{t('topology.map.excluded', { n: problems.excluded, min: MIN_EVENTS })}</p>
       ) : null}
     </Card>
   );

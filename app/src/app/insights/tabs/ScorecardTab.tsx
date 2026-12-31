@@ -8,7 +8,6 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { lensQuery } from '@/lib/analytics/filters';
 import { scoreStatus, type ScorecardResult } from '@/lib/analytics/scorecard';
-import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '@/lib/analytics/reliability';
 import { formatBytes, formatCount, formatNumber, formatRate } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
@@ -16,8 +15,7 @@ import { useHoverSync } from '@/components/analytics/HoverSync';
 import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 import Gauge from '@/components/charts/Gauge';
 import TimeSeries from '@/components/charts/TimeSeries';
-import { LensState, type TabProps } from './shared';
-
+import { breachStatus, LensState, type TabProps } from './shared';
 
 /** One figure of a monitor: what it is, and the number under it. */
 function Figure({ label, value }: { label: string; value: string }) {
@@ -51,17 +49,14 @@ export default function ScorecardTab({ filters }: TabProps) {
   );
 
   // Toplist contract: rows pre-sorted desc by value (the lens already sorts by
-  // retransRate desc); breach-level rates get the danger dot.
+  // retransRate desc); rates over a threshold get a mark.
   const worstRows: ToplistRow[] = useMemo(
     () =>
       (data?.worst ?? []).map((r) => ({
         label: r.label,
         value: r.retransRate,
         sub: t('insights.scorecard.timeoutsSub', { rate: formatRate(r.timeoutRate) }),
-        status:
-          r.retransRate > DEFAULT_RETRANS_RATE || r.timeoutRate > DEFAULT_TIMEOUT_RATE
-            ? ('danger' as const)
-            : undefined,
+        status: breachStatus(r),
       })),
     [data, t],
   );

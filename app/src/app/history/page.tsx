@@ -6,7 +6,8 @@
 // the archive's start (~2 years of retention). Athena queries are async and
 // billed per byte scanned, so this is strictly on-demand: nothing fires until
 // the user clicks "Run query" (no polling, no query-on-keystroke).
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { TriangleAlert } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import PageHeader from '@/components/PageHeader';
@@ -44,8 +45,15 @@ function isoDaysAgo(days: number): string {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+const isDay = (text: string | null | undefined): text is string => /^\d{4}-\d{2}-\d{2}$/.test(text ?? '');
+
 export default function HistoryPage() {
+  return <Suspense><History /></Suspense>; // for useSearchParams
+}
+
+function History() {
   const { t } = useLanguage();
+  const link = useSearchParams();
   // Start empty so SSR and the first client render agree (isoDaysAgo() reads
   // Date.now(), which differs between the static prerender and the client and
   // would trip a hydration mismatch — React #418); populated on mount below.
@@ -61,10 +69,14 @@ export default function HistoryPage() {
   const [sort, setSort] = useState<SortState>(NO_SORT);
 
   useEffect(() => {
-    // Client-only initial fill of the last-7d default (avoids SSR hydration mismatch).
-    setFrom(isoDaysAgo(7));
-    setTo(isoDaysAgo(0));
-  }, []);
+    // Client-only initial fill (avoids SSR hydration mismatch): the days of a link, such as from an
+    // action item of a report, or the last seven days.
+    const [first, last] = [link?.get('from'), link?.get('to')];
+    const linked = isDay(first) && isDay(last);
+    setFrom(linked ? first : isoDaysAgo(7));
+    setTo(linked ? last : isoDaysAgo(0));
+    setNamespace(link?.get('namespace') ?? '');
+  }, [link]);
 
   const run = async () => {
     if (!from || !to || from > to) {

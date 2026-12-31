@@ -90,8 +90,8 @@ export function resetNfmMetricsCache(): void {
   kept.clear();
 }
 
-const keptKey = (minutes: number, periodSeconds: 300 | 3600, now: number) =>
-  `${minutes}|${periodSeconds}|${Math.floor(now / 300_000)}`;
+const keptKey = (minutes: number, periodSeconds: 300 | 3600, now: number, whole = false) =>
+  `${minutes}|${periodSeconds}|${Math.floor(now / 300_000)}|${whole}`;
 
 /**
  * True when getNfmMetrics(minutes), without opts, would answer from a kept answer:
@@ -110,17 +110,18 @@ export function isNfmMetricsCached(minutes = 60): boolean {
  * plus the one in progress.
  * Calls for the same minutes, period and 5-minute grid of `now` share one request
  * and its answer for 30 s; failures are not kept. Each caller gets its own copy.
+ * CloudWatch can answer with a part of the points; `whole` makes that a failure.
  */
 export async function getNfmMetrics(
   minutes = 60,
-  opts: { periodSeconds?: 300 | 3600; now?: number } = {},
+  opts: { periodSeconds?: 300 | 3600; now?: number; whole?: boolean } = {},
 ): Promise<Record<string, NfmSeries>> {
-  const { periodSeconds = 300, now = Date.now() } = opts;
+  const { periodSeconds = 300, now = Date.now(), whole = false } = opts;
   for (const [k, v] of kept) if (v.until <= Date.now()) kept.delete(k);
-  const key = keptKey(minutes, periodSeconds, now);
+  const key = keptKey(minutes, periodSeconds, now, whole);
   let entry = kept.get(key);
   if (!entry) {
-    const fresh: Kept = { p: readNfmMetrics(minutes, periodSeconds, now), until: Infinity };
+    const fresh: Kept = { p: readNfmMetrics(minutes, periodSeconds, now, whole), until: Infinity };
     kept.set(key, fresh);
     fresh.p.then(
       () => { fresh.until = Date.now() + KEEP_MS; },
@@ -135,6 +136,7 @@ async function readNfmMetrics(
   minutes: number,
   periodSeconds: 300 | 3600,
   now: number,
+  whole: boolean,
 ): Promise<Record<string, NfmSeries>> {
   const metrics = await listNfmMetrics();
   if (metrics.length === 0) return {};
@@ -143,6 +145,8 @@ async function readNfmMetrics(
   if (periodSeconds === 3600) startMs -= startMs % 3_600_000;
   const start = new Date(startMs);
   const out: Record<string, NfmSeries> = {};
+  /** The last status per series: with several pages every one but the last is partial. */
+  const status = new Map<string, string | undefined>();
   for (let i = 0; i < metrics.length; i += 500) { // GetMetricData caps at 500 queries/call
     const chunk = metrics.slice(i, i + 500);
     const queries = chunk.map((m, j) => ({ Id: `m${i + j}`, MetricStat: {
@@ -162,9 +166,12 @@ async function readNfmMetrics(
           timestamps: [], values: [] });
         s.timestamps.push(...(r.Timestamps ?? []).map(t => new Date(t).toISOString()));
         s.values.push(...(r.Values ?? []));
+        status.set(key, r.StatusCode);
       }
       nextToken = res.NextToken;
     } while (nextToken);
   }
+  const partial = [...status].filter(([, code]) => code !== 'Complete');
+  if (whole && partial.length > 0) throw new Error(`CloudWatch answered in part: ${partial.map((p) => p.join(' ')).join(', ')}`);
   return out;
 }

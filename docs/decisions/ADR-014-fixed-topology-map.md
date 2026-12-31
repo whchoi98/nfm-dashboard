@@ -32,7 +32,7 @@ Approach 1, with the list of approach 2 beside the map.
 - The server turns the flows of the period into cards and connections (`/api/topology/map`, `app/src/lib/topology-map/build.ts`). A flow that two monitors report counts once. Every end falls into the first rule that fits: workload, node, S3 or DynamoDB, address without a name, other VPC, other region, unclassified. The total of all connections plus the traffic inside the cards equals the total of the flows.
 - Places are computed from the names of the cards alone (`layout.ts`), so server and browser agree and equal cards always have equal places. `reactflow` stays for zoom and pan only; `d3-force` is removed.
 - While the page is open no card moves. A card without traffic stays and says so. A new card waits behind a button, because placing it moves others; its problems are in the list at once.
-- Grey is the normal state. A warning and a critical state have a color, a sign (`!`, `!!`) and a word. A connection is judged by the worse of retransmissions and timeouts per GB, with the thresholds of the operations home, and only from 10 MB per hour on, because over less traffic one or two events decide the rate. The number of connections left out for this reason is written under the list. Without recorded traffic there is no rate: five events or more are a warning.
+- Grey is the normal state. A warning and a critical state have a color, a sign (`!`, `!!`) and a word. A connection is judged by the worse of retransmissions and timeouts per GB, with the thresholds of the operations home, and only from 10 MB per hour and 5 events on, because otherwise one or two events decide the rate. The number of connections left out for this reason is written under the list. Without recorded traffic there is no rate: five events or more are a warning.
 - The map draws the 20 largest connections and every problem. Each of the three view buttons carries its number, so what is hidden is counted.
 - A connection has no arrow. The collector stores the two ends in the order of their names, so the data does not say which side started it.
 
@@ -40,7 +40,7 @@ Approach 1, with the list of approach 2 beside the map.
 
 - Given up: dragging cards and saving their places, grouping by AZ or cluster, one circle per pod, hiding small traffic with a slider, and the round trip time as a metric, for which flows carry no value. Pods are listed in the detail of their card, at most 20, with the number of the others.
 - The matrix keeps its cluster filter and level, and still shows the latest collection only.
-- Between 10 and 100 MB a single retransmission still passes the critical threshold of 10 per GB, as on the operations home. A minimum number of events would have to be decided for both.
+- A single retransmission over 10 to 100 MB is no problem any more: since 2026-12-31 the map, the operations home and the alerts share a minimum of 5 events (ADR-010).
 - A name of a Kubernetes object decides the place. Renaming a namespace moves its box.
 - Card texts have to fit 132 px. Widths are estimated from the characters, because the server cannot measure text; a test and the check on live data guard this.
 - NFM reports the top contributors only. A card says how many pods were seen in the traffic, not how many replicas exist.
@@ -75,7 +75,7 @@ Approach 1, with the list of approach 2 beside the map.
 - 서버가 선택한 기간의 흐름을 카드와 연결로 만듭니다(`/api/topology/map`, `app/src/lib/topology-map/build.ts`). 두 모니터가 보고한 흐름은 한 번만 셉니다. 양 끝은 워크로드, 노드, S3나 DynamoDB, 이름 없는 IP, 다른 VPC, 다른 리전, 분류되지 않음 가운데 처음 맞는 규칙을 따릅니다. 모든 연결의 합에 카드 안의 통신을 더하면 흐름의 합과 같습니다.
 - 자리는 카드의 이름만으로 계산합니다(`layout.ts`). 서버와 브라우저의 결과가 같고, 카드 구성이 같으면 자리도 항상 같습니다. `reactflow`는 확대와 이동에만 쓰고 `d3-force`는 제거합니다.
 - 화면을 열어 둔 동안에는 카드가 움직이지 않습니다. 통신이 없어진 카드는 그 사실을 표시한 채 남습니다. 새 카드를 배치하면 다른 카드가 움직이므로 새 카드는 버튼을 누를 때까지 기다리고, 그 카드의 문제는 목록에 바로 표시합니다.
-- 정상은 회색입니다. 주의와 위험은 색, 기호(`!`, `!!`), 글자로 함께 표시합니다. 연결은 GB당 재전송과 타임아웃 가운데 더 나쁜 값으로 판정합니다. 기준값은 운영 홈과 같고 1시간에 10MB 이상일 때만 판정합니다. 그보다 적으면 재전송 한두 번이 비율을 정하기 때문입니다. 이 이유로 제외한 연결의 수를 목록 아래에 적습니다. 전송량이 기록되지 않으면 비율을 계산할 수 없으므로 재전송과 타임아웃이 5회 이상일 때 주의로 표시합니다.
+- 정상은 회색입니다. 주의와 위험은 색, 기호(`!`, `!!`), 글자로 함께 표시합니다. 연결은 GB당 재전송과 타임아웃 가운데 더 나쁜 값으로 판정합니다. 기준값은 운영 홈과 같고 1시간에 10MB 이상이면서 5건 이상일 때만 판정합니다. 그보다 적으면 재전송 한두 번이 비율을 정하기 때문입니다. 이 이유로 제외한 연결의 수를 목록 아래에 적습니다. 전송량이 기록되지 않으면 비율을 계산할 수 없으므로 재전송과 타임아웃이 5회 이상일 때 주의로 표시합니다.
 - 지도는 큰 연결 20개와 모든 문제를 그립니다. 보기 버튼 세 개에 각각 개수를 적어 숨긴 연결이 있음을 알립니다.
 - 연결에 화살표를 그리지 않습니다. 수집기가 양 끝을 이름순으로 저장하므로 어느 쪽이 시작했는지 데이터로 알 수 없습니다.
 
@@ -83,7 +83,7 @@ Approach 1, with the list of approach 2 beside the map.
 
 - 없어진 기능: 카드 끌기와 위치 저장, AZ나 클러스터로 묶기, Pod마다 원 하나, 적은 전송량을 숨기는 슬라이더, 흐름에 값이 없는 왕복 시간 지표. Pod는 카드의 상세에 20개까지 표시하고 나머지는 개수로 적습니다.
 - 매트릭스는 클러스터 필터와 집계 수준을 유지하고 지금처럼 최근 수집 한 번만 표시합니다.
-- 전송량이 10MB에서 100MB 사이이면 재전송 한 번으로도 위험 기준인 GB당 10회를 넘습니다. 운영 홈도 같습니다. 최소 횟수를 두려면 두 화면에 함께 정해야 합니다.
+- 전송량이 10MB에서 100MB 사이일 때 재전송 한 번은 이제 문제로 표시하지 않습니다. 2026-12-31부터 지도, 운영 홈, 알림이 최소 5건 기준을 함께 씁니다(ADR-010).
 - Kubernetes 리소스의 이름이 자리를 정합니다. 네임스페이스의 이름을 바꾸면 상자의 자리도 바뀝니다.
 - 카드의 글자는 132px 안에 들어가야 합니다. 서버는 글자 폭을 잴 수 없어 글자 수로 어림하며, 테스트와 운영 데이터 확인으로 점검합니다.
 - NFM은 상위 기여자만 보고합니다. 카드에 적힌 수는 통신이 확인된 Pod의 수이며 복제본의 수가 아닙니다.

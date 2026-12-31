@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clockTime, formatBytes, formatCount, formatDate, formatDateTime, formatInteger, formatMicros,
+  calendarDay, calendarMonth, clockTime, formatBytes, formatCount, formatDate, formatDateTime, formatInteger, formatMicros,
   formatNumber, formatRate, formatUsd, formatUsdExact, weekdayNames,
 } from './format';
 import type { Lang } from './i18n/lang';
@@ -181,4 +181,25 @@ it('formatUsdExact keeps the ticks of a chart apart below one cent', () => {
   expect([0, 0.0015, 0.003, 0.0045, 0.006].map(formatUsdExact)).toEqual(['$0', '$0.0015', '$0.003', '$0.0045', '$0.006']);
   expect(formatUsdExact(0.000023)).toBe('$0.000023');
   expect(formatUsdExact(1_234.5)).toBe('$1,234.50');
+});
+
+describe('days and times of the report', () => {
+  it('writes a calendar day as that day, wherever the browser is', () => {
+    expect(calendarDay('2026-12-21', 'ko')).toBe('12. 21.');
+    expect(calendarDay('2026-12-21', 'en')).toBe('Dec 21');
+    expect(calendarDay('2026-12-21', 'ko', { year: true })).toBe('2026. 12. 21.');
+    expect(calendarDay('2026-12-21', 'en', { year: true })).toBe('Dec 21, 2026');
+    expect(calendarDay('', 'ko')).toBe('—');
+  });
+
+  it('names a month', () => {
+    expect(calendarMonth('2026-11-01', 'ko')).toBe('2026년 11월');
+    expect(calendarMonth('2026-11-01', 'en')).toBe('November 2026');
+  });
+
+  it('writes a time in Korean time when asked to', () => {
+    const at = Date.parse('2026-11-30T14:55:00Z');
+    expect(formatDateTime(at, 'ko', { korea: true })).toBe('2026. 11. 30. 23:55');
+    expect(formatDateTime(at, 'en', { korea: true })).toBe('Nov 30, 2026, 23:55');
+  });
 });

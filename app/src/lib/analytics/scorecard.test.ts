@@ -100,6 +100,14 @@ describe('scorecardLens', () => {
     expect(m2).toMatchObject({ bytes: 1e9, retransRate: 0, timeoutRate: 0 });
   });
 
+  it('does not lower the score for fewer than 5 events, but shows their rate', () => {
+    const monitor = (events: number) => scorecardLens([
+      flow({ value: 1e8 }), flow({ metric: 'RETRANSMISSIONS', value: events }), flow({ metric: 'TIMEOUTS', value: events }),
+    ], {}).monitors[0];
+    expect(monitor(4)).toMatchObject({ score: 100, status: 'ok', retransRate: 40, timeoutRate: 40 });
+    expect(monitor(5)).toMatchObject({ score: 60, status: 'danger' });
+  });
+
   it('unions monitors from flows and CW, sorted worst-first (score asc, then name)', () => {
     const r = scorecardLens(
       [flow({ monitor: 'flows-only', value: 1e9 })],

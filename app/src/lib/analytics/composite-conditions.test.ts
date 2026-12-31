@@ -67,3 +67,12 @@ describe('compositeConditions', () => {
     ).toBeUndefined();
   });
 });
+
+it('takes fewer than 5 retransmissions for no condition', () => {
+  const rows = (n: number) => compositeConditions(
+    [edge('svc', 'DATA_TRANSFERRED', 20e6), edge('svc', 'RETRANSMISSIONS', n)],
+    [edge('svc', 'DATA_TRANSFERRED', 1e9, 'b0')],
+  );
+  expect(rows(4)).toEqual([]);
+  expect(rows(5).length).toBeGreaterThan(0);
+});

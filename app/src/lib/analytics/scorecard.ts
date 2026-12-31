@@ -3,7 +3,7 @@
 // Per-monitor NHI availability comes from CW HealthIndicator series (0 = healthy,
 // > 0 = degraded); retrans/timeout rates come from the flows window grouped by monitor.
 import type { FlowEdge } from '../types';
-import type { Series } from './aggregate';
+import { judgedRate, type Series } from './aggregate';
 import { ratePer, type ReliabilityRow } from './reliability';
 
 // ── Score normalization constants (lab-scale, like reliability.ts thresholds) ──
@@ -124,7 +124,9 @@ export function scorecardLens(
     const availability = availabilityPct(byMonitorCw[monitor]);
     const retransRate = ratePerGb(s.retransmissions, s.bytes);
     const timeoutRate = ratePerGb(s.timeouts, s.bytes);
-    const score = compositeScore(availability === null ? null : availability / 100, retransRate, timeoutRate);
+    // A few events are no problem, also when a small volume makes their rate high (MIN_EVENTS).
+    const score = compositeScore(availability === null ? null : availability / 100,
+      judgedRate(s.retransmissions, s.bytes), judgedRate(s.timeouts, s.bytes));
     return {
       monitor,
       nhiAvailabilityPct: availability,

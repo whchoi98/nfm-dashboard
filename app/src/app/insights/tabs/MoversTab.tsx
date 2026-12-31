@@ -9,6 +9,7 @@
 import { useMemo } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
+import { MIN_EVENTS } from '@/lib/analytics/aggregate';
 import { lensQuery } from '@/lib/analytics/filters';
 import type { Mover, MoversResult } from '@/lib/analytics/movers';
 import { formatBytes, formatCount, formatNumber } from '@/lib/format';
@@ -22,7 +23,7 @@ interface SectionDef {
   field: 'dataTransferred' | 'retransmissions' | 'timeouts';
   testId: string;
   format: (v: number) => string;
-  /** Retrans/timeout increases are BAD (danger); traffic direction is neutral. */
+  /** A rise of retransmissions or timeouts is a warning; traffic may go either way. */
   badWhenUp: boolean;
 }
 
@@ -59,15 +60,14 @@ export default function MoversTab({ filters }: TabProps) {
         label: m.label,
         value: m.current,
         sub: deltaText(m),
-        status: badWhenUp && m.direction !== 'flat'
-          ? (m.direction === 'up' ? ('danger' as const) : ('ok' as const))
-          : undefined,
+        status: badWhenUp && m.direction === 'up' && m.current >= MIN_EVENTS ? ('warn' as const) : undefined,
       })),
     );
   }, [data, t]);
 
   // Went-silent rows: value/bar = prior (what was lost), formatted per the
-  // mover's own metric since the union mixes bytes and counts; always danger.
+  // mover's own metric since the union mixes bytes and counts. Errors that
+  // stopped are good news, traffic that stopped needs a look.
   const silentRows: ToplistRow[] = useMemo(
     () =>
       (data?.silent ?? []).map((m) => ({
@@ -75,7 +75,7 @@ export default function MoversTab({ filters }: TabProps) {
         value: m.prior,
         display: (m.metric === 'DATA_TRANSFERRED' ? formatBytes : formatCount)(m.prior),
         sub: t(`metric.${m.metric}`),
-        status: 'danger' as const,
+        status: m.metric === 'DATA_TRANSFERRED' ? ('warn' as const) : undefined,
       })),
     [data, t],
   );

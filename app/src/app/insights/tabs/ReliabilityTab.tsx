@@ -6,6 +6,7 @@
 import { useMemo } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
+import { MIN_EVENTS } from '@/lib/analytics/aggregate';
 import { lensQuery } from '@/lib/analytics/filters';
 import {
   DEFAULT_RETRANS_RATE,
@@ -24,7 +25,7 @@ import TimeSeries from '@/components/charts/TimeSeries';
 import Swimlane from '@/components/charts/Swimlane';
 import Scatter from '@/components/charts/Scatter';
 import { SortableHeader } from '@/components/SortableHeader';
-import { LensState, type TabProps } from './shared';
+import { breachStatus, LensState, type TabProps } from './shared';
 
 // Sort on the RAW numeric fields, never the `.toFixed(1)` / `formatBytes` display text.
 const BREACH_COLUMNS: SortColumn<ReliabilityRow>[] = [
@@ -47,7 +48,6 @@ export default function ReliabilityTab({ filters }: TabProps) {
   const { activeT, setActiveT } = useHoverSync();
 
   const breaches = useMemo(() => data?.breaches ?? [], [data]);
-  const breachKeys = useMemo(() => new Set(breaches.map((b) => b.key)), [breaches]);
   // No initial sort key: the server already orders breaches by SEVERITY
   // (max(retransRate/10, timeoutRate/5) desc — see analytics/reliability.ts),
   // so pass the array through unmodified until the user clicks a header.
@@ -67,9 +67,9 @@ export default function ReliabilityTab({ filters }: TabProps) {
           label: r.label,
           value: r.retransRate,
           sub: t('insights.reliability.retrans', { n: formatCount(r.retransmissions) }),
-          status: breachKeys.has(r.key) ? ('danger' as const) : ('ok' as const),
+          status: breachStatus(r),
         })),
-    [data, breachKeys, t],
+    [data, t],
   );
 
   const nhiPoints = data?.nhi.points ?? [];
@@ -107,8 +107,8 @@ export default function ReliabilityTab({ filters }: TabProps) {
           <StatDelta
             label={t('insights.reliability.breaches')}
             value={breaches.length}
-            status={breaches.length > 0 ? 'danger' : 'ok'}
-            note={t('home.basis.breach', { retrans: DEFAULT_RETRANS_RATE, timeout: DEFAULT_TIMEOUT_RATE })}
+            status={breaches.length === 0 ? 'ok' : breaches.some((b) => breachStatus(b) === 'danger') ? 'danger' : 'warn'}
+            note={t('home.basis.breach', { retrans: DEFAULT_RETRANS_RATE, timeout: DEFAULT_TIMEOUT_RATE, n: MIN_EVENTS })}
             testId="stat-reliability-breaches"
           />
         </LensState>

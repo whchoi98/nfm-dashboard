@@ -55,3 +55,10 @@ it('buildHealthMatrix counts a flow once that two monitors report', () => {
   const m = buildHealthMatrix([bytes, { ...bytes, monitor: 'n' }, retrans, { ...retrans, monitor: 'n' }], 'service');
   expect(m.cells[0].bytes).toBe(100);
 });
+
+it('marks no cell for fewer than 5 events', () => {
+  const status = (n: number, metric: string) => buildHealthMatrix(
+    [f('a', 'b', 'DATA_TRANSFERRED', 20e6), f('a', 'b', metric, n)], 'service').cells[0].status;
+  expect([status(4, 'RETRANSMISSIONS'), status(5, 'RETRANSMISSIONS')]).toEqual(['ok', 'danger']);
+  expect([status(4, 'TIMEOUTS'), status(5, 'TIMEOUTS')]).toEqual(['ok', 'danger']);
+});

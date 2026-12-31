@@ -36,7 +36,7 @@ describe('deriveEvents', () => {
     const events = deriveEvents({
       ...EMPTY,
       now: NOW,
-      breaches: [{ label: 'ns/api', retransRate: 15.26, timeoutRate: 0.5 }],
+      breaches: [{ label: 'ns/api', bytes: 1e10, retransmissions: 153, timeouts: 5, retransRate: 15.26, timeoutRate: 0.5 }],
     });
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
@@ -111,7 +111,7 @@ describe('deriveEvents', () => {
     const events = deriveEvents({
       now: NOW,
       nhiByMonitor: [{ monitor: 'mon', degraded: true }],
-      breaches: [{ label: 'ns/api', retransRate: 20, timeoutRate: 0 }],
+      breaches: [{ label: 'ns/api', bytes: 1e9, retransmissions: 20, timeouts: 0, retransRate: 20, timeoutRate: 0 }],
       collectionHistory: [
         { cycleTs: '2026-07-11T09:00:00Z', failed: 1, started: 5, throttled: 0 },
         { cycleTs: '2026-07-11T11:00:00Z', failed: 0, started: 5, throttled: 2 },
@@ -128,4 +128,29 @@ describe('deriveEvents', () => {
     const [e] = deriveEvents({ ...EMPTY, nhiByMonitor: [{ monitor: 'm', degraded: true }] });
     expect(Number.isNaN(Date.parse(e.ts))).toBe(false);
   });
+});
+
+describe('the severity of a breach is the one of the operations home', () => {
+  const breach = (bytes: number, retransmissions: number) => deriveEvents({
+    ...EMPTY, now: NOW,
+    breaches: [{
+      label: 'ns/api', bytes, retransmissions, timeouts: 0,
+      retransRate: retransmissions / (bytes / 1e9), timeoutRate: 0,
+    }],
+  }).map((e) => e.severity);
+
+  it('is critical beyond twice the threshold, a warning up to there or with little traffic', () => {
+    expect(breach(1e9, 21)).toEqual(['critical']);
+    expect(breach(1e9, 15)).toEqual(['warn']);
+    expect(breach(5e6, 900)).toEqual(['warn']);
+  });
+});
+
+it('fewer than 5 events are no spike', () => {
+  const spike = (current: number) => deriveEvents({
+    ...EMPTY, now: NOW,
+    movers: [{ label: 'ns/api', metric: 'TIMEOUTS', deltaPct: 300, direction: 'up', current }],
+  });
+  expect(spike(4)).toEqual([]);
+  expect(spike(5)).toHaveLength(1);
 });

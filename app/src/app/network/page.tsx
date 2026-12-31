@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { MoveRight } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
+import { MIN_EVENTS } from '@/lib/analytics/aggregate';
 import {
   TIME_RANGES,
   type TimeRange,
@@ -240,7 +241,7 @@ function NetworkPageInner() {
             emptyLabel={t('network.empty')}
           >
             <p className="mb-2 break-keep text-xs text-muted">
-              {t('network.retransMarks', { warn: DEFAULT_RETRANS_THRESHOLD / 2, danger: DEFAULT_RETRANS_THRESHOLD })}
+              {t('network.retransMarks', { warn: DEFAULT_RETRANS_THRESHOLD / 2, danger: DEFAULT_RETRANS_THRESHOLD, n: MIN_EVENTS })}
             </p>
             <div className="overflow-x-auto">
               <table className="ui-table-dense w-full min-w-[560px]">

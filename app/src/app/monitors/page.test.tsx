@@ -43,3 +43,13 @@ it.each([
   show(over);
   expect(screen.getByText(ko[key])).toBeTruthy();
 });
+
+it('marks no rate made of fewer than 5 events', () => {
+  show({ data: { monitors: [
+    monitor('few', { dataTransferred: 20e6, retransmissions: 4, timeouts: 4 }),
+    monitor('enough', { dataTransferred: 20e6, retransmissions: 5, timeouts: 5 }),
+  ] } });
+  const marks = screen.getAllByTestId('monitor-card').map((card) =>
+    ['monitor-chip-retrans', 'monitor-chip-timeouts'].map((id) => within(card).getByTestId(id).querySelector('svg') !== null));
+  expect(marks).toEqual([[false, false], [true, true]]);
+});

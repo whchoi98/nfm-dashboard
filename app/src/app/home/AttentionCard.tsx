@@ -2,6 +2,7 @@
 // "Needs attention now": the last hour against the hour before, plus CloudWatch
 // alarms and degraded monitors. It does not follow the range filter.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { MIN_EVENTS } from '@/lib/analytics/aggregate';
 import {
   ATTENTION_MIN_BYTES,
   buildAttentionView,
@@ -103,7 +104,7 @@ export default function AttentionCard({
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs text-muted">
-            {t('home.basis.attention', { min: formatBytes(ATTENTION_MIN_BYTES) })}
+            {t('home.basis.attention', { min: formatBytes(ATTENTION_MIN_BYTES), n: MIN_EVENTS })}
           </p>
           {view.items.length > COLLAPSED_ROWS ? (
             <button
