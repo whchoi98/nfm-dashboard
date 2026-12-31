@@ -18,9 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The new page "Incidents" keeps every network problem for 400 days: when it began and ended, how often it came back, and what the figures were at the start. Until now a problem was gone from the dashboard an hour after it ended (ADR-021).
+- Critical problems can be sent by email. The message says where the problem is, how large it is and what to check first, with a first analysis of the AI and a link. Short problems and sudden spikes are only recorded, each with the reason. Messages stay off until an administrator switches them on.
+- You can take an incident, write notes, and mark a problem as known for up to 30 days. Everyone sees who looks at what.
+- The list "Needs attention now" on the overview says since when a target has been critical and who looks at it.
+- The system map shows the two new parts that judge the collection and send messages.
+- An alarm goes off when the collection stops. Before, only a collector that ran and failed was noticed.
 - Every AI answer leaves its number of tokens in the log, so its cost can be looked up per day (ADR-020). The question and the answer are not recorded.
 
 ### Changed
+- After the login you land on the page you wanted to open, not always on the overview.
 - A question that needs many tools costs a quarter to a half less. The part of the prompt that was sent before is read from a cache.
 - A new server of the dashboard is left in place for at least an hour after a release. The first pages after it are not slowed down twice.
 
@@ -400,9 +407,16 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ## [Unreleased]
 
 ### Added
+- 새 메뉴 "이상 이력"이 네트워크 문제를 400일 동안 보관합니다. 언제 시작하고 끝났는지, 몇 번 다시 나타났는지, 시작할 때의 수치가 얼마였는지 볼 수 있습니다. 지금까지는 문제가 끝나고 한 시간이 지나면 대시보드에서 찾을 수 없었습니다(ADR-021).
+- "위험" 상태의 문제를 메일로 보낼 수 있습니다. 메시지에는 문제가 있는 곳, 크기, 먼저 확인할 것과 AI 1차 분석, 링크가 있습니다. 짧은 문제와 급증은 이유와 함께 기록만 합니다. 관리자가 켜기 전에는 메시지를 보내지 않습니다.
+- 이상을 맡고, 메모를 쓰고, 알고 있는 문제로 최대 30일까지 표시할 수 있습니다. 누가 무엇을 확인하는지 모두 볼 수 있습니다.
+- 운영 홈의 "지금 확인할 것" 목록에서 언제부터 위험했는지와 담당자를 볼 수 있습니다.
+- 시스템 구조 화면에 수집을 판정하는 부분과 메시지를 보내는 부분을 추가했습니다.
+- 수집이 멈추면 알람이 울립니다. 전에는 수집기가 실행되어 실패한 경우만 알 수 있었습니다.
 - AI 답변마다 사용한 토큰 수를 로그에 남기므로 날짜별 비용을 조회할 수 있습니다(ADR-020). 질문과 답변의 내용은 기록하지 않습니다.
 
 ### Changed
+- 로그인하면 열려던 화면으로 이동합니다. 전에는 항상 운영 홈으로 갔습니다.
 - 도구를 많이 쓰는 질문의 비용이 25~50% 줄었습니다. 앞에서 이미 보낸 프롬프트를 캐시에서 읽습니다.
 - 릴리스 직후 만들어진 대시보드 서버를 적어도 1시간 동안 옮기지 않습니다. 배포한 뒤 첫 화면이 두 번 느려지지 않습니다.
 

@@ -11,7 +11,8 @@
 
 ## Overview
 Every answer of the chat and of the AI diagnosis writes one line with its tokens to the log of
-the pods (ADR-020). The question and the answer are never in it.
+the pods (ADR-020). The question and the answer are never in it. The first analysis of an incident
+(`source` `incident`) writes the same line to the log of its Lambda, `/aws/lambda/nfm-incidents-judge`.
 
 ```json
 {"event":"ai_usage","source":"chat","model":"global.anthropic.claude-sonnet-5-6","form":"full","kind":null,"tools":21,"ended":"done","calls":6,"input":1285,"cacheRead":135240,"cacheWrite":56054,"output":5513}
@@ -19,7 +20,7 @@ the pods (ADR-020). The question and the answer are never in it.
 
 | Field | Meaning |
 |---|---|
-| `source` | `chat` or `diagnose` |
+| `source` | `chat`, `diagnose`, or `incident` (only in the log of the Lambda) |
 | `form`, `kind` | Form of the answer (`short`, `deep`, `full`) and kind of the figures shown before it; only `chat` |
 | `tools` | Tool calls; only `chat` |
 | `ended` | `done`, `error`, or `stopped` when the user stopped it or left. The tokens of a call that was cut off are missing |
@@ -56,6 +57,13 @@ aws ce get-cost-and-usage --region us-east-1 --time-period Start=2026-12-01,End=
 Cost divided by quantity is the price of 1,000 tokens. Other projects use the same account, so the
 bill shows more tokens than the log.
 
+In the log group of the Lambda the fields have no prefix:
+```text
+filter event = "ai_usage"
+| stats count(*) as analyses, (sum(input) * 2 + sum(output) * 10) / 1000000 as usd by bin(1d) as day
+| sort day desc
+```
+
 ### 2. Is the cache read?
 ```text
 filter kubernetes.namespace_name = "nfm-dashboard" and log_processed.event = "ai_usage" and log_processed.tools > 0
@@ -90,7 +98,8 @@ to read, which is normal.
 
 ## 개요
 챗봇과 AI 진단은 답변마다 사용한 토큰 수를 Pod 로그에 한 줄로 남깁니다(ADR-020). 질문과 답변의
-내용은 남기지 않습니다.
+내용은 남기지 않습니다. 이상의 1차 분석(`source`가 `incident`)은 같은 줄을 Lambda의 로그
+`/aws/lambda/nfm-incidents-judge`에 남깁니다.
 
 ```json
 {"event":"ai_usage","source":"chat","model":"global.anthropic.claude-sonnet-5-6","form":"full","kind":null,"tools":21,"ended":"done","calls":6,"input":1285,"cacheRead":135240,"cacheWrite":56054,"output":5513}
@@ -98,7 +107,7 @@ to read, which is normal.
 
 | 필드 | 의미 |
 |---|---|
-| `source` | `chat`(챗봇) 또는 `diagnose`(AI 진단) |
+| `source` | `chat`(챗봇), `diagnose`(AI 진단), `incident`(이상의 1차 분석, Lambda의 로그에만 있음) |
 | `form`, `kind` | 답변의 형태(`short`, `deep`, `full`)와 먼저 보여 준 수치의 종류. `chat`에만 있음 |
 | `tools` | 도구 호출 횟수. `chat`에만 있음 |
 | `ended` | `done`, `error`, 사용자가 멈추거나 화면을 떠난 `stopped`. 중간에 끊긴 호출의 토큰은 빠짐 |
@@ -134,6 +143,13 @@ aws ce get-cost-and-usage --region us-east-1 --time-period Start=2026-12-01,End=
 ```
 비용을 사용량으로 나눈 값이 1,000토큰의 단가입니다. 같은 계정을 다른 프로젝트도 쓰므로 청구
 데이터의 토큰은 로그보다 많습니다.
+
+Lambda의 로그 그룹에서는 필드 이름에 접두어가 없습니다.
+```text
+filter event = "ai_usage"
+| stats count(*) as analyses, (sum(input) * 2 + sum(output) * 10) / 1000000 as usd by bin(1d) as day
+| sort day desc
+```
 
 ### 2. 캐시를 읽고 있는지 확인
 ```text

@@ -7,7 +7,7 @@
 ## English
 
 ### 1. Overview
-All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScript): eight stacks instantiated from `bin/nfm-dashboard.ts` (plus the temporary `NfmDash-EksTest`), env pinned to account `<ACCOUNT_ID>` / `ap-northeast-2`. Production runs on EKS (`NfmDash-Eks` and `k8s/`) behind the CloudFront distribution of `NfmDash-App`. The ECS service in `NfmDash-App` still runs without user traffic until it is deleted; see the [cutover runbook](../runbooks/eks-cutover.md).
+All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScript): nine stacks instantiated from `bin/nfm-dashboard.ts` (plus the temporary `NfmDash-EksTest`), env pinned to account `<ACCOUNT_ID>` / `ap-northeast-2`. Production runs on EKS (`NfmDash-Eks` and `k8s/`) behind the CloudFront distribution of `NfmDash-App`. The ECS service in `NfmDash-App` still runs without user traffic until it is deleted; see the [cutover runbook](../runbooks/eks-cutover.md).
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -17,6 +17,7 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 | Shared distribution settings | `infra/lib/dashboard-distribution.ts` | Behaviors, origin timeouts, origin-verify header and secret name |
 | EKS stack | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks` (production): internal ALB, target group, CloudFront VPC origin, Pod Identity role |
 | Decider stack | `infra/lib/decider-stack.ts` | `NfmDash-Decider`: model bucket, ECR repository, pod role and alarm of the Strands Decider; the GPU node comes from `k8s/decider.yaml` ([ADR-018](../decisions/ADR-018-decider-on-its-own-gpu-node.md)) |
+| Incidents stack | `infra/lib/incidents-stack.ts` | `NfmDash-Incidents`: table, judge Lambda with its own role, schedule, SNS topic and two alarms. The context `incidentSending` (`on` or `off`, default `off`, anything else stops the synth) switches the messages on. Build `judge` first ([ADR-021](../decisions/ADR-021-incident-judge.md)) |
 | Test distribution stack | `infra/lib/eks-test-distribution-stack.ts` | `NfmDash-EksTest`: temporary, only with `-c testDistribution=true` |
 | Data stack | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB tables + collector Lambda + schedule + flow-archive pipeline (DDB Streams → transform Lambda → Firehose Parquet → S3 + Glue/Athena) |
 | Onboarding stack | `infra/lib/nfm-onboarding-stack.ts` | `NfmDash-Onboarding`: NFM monitor onboarding resources |
@@ -43,13 +44,13 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 <!-- TODO -->
 - Related modules: `infra/CLAUDE.md`
 - Related ADRs: `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`
-- Related runbooks: `docs/runbooks/deploy.md`, `docs/runbooks/eks-cutover.md`, `docs/runbooks/decider.md`
+- Related runbooks: `docs/runbooks/deploy.md`, `docs/runbooks/eks-cutover.md`, `docs/runbooks/decider.md`, `docs/runbooks/incidents.md`
 
 <a id="korean"></a>
 ## 한국어
 
 ### 1. 개요
-모든 AWS 리소스는 `infra` 워크스페이스에서 AWS CDK v2(TypeScript)로 정의된다. `bin/nfm-dashboard.ts`에서 8개 스택(임시 `NfmDash-EksTest` 제외)을 생성하며, env는 계정 `<ACCOUNT_ID>` / `ap-northeast-2`로 고정. 운영은 `NfmDash-App`의 CloudFront 배포판 뒤에 있는 EKS(`NfmDash-Eks`와 `k8s/`)에서 동작한다. `NfmDash-App`의 ECS 서비스는 삭제하기 전까지 사용자 요청 없이 계속 동작한다. [전환 런북](../runbooks/eks-cutover.md) 참조.
+모든 AWS 리소스는 `infra` 워크스페이스에서 AWS CDK v2(TypeScript)로 정의된다. `bin/nfm-dashboard.ts`에서 9개 스택(임시 `NfmDash-EksTest` 제외)을 생성하며, env는 계정 `<ACCOUNT_ID>` / `ap-northeast-2`로 고정. 운영은 `NfmDash-App`의 CloudFront 배포판 뒤에 있는 EKS(`NfmDash-Eks`와 `k8s/`)에서 동작한다. `NfmDash-App`의 ECS 서비스는 삭제하기 전까지 사용자 요청 없이 계속 동작한다. [전환 런북](../runbooks/eks-cutover.md) 참조.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
@@ -59,6 +60,7 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 | 공용 배포판 설정 | `infra/lib/dashboard-distribution.ts` | 캐시 동작, 원본 타임아웃, origin-verify 헤더와 비밀값 이름 |
 | EKS 스택 | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`(운영): 내부 ALB, 대상 그룹, CloudFront VPC Origin, Pod Identity 역할 |
 | Decider 스택 | `infra/lib/decider-stack.ts` | `NfmDash-Decider`: Strands Decider의 모델 버킷, ECR 저장소, Pod 역할, 알람. GPU 노드는 `k8s/decider.yaml`로 만든다([ADR-018](../decisions/ADR-018-decider-on-its-own-gpu-node.md)) |
+| 이상 스택 | `infra/lib/incidents-stack.ts` | `NfmDash-Incidents`: 테이블, 전용 역할을 쓰는 판정 Lambda, 일정, SNS 토픽, 알람 2종. 컨텍스트 `incidentSending`(`on` 또는 `off`, 기본값 `off`, 다른 값이면 synth가 중단됨)으로 메시지를 켠다. 먼저 `judge`를 빌드한다([ADR-021](../decisions/ADR-021-incident-judge.md)) |
 | 임시 배포판 스택 | `infra/lib/eks-test-distribution-stack.ts` | `NfmDash-EksTest`: `-c testDistribution=true`일 때만 생성하는 임시 스택 |
 | Data 스택 | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB 테이블 + collector Lambda + 스케줄 + flow 아카이브 파이프라인(DDB Streams → transform Lambda → Firehose Parquet → S3 + Glue/Athena) |
 | Onboarding 스택 | `infra/lib/nfm-onboarding-stack.ts` | `NfmDash-Onboarding`: NFM 모니터 온보딩 리소스 |
@@ -85,4 +87,4 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 <!-- TODO -->
 - 관련 모듈: `infra/CLAUDE.md`
 - 관련 ADR: `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`
-- 관련 런북: `docs/runbooks/deploy.md`, `docs/runbooks/eks-cutover.md`, `docs/runbooks/decider.md`
+- 관련 런북: `docs/runbooks/deploy.md`, `docs/runbooks/eks-cutover.md`, `docs/runbooks/decider.md`, `docs/runbooks/incidents.md`

@@ -11,7 +11,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 
 > **Auth toggle (ADR-005):** the Cognito session gate can be temporarily disabled via the `authDisabled` CDK context (`infra/cdk.json`) → task env `AUTH_DISABLED=1`; the `x-origin-verify` perimeter and all Cognito resources stay active either way. **Currently the toggle is OFF — login is enforced.**
 
-> **EKS (production since 2026-12-30; the ECS path still runs without user traffic):** CloudFront reaches an internal ALB through a VPC origin. The ALB accepts port 80 only from the CloudFront VPC origin security group, and the node security group gets one rule for port 3000 from that ALB. The `x-origin-verify` check is the same. The pods take the value from a Kubernetes Secret that `scripts/deploy-eks.sh` creates from Secrets Manager, and their Pod Identity role has no DynamoDB writes. The `authDisabled` context has no effect on the pods. Changing the secret value interrupts requests for a while; see the [cutover runbook](../runbooks/eks-cutover.md).
+> **EKS (production since 2026-12-30; the ECS path still runs without user traffic):** CloudFront reaches an internal ALB through a VPC origin. The ALB accepts port 80 only from the CloudFront VPC origin security group, and the node security group gets one rule for port 3000 from that ALB. The `x-origin-verify` check is the same. The pods take the value from a Kubernetes Secret that `scripts/deploy-eks.sh` creates from Secrets Manager, and their Pod Identity role may write to one table only, `nfm-incidents`, and delete nothing. The `authDisabled` context has no effect on the pods. Changing the secret value interrupts requests for a while; see the [cutover runbook](../runbooks/eks-cutover.md).
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -37,6 +37,9 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
   | `/manifest.webmanifest` | Browsers fetch it without cookies, also for a logged-in user |
   | `/offline.html` | The service worker stores it without cookies and shows it when a page cannot be reached |
 - **The service worker stores no data (ADR-015).** It writes only `/offline.html` to a cache, never a page, an API answer or login data, and a 401, a redirect or a 502 is shown as it is. What the pages keep in the browser themselves (settings, the chat of an open tab) is as before.
+- **People write only through one route (ADR-021).** `PATCH /api/incidents/<id>` takes JSON only and compares `Origin` with the address of the dashboard (`APP_URL`), because the session cookie is `SameSite=Lax`. The name beside an owner or a note is the part of the session's email before the `@`. Notes cannot be changed or removed. Every logged-in user may write; there are no groups.
+- **A login leads back to the page that was asked for.** `app/src/lib/return-path.ts` accepts only a path of the dashboard itself, never an API route, and everything else becomes the home. The target is a path in the address of `/login` and then in a short-lived cookie.
+- **Messages leave the account.** They hold names of services and nodes, addresses, figures, cluster and VPC names, the first analysis, and a link that needs a login. They hold no notes and no account number. Anybody with an address on the topic can read them.
 
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
@@ -49,7 +52,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 <!-- TODO -->
 - Related modules: `app/CLAUDE.md`, `infra/CLAUDE.md`
 - Related ADRs: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`, `docs/decisions/ADR-015-pwa-stores-only-an-offline-notice.md`, `docs/decisions/ADR-018-decider-on-its-own-gpu-node.md`
-- Related runbooks: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, `docs/runbooks/eks-cutover.md`
+- Related runbooks: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, `docs/runbooks/eks-cutover.md`, `docs/runbooks/incidents.md`
 
 <a id="korean"></a>
 ## 한국어
@@ -59,7 +62,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 
 > **인증 토글 (ADR-005):** Cognito 세션 게이트는 `authDisabled` CDK 컨텍스트(`infra/cdk.json`) → 태스크 env `AUTH_DISABLED=1`로 임시 비활성화할 수 있다(`x-origin-verify` 경계와 Cognito 리소스는 어느 경우든 유지). **현재 토글은 OFF — 로그인 강제 상태.**
 
-> **EKS 구성(2026-12-30부터 운영, ECS 경로는 사용자 요청 없이 계속 동작):** CloudFront는 VPC Origin으로 내부 ALB에 연결한다. ALB는 CloudFront VPC Origin 보안 그룹에서 오는 80번만 받고, 노드 보안 그룹에는 이 ALB에서 오는 3000번 규칙 하나가 추가된다. `x-origin-verify` 확인은 같다. Pod는 `scripts/deploy-eks.sh`가 Secrets Manager의 값으로 만든 Kubernetes Secret을 읽으며, Pod Identity 역할에는 DynamoDB 쓰기 권한이 없다. `authDisabled` 컨텍스트는 Pod에 적용되지 않는다. 비밀값을 바꾸면 한동안 요청이 실패한다. [전환 런북](../runbooks/eks-cutover.md) 참조.
+> **EKS 구성(2026-12-30부터 운영, ECS 경로는 사용자 요청 없이 계속 동작):** CloudFront는 VPC Origin으로 내부 ALB에 연결한다. ALB는 CloudFront VPC Origin 보안 그룹에서 오는 80번만 받고, 노드 보안 그룹에는 이 ALB에서 오는 3000번 규칙 하나가 추가된다. `x-origin-verify` 확인은 같다. Pod는 `scripts/deploy-eks.sh`가 Secrets Manager의 값으로 만든 Kubernetes Secret을 읽으며, Pod Identity 역할은 `nfm-incidents` 테이블 하나에만 쓸 수 있고 삭제 권한은 없다. `authDisabled` 컨텍스트는 Pod에 적용되지 않는다. 비밀값을 바꾸면 한동안 요청이 실패한다. [전환 런북](../runbooks/eks-cutover.md) 참조.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
@@ -85,6 +88,9 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
   | `/manifest.webmanifest` | 브라우저는 로그인한 사용자라도 쿠키 없이 요청한다 |
   | `/offline.html` | 서비스 워커가 쿠키 없이 저장하고 화면에 연결할 수 없을 때 보여 준다 |
 - **서비스 워커는 데이터를 저장하지 않는다(ADR-015).** 캐시에 쓰는 것은 `/offline.html`뿐이고 화면, API 응답, 로그인 정보는 저장하지 않는다. 401, 이동, 502는 그대로 표시한다. 화면이 브라우저에 직접 저장하는 값(설정, 열린 탭의 대화)은 이전과 같다.
+- **사용자가 쓰는 경로는 하나다(ADR-021).** `PATCH /api/incidents/<id>`는 JSON만 받고 `Origin`이 대시보드 주소(`APP_URL`)와 같은지 확인한다. 세션 쿠키가 `SameSite=Lax`이기 때문이다. 담당자와 메모에 붙는 이름은 세션의 메일 주소에서 `@` 앞부분이다. 메모는 고치거나 지울 수 없다. 로그인한 사용자는 모두 쓸 수 있고 그룹은 없다.
+- **로그인하면 열려던 화면으로 돌아간다.** `app/src/lib/return-path.ts`는 대시보드의 경로만 허용하고 API 경로와 그 밖의 값은 운영 홈으로 바꾼다. 경로는 `/login` 주소에 붙었다가 잠깐 쓰는 쿠키로 옮겨진다.
+- **메시지는 계정 밖으로 나간다.** 서비스와 노드의 이름, 주소, 수치, 클러스터와 VPC의 이름, 1차 분석, 로그인이 필요한 링크를 포함한다. 메모와 계정 번호는 포함하지 않는다. 토픽에 주소를 등록한 사람은 모두 읽을 수 있다.
 
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->
@@ -97,4 +103,4 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 <!-- TODO -->
 - 관련 모듈: `app/CLAUDE.md`, `infra/CLAUDE.md`
 - 관련 ADR: `docs/decisions/ADR-004-cloudfront-alb-cognito-ordering.md`, `docs/decisions/ADR-005-temporary-auth-disable-toggle.md`, `docs/decisions/ADR-012-eks-pods-behind-vpc-origin.md`, `docs/decisions/ADR-015-pwa-stores-only-an-offline-notice.md`, `docs/decisions/ADR-018-decider-on-its-own-gpu-node.md`
-- 관련 런북: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, `docs/runbooks/eks-cutover.md`
+- 관련 런북: `docs/runbooks/deploy.md`, `docs/runbooks/incident-response.md`, `docs/runbooks/eks-cutover.md`, `docs/runbooks/incidents.md`

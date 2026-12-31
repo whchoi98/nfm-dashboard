@@ -26,6 +26,7 @@ The AI chatbot streams Bedrock Converse responses over SSE and lets the model ca
 | Prompts | `app/src/app/api/ai/prompt.ts` | System prompt per form of the answer, and the figures as the model reads them |
 | Follow-ups | `app/src/lib/followups.ts` | Suggested follow-up question generation after each answer |
 | Writing rules | `app/src/lib/ai-style.ts` | `answerStyle(lang)`: rules for plain answers (result first, no filler, no emoji, no middle dots or arrows in sentences), added to the system prompts of the chat and the diagnosis |
+| First analysis of an incident | `app/src/lib/incidents/analysis.ts` | Called by the Lambda `nfm-incidents-judge`, not by the pods: one request without tools, from the stored figures, in Korean and English at once, effort `low`. The message waits 25 s for it. `foreignNumbers` lists numbers of an answer that are not in the figures |
 
 ### 3. Key Decisions
 - Figures before the answer, and a Decider that can fail without harm: [ADR-016](../decisions/ADR-016-figures-before-the-answer.md)
@@ -48,8 +49,8 @@ The AI chatbot streams Bedrock Converse responses over SSE and lets the model ca
 ### 5. Cross-references
 <!-- TODO -->
 - Related modules: `app/src/lib/CLAUDE.md`, `app/src/app/api/CLAUDE.md`, `infra/CLAUDE.md`
-- Related ADRs: ADR-013 (system map), ADR-016 (figures before the answer), ADR-019 (AI analysis from every menu), ADR-020 (prompt cache and usage log)
-- Related runbooks: `docs/runbooks/ai-usage.md`, `docs/runbooks/decider.md`
+- Related ADRs: ADR-013 (system map), ADR-016 (figures before the answer), ADR-019 (AI analysis from every menu), ADR-020 (prompt cache and usage log), ADR-021 (incidents)
+- Related runbooks: `docs/runbooks/ai-usage.md`, `docs/runbooks/decider.md`, `docs/runbooks/incidents.md`
 
 <a id="korean"></a>
 ## 한국어
@@ -74,6 +75,7 @@ AI 챗봇은 Bedrock Converse 응답을 SSE로 스트리밍하며, 모델이 Bed
 | 프롬프트 | `app/src/app/api/ai/prompt.ts` | 답변 형식별 시스템 프롬프트와 모델이 읽는 수치 |
 | 후속 질문 | `app/src/lib/followups.ts` | 답변 후 후속 질문 제안 생성 |
 | 문장 규칙 | `app/src/lib/ai-style.ts` | `answerStyle(lang)`: 결과를 먼저 쓰고 군더더기, 이모지, 문장 속 가운뎃점과 화살표를 쓰지 않게 하는 규칙. 챗봇과 진단의 시스템 프롬프트에 추가 |
+| 이상의 1차 분석 | `app/src/lib/incidents/analysis.ts` | Pod가 아니라 Lambda `nfm-incidents-judge`가 호출한다. 저장한 수치로 도구 없이 한 번 요청해 한국어와 영어를 함께 받는다. effort는 `low`이고 메시지는 25초까지 기다린다. `foreignNumbers`는 답변에서 수치에 없는 숫자를 찾는다 |
 
 ### 3. 주요 결정
 - 답변보다 수치를 먼저 보여 주고 Decider가 실패해도 답변에 영향이 없게 함: [ADR-016](../decisions/ADR-016-figures-before-the-answer.md)
@@ -96,5 +98,5 @@ AI 챗봇은 Bedrock Converse 응답을 SSE로 스트리밍하며, 모델이 Bed
 ### 5. 상호 참조
 <!-- TODO -->
 - 관련 모듈: `app/src/lib/CLAUDE.md`, `app/src/app/api/CLAUDE.md`, `infra/CLAUDE.md`
-- 관련 ADR: ADR-013(시스템 구조), ADR-016(답변보다 먼저 보여 주는 수치), ADR-019(모든 메뉴의 AI 분석), ADR-020(프롬프트 캐시와 사용량 로그)
-- 관련 런북: `docs/runbooks/ai-usage.md`, `docs/runbooks/decider.md`
+- 관련 ADR: ADR-013(시스템 구조), ADR-016(답변보다 먼저 보여 주는 수치), ADR-019(모든 메뉴의 AI 분석), ADR-020(프롬프트 캐시와 사용량 로그), ADR-021(이상 이력)
+- 관련 런북: `docs/runbooks/ai-usage.md`, `docs/runbooks/decider.md`, `docs/runbooks/incidents.md`

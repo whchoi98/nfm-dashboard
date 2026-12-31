@@ -26,6 +26,11 @@ The stack `NfmDash-Decider` adds `nfm-dashboard-decider-fallback` to the same to
 the typed chat questions were answered without the Decider. The chat still works; see
 [the runbook of the Decider](decider.md).
 
+The stack `NfmDash-Incidents` adds two more to this topic: `nfm-incidents-collection` (no complete
+collection for over 20 minutes, or the judge does not run) and `nfm-incidents-messages` (a message has
+waited for over 10 minutes). Messages about network problems have a topic of their own. See
+[the runbook of the incidents](incidents.md).
+
 > The topic has **no subscriptions created in code** — the stack only emits the
 > `AlarmTopicArn` output. An operator MUST subscribe out-of-band (below), or
 > alarms will fire silently.
@@ -235,6 +240,10 @@ curl -s -o /dev/null -w "%{http_code}\n" https://dv4r4bnlhlpcx.cloudfront.net/  
 
 `NfmDash-Decider` 스택은 같은 토픽에 `nfm-dashboard-decider-fallback`을 추가한다. 직접 입력한 챗봇 질문의
 절반 이상이 Decider 없이 처리됐다는 뜻이며 챗봇은 계속 동작한다. [Decider 런북](decider.md)을 따른다.
+
+`NfmDash-Incidents` 스택은 이 토픽에 두 개를 더 추가한다. `nfm-incidents-collection`은 모든 조회가 성공한
+수집이 20분 넘게 없거나 판정이 실행되지 않는다는 뜻이고 `nfm-incidents-messages`는 메시지가 10분 넘게
+기다린다는 뜻이다. 네트워크 문제의 메시지는 별도 토픽으로 보낸다. [이상 이력 런북](incidents.md)을 따른다.
 
 > 토픽에는 **코드로 생성된 구독이 없다** — 스택은 `AlarmTopicArn` 출력만 내보낸다.
 > 운영자가 반드시 별도로 구독해야 하며(아래), 그렇지 않으면 알람이 조용히

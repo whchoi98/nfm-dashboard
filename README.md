@@ -36,8 +36,8 @@ CloudFront VPC origin
 ALB (internal, icn-vpc-01)
    ▼ :3000 (node SG accepts it only from the ALB SG)
 EKS pods ×2 (arm64, cluster icn-eks-01, k8s/nfm-dashboard.yaml)
- └─ Next.js 16 full stack (18 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
-     ├─ /api/kpis /home /attention /status /flows /topology /paths /insights /agents /system   ← DynamoDB · CloudWatch reads
+ └─ Next.js 16 full stack (19 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
+     ├─ /api/kpis /home /attention /status /flows /topology /paths /insights /agents /system /incidents   ← DynamoDB · CloudWatch reads
      ├─ /api/ai        ← agent loop: Bedrock ConverseStream + nfm-gateway (MCP, SigV4) [SSE]
      ├─ /api/diagnose  ← DDB context injection + ConverseStream diagnosis / regenerate [SSE]
      └─ /api/nfm/refresh ← manual Collector Lambda invoke
@@ -48,6 +48,11 @@ EventBridge Scheduler (5 min) ─▶ Collector Lambda (Node 22, arm64)
         ├─ nfm-dashboard-flows  (TTL 7 days, GSI: pod / edge time series)
         └─ nfm-dashboard-meta   (topology snapshots, collection status, coverage)
    └─ auto-onboarding of new standalone EC2 (tagging + policy attach)
+
+EventBridge Scheduler (1 min) ─▶ Lambda nfm-incidents-judge (Node 22, arm64)
+   ─▶ judges each new collection with the rules of the operations home ─▶ DynamoDB nfm-incidents
+   ├─ first analysis of a new incident: Bedrock, stored figures, no tools
+   └─ SNS nfm-incidents ─▶ email
 
 AgentCore Gateway `nfm-gateway` (MCP, AWS_IAM/SigV4 — 27 tools)
  ├─ network-mcp-target → Lambda nfm-dashboard-mcp-network (16 VPC/TGW/firewall/reachability tools)
@@ -67,8 +72,9 @@ NFM onboarding (NfmDash-Onboarding):
 - **Pod-to-Pod observability UI** — core pages: the operations home, the topology map of namespaces with the connections to check, flow tables/cards, pod-pair paths (pod → node → subnet → AZ → VPC with traversedConstructs and SNAT/DNAT), Workload Insights, diagnosis, and agent coverage.
 - **AI chatbot with 27 MCP tools** — Agent loop over Bedrock ConverseStream calling the `nfm-gateway` AgentCore Gateway (MCP, SigV4) with token-level SSE streaming, available as a floating chat or a standalone popup window.
 - **LLM diagnosis** — Streams a diagnosis built from the latest topology plus anomalous flows (top retransmissions/timeouts) as injected context, with a Regenerate button.
-- **Left-sidebar navigation** — A grouped left sidebar (`Sidebar.tsx`, 6 groups: Overview / Network / Analysis / Operations / Business / Tools) exposes all 18 pages, paired with a slim top bar (`Topbar.tsx` — collection time, quick jump with `Ctrl+K`/`Cmd+K`, refresh, language, theme) and full-width content (no max-width cap); mobile keeps the tab bar (`MobileTabs.tsx`). `nav.ts` exports `NAV_GROUPS` (source) plus `NAV_ITEMS` (flatMap).
+- **Left-sidebar navigation** — A grouped left sidebar (`Sidebar.tsx`, 6 groups: Overview / Network / Analysis / Operations / Business / Tools) exposes all 19 pages, paired with a slim top bar (`Topbar.tsx` — collection time, quick jump with `Ctrl+K`/`Cmd+K`, refresh, language, theme) and full-width content (no max-width cap); mobile keeps the tab bar (`MobileTabs.tsx`). `nav.ts` exports `NAV_GROUPS` (source) plus `NAV_ITEMS` (flatMap).
 - **Operations home** — `/` answers what to check now: a "needs attention now" list (the last hour against the hour before, CloudWatch alarms, degraded monitors) and four CloudWatch KPIs that follow the range, then summaries and rankings for the chosen role (infrastructure, network or Kubernetes). Fed by `/api/kpis`, `/api/home`, `/api/attention`, `/api/alerts`, `/api/analytics/scorecard`, `/api/analytics/dns` and `/api/analytics/movers`.
+- **Incidents and messages** — A Lambda judges every collection with the rules of the operations home and keeps each problem for 400 days with its start, its end and how often it came back. `/incidents` lists them, with a first analysis of the AI, an owner, notes and a mark for known problems. Critical problems that last can be sent by email; everything else is only recorded, with the reason (ADR-021, [runbook](docs/runbooks/incidents.md)).
 - **System map** — `/system` draws the AWS services behind the dashboard with the state of each: the last collection and its archive without a click, the measured times of one page load, and the steps of one AI question while it is answered. A value that could not be read is shown as "Not available", never as normal. The structure is data (`app/src/lib/system-map/map.ts`, ADR-013). Fed by `/api/system`, `/api/system/trace` and `/api/ai`.
 - **Filters kept across pages** — Range, namespace and category stay selected across the home, Insights, Network, Cost and Anomalies.
 - **15m–7d interactive analytics on hourly rollups, cached to the collector cycle** — Interactive lens ranges cover 15m–7d (server-side clamp, `MAX_BUCKETS` 2016): requests over 3h read closed-hour rollup rows the collector writes each hour (`HFLOW#<hour>#<monitor>`) plus a live 5-minute tail instead of a raw fan-out (ADR-009), and responses serve from a version-aligned in-process cache that stays valid until the collector writes a new cycle (ADR-007); beyond 7 days, the Athena-backed History page queries the S3 Parquet archive.
@@ -167,7 +173,7 @@ bash scripts/smoke.sh
 ## Usage
 
 1. **Sign in**: https://dv4r4bnlhlpcx.cloudfront.net redirects to `/login` → "Sign in" → log in on the Cognito Hosted UI with `admin@whchoi.net` and the stored password.
-2. **Pages**: `/` (operations home: needs attention now, 4 KPIs + NHI, role views) · `/system` (services behind the dashboard and the state of collection, page load and AI question) · `/topology` (namespace map, connections to check, matrix) · `/flows` (flow table/cards) · `/paths` (pod-pair paths: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights` (Workload Insights) · `/diagnose` · `/agents` (agent coverage).
+2. **Pages**: `/` (operations home: needs attention now, 4 KPIs + NHI, role views) · `/system` (services behind the dashboard and the state of collection, page load and AI question) · `/incidents` (problems of the last 400 days with owner and notes) · `/topology` (namespace map, connections to check, matrix) · `/flows` (flow table/cards) · `/paths` (pod-pair paths: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights` (Workload Insights) · `/diagnose` · `/agents` (agent coverage).
 3. **AI chat**: Click the floating button at the bottom right and type a question. The agent calls the gateway's 27 MCP tools (NFM queries, stored data, VPC/TGW/reachability) with token-level SSE streaming. The popup icon detaches the chat into a separate window/sheet.
 4. **LLM diagnosis**: `/diagnose` — streams a diagnosis using the latest topology plus anomalous flows (top retransmissions/timeouts) as context; the **Regenerate** button reruns it.
 5. **Language/theme**: Toggle Korean/English in the top bar (stored in the `nfm-lang` cookie, bilingual including SSE status messages) and light/dark theme. Responsive on iPhone web (Safari).
@@ -204,13 +210,13 @@ Other runtime settings (not env vars):
 
 ## Project Structure
 
-npm workspaces monorepo (`infra`, `app`, `collector`) plus Python directories (`tools`, `onboarding`).
+npm workspaces monorepo (`infra`, `app`, `collector`, `judge`) plus Python directories (`tools`, `onboarding`).
 
 ```text
 nfm-dashboard/
-  infra/       # AWS CDK (TypeScript) — 8 stacks: NfmDash-Data, NfmDash-Onboarding,
+  infra/       # AWS CDK (TypeScript) — 9 stacks: NfmDash-Data, NfmDash-Onboarding,
                #   NfmDash-AgentCore, NfmDash-Dns, NfmDash-Eks, NfmDash-App, NfmDash-Ops,
-               #   NfmDash-Decider
+               #   NfmDash-Decider, NfmDash-Incidents
                #   (NfmDash-Data also hosts the flow-archive pipeline:
                #    DynamoDB Stream -> transform Lambda -> Firehose -> S3/Parquet -> Glue + Athena)
   app/         # Next.js 16 full stack (App Router, Tailwind v4, React Flow topology,
@@ -222,6 +228,8 @@ nfm-dashboard/
   collector/   # Collector Lambda (TypeScript, esbuild -> dist/handler.mjs) —
                #   NFM query/normalize/store/auto-onboarding;
                #   src/archive-transform.ts -> dist/archive-transform.mjs (DDB Stream -> Firehose transform)
+  judge/       # Incidents Lambda (TypeScript, esbuild -> dist/handler.mjs): judges each collection,
+               #   stores incidents, sends messages; rules and texts are in app/src/lib/incidents
   tools/       # 3 Gateway MCP tool Lambdas (Python 3.13) + create_gateway.py
                #   (creates the Gateway/targets)
   onboarding/  # NFM onboarding CFN Custom Resource Lambda (Python 3.13)
@@ -241,6 +249,9 @@ npx -w app tsc --noEmit
 
 # Collector unit tests (Vitest)
 npm -w collector run test
+
+# Judge unit tests (Vitest)
+npm -w judge run test
 
 # Python Lambda tests (pytest — tools/ and onboarding/)
 cd tools && pytest
@@ -262,6 +273,7 @@ Next.js API routes (Cognito JWT required; served by the app pods):
 | `/api/flows`, `/api/topology`, `/api/paths`, `/api/insights`, `/api/agents` | Dashboard data reads from DynamoDB and CloudWatch |
 | `/api/kpis`, `/api/home`, `/api/attention`, `/api/status` | Operations home: KPIs for a range, role summaries and rankings, "needs attention now" items, last collection time |
 | `/api/system`, `/api/system/trace` | System map: last collection, last 24 collections and archive metrics; one page load with the time of each read |
+| `/api/incidents`, `/api/incidents/<id>` | Incidents of a period and one incident with its timeline; `PATCH` takes it, adds a note or marks it as known |
 | `/api/ai` | Agent loop: Bedrock ConverseStream + `nfm-gateway` (MCP, SigV4), SSE streaming |
 | `/api/diagnose` | DDB context injection + ConverseStream diagnosis / regenerate, SSE streaming |
 | `/api/history` | On-demand Athena query over the S3/Parquet flow archive (arbitrary date range, injection-guarded SQL via `app/src/lib/athena.ts`) |
@@ -353,8 +365,8 @@ CloudFront VPC origin
 ALB (internal, icn-vpc-01)
    ▼ :3000 (node SG accepts it only from the ALB SG)
 EKS pods ×2 (arm64, cluster icn-eks-01, k8s/nfm-dashboard.yaml)
- └─ Next.js 16 full stack (18 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
-     ├─ /api/kpis /home /attention /status /flows /topology /paths /insights /agents /system   ← DynamoDB · CloudWatch reads
+ └─ Next.js 16 full stack (19 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
+     ├─ /api/kpis /home /attention /status /flows /topology /paths /insights /agents /system /incidents   ← DynamoDB · CloudWatch reads
      ├─ /api/ai        ← agent loop: Bedrock ConverseStream + nfm-gateway (MCP, SigV4) [SSE]
      ├─ /api/diagnose  ← DDB context injection + ConverseStream diagnosis / regenerate [SSE]
      └─ /api/nfm/refresh ← manual Collector Lambda invoke
@@ -365,6 +377,11 @@ EventBridge Scheduler (5 min) ─▶ Collector Lambda (Node 22, arm64)
         ├─ nfm-dashboard-flows  (TTL 7 days, GSI: pod / edge time series)
         └─ nfm-dashboard-meta   (topology snapshots, collection status, coverage)
    └─ auto-onboarding of new standalone EC2 (tagging + policy attach)
+
+EventBridge Scheduler (1 min) ─▶ Lambda nfm-incidents-judge (Node 22, arm64)
+   ─▶ judges each new collection with the rules of the operations home ─▶ DynamoDB nfm-incidents
+   ├─ first analysis of a new incident: Bedrock, stored figures, no tools
+   └─ SNS nfm-incidents ─▶ email
 
 AgentCore Gateway `nfm-gateway` (MCP, AWS_IAM/SigV4 — 27 tools)
  ├─ network-mcp-target → Lambda nfm-dashboard-mcp-network (16 VPC/TGW/firewall/reachability tools)
@@ -384,8 +401,9 @@ NFM onboarding (NfmDash-Onboarding):
 - **Pod-to-Pod 관측 UI** — 핵심 페이지: 운영 홈, 확인할 연결을 함께 표시하는 네임스페이스 토폴로지 지도, 플로우 테이블/카드, pod-쌍 경로(pod → node → subnet → AZ → VPC, traversedConstructs 및 SNAT/DNAT 포함), Workload Insights, 진단, 에이전트 커버리지.
 - **27개 MCP 도구 AI 챗봇** — Bedrock ConverseStream 기반 에이전트 루프가 `nfm-gateway` AgentCore Gateway(MCP, SigV4)를 호출하며 토큰 단위 SSE 스트리밍을 제공하고, 플로팅 챗 또는 독립 팝업 창으로 사용할 수 있습니다.
 - **LLM 진단** — 최신 토폴로지와 이상 플로우(상위 재전송/타임아웃)를 주입 컨텍스트로 삼아 진단을 스트리밍하며, 재생성(Regenerate) 버튼을 제공합니다.
-- **좌측 사이드바 내비게이션** — 그룹화된 좌측 사이드바(`Sidebar.tsx`, 6개 그룹: Overview / Network / Analysis / Operations / Business / Tools)가 18개 페이지를 모두 노출하며, 슬림한 상단 바(`Topbar.tsx` — 수집 시각, `Ctrl+K`/`Cmd+K` 빠른 이동, 새로고침, 언어, 테마)와 전체 폭 콘텐츠(max-width 제한 없음)를 함께 제공합니다. 모바일은 탭 바(`MobileTabs.tsx`)를 유지합니다. `nav.ts`는 `NAV_GROUPS`(소스)와 `NAV_ITEMS`(flatMap)를 내보냅니다.
+- **좌측 사이드바 내비게이션** — 그룹화된 좌측 사이드바(`Sidebar.tsx`, 6개 그룹: Overview / Network / Analysis / Operations / Business / Tools)가 19개 페이지를 모두 노출하며, 슬림한 상단 바(`Topbar.tsx` — 수집 시각, `Ctrl+K`/`Cmd+K` 빠른 이동, 새로고침, 언어, 테마)와 전체 폭 콘텐츠(max-width 제한 없음)를 함께 제공합니다. 모바일은 탭 바(`MobileTabs.tsx`)를 유지합니다. `nav.ts`는 `NAV_GROUPS`(소스)와 `NAV_ITEMS`(flatMap)를 내보냅니다.
 - **운영 홈** — `/`에서 지금 확인할 것(최근 1시간과 직전 1시간 비교, CloudWatch 경보, 상태가 나빠진 모니터)과 기간을 따르는 CloudWatch 핵심 지표 네 개를 보여 주고 그 아래에 고른 관점(인프라, 네트워크, 쿠버네티스)의 요약과 순위를 표시합니다. `/api/kpis`, `/api/home`, `/api/attention`, `/api/alerts`, `/api/analytics/scorecard`, `/api/analytics/dns`, `/api/analytics/movers`를 사용합니다.
+- **이상 이력과 메시지** — Lambda가 수집마다 운영 홈의 규칙으로 판정하고 문제마다 시작, 종료, 다시 나타난 횟수를 400일 동안 보관합니다. `/incidents`에서 목록과 AI 1차 분석을 보고 담당자, 메모, 알고 있는 문제 표시를 남깁니다. 이어지는 "위험"은 메일로 보낼 수 있고 나머지는 이유와 함께 기록만 합니다(ADR-021, [런북](docs/runbooks/incidents.md)).
 - **시스템 구조** — `/system`은 대시보드를 이루는 AWS 서비스를 그리고 서비스마다 상태를 표시합니다. 마지막 수집과 보관 상태는 버튼을 누르지 않아도 표시하고 버튼을 누르면 화면 조회 한 번의 시간을 재거나 AI 질문 하나의 진행 과정을 보여 줍니다. 읽지 못한 값은 정상으로 표시하지 않고 "확인할 수 없음"으로 표시합니다. 구조는 데이터로 정의합니다(`app/src/lib/system-map/map.ts`, ADR-013). `/api/system`, `/api/system/trace`, `/api/ai`를 사용합니다.
 - **화면 사이에 유지되는 필터** — 기간, 네임스페이스, 범주 선택이 운영 홈, Insights, 네트워크, 비용, 이상 징후에서 유지됩니다.
 - **시간별 rollup 기반 15m–7d 인터랙티브 분석, 수집 주기에 정렬된 캐시** — 인터랙티브 lens 범위는 15m–7d(서버측 클램프, `MAX_BUCKETS` 2016)이며, 3시간 초과 조회는 원시 fan-out 대신 수집기가 매 시간 기록하는 마감된 시간 rollup row(`HFLOW#<hour>#<monitor>`) + 실시간 5분 tail을 읽습니다(ADR-009), 응답은 수집기가 새 사이클을 기록할 때까지 유효한 버전 정렬 인프로세스 캐시에서 제공합니다(ADR-007); 7일을 넘는 분석은 S3 Parquet 아카이브 위의 Athena 기반 History 페이지가 담당합니다.
@@ -484,7 +502,7 @@ bash scripts/smoke.sh
 ## 사용법
 
 1. **로그인**: https://dv4r4bnlhlpcx.cloudfront.net 은 `/login`으로 리다이렉트 → "Sign in" → Cognito Hosted UI에서 `admin@whchoi.net`과 저장된 비밀번호로 로그인.
-2. **페이지**: `/`(운영 홈: 지금 확인할 것, KPI 4개 + NHI, 관점별 화면) · `/system`(대시보드를 이루는 서비스와 수집, 화면 조회, AI 질문의 상태) · `/topology`(네임스페이스 지도, 확인할 연결, 매트릭스) · `/flows`(플로우 테이블/카드) · `/paths`(pod-쌍 경로: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights`(Workload Insights) · `/diagnose` · `/agents`(에이전트 커버리지).
+2. **페이지**: `/`(운영 홈: 지금 확인할 것, KPI 4개 + NHI, 관점별 화면) · `/system`(대시보드를 이루는 서비스와 수집, 화면 조회, AI 질문의 상태) · `/incidents`(최근 400일의 문제와 담당자, 메모) · `/topology`(네임스페이스 지도, 확인할 연결, 매트릭스) · `/flows`(플로우 테이블/카드) · `/paths`(pod-쌍 경로: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights`(Workload Insights) · `/diagnose` · `/agents`(에이전트 커버리지).
 3. **AI 챗**: 우측 하단 플로팅 버튼을 클릭하고 질문을 입력합니다. 에이전트가 게이트웨이의 27개 MCP 도구(NFM 쿼리, 저장 데이터, VPC/TGW/도달성)를 토큰 단위 SSE 스트리밍으로 호출합니다. 팝업 아이콘은 챗을 별도 창/시트로 분리합니다.
 4. **LLM 진단**: `/diagnose` — 최신 토폴로지와 이상 플로우(상위 재전송/타임아웃)를 컨텍스트로 진단을 스트리밍하며, **Regenerate** 버튼으로 다시 실행합니다.
 5. **언어/테마**: 상단 바에서 한국어/영어(쿠키 `nfm-lang`에 저장, SSE 상태 메시지 포함 이중 언어)와 라이트/다크 테마를 전환합니다. iPhone 웹(Safari) 반응형.
@@ -521,13 +539,13 @@ bash scripts/smoke.sh
 
 ## 프로젝트 구조
 
-npm workspaces 모노레포(`infra`, `app`, `collector`) + Python 디렉터리(`tools`, `onboarding`).
+npm workspaces 모노레포(`infra`, `app`, `collector`, `judge`) + Python 디렉터리(`tools`, `onboarding`).
 
 ```text
 nfm-dashboard/
-  infra/       # AWS CDK (TypeScript) — 8개 스택: NfmDash-Data, NfmDash-Onboarding,
+  infra/       # AWS CDK (TypeScript) — 9개 스택: NfmDash-Data, NfmDash-Onboarding,
                #   NfmDash-AgentCore, NfmDash-Dns, NfmDash-Eks, NfmDash-App, NfmDash-Ops,
-               #   NfmDash-Decider
+               #   NfmDash-Decider, NfmDash-Incidents
                #   (NfmDash-Data는 플로우 아카이브 파이프라인도 호스팅:
                #    DynamoDB Stream -> transform Lambda -> Firehose -> S3/Parquet -> Glue + Athena)
   app/         # Next.js 16 풀스택 (App Router, Tailwind v4, React Flow 토폴로지,
@@ -539,6 +557,8 @@ nfm-dashboard/
   collector/   # Collector Lambda (TypeScript, esbuild -> dist/handler.mjs) —
                #   NFM 쿼리/정규화/저장/자동 온보딩;
                #   src/archive-transform.ts -> dist/archive-transform.mjs (DDB Stream -> Firehose 변환)
+  judge/       # 이상 판정 Lambda (TypeScript, esbuild -> dist/handler.mjs): 수집마다 판정하고
+               #   저장하고 메시지를 보냄. 규칙과 문구는 app/src/lib/incidents에 있음
   tools/       # Gateway MCP 도구 Lambda 3개 (Python 3.13) + create_gateway.py
                #   (Gateway/타깃 생성)
   onboarding/  # NFM 온보딩 CFN Custom Resource Lambda (Python 3.13)
@@ -558,6 +578,9 @@ npx -w app tsc --noEmit
 
 # Collector 단위 테스트 (Vitest)
 npm -w collector run test
+
+# Judge unit tests (Vitest)
+npm -w judge run test
 
 # Python Lambda 테스트 (pytest — tools/ 및 onboarding/)
 cd tools && pytest
@@ -579,6 +602,7 @@ Next.js API 라우트(Cognito JWT 필요, 앱 Pod가 서빙):
 | `/api/flows`, `/api/topology`, `/api/paths`, `/api/insights`, `/api/agents` | DynamoDB 및 CloudWatch에서 대시보드 데이터 읽기 |
 | `/api/kpis`, `/api/home`, `/api/attention`, `/api/status` | 운영 홈: 선택한 기간의 핵심 지표, 관점별 요약과 순위, 지금 확인할 것, 마지막 수집 시각 |
 | `/api/system`, `/api/system/trace` | 시스템 구조: 마지막 수집, 최근 수집 24건, 보관 지표. 화면 조회 한 번과 조회별 시간 |
+| `/api/incidents`, `/api/incidents/<id>` | 기간별 이상 목록과 이상 하나의 경과. `PATCH`로 맡기, 메모, 알고 있는 문제 표시 |
 | `/api/ai` | 에이전트 루프: Bedrock ConverseStream + `nfm-gateway`(MCP, SigV4), SSE 스트리밍 |
 | `/api/diagnose` | DDB 컨텍스트 주입 + ConverseStream 진단 / 재생성, SSE 스트리밍 |
 | `/api/history` | S3/Parquet 플로우 아카이브에 대한 온디맨드 Athena 쿼리(임의 기간, `app/src/lib/athena.ts`의 인젝션 방어 SQL) |

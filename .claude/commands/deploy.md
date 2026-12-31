@@ -9,7 +9,7 @@ Build and deploy the application. Deploy target: $ARGUMENTS (default: the app po
 
 Production runs on EKS pods behind CloudFront and a VPC origin. A new image reaches users only through `scripts/deploy-eks.sh`. `cdk deploy NfmDash-App` changes CloudFront, Cognito and the ECS service, which gets no user traffic.
 
-Stacks (deploy order): `NfmDash-Data` → `NfmDash-Onboarding` → `NfmDash-AgentCore` → `NfmDash-App` → `NfmDash-Eks` → `NfmDash-Ops` → `NfmDash-Dns`.
+Stacks (deploy order): `NfmDash-Data` → `NfmDash-Onboarding` → `NfmDash-AgentCore` → `NfmDash-App` → `NfmDash-Eks` → `NfmDash-Ops` → `NfmDash-Dns` → `NfmDash-Decider` → `NfmDash-Incidents`.
 
 ## Step 1: Pre-Deploy Checks
 

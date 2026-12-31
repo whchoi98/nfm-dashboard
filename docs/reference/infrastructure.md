@@ -21,6 +21,7 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 | Smoke test | `scripts/smoke.sh`, `e2e/smoke.spec.ts` | Playwright e2e smoke against the live CloudFront URL |
 | EKS stack (production) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: internal ALB in `icn-vpc-01`, CloudFront VPC origin, pod role |
 | Decider (GPU node) | `k8s/decider.yaml`, `scripts/deploy-decider.sh`, `infra/lib/decider-stack.ts` | One `g6e.xlarge` with the Strands Decider for the chat, reachable only by the dashboard pods; [runbook](../runbooks/decider.md) |
+| Incidents | `infra/lib/incidents-stack.ts`, `judge/` | A Lambda that judges each collection and sends messages; [runbook](../runbooks/incidents.md) |
 | Kubernetes manifest (production) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding and PodDisruptionBudget. Karpenter leaves a new pod alone for an hour; see `k8s/CLAUDE.md` |
 | EKS scripts | `scripts/deploy-eks.sh`, `scripts/verify-origin.sh` | Apply the manifest; check a dashboard address |
 
@@ -58,6 +59,7 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 | 스모크 테스트 | `scripts/smoke.sh`, `e2e/smoke.spec.ts` | 라이브 CloudFront URL 대상 Playwright e2e 스모크 |
 | EKS 스택(운영) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: `icn-vpc-01`의 내부 ALB, CloudFront VPC Origin, Pod 역할 |
 | Decider(GPU 노드) | `k8s/decider.yaml`, `scripts/deploy-decider.sh`, `infra/lib/decider-stack.ts` | 챗봇용 Strands Decider를 실행하는 `g6e.xlarge` 1대. 대시보드 Pod만 연결할 수 있다. [런북](../runbooks/decider.md) |
+| 이상 이력 | `infra/lib/incidents-stack.ts`, `judge/` | 수집마다 판정하고 메시지를 보내는 Lambda. [런북](../runbooks/incidents.md) |
 | Kubernetes 매니페스트(운영) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding, PodDisruptionBudget. Karpenter는 새 Pod를 1시간 동안 옮기지 않는다. `k8s/CLAUDE.md` 참조 |
 | EKS 스크립트 | `scripts/deploy-eks.sh`, `scripts/verify-origin.sh` | 매니페스트 적용, 대시보드 주소 확인 |
 

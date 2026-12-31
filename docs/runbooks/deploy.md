@@ -59,6 +59,12 @@ or `collector/dist/archive-transform.mjs` is missing:
 npm -w collector run build             # emits dist/handler.mjs + dist/archive-transform.mjs
 npm -w collector run test              # optional but recommended
 ```
+For a change of the **incidents** (`judge/`, `app/src/lib/incidents/` or a rule of the operations home),
+build the judge. Page and messages share these rules, so deploy the app and `NfmDash-Incidents` together:
+```bash
+npm -w judge run build                 # emits dist/handler.mjs
+npm -w judge run replay -- --days 6.75 --out /tmp/replay.json   # only when a rule changed: counts the messages
+```
 
 ### 2. Deploy (per stack)
 **ALL cdk commands require `-c imageTag`.** Only `NfmDash-App` consumes the real
@@ -76,6 +82,9 @@ npx cdk deploy NfmDash-App --exclusively --require-approval never -c imageTag="$
 
 # Data-tier change (collector bundle rebuilt in step 1):
 npx cdk deploy NfmDash-Data --require-approval never -c imageTag=unused
+
+# Incidents (judge built in step 1); incidentSending defaults to off, see incidents.md:
+npx cdk deploy NfmDash-Incidents --exclusively --require-approval never -c imageTag=unused
 
 # Ops / Dns / AgentCore / Onboarding (infra-only):
 npx cdk deploy NfmDash-Ops --exclusively --require-approval never -c imageTag=unused
@@ -207,6 +216,12 @@ bash scripts/build-push.sh "$SHA"      # -> "Pushed image tag: <SHA>"
 npm -w collector run build             # dist/handler.mjs + dist/archive-transform.mjs 생성
 npm -w collector run test              # 선택이지만 권장
 ```
+**이상 이력**의 변경(`judge/`, `app/src/lib/incidents/`, 운영 홈의 규칙)은 판정 Lambda를 빌드한다. 화면과
+메시지가 같은 규칙을 쓰므로 앱과 `NfmDash-Incidents`를 함께 배포한다:
+```bash
+npm -w judge run build                 # dist/handler.mjs 생성
+npm -w judge run replay -- --days 6.75 --out /tmp/replay.json   # 규칙을 바꾼 경우에만: 메시지 수를 센다
+```
 
 ### 2. 배포(스택별)
 **모든 cdk 명령에 `-c imageTag`가 필요하다.** 실제 태그를 소비하는 것은
@@ -224,6 +239,9 @@ npx cdk deploy NfmDash-App --exclusively --require-approval never -c imageTag="$
 
 # 데이터 계층 변경(1단계에서 컬렉터 번들 재빌드):
 npx cdk deploy NfmDash-Data --require-approval never -c imageTag=unused
+
+# 이상 이력(1단계에서 judge 빌드). incidentSending의 기본값은 off, incidents.md 참고:
+npx cdk deploy NfmDash-Incidents --exclusively --require-approval never -c imageTag=unused
 
 # Ops / Dns / AgentCore / Onboarding(인프라 전용):
 npx cdk deploy NfmDash-Ops --exclusively --require-approval never -c imageTag=unused
