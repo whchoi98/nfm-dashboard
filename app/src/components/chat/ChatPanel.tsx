@@ -5,7 +5,11 @@ import { ArrowDown, Loader2, RotateCcw, Send, Square, TriangleAlert } from 'luci
 import ChatMessages, { SaveButtons, type ChatMessage } from './ChatMessages';
 import { saveChat } from './save-chat';
 import type { ChatExportFormat } from '@/lib/chat-export';
+import { currentView, followingView, type Asked } from '@/lib/chat/current-view';
+import { figuresMarkdown, figureView } from '@/lib/chat/figure-text';
+import type { AnalysisKind, ChatHint, Figures } from '@/lib/chat/types';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { SecondaryButton } from '@/components/ui/Controls';
 import { sendSse, sseErrorKey, type SseRequest } from '@/lib/use-sse';
 
 // History shared across the inline panel, the /chat-popup iframe (same-tab
@@ -15,18 +19,31 @@ const STORAGE_KEY = 'nfm-chat';
 // Auto-growing textarea cap: ~5 lines of leading-5 text + vertical padding.
 const INPUT_MAX_PX = 120;
 
-const SUGGESTION_KEYS = [
-  'chat.suggested.1',
-  'chat.suggested.2',
-  'chat.suggested.3',
-  'chat.suggested.4',
-  'chat.suggested.5',
-] as const;
+const SUGGESTIONS: { key: string; kind: AnalysisKind }[] = [
+  { key: 'chat.suggested.1', kind: 'reliability' },
+  { key: 'chat.suggested.2', kind: 'cost' },
+  { key: 'chat.suggested.3', kind: 'collection' },
+  { key: 'chat.suggested.4', kind: 'dns' },
+  { key: 'chat.suggested.5', kind: 'latency' },
+];
+
+const STAGE_KEYS: Record<string, string> = {
+  deciding: 'chat.deciding', figures: 'chat.readingFigures', analyzing: 'chat.analyzing',
+};
+
+/** `detail`: the same question again, answered at length and with all tools. */
+interface Ask {
+  text: string; hint?: ChatHint; detail?: boolean;
+  /** Of a question that is asked again. */
+  asked?: Asked;
+}
 
 /** A question to put into the input without sending it; a new `id` applies it again. */
 export interface ChatDraft {
   id: number;
   text: string;
+  /** Holds only for this very text. */
+  hint?: ChatHint;
 }
 
 /** Seconds since it was mounted, shown from the third on. */
@@ -70,6 +87,7 @@ export default function ChatPanel({
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
   const [streamText, setStreamText] = useState<string | null>(null);
+  const [streamFigures, setStreamFigures] = useState<Figures | null>(null);
   const [stage, setStage] = useState<string | null>(null);
   const [followups, setFollowups] = useState<string[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -82,12 +100,17 @@ export default function ChatPanel({
   const streamingRef = useRef(false);
   const streamRef = useRef('');
   const stagesRef = useRef<string[]>([]);
-  const lastUserRef = useRef<string | null>(null);
+  const figuresRef = useRef<Figures | null>(null);
+  const hintRef = useRef<ChatHint | undefined>(undefined);
+  const askedRef = useRef<Asked | undefined>(undefined);
+  const lastAskRef = useRef<Ask | null>(null);
   const atBottomRef = useRef(true);
   const reqRef = useRef<SseRequest | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const appliedDraftRef = useRef<number | null>(null);
+  /** The draft in the input, until the next question. */
+  const filledRef = useRef<ChatDraft | null>(null);
 
   const setHistory = (next: ChatMessage[]) => {
     messagesRef.current = next;
@@ -113,7 +136,7 @@ export default function ChatPanel({
     if (!atBottomRef.current) return;
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, streamText, stage, followups, errorMsg]);
+  }, [messages, streamText, streamFigures, stage, followups, errorMsg]);
 
   const autoGrow = (el: HTMLTextAreaElement) => {
     el.style.height = 'auto';
@@ -133,6 +156,7 @@ export default function ChatPanel({
       // Set on the element as well: the height is measured before the re-render.
       el.value = draft.text;
       setInput(draft.text);
+      filledRef.current = draft;
       autoGrow(el);
     }
     el.focus({ preventScroll: true });
@@ -169,22 +193,47 @@ export default function ChatPanel({
     setStreaming(false);
     setStage(null);
     setStreamText(null);
+    setStreamFigures(null);
     persist(next);
   };
 
-  const seenStages = () => (stagesRef.current.length ? [...stagesRef.current] : undefined);
+  /** What belongs to the answer in flight besides its text. */
+  const extras = () => ({
+    stages: stagesRef.current.length ? [...stagesRef.current] : undefined,
+    ...(figuresRef.current ? { figures: figuresRef.current, hint: hintRef.current, asked: askedRef.current } : {}),
+  });
+
+  /** An answer that ended early, if there is anything of it to keep. */
+  const partialAnswer = (how: 'error' | 'stopped'): ChatMessage | null =>
+    (streamRef.current || figuresRef.current
+      ? { role: 'assistant', content: streamRef.current, [how]: true, ...extras() }
+      : null);
+
+  /** The model reads the figures of earlier answers too: "the first one" is a row of them. */
+  const forModel = ({ role, content, figures }: ChatMessage) => ({
+    role,
+    content: figures
+      ? [figuresMarkdown(figureView(figures, t, lang, { times: false })), content].filter(Boolean).join('\n\n')
+      : content,
+  });
 
   const localizeError = (message: string) => t(sseErrorKey(message));
 
-  const send = (raw: string) => {
+  const send = ({ text: raw, hint, detail, asked: before }: Ask) => {
     const text = raw.trim();
     if (!text || streamingRef.current) return;
+    const page = currentView();
+    const asked = before
+      ?? { page, view: hint ? { ...page, ...hint.view } : followingView(page, text, messagesRef.current.at(-1)) };
+    filledRef.current = null;
     setInput('');
     setDraftKept(false);
     if (inputRef.current) inputRef.current.style.height = '';
     setErrorMsg(null);
     setFollowups([]);
-    lastUserRef.current = text;
+    lastAskRef.current = { text, hint, detail, asked };
+    hintRef.current = hint;
+    askedRef.current = asked;
 
     setHistory([...messagesRef.current, { role: 'user', content: text }]);
     streamingRef.current = true;
@@ -192,18 +241,29 @@ export default function ChatPanel({
     setStage('connecting');
     streamRef.current = '';
     setStreamText('');
+    figuresRef.current = null;
+    setStreamFigures(null);
     stagesRef.current = [];
 
     // Failed answers are kept in the UI but excluded from the model context.
     const history = messagesRef.current
       .filter((m) => !m.error)
-      .map((m) => ({ role: m.role, content: m.content }));
+      .map(forModel);
 
-    reqRef.current = sendSse('/api/ai', { messages: history, lang }, {
+    reqRef.current = sendSse('/api/ai', { messages: history, lang, view: asked.view,
+      ...(hint ? { hint } : {}), ...(detail ? { detail } : {}) }, {
       onStatus: (s) => {
         if (s.stage === 'keepalive') return;
         setStage(s.stage);
         if (!stagesRef.current.includes(s.stage)) stagesRef.current.push(s.stage);
+      },
+      onDecision: ({ kind, deep }) => {
+        if (kind && !hintRef.current) hintRef.current = { kind, deep };
+      },
+      onFigures: ({ figures }) => {
+        figuresRef.current = figures;
+        setStreamFigures(figures);
+        setStage('thinking');
       },
       onChunk: (c) => {
         setStage(null); // answer text is flowing — drop the thinking/tool badge
@@ -217,50 +277,46 @@ export default function ChatPanel({
           role: 'assistant',
           content: d.content,
           usedTools: d.usedTools?.length ? d.usedTools : undefined,
-          stages: seenStages(),
+          form: d.form,
+          ...extras(),
         });
       },
       onError: (e) => {
         // use-sse surfaces stable tokens ('unauthorized', 'HTTP <n>') —
         // localize here. Keep any partially streamed answer in the list.
         setErrorMsg(localizeError(e.message));
-        const partial = streamRef.current;
-        settle(
-          partial
-            ? { role: 'assistant', content: partial, error: true, stages: seenStages() }
-            : null,
-        );
+        settle(partialAnswer('error'));
       },
     });
+  };
+
+  const sendInput = () => {
+    const filled = filledRef.current;
+    send({ text: input, hint: filled && filled.text.trim() === input.trim() ? filled.hint : undefined });
   };
 
   // abort() suppresses all further SSE handlers (incl. onDone), so Stop runs
   // the finish path itself: persist the partial answer and clear the stream.
   const stop = () => {
     reqRef.current?.abort();
-    const partial = streamRef.current;
-    settle(
-      partial
-        ? { role: 'assistant', content: partial, stopped: true, stages: seenStages() }
-        : null,
-    );
+    settle(partialAnswer('stopped'));
   };
 
   // Re-send the last user message, replacing the failed exchange so the
   // retried question doesn't show up twice.
   const retry = () => {
-    const text = lastUserRef.current;
-    if (!text || streamingRef.current) return;
+    const ask = lastAskRef.current;
+    if (!ask || streamingRef.current) return;
     const next = [...messagesRef.current];
     if (next.length && next[next.length - 1].role === 'assistant' && next[next.length - 1].error) {
       next.pop();
     }
-    if (next.length && next[next.length - 1].role === 'user' && next[next.length - 1].content === text) {
+    if (next.length && next[next.length - 1].role === 'user' && next[next.length - 1].content === ask.text) {
       next.pop();
     }
     setHistory(next);
     setErrorMsg(null);
-    send(text);
+    send(ask);
   };
 
   const saveAnswer = useCallback(
@@ -275,14 +331,15 @@ export default function ChatPanel({
   const stageLabel =
     stage === null ? null : stage.startsWith('tool:')
       ? t('chat.tool', { name: stage.slice(5) })
-      : t(stage === 'analyzing' ? 'chat.analyzing' : 'chat.thinking');
+      : t(STAGE_KEYS[stage] ?? 'chat.thinking');
 
-  const showFollowups =
-    !streaming &&
-    followups.length > 0 &&
-    messages.length > 0 &&
-    messages[messages.length - 1].role === 'assistant' &&
-    !messages[messages.length - 1].error;
+  const last = streaming ? undefined : messages.at(-1);
+  const answered = last?.role === 'assistant' && !last.error;
+  const showFollowups = answered && followups.length > 0;
+  const question = messages.at(-2);
+  const detailed: Ask | null = answered && last.hint && last.form && last.form !== 'full' && question?.role === 'user'
+    ? { text: question.content, hint: last.hint, detail: true, asked: last.asked }
+    : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -310,11 +367,11 @@ export default function ChatPanel({
                 {t('chat.empty')}
               </p>
               <div data-testid="chat-suggestions" className="flex w-full max-w-md flex-col gap-2">
-                {SUGGESTION_KEYS.map((key) => (
+                {SUGGESTIONS.map(({ key, kind }) => (
                   <button
                     key={key}
                     type="button"
-                    onClick={() => send(t(key))}
+                    onClick={() => send({ text: t(key), hint: { kind } })}
                     className="rounded-card border border-black/10 bg-surface px-3.5 py-2.5 text-left text-[13px] leading-snug text-secondary transition-colors hover:border-chartViolet/50 hover:text-ink dark:border-white/10 dark:bg-white/5 dark:hover:border-chartViolet/50 dark:hover:text-white"
                   >
                     {t(key)}
@@ -324,7 +381,12 @@ export default function ChatPanel({
             </div>
           ) : null}
 
-          <ChatMessages messages={messages} streamText={streaming ? streamText : null} onSave={saveAnswer} />
+          <ChatMessages
+            messages={messages}
+            streamText={streaming ? streamText : null}
+            streamFigures={streamFigures}
+            onSave={saveAnswer}
+          />
 
           {stageLabel ? (
             <div className="flex justify-start">
@@ -358,6 +420,10 @@ export default function ChatPanel({
             </div>
           ) : null}
 
+          {detailed ? (
+            <SecondaryButton onClick={() => send(detailed)}>{t('chat.detail')}</SecondaryButton>
+          ) : null}
+
           {showFollowups ? (
             <div
               role="group"
@@ -369,7 +435,7 @@ export default function ChatPanel({
                 <button
                   key={q}
                   type="button"
-                  onClick={() => send(q)}
+                  onClick={() => send({ text: q })}
                   className="rounded-full border border-chartViolet/40 bg-chartViolet/10 px-3 py-1.5 text-left text-xs leading-snug text-secondary transition-colors hover:bg-chartViolet/20 dark:hover:text-white"
                 >
                   {q}
@@ -407,7 +473,7 @@ export default function ChatPanel({
         className={`flex shrink-0 items-end gap-2 ${draftKept ? '' : 'border-t border-black/5 dark:border-white/10'} ${compact ? 'p-3' : 'p-4'}`}
         onSubmit={(e) => {
           e.preventDefault();
-          send(input);
+          sendInput();
         }}
       >
         <textarea
@@ -426,7 +492,7 @@ export default function ChatPanel({
             // an IME composition (Korean input) is still in progress.
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              send(input);
+              sendInput();
             }
           }}
           aria-label={t('chat.placeholder')}

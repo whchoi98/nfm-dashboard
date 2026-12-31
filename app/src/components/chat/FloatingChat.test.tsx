@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
-import { askInChat } from '@/lib/chat-launcher';
+import { askInChat, CHAT_ASK_EVENT } from '@/lib/chat-launcher';
 import { sendSse, type SseHandlers } from '@/lib/use-sse';
 import FloatingChat from './FloatingChat';
 
@@ -316,10 +316,10 @@ describe('FloatingChat askInChat', () => {
     const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');
     const { unmount } = renderChat();
-    const added = add.mock.calls.find(([type]) => type === 'nfm:chat-ask')?.[1];
+    const added = add.mock.calls.find(([type]) => type === CHAT_ASK_EVENT)?.[1];
     expect(added).toBeTypeOf('function');
     unmount();
-    expect(remove).toHaveBeenCalledWith('nfm:chat-ask', added);
+    expect(remove).toHaveBeenCalledWith(CHAT_ASK_EVENT, added);
     ask();
     expect(screen.queryByRole('dialog')).toBeNull();
   });

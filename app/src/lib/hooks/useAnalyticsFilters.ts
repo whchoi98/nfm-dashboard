@@ -55,6 +55,9 @@ function readDefaultRange(): AnalyticsFilters['range'] {
   }
 }
 
+/** What the filters are now, for code outside the pages that show them. */
+export const currentFilters = (): AnalyticsFilters => ({ ...DEFAULT_FILTERS, range: readDefaultRange(), ...readStored() });
+
 /**
  * `override` (for deep links such as /network?ns=) applies once, at mount.
  * `ready` is false until the saved filters are read; fetch nothing before that.

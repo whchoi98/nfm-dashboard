@@ -14,8 +14,8 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useTheme } from '@/lib/theme/ThemeContext';
 import type { DestCategory } from '@/lib/types';
 import type { MapCard, MapMetrics } from '@/lib/topology-map/build';
-import { judge, type JudgedLink, type MapMetric, type MapStatus, type MapThresholds } from '@/lib/topology-map/view';
-import { boxName, cardName, isOtherVpc, linkSummary, memberKind, metricName, metricText, STATUS_MARK, type T } from './labels';
+import { cardTotal, judge, type JudgedLink, type MapMetric, type MapStatus, type MapThresholds } from '@/lib/topology-map/view';
+import { boxName, cardName, fullName, isOtherVpc, linkSummary, memberKind, metricName, metricText, STATUS_MARK, type T } from './labels';
 import type { MapSelection } from './TopologyMapView';
 
 const MAX_ROWS = 20;
@@ -131,13 +131,6 @@ function Rows({ title, total, children }: { title: string; total: number; childr
   );
 }
 
-/** How the AI finds the target: with its namespace, or with the whole ID of another VPC. */
-function fullName(t: T, card: MapCard): string {
-  if (card.box.kind === 'namespace') return `${card.box.name || boxName(t, card.box)}/${card.name}`;
-  if (card.box.kind === 'nodes') return `${boxName(t, card.box)} ${cardName(t, card)}`;
-  return isOtherVpc(card) ? card.name : cardName(t, card);
-}
-
 const namespaceOf = (cards: MapCard[]) =>
   cards.find((c) => c.box.kind === 'namespace' && c.box.name)?.box.name ?? undefined;
 
@@ -201,11 +194,7 @@ export function MapDetail({
     ? links.filter((l) => l.a === card.id || l.b === card.id).sort((x, y) => y.metrics[metric] - x.metrics[metric])
     : [];
   // The links can all be fine while the card is not: the list has nothing then that explains it.
-  const total = card && judge({
-    bytes: card.metrics.bytes + card.inside.bytes,
-    retransmissions: card.metrics.retransmissions + card.inside.retransmissions,
-    timeouts: card.metrics.timeouts + card.inside.timeouts,
-  }, thresholds);
+  const total = card && judge(cardTotal(card), thresholds);
   const totalReason = total && total.status !== 'ok' && total.worst && total.perGb !== null
     && !cardLinks.some((l) => l.status === status)
     ? t('topology.map.overTotal', { value: `${metricName(t, total.worst)} ${formatRate(total.perGb)}` })
@@ -219,7 +208,7 @@ export function MapDetail({
       name: shown.map((c) => fullName(t, c)).join(', '),
       facts: isGone ? t('topology.map.gone') : facts,
       period: t(`filter.range.${filters.range}`),
-    }));
+    }), { kind: 'workload', deep: true, focus: shown.map((c) => c.id) });
   };
 
   const body = (

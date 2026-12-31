@@ -3,9 +3,11 @@ import type { ContentBlock, Message, Tool, ToolUseBlock } from '@aws-sdk/client-
 import { sendConverseStream, MODEL_ID } from '@/lib/bedrock';
 import { listTools, callTool, toBedrockTools } from '@/lib/mcp-client';
 import { generateFollowups } from '@/lib/followups';
-import { answerStyle } from '@/lib/ai-style';
+import { parseHint, parseView } from '@/lib/chat/types';
 import { sseEvent } from '@/lib/sse';
 import { getParam } from '@/lib/ssm'; // /nfm-dashboard/gateway-url cached lookup
+import { planAnswer } from './plan';
+import { figuresForModel, systemPrompt } from './prompt';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -28,7 +30,7 @@ const AFTER_TOOLS: Message[] = [
 const MAX_TURNS = 8;
 
 export async function POST(req: NextRequest) {
-  let body: { messages?: ChatMessage[]; lang?: 'ko' | 'en' };
+  let body: { messages?: ChatMessage[]; lang?: 'ko' | 'en'; view?: unknown; hint?: unknown; detail?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -64,26 +66,35 @@ export async function POST(req: NextRequest) {
       const usedTools: string[] = [];
       let modelUsed = MODEL_ID;
       try {
-        send('status', { stage: 'connecting' });
+        const question = messages.findLast((m) => m.role === 'user')?.content ?? '';
+        const view = parseView(body.view);
+        const plan = await planAnswer({ question, view: body.view && typeof body.view === 'object' ? view : null, hint: parseHint(body.hint),
+          detail: body.detail === true, send, signal: stopped });
+        const { figures, form } = plan;
         // Gateway URL fetch + listTools + toBedrockTools together: an SSM or
         // gateway outage degrades to a tool-less answer, never a hard error.
         let gatewayUrl = '';
         let tools: ReturnType<typeof toBedrockTools> = [];
-        const setupStart = Date.now();
-        try {
-          gatewayUrl = await getParam('/nfm-dashboard/gateway-url');
-          const list = await listTools(gatewayUrl);
-          tools = toBedrockTools(list.tools);
-          send('tools_ready', { count: tools.length, ms: Date.now() - setupStart, cached: list.cached });
-        } catch (e) {
-          console.error('[api/ai] gateway setup failed — tool-less fallback:', e);
-          send('status', { stage: 'fallback' });
-        }
-        const system = [{ text: `You are an AWS network operations assistant for an NFM (Network Flow Monitor) dashboard. Use tools to inspect flows, pods, paths and AWS network resources. Answer in ${lang === 'ko' ? 'Korean' : 'English'}. The monitor nfm-vpc-all also sees the traffic of the nfm-eks-* monitors: never add up their values, and count flow rows with the same bucket, metric, category and edgeHash once. Cite concrete values from tool results.${answerStyle(lang)}` }];
+        if (plan.tools) {
+          send('status', { stage: 'connecting' });
+          const setupStart = Date.now();
+          try {
+            gatewayUrl = await getParam('/nfm-dashboard/gateway-url');
+            const list = await listTools(gatewayUrl);
+            tools = toBedrockTools(list.tools);
+            send('tools_ready', { count: tools.length, ms: Date.now() - setupStart, cached: list.cached });
+          } catch (e) {
+            console.error('[api/ai] gateway setup failed — tool-less fallback:', e);
+            send('status', { stage: 'fallback' });
+          }
+        } else send('status', { stage: 'analyzing' });
+        const system = [{ text: systemPrompt(lang, { form, figures: figures !== null, tools: tools.length > 0, limits: view }) }];
         const convo: Message[] = messages.map((m) => ({
           role: m.role,
           content: [{ text: m.content }],
         }));
+        // In the message of the question, so that the conversation only grows.
+        if (figures) convo.at(-1)!.content!.push({ text: figuresForModel(figures, lang) });
         let full = '';
         let stopReason = '';
         for (let turn = 1; ; turn++) {
@@ -92,7 +103,7 @@ export async function POST(req: NextRequest) {
             modelId: modelUsed,
             system,
             messages: convo,
-            additionalModelRequestFields: { output_config: { effort: 'medium' } },
+            additionalModelRequestFields: { output_config: { effort: form === 'short' && !plan.tools ? 'low' : 'medium' } },
             // BedrockTool matches the Tool.ToolSpecMember wire shape (plain JSON, no $unknown).
             ...(tools.length ? { toolConfig: { tools: tools as unknown as Tool[] } } : {}),
           }, stopped);
@@ -199,15 +210,13 @@ export async function POST(req: NextRequest) {
         // done. generateFollowups never throws (any failure → []); the
         // keepalive stays running through this call.
         if (full.trim()) {
-          const lastUserMessage =
-            [...messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-          const fu = await generateFollowups(full, lastUserMessage, lang, stopped);
+          const fu = await generateFollowups(full, question, lang, stopped);
           if (fu.length) send('followups', { questions: fu });
         }
         // usedTools answers "WHICH tools were used" — a tool called twice must
         // appear once (duplicates also broke React list keys client-side).
         send('done', { content: full, usedTools: [...new Set(usedTools)],
-          elapsedMs: Date.now() - t0, model: modelUsed });
+          elapsedMs: Date.now() - t0, model: modelUsed, form });
       } catch (e) {
         if (stopped.aborted) return; // not an error, and there is nobody to tell
         console.error('[api/ai]', e);

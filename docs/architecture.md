@@ -11,7 +11,7 @@
 
 ## System Overview
 
-NFM Dashboard (v0.15.0) is an AWS-native, serverless network-observability system built on CloudWatch Network Flow Monitor (NFM). A collector Lambda runs every 5 minutes to pull NFM top-contributor flows, Workload Insights (11 flow categories), CloudWatch metrics, and DNS logs into a DynamoDB single-table store; a Next.js application (EKS pods behind CloudFront, a VPC origin and an internal ALB, Cognito-gated) reads that store, computes analytics in-app, and renders a full-width, grouped-sidebar dashboard (an operations home with a view per operator role plus 17 more pages) alongside a Bedrock AgentCore AI chatbot. A second data path archives every flow record out of DynamoDB before its 7-day TTL — via DynamoDB Streams → transform Lambda → Kinesis Firehose (Parquet) → S3 → Glue/Athena — so the History page can run arbitrary-date-range queries beyond the hot window. All infrastructure is defined as seven AWS CDK stacks, plus the Kubernetes manifest in `k8s/`.
+NFM Dashboard (v0.16.0) is an AWS-native, serverless network-observability system built on CloudWatch Network Flow Monitor (NFM). A collector Lambda runs every 5 minutes to pull NFM top-contributor flows, Workload Insights (11 flow categories), CloudWatch metrics, and DNS logs into a DynamoDB single-table store; a Next.js application (EKS pods behind CloudFront, a VPC origin and an internal ALB, Cognito-gated) reads that store, computes analytics in-app, and renders a full-width, grouped-sidebar dashboard (an operations home with a view per operator role plus 17 more pages) alongside a Bedrock AgentCore AI chatbot. A second data path archives every flow record out of DynamoDB before its 7-day TTL — via DynamoDB Streams → transform Lambda → Kinesis Firehose (Parquet) → S3 → Glue/Athena — so the History page can run arbitrary-date-range queries beyond the hot window. All infrastructure is defined as seven AWS CDK stacks, plus the Kubernetes manifest in `k8s/`.
 
 ## Components by Layer
 
@@ -103,6 +103,7 @@ Archive branch (cold): DynamoDB Stream (NEW_IMAGE) ▶ archive-transform Lambda 
 - **System map as data** — `/system` keeps nodes, lines and steps in one data file and React draws the SVG, so both languages and themes share one definition. States come only from what was recorded or measured. See `docs/decisions/ADR-013-system-map-as-data.md`.
 - **Topology with fixed places** — the map groups flows into about 35 cards on the server and computes their places from the names alone, so the picture stays the same as long as the parts do. Dragging, saved places and grouping levels were given up for it. See `docs/decisions/ADR-014-fixed-topology-map.md`.
 - **Installable app without stored data** — a manifest and a service worker let the dashboard be installed. The worker stores one notice for the case without a connection and never a page or an answer, so no old number looks current and nothing stays readable after a logout. See `docs/decisions/ADR-015-pwa-stores-only-an-offline-notice.md`.
+- **Figures before the answer of the AI chat** — For nine kinds of questions the app computes the values with the handlers of the pages and shows them at once; the model explains them. The kind comes from the button or from an optional classifier (`DECIDER_URL`), and any doubt leads to the answer with all tools. See `docs/decisions/ADR-016-figures-before-the-answer.md`.
 - **SigV4 gateway call from the app (not AgentCore Runtime)** — The Next.js `/api/ai` route calls the AgentCore MCP gateway directly with SigV4, avoiding an extra runtime hop while keeping IAM-scoped access.
 - **5-minute collection cadence** — Matches NFM's aggregation grid; bounds query volume (≤ concurrency 5) and cost while keeping the dashboard near-real-time.
 - **NFM 11-category Workload Insights** — The live NFM API accepts 11 `destinationCategory` values (incl. INTERNET, AWS_SERVICE, TRANSIT_GATEWAY, LOCAL_ZONE); the collector queries all 11 each cycle so `/workload` reflects the full flow taxonomy.
@@ -122,7 +123,7 @@ See `docs/runbooks/` for operational procedures (deploy, redeploy, incident resp
 
 ## 시스템 개요
 
-NFM Dashboard(v0.15.0)는 CloudWatch Network Flow Monitor(NFM) 기반의 AWS 네이티브 서버리스 네트워크 관측 시스템입니다. Collector Lambda가 5분마다 NFM 상위 기여자 플로우, Workload Insights(흐름 범주 11종), CloudWatch 지표, DNS 로그를 DynamoDB 단일 테이블 스토어로 수집합니다. Next.js 애플리케이션(CloudFront, VPC Origin, 내부 ALB 뒤의 EKS Pod, Cognito 게이트)이 이 스토어를 읽어 앱 내부에서 분석을 계산하고, 전체 너비(full-width)·그룹형 사이드바 대시보드(담당자 관점별 운영 홈 + 나머지 17개 페이지)와 Bedrock AgentCore AI 챗봇을 렌더링합니다. 두 번째 데이터 경로는 DynamoDB의 7일 TTL이 삭제하기 전에 모든 플로우 레코드를 아카이브합니다 — DynamoDB Streams → 변환 Lambda → Kinesis Firehose(Parquet) → S3 → Glue/Athena — 그래서 History 페이지가 핫 윈도우를 넘어 임의 날짜 범위 쿼리를 실행할 수 있습니다. 모든 인프라는 7개 AWS CDK 스택과 `k8s/`의 Kubernetes 매니페스트로 정의됩니다.
+NFM Dashboard(v0.16.0)는 CloudWatch Network Flow Monitor(NFM) 기반의 AWS 네이티브 서버리스 네트워크 관측 시스템입니다. Collector Lambda가 5분마다 NFM 상위 기여자 플로우, Workload Insights(흐름 범주 11종), CloudWatch 지표, DNS 로그를 DynamoDB 단일 테이블 스토어로 수집합니다. Next.js 애플리케이션(CloudFront, VPC Origin, 내부 ALB 뒤의 EKS Pod, Cognito 게이트)이 이 스토어를 읽어 앱 내부에서 분석을 계산하고, 전체 너비(full-width)·그룹형 사이드바 대시보드(담당자 관점별 운영 홈 + 나머지 17개 페이지)와 Bedrock AgentCore AI 챗봇을 렌더링합니다. 두 번째 데이터 경로는 DynamoDB의 7일 TTL이 삭제하기 전에 모든 플로우 레코드를 아카이브합니다 — DynamoDB Streams → 변환 Lambda → Kinesis Firehose(Parquet) → S3 → Glue/Athena — 그래서 History 페이지가 핫 윈도우를 넘어 임의 날짜 범위 쿼리를 실행할 수 있습니다. 모든 인프라는 7개 AWS CDK 스택과 `k8s/`의 Kubernetes 매니페스트로 정의됩니다.
 
 ## 계층별 구성 요소
 
@@ -214,6 +215,7 @@ NFM/CW/DNS 소스 ▶ Collector Lambda(5분) ▶ DynamoDB 단일 테이블(핫) 
 - **데이터로 정의한 시스템 구조** — `/system`은 노드, 선, 단계를 데이터 파일 하나에 정의하고 React가 SVG를 그립니다. 그래서 두 언어와 두 테마가 같은 정의를 씁니다. 상태는 기록하거나 측정한 값으로만 정합니다. `docs/decisions/ADR-013-system-map-as-data.md` 참고.
 - **자리가 정해진 토폴로지** — 서버가 흐름을 카드 35개 정도로 묶고 이름만으로 자리를 계산하므로 구성이 같으면 그림도 같습니다. 대신 카드 끌기, 위치 저장, 묶는 단계 선택은 없앴습니다. `docs/decisions/ADR-014-fixed-topology-map.md`를 참고하세요.
 - **데이터를 저장하지 않는 설치형 앱** — 매니페스트와 서비스 워커로 대시보드를 앱으로 설치할 수 있습니다. 워커는 연결이 없을 때의 안내 하나만 저장하고 화면과 응답은 저장하지 않습니다. 그래서 지난 값이 현재 값처럼 보이지 않고 로그아웃한 뒤에 읽을 수 있는 데이터도 남지 않습니다. `docs/decisions/ADR-015-pwa-stores-only-an-offline-notice.md`를 참고하십시오.
+- **AI 챗봇의 답변보다 먼저 보여 주는 수치** — 질문 9종은 앱이 화면의 핸들러로 값을 계산해 바로 보여 주고 모델은 그 값을 설명합니다. 종류는 버튼이나 선택 항목인 분류기(`DECIDER_URL`)로 정하고 확실하지 않으면 모든 도구를 쓰는 답변으로 진행합니다. `docs/decisions/ADR-016-figures-before-the-answer.md`를 참고하십시오.
 - **앱에서 SigV4 게이트웨이 호출(AgentCore Runtime 아님)** — Next.js `/api/ai`가 AgentCore MCP 게이트웨이를 SigV4로 직접 호출하여 런타임 홉을 줄이면서 IAM 범위 접근을 유지합니다.
 - **5분 수집 주기** — NFM 집계 그리드에 맞추고, 쿼리 볼륨(동시성 ≤ 5)과 비용을 제한하면서 대시보드를 준실시간으로 유지합니다.
 - **NFM 11범주 Workload Insights** — 라이브 NFM API는 11개 `destinationCategory` 값(INTERNET, AWS_SERVICE, TRANSIT_GATEWAY, LOCAL_ZONE 포함)을 받으며, 수집기가 매 주기 11종을 모두 쿼리하여 `/workload`가 전체 흐름 분류를 반영합니다.

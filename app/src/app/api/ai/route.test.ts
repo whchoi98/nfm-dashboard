@@ -5,11 +5,16 @@ import { sendConverseStream } from '@/lib/bedrock';
 import { callTool, listTools } from '@/lib/mcp-client';
 import { generateFollowups } from '@/lib/followups';
 import { answerStyle } from '@/lib/ai-style';
+import { askDecider, deciderConfigured } from '@/lib/chat/decider';
+import type { Decision, Figures } from '@/lib/chat/types';
+import { readFigures } from './figures';
 import { POST } from './route';
 
 vi.mock('@/lib/bedrock', () => ({ MODEL_ID: 'test-model', sendConverseStream: vi.fn() }));
 vi.mock('@/lib/ssm', () => ({ getParam: vi.fn(async () => 'https://gateway.example') }));
 vi.mock('@/lib/followups', () => ({ generateFollowups: vi.fn(async () => []) }));
+vi.mock('@/lib/chat/decider', () => ({ askDecider: vi.fn(), deciderConfigured: vi.fn() }));
+vi.mock('./figures', () => ({ readFigures: vi.fn() }));
 vi.mock('@/lib/mcp-client', () => ({
   listTools: vi.fn(async () => ({ tools: [], cached: false })),
   toBedrockTools: () => [{ toolSpec: { name: 'nfm', description: 'd', inputSchema: { json: {} } } }],
@@ -29,9 +34,9 @@ function mockTurns(...turns: unknown[][]): Params[] {
   return requests;
 }
 
-const ask = async () => {
+const ask = async (body: object = {}) => {
   const res = await POST(new NextRequest('https://app.example/api/ai', {
-    method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: 'q' }], lang: 'en' }) }));
+    method: 'POST', body: JSON.stringify({ messages: [{ role: 'user', content: 'q' }], lang: 'en', ...body }) }));
   return res.text();
 };
 
@@ -41,8 +46,23 @@ const events = (sse: string) => [...sse.matchAll(/^event: (.+)\ndata: (.+)$/gm)]
 
 const delta = (contentBlockIndex: number, d: unknown) => ({ contentBlockDelta: { contentBlockIndex, delta: d } });
 
+const decided = (more: Partial<Decision> = {}): Decision =>
+  ({ by: 'decider', state: 'answered', kind: 'cost', confidence: 0.9, deep: false, resources: false, ms: 200, ...more });
+const FIGURES: Figures = {
+  kind: 'cost', period: '3h', namespace: null, category: null, filters: { range: '3h', namespace: 'all', category: 'all' }, notes: [], href: '/cost?range=3h', sources: ['dynamodb'],
+  facts: [{ labelKey: 'cost.windowTotal', unit: 'usd', value: 4.87 },
+    { labelKey: 'chat.figures.f.collected', unit: 'time', value: '2026-12-31T00:00:00Z' }],
+  tables: [{ titleKey: 'chat.figures.t.costPaths', total: 1, rows: [['shop/a|b', 4.87]],
+    columns: [{ labelKey: 'chat.figures.c.path', unit: 'label' }, { labelKey: 'chat.figures.c.usd', unit: 'usd' }] }],
+};
+
 describe('POST /api/ai', () => {
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(deciderConfigured).mockReturnValue(false);
+    vi.mocked(askDecider).mockResolvedValue(decided({ state: 'not_configured', kind: null, confidence: null, ms: null }));
+    vi.mocked(readFigures).mockResolvedValue({ state: 'shown', figures: FIGURES, ms: 5 });
+  });
   afterEach(() => {
     vi.useRealTimers();
     vi.mocked(callTool).mockReset().mockImplementation(async () => ({ text: 'tool output', isError: false }));
@@ -128,13 +148,13 @@ describe('POST /api/ai', () => {
     mockTurns(toolTurn('t1'), answer);
     const model = vi.mocked(sendConverseStream).getMockImplementation()!;
     vi.mocked(sendConverseStream).mockImplementation((params) => { order.push('model'); return model(params); });
-    const sent = events(await ask());
+    const sent = events(await ask({ view: {} }));
 
     expect(order).toEqual(['list', 'model', 'model']);
     const ready = sent.filter((e) => e.event === 'tools_ready');
     expect(ready.map((e) => e.data)).toEqual([{ count: 1, ms: expect.any(Number), cached: false }]);
     // Before anything the model caused.
-    expect(sent.slice(0, 3).map((e) => e.data.stage ?? e.event)).toEqual(['connecting', 'tools_ready', 'tool:nfm']);
+    expect(sent.slice(0, 4).map((e) => e.data.stage ?? e.event)).toEqual(['decision', 'connecting', 'tools_ready', 'tool:nfm']);
   });
 
   /** One model turn that asks for a tool per name, with the given input text. */
@@ -223,5 +243,155 @@ describe('POST /api/ai', () => {
     expect(sse).toContain('refusal');
     expect(sse).not.toContain('event: done');
     expect(generateFollowups).not.toHaveBeenCalled();
+  });
+
+  describe('figures first', () => {
+    const VIEW = { range: '3h', namespace: 'shop', category: 'all', retrans: 20, timeout: 8, sigma: 3 };
+    const stages = (sse: string) => events(sse).map((e) => e.data.stage ?? e.event);
+    const effort = (request: Params) => (request.additionalModelRequestFields as { output_config: { effort: string } }).output_config.effort;
+
+    const JUDGING = 'A rate above 20 retransmissions or 8 timeouts per GB is a problem. Fewer than 5 retransmissions or timeouts are never one, however high the rate is; with less than 10 MB of traffic per hour of the period judge their number and not the rate, since a connection that fails carries almost none.';
+    /** What a question without a Decider sent to the model before there were figures. */
+    const before = {
+      modelId: 'test-model',
+      system: [{ text: `You are an AWS network operations assistant for an NFM (Network Flow Monitor) dashboard. Use tools to inspect flows, pods, paths and AWS network resources. Answer in English. The monitor nfm-vpc-all also sees the traffic of the nfm-eks-* monitors: never add up their values, and count flow rows with the same bucket, metric, category and edgeHash once. ${JUDGING} Cite concrete values from tool results.${answerStyle('en')}` }],
+      messages: [{ role: 'user', content: [{ text: 'q' }] }],
+      additionalModelRequestFields: { output_config: { effort: 'medium' } },
+      toolConfig: { tools: [{ toolSpec: { name: 'nfm', description: 'd', inputSchema: { json: {} } } }] },
+    };
+
+    it.each<[string, Partial<Decision>]>([
+      ['no Decider', { state: 'not_configured', kind: null, confidence: null, ms: null }],
+      ['a slow one', { state: 'timeout', kind: null, confidence: null }], ['a broken one', { state: 'error', kind: null, confidence: null }],
+      ['a paused one', { state: 'paused', kind: null, confidence: null, ms: null }],
+      ['low confidence', { state: 'unsure', kind: null, confidence: 0.4, deep: true }], ['kind none', { kind: 'none' }],
+    ])('%s: the request to the model is the one from before', async (_, more) => {
+      vi.mocked(askDecider).mockResolvedValue(decided(more));
+      const requests = mockTurns(answer);
+      const sent = events(await ask({ view: VIEW }));
+      expect(requests).toEqual([before]);
+      expect(readFigures).not.toHaveBeenCalled();
+      expect(sent.map((e) => e.data.stage ?? e.event)).toEqual(['decision', 'connecting', 'tools_ready', 'chunk', 'done']);
+      expect(sent.at(-1)!.data.form).toBe('full');
+    });
+
+    it.each(['none', 'timeout', 'error'] as const)('figures that are not there (%s): the request from before', async (state) => {
+      vi.mocked(readFigures).mockResolvedValue({ state, figures: null, ms: 5 });
+      const requests = mockTurns(answer);
+      const sent = events(await ask({ view: VIEW, hint: { kind: 'cost' } }));
+      expect(requests).toEqual([before]);
+      expect(sent.find((e) => e.event === 'figures')!.data).toEqual({ state, figures: null, ms: 5 });
+    });
+
+    it('a button needs no Decider: figures, then a short answer without tools', async () => {
+      const requests = mockTurns(answer);
+      const sse = await ask({ view: VIEW, hint: { kind: 'cost' } });
+      const sent = events(sse);
+
+      expect(askDecider).not.toHaveBeenCalled();
+      expect(readFigures).toHaveBeenCalledWith({ kind: 'cost', question: 'q', view: VIEW, focus: [], deep: false, signal: expect.any(AbortSignal) });
+      expect(stages(sse)).toEqual(['decision', 'figures', 'figures', 'analyzing', 'chunk', 'done']);
+      expect(sent[0].data).toEqual({ by: 'rule', state: 'answered', kind: 'cost', confidence: null, deep: false, resources: false, ms: null });
+      expect(sent[2]).toEqual({ event: 'figures', data: { state: 'shown', figures: FIGURES, ms: 5 } });
+      expect(sent.at(-1)!.data).toMatchObject({ content: 'Answer.', form: 'short', usedTools: [] });
+      expect(listTools).not.toHaveBeenCalled();
+      expect(requests[0].toolConfig).toBeUndefined();
+      expect(effort(requests[0])).toBe('low');
+      expect(requests[0].system![0].text).toContain('at most five short sentences');
+      expect(requests[0].system![0].text).toContain(`${JUDGING} Where the figures state a status, keep to it`);
+      expect(requests[0].system![0].text).not.toMatch(/use tools|tool results/i);
+      const [question, figures] = requests[0].messages!.at(-1)!.content!;
+      expect(question).toEqual({ text: 'q' });
+      expect(figures.text).toContain('| shop/a\\|b | $4.87 |');
+      expect(figures.text).toContain('Last 3 hours');
+      expect(figures.text).not.toContain('Last collection'); // in the time zone of the server
+    });
+
+    it('a question of its own goes to the Decider first', async () => {
+      vi.mocked(deciderConfigured).mockReturnValue(true);
+      vi.mocked(askDecider).mockResolvedValue(decided());
+      mockTurns(answer);
+      const sse = await ask({ view: VIEW });
+      expect(askDecider).toHaveBeenCalledWith('q', expect.any(AbortSignal));
+      expect(stages(sse)).toEqual(['deciding', 'decision', 'figures', 'figures', 'analyzing', 'chunk', 'done']);
+    });
+
+    it.each<[string, Partial<Decision>, string, string, boolean]>([
+      ['a simple one', {}, 'short', 'low', false],
+      ['a deep one', { deep: true }, 'deep', 'medium', false],
+      ['one about a resource', { resources: true }, 'short', 'medium', true],
+      ['a deep one about a resource', { deep: true, resources: true }, 'full', 'medium', true],
+    ])('%s', async (_, more, form, wanted, tools) => {
+      vi.mocked(askDecider).mockResolvedValue(decided(more));
+      const requests = mockTurns(answer);
+      const sent = events(await ask({ view: VIEW }));
+      expect(effort(requests[0])).toBe(wanted);
+      expect(Boolean(requests[0].toolConfig)).toBe(tools);
+      expect(sent.at(-1)!.data.form).toBe(form);
+      expect(readFigures).toHaveBeenCalledWith(expect.objectContaining({ deep: more.deep ?? false }));
+    });
+
+    it('in detail: the same figures with all tools', async () => {
+      const requests = mockTurns(toolTurn('t1'), answer);
+      const messages = [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'Short.' }, { role: 'user', content: 'q' }];
+      const sent = events(await ask({ view: VIEW, hint: { kind: 'cost' }, detail: true, messages }));
+      expect(askDecider).not.toHaveBeenCalled();
+      expect(effort(requests[0])).toBe('medium');
+      expect(requests[0].toolConfig).toBeDefined();
+      expect(requests[0].system![0].text).toContain('look into what the figures leave open');
+      expect(sent.at(-1)!.data).toMatchObject({ form: 'full', usedTools: ['nfm'] });
+      // The conversation only grows, also behind figures.
+      expect(requests[0].messages!.map((m) => m.content!.length)).toEqual([1, 1, 2]);
+      expect(requests[1].messages!.slice(0, 3)).toEqual(requests[0].messages);
+      expect(requests[1].messages!.slice(-2).map((m) => m.role)).toEqual(['assistant', 'user']);
+      expect(requests[1].system).toEqual(requests[0].system);
+    });
+
+    it('in detail without the gateway: asks for no tool that is not there', async () => {
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.mocked(listTools).mockRejectedValueOnce(new Error('down'));
+      const requests = mockTurns(answer);
+      const sent = events(await ask({ view: VIEW, hint: { kind: 'cost' }, detail: true }));
+      quiet.mockRestore();
+      expect(requests[0].toolConfig).toBeUndefined();
+      expect(requests[0].system![0].text).not.toMatch(/call the tools|use tools|tool results/i);
+      expect(requests[0].system![0].text).toContain('Explain the likely causes');
+      expect(sent.at(-1)!.data.form).toBe('full');
+    });
+
+    it('a hint or detail of another shape is not taken over', async () => {
+      const requests = mockTurns(answer);
+      await ask({ view: VIEW, hint: { kind: 'delete' }, detail: 'yes' });
+      expect(askDecider).toHaveBeenCalled();
+      expect(requests).toEqual([before]);
+    });
+
+    it.each([undefined, 'x', null])('a page from before the figures (view %j) cannot show them, so there are none', async (view) => {
+      const requests = mockTurns(answer);
+      const sent = events(await ask({ view, hint: { kind: 'cost' } }));
+      expect(askDecider).not.toHaveBeenCalled();
+      expect(readFigures).not.toHaveBeenCalled();
+      expect(sent.map((e) => e.data.stage ?? e.event)).toEqual(['connecting', 'tools_ready', 'chunk', 'done']);
+      expect(requests[0].system![0].text).toContain('above 10 retransmissions or 5 timeouts per GB');
+      expect(requests[0].messages).toEqual(before.messages);
+    });
+
+    it('a pasted log is no question for the Decider or the figures', async () => {
+      mockTurns(answer);
+      await ask({ view: VIEW, hint: { kind: 'cost' }, messages: [{ role: 'user', content: 'x'.repeat(2001) }] });
+      await ask({ view: VIEW, messages: [{ role: 'user', content: 'x'.repeat(2001) }] });
+      expect(askDecider).not.toHaveBeenCalled();
+      expect(readFigures).not.toHaveBeenCalled();
+    });
+
+    it('Stop during the Decider or the figures ends the question without a model call', async () => {
+      const stop = new AbortController();
+      vi.mocked(readFigures).mockImplementation(async () => { stop.abort(); return { state: 'shown', figures: FIGURES, ms: 5 }; });
+      mockTurns(answer);
+      const res = await POST(new NextRequest('https://app.example/api/ai', { method: 'POST', signal: stop.signal,
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'q' }], lang: 'en', view: VIEW, hint: { kind: 'cost' } }) }));
+      expect(await res.text()).not.toMatch(/event: (figures|chunk|error|done)/);
+      expect(sendConverseStream).not.toHaveBeenCalled();
+    });
   });
 });
