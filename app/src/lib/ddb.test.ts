@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { recentBuckets, queryPodFlows, queryEdgeSeries, getFlowsWindow, getFlowsWindowPair,
-  flowsCacheSize, ddbSocketAgent, getTopology, getDns, getCollectionHistory, mapPool,
+  flowsCacheSize, ddbRequests, ddbSocketAgent, getTopology, getDns, getCollectionHistory, mapPool,
   cachedLens, lensCacheKey, windowPlan, windowPairPlan, isFlowsWindowCached } from './ddb';
 import { resetFlowParts } from './flow-parts';
 
@@ -607,6 +607,10 @@ describe('ddb socket pool', () => {
     // (observed live as socket-capacity warnings + menu latency + queue-held
     // memory before the OOM).
     expect(ddbSocketAgent.maxSockets).toBeGreaterThanOrEqual(400);
+  });
+
+  it('gives up a query without an answer: every window with that part would wait for it', () => {
+    expect(ddbRequests).toMatchObject({ httpsAgent: ddbSocketAgent, requestTimeout: 15_000, throwOnRequestTimeout: true });
   });
 });
 

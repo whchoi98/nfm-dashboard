@@ -59,7 +59,7 @@ async function listNfmMetrics(metricName?: string): Promise<Metric[]> {
   return metrics;
 }
 
-/** Distinct NFM monitor names discovered from CloudWatch metric dimensions. */
+/** Distinct NFM monitor names discovered from CloudWatch metric dimensions, sorted: the answer has no fixed order. */
 export async function listMonitorNames(): Promise<string[]> {
   const metrics = await listNfmMetrics();
   const names = new Set<string>();
@@ -67,7 +67,7 @@ export async function listMonitorNames(): Promise<string[]> {
     const { name, arn } = monitorOf(m.Dimensions);
     if (arn) names.add(name);
   }
-  return [...names];
+  return [...names].sort();
 }
 
 /**

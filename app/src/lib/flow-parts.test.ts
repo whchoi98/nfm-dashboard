@@ -55,6 +55,38 @@ const readBy = async (work: () => Promise<unknown>): Promise<string[]> => {
     .filter((pk) => pk !== 'HROLL#done').map((pk) => pk.split('#').slice(0, 2).join('#'));
 };
 
+describe('queries', () => {
+  const hourQueries = () => ddbMock.commandCalls(QueryCommand).map((c) => c.args[0].input)
+    .filter((i) => String(i.ExpressionAttributeValues?.[':pk']).startsWith('HFLOW#'));
+
+  it('read an hour that is kept for good consistently: its mark can be readable before its last rows', async () => {
+    at('2027-03-09T10:02:00Z', '2027-03-09T10:01:00Z');
+    complete = (hour) => hour !== '2027-03-09T08:00:00Z';
+    await getFlowsWindow(72);
+    const consistent = Object.fromEntries(hourQueries().map((i) =>
+      [String(i.ExpressionAttributeValues?.[':pk']).split('#')[1], i.ConsistentRead ?? false]));
+    expect(consistent).toEqual({ '2027-03-09T08:00:00Z': false, '2027-03-09T07:00:00Z': true, '2027-03-09T06:00:00Z': true,
+      '2027-03-09T05:00:00Z': true, '2027-03-09T04:00:00Z': true });
+  });
+
+  it('of long windows share four places, also when Next.js loads the module twice', async () => {
+    at('2027-03-09T14:02:00Z', '2027-03-09T14:01:00Z');
+    let inFlight = 0; let most = 0;
+    ddbMock.on(QueryCommand).callsFake(async (input) => {
+      if (input.ExpressionAttributeValues[':pk'] === 'HROLL#done') return { Items: [] };
+      most = Math.max(most, ++inFlight);
+      await Promise.resolve();
+      inFlight--;
+      return { Items: [] };
+    });
+    vi.resetModules();
+    const copy = await import('./ddb');
+    expect(copy.getFlowsWindow).not.toBe(getFlowsWindow);
+    await Promise.all([getFlowsWindow(2016, { paths: false }), copy.getFlowsWindow(2016)]);
+    expect(most).toBe(4);
+  });
+});
+
 describe('5-minute parts', () => {
   it('are read once for all windows of a collection', async () => {
     at('2027-03-10T10:02:00Z', '2027-03-10T10:01:00Z');

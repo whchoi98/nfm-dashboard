@@ -20,10 +20,14 @@ const TABLE_META = process.env.TABLE_META ?? 'nfm-dashboard-meta';
 // bounded by mapPool, so the extra capacity is free until demanded.
 export const ddbSocketAgent = new HttpsAgent({ keepAlive: true, maxSockets: 512 });
 
+// An answer takes well under a second. Without a limit, a query that never gets one would hold every
+// window that shares its part (flow-parts.ts) until the pod restarts. The SDK tries three times.
+export const ddbRequests = { httpsAgent: ddbSocketAgent, requestTimeout: 15_000, throwOnRequestTimeout: true };
+
 let client: DynamoDBDocumentClient | undefined;
 function ddb(): DynamoDBDocumentClient {
   return (client ??= DynamoDBDocumentClient.from(new DynamoDBClient({ region: REGION,
-    requestHandler: { httpsAgent: ddbSocketAgent } }),
+    requestHandler: ddbRequests }),
     { marshallOptions: { removeUndefinedValues: true } }));
 }
 
@@ -200,9 +204,11 @@ const BUCKET_QUERY_CONCURRENCY = 40;
 // /login for 8.7 s). Measured on 7 days: 10 in flight 3.8 s and up to 480 ms
 // for 20 turns, 4 in flight 4.4 s and 70 ms, 2 in flight 7.3 s. One limit for
 // ALL windows over GRAIN_SWITCH_BUCKETS together; shorter windows do not queue
-// behind them.
+// behind them. On globalThis for the same reason as the parts (flow-parts.ts):
+// the read-ahead and the routes can have their own copy of this module.
 const LONG_WINDOW_QUERIES = 4;
-const longWindowSlot = limiter(LONG_WINDOW_QUERIES);
+const shared = globalThis as typeof globalThis & { __nfmLongWindowSlot?: ReturnType<typeof limiter> };
+const longWindowSlot = (shared.__nfmLongWindowSlot ??= limiter(LONG_WINDOW_QUERIES));
 
 /** Runs at most `limit` tasks at once; the rest wait in order. */
 function limiter(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
@@ -267,7 +273,9 @@ async function fetchParts(parts: WindowPart[], read: PartRead): Promise<PartRows
   const hours = open ? await completeHours(version) : undefined;
   return mapPool(parts, BUCKET_QUERY_CONCURRENCY, (p) => {
     const complete = p.grain === 'raw' ? isRawComplete(p.bucket, Date.now()) : hours?.has(p.bucket) ?? false;
-    return partRows(wanted(p, complete), () => queryPart(p, monitors, read));
+    // Kept for good, so nothing may be missing: the mark of an hour can be readable before its last rows.
+    const consistent = complete && p.grain === 'hourly';
+    return partRows(wanted(p, complete), () => queryPart(p, monitors, read, consistent));
   });
 }
 
@@ -512,12 +520,13 @@ async function monitorNames(): Promise<string[]> {
 }
 
 async function queryPart(part: WindowPart, monitors: string[],
-    read: PartRead = { long: false, paths: true }): Promise<FlowEdge[]> {
+    read: PartRead = { long: false, paths: true }, consistent = false): Promise<FlowEdge[]> {
   const prefix = part.grain === 'hourly' ? 'HFLOW' : 'FLOW';
   const query = (m: string) => queryAll({
     TableName: TABLE_FLOWS,
     KeyConditionExpression: 'pk = :pk',
     ExpressionAttributeValues: { ':pk': `${prefix}#${part.bucket}#${m}` },
+    ...(consistent ? { ConsistentRead: true } : {}),
     ...(read.paths ? {} : PROJECTION_WITHOUT_PATHS) });
   const results = await Promise.all(monitors.map(m =>
     (read.long ? longWindowSlot(() => query(m)) : query(m))));

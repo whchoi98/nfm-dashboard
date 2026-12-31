@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
 import { CloudWatchClient, ListMetricsCommand, GetMetricDataCommand } from '@aws-sdk/client-cloudwatch';
-import { getHealthIndicators, getNfmMetrics, hourlyToFiveMinuteMean, isNfmMetricsCached, resetNfmMetricsCache,
+import { getHealthIndicators, getNfmMetrics, hourlyToFiveMinuteMean, isNfmMetricsCached, listMonitorNames, resetNfmMetricsCache,
   type NfmSeries } from './cw-metrics';
 
 const cwMock = mockClient(CloudWatchClient);
@@ -190,6 +190,15 @@ describe('getNfmMetrics sharing', () => {
     const first = await getNfmMetrics();
     first['DataTransferred:nfm-vpc-all'].values.push(1);
     expect((await getNfmMetrics())['DataTransferred:nfm-vpc-all'].values).toEqual([1024]);
+  });
+});
+
+describe('listMonitorNames', () => {
+  it('gives the names in one order, whatever the order of the answer: the kept flows belong to this list', async () => {
+    const metric = (name: string) => ({ Namespace: 'AWS/NetworkFlowMonitor', MetricName: 'DataTransferred',
+      Dimensions: [{ Name: 'MonitorId', Value: `arn:aws:networkflowmonitor:ap-northeast-2:111122223333:monitor/${name}` }] });
+    cwMock.on(ListMetricsCommand).resolves({ Metrics: [metric('nfm-b'), metric('nfm-a')] });
+    expect(await listMonitorNames()).toEqual(['nfm-a', 'nfm-b']);
   });
 });
 
