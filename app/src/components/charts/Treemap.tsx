@@ -3,6 +3,7 @@
 import { ResponsiveContainer, Tooltip, Treemap as RechartsTreemap } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { SERIES_COLORS, TOKENS } from '@/lib/chart-tokens';
+import { fitText, textWidth } from '@/lib/fit-text';
 import ChartTooltip from './ChartTooltip';
 
 export interface TreemapDatum {
@@ -28,8 +29,11 @@ function TreemapNode(props: {
 }) {
   const { depth = 0, x = 0, y = 0, width = 0, height = 0, index = 0, name, value, valueFormatter } = props;
   if (depth === 0 || width <= 0 || height <= 0) return <g />;
-  const showName = width > 56 && height > 28;
-  const showValue = width > 56 && height > 44;
+  const room = width - 16;
+  const label = height > 28 ? fitText(name ?? '', room) : '';
+  const amount = value == null ? '' : valueFormatter(value);
+  // A value without its name says nothing, and half a value is a wrong one.
+  const showValue = label !== '' && height > 44 && textWidth(amount, 12) <= room;
   return (
     <g>
       <rect
@@ -40,14 +44,15 @@ function TreemapNode(props: {
         rx={4}
         fill={SERIES_COLORS[index % SERIES_COLORS.length]}
       />
-      {showName ? (
+      <title>{`${name ?? ''}: ${amount}`}</title>
+      {label ? (
         <text x={x + 8} y={y + 18} fill={TOKENS.ink} fontSize={12} fontWeight={600}>
-          {name}
+          {label}
         </text>
       ) : null}
-      {showValue && value != null ? (
+      {showValue ? (
         <text x={x + 8} y={y + 34} fill={TOKENS.ink} fontSize={12} opacity={0.8}>
-          {valueFormatter(value)}
+          {amount}
         </text>
       ) : null}
     </g>

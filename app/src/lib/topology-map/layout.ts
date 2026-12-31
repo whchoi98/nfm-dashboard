@@ -1,5 +1,6 @@
 // The fixed places of the map: the same cards always give the same coordinates, on the server and
 // in the browser, so nothing is measured in the DOM. reactflow only draws what is computed here.
+import { ELLIPSIS, prefix, textWidth } from '../fit-text';
 import type { MapCard } from './build';
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -27,21 +28,8 @@ const ONE_COLUMN_MAX = 4;
 /** With more cards than this in namespaces the middle area has three columns. */
 const TWO_COLUMNS_MAX = 12;
 const TEXT_W = CARD_W - 16;
-const ELLIPSIS = '…';
-
-// Estimated at 13px, so that server and browser agree.
-const charWidth = (c: string) => (c.charCodeAt(0) < 128 ? 7.4 : 12);
-export const textWidth = (text: string) => Array.from(text).reduce((sum, c) => sum + charWidth(c), 0);
 
 const fits = (text: string) => textWidth(text) <= TEXT_W;
-
-/** The longest start of `text` that is at most `width` wide. */
-function prefix(chars: string[], width: number): string {
-  let used = 0;
-  let n = 0;
-  while (n < chars.length && used + charWidth(chars[n]) <= width) used += charWidth(chars[n++]);
-  return chars.slice(0, n).join('');
-}
 
 /** A card name on one or two lines: split at a hyphen, shortened in the middle when still too long. */
 export function nameLines(name: string): string[] {

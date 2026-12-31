@@ -1,18 +1,7 @@
 'use client';
 
-import {
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { TOKENS } from '@/lib/chart-tokens';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { AXIS_TEXT, TOKENS } from '@/lib/chart-tokens';
-import ChartTooltip from './ChartTooltip';
 
 export interface ParetoRow {
   label: string;
@@ -20,100 +9,51 @@ export interface ParetoRow {
   cumulativePct: number; // 0-100, precomputed by the caller
 }
 
+const MOST = 80;
+
 /**
- * Pareto chart: value bars (left axis) + cumulative-% line on a fixed 0-100
- * right axis. The right axis is the derived share of the same measure, not a
- * second measure, so the twin axes stay legitimate.
+ * Pareto as a list: the names are pairs of long names, which no axis has room for. Each row has its
+ * bar, its value and the share of the total up to it, and a sentence says how many rows make 80%.
  */
 export default function Pareto({
   rows,
   valueFormatter = (n: number) => String(n),
-  height = 260,
 }: {
   rows: ParetoRow[];
   valueFormatter?: (n: number) => string;
-  height?: number;
 }) {
   const { t } = useLanguage();
 
   if (rows.length === 0) {
     return (
-      <div
-        data-testid="chart-pareto"
-        className="flex items-center justify-center text-sm text-muted"
-        style={{ height }}
-      >
+      <div data-testid="chart-pareto" className="flex h-60 items-center justify-center text-sm text-muted">
         {t('chart.empty')}
       </div>
     );
   }
 
+  const max = Math.max(...rows.map((r) => r.value));
+  const most = rows.findIndex((r) => r.cumulativePct >= MOST) + 1;
   return (
-    <div data-testid="chart-pareto" className="text-ink dark:text-white">
-      <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="25%">
-          <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.08} />
-          <XAxis
-            dataKey="label"
-            tick={AXIS_TEXT}
-            axisLine={false}
-            tickLine={false}
-            interval={0}
-          />
-          <YAxis
-            yAxisId="value"
-            tickFormatter={valueFormatter}
-            tick={AXIS_TEXT}
-            axisLine={false}
-            tickLine={false}
-            width={64}
-          />
-          <YAxis
-            yAxisId="pct"
-            orientation="right"
-            domain={[0, 100]}
-            tickFormatter={(v: number) => `${v}%`}
-            tick={AXIS_TEXT}
-            axisLine={false}
-            tickLine={false}
-            width={44}
-          />
-          <Tooltip
-            cursor={{ fill: 'currentColor', opacity: 0.06 }}
-            content={({ active, payload, label }) =>
-              active && payload?.length ? (
-                <ChartTooltip
-                  title={String(label)}
-                  rows={payload.map((p) => ({
-                    name: String(p.name),
-                    value:
-                      p.dataKey === 'cumulativePct'
-                        ? `${Number(p.value).toFixed(1)}%`
-                        : valueFormatter(Number(p.value)),
-                    color: String(p.color ?? p.fill),
-                  }))}
-                />
-              ) : null
-            }
-          />
-          <Bar
-            yAxisId="value"
-            dataKey="value"
-            fill={TOKENS.chartViolet}
-            radius={[4, 4, 0, 0]}
-            isAnimationActive={false}
-          />
-          <Line
-            yAxisId="pct"
-            type="monotone"
-            dataKey="cumulativePct"
-            stroke={TOKENS.chartRose}
-            strokeWidth={2}
-            dot={{ r: 3, strokeWidth: 0, fill: TOKENS.chartRose }}
-            isAnimationActive={false}
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
+    <div data-testid="chart-pareto">
+      {most > 0 ? (
+        <p data-testid="pareto-share" className="mb-2 break-keep text-xs text-secondary">{t('chart.pareto80', { n: most })}</p>
+      ) : null}
+      <ol className="flex flex-col gap-1">
+        {rows.map((r, i) => (
+          <li key={`${r.label}-${i}`} className="grid grid-cols-[minmax(0,1fr)_auto_3.5rem] items-center gap-x-3 text-[13px] sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.5rem_3.5rem]">
+            <span className="truncate py-0.5" title={r.label}>{r.label}</span>
+            <span aria-hidden className="hidden h-2.5 sm:block">
+              <span
+                className="block h-full rounded-r"
+                style={{ width: `${max > 0 ? Math.max(0.5, (r.value / max) * 100) : 0}%`, backgroundColor: TOKENS.chartViolet }}
+              />
+            </span>
+            <span className="text-right font-semibold tabular-nums">{valueFormatter(r.value)}</span>
+            <span className="text-right tabular-nums text-secondary">{r.cumulativePct.toFixed(1)}%</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

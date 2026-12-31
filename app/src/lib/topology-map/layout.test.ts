@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_H, CARD_W, layoutMap, nameLines, textWidth, type Rect } from './layout';
+import { textWidth } from '../fit-text';
+import { CARD_H, CARD_W, layoutMap, nameLines, type Rect } from './layout';
 import type { MapCard } from './build';
 
 type In = Pick<MapCard, 'id' | 'box' | 'name'>;

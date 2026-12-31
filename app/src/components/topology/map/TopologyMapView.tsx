@@ -9,7 +9,8 @@ import { MAP_COLORS } from '@/lib/chart-tokens';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useTheme } from '@/lib/theme/ThemeContext';
 import type { TopologyMap } from '@/lib/topology-map/build';
-import { nameLines, textWidth, TITLE_H, type layoutMap, type Rect } from '@/lib/topology-map/layout';
+import { textWidth } from '@/lib/fit-text';
+import { nameLines, TITLE_H, type layoutMap, type Rect } from '@/lib/topology-map/layout';
 import { linkWidth, type JudgedLink, type MapMetric, type MapStatus } from '@/lib/topology-map/view';
 import { boxName, cardName, linkSummary, memberText, metricName, metricText, problemText } from './labels';
 import { freeSpot, linkPath } from './link-path';
@@ -42,8 +43,7 @@ const LAYER = { box: 0, link: 1, card: 2 };
 const RANK: Record<MapStatus, number> = { ok: 0, warn: 1, danger: 2 };
 const STILL = { draggable: false, selectable: false, focusable: false, connectable: false };
 
-/** Text of 12px; textWidth estimates 13px. */
-const smallText = (text: string) => textWidth(text) * (12 / 13);
+const smallText = (text: string) => textWidth(text, 12);
 const LABEL_H = 18;
 /** The dot at the end of a line (MapLinkEdge). */
 const DOT = 8;

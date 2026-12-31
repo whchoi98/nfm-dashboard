@@ -366,6 +366,7 @@
   "insights.deps.namespaces": "Traffic by namespace",
   "insights.deps.categories": "Traffic by category",
   "insights.deps.pareto": "Top talkers and cumulative share",
+  "chart.pareto80": "The top {n} make up more than 80% of the total",
   "insights.deps.pathTree": "Network path composition",
   "insights.deps.pathRoot": "All flows",
   "insights.dependencies.concentration": "Traffic concentration",

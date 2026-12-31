@@ -1,9 +1,10 @@
 'use client';
 
 import { useMemo } from 'react';
-import { ResponsiveContainer, Sankey as RechartsSankey, Tooltip } from 'recharts';
+import { ResponsiveContainer, Sankey as RechartsSankey, Tooltip, useChartWidth } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { SERIES_COLORS, TOKENS } from '@/lib/chart-tokens';
+import { fitText } from '@/lib/fit-text';
 import ChartTooltip from './ChartTooltip';
 
 export interface SankeyInputNode {
@@ -41,6 +42,8 @@ function sanitize(data: SankeyInput | null | undefined): {
   nodes: SankeyInputNode[];
   links: SankeyInputLink[];
   maxDepth: number;
+  /** Nodes in the fullest column. */
+  fullest: number;
 } {
   const nodes = data?.nodes ?? [];
   const raw = data?.links ?? [];
@@ -82,8 +85,29 @@ function sanitize(data: SankeyInput | null | undefined): {
   };
   let maxDepth = 0;
   for (let n = 0; n < nodes.length; n++) maxDepth = Math.max(maxDepth, longestFrom(n));
-  return { nodes: [...nodes], links, maxDepth };
+  // The column of a node, as recharts places it: the longest way to it, and the last one for a node without links onward.
+  const depth = nodes.map(() => 0);
+  const deepen = (n: number): void => {
+    for (const m of adj[n]) if (depth[m] < depth[n] + 1) { depth[m] = depth[n] + 1; deepen(m); }
+  };
+  const targets = new Set(links.map((l) => l.target));
+  for (let n = 0; n < nodes.length; n++) if (!targets.has(n)) deepen(n);
+  const columns = new Map<number, number>();
+  for (let n = 0; n < nodes.length; n++) {
+    const column = adj[n].length === 0 ? maxDepth : depth[n];
+    columns.set(column, (columns.get(column) ?? 0) + 1);
+  }
+  return { nodes: [...nodes], links, maxDepth, fullest: Math.max(0, ...columns.values()) };
 }
+
+const NODE_WIDTH = 12;
+const MARGIN = 8;
+/** Between two nodes at least: a line of 12px text. */
+const NAME_ROW = 15;
+/** Height that the values of the fullest column share. */
+const VALUES_HEIGHT = 100;
+/** Between a node and its name, and between two names on the same line. */
+const NAME_GAP = 6;
 
 function NodeShape({
   x = 0,
@@ -95,8 +119,13 @@ function NodeShape({
   maxDepth,
   valueFormatter,
 }: NodeShapeProps & { maxDepth: number; valueFormatter: (n: number) => string }) {
+  const chartWidth = useChartWidth() ?? 0;
   if (!Number.isFinite(x) || !Number.isFinite(y) || width <= 0 || height <= 0) return <g />;
-  const atEnd = maxDepth > 0 && (payload?.depth ?? 0) >= maxDepth;
+  const depth = payload?.depth ?? 0;
+  const atEnd = maxDepth > 0 && depth >= maxDepth;
+  const columnGap = (chartWidth - 2 * MARGIN - NODE_WIDTH) / Math.max(1, maxDepth) - NODE_WIDTH;
+  // The names of the last two columns share the space between them.
+  const room = (depth >= maxDepth - 1 ? columnGap / 2 : columnGap) - NAME_GAP * 1.5;
   // Draw-only clamp: tiny flows otherwise get sub-pixel rects that disappear.
   const drawH = Math.max(height, 2);
   return (
@@ -105,7 +134,7 @@ function NodeShape({
         <title>{`${payload?.name ?? ''}: ${valueFormatter(Number(payload?.value ?? 0))}`}</title>
       </rect>
       <text
-        x={atEnd ? x - 6 : x + width + 6}
+        x={atEnd ? x - NAME_GAP : x + width + NAME_GAP}
         y={y + height / 2}
         dy={4}
         textAnchor={atEnd ? 'end' : 'start'}
@@ -113,7 +142,7 @@ function NodeShape({
         fill="var(--ui-text-secondary)"
         pointerEvents="none"
       >
-        {payload?.name ?? ''}
+        {fitText(payload?.name ?? '', room)}
       </text>
     </g>
   );
@@ -130,18 +159,12 @@ export default function Sankey({
   height?: number;
 }) {
   const { t } = useLanguage();
-  const { nodes, links, maxDepth } = useMemo(() => sanitize(data), [data]);
+  const { nodes, links, maxDepth, fullest } = useMemo(() => sanitize(data), [data]);
 
-  // recharts keeps nodePadding FIXED: on dense graphs (~20+ nodes per column at
-  // 320px) 24px padding alone exceeds the height budget and node heights go
-  // <= 0, so NodeShape drops every rect. Shrink padding as node count grows —
-  // padding gets at most half the usable height in the worst-case (densest
-  // ~half-the-nodes) column, clamped to [4, 24].
-  const nodePadding = useMemo(() => {
-    const perColumn = Math.max(2, Math.ceil(nodes.length / 2));
-    const usable = Math.max(0, height - 16); // top+bottom margins
-    return Math.max(4, Math.min(24, Math.floor((usable * 0.5) / (perColumn - 1))));
-  }, [nodes.length, height]);
+  // Every node has its name beside it, so a full column makes the chart higher instead of its rows narrower.
+  const gaps = Math.max(1, fullest - 1);
+  const chartHeight = Math.max(height, gaps * NAME_ROW + VALUES_HEIGHT + 2 * MARGIN);
+  const nodePadding = Math.max(NAME_ROW, Math.min(24, Math.floor((chartHeight - 2 * MARGIN) / 2 / gaps)));
 
   if (nodes.length === 0 || links.length === 0) {
     return (
@@ -157,12 +180,12 @@ export default function Sankey({
 
   return (
     <div data-testid="chart-sankey" className="text-ink dark:text-white">
-      <ResponsiveContainer width="100%" height={height}>
+      <ResponsiveContainer width="100%" height={chartHeight}>
         <RechartsSankey
           data={{ nodes, links }}
           nodePadding={nodePadding}
-          nodeWidth={12}
-          margin={{ top: 8, right: 90, bottom: 8, left: 8 }}
+          nodeWidth={NODE_WIDTH}
+          margin={{ top: MARGIN, right: MARGIN, bottom: MARGIN, left: MARGIN }}
           link={{ stroke: TOKENS.chartBlue, strokeOpacity: 0.45, fill: 'none' }}
           node={(props: NodeShapeProps) => (
             <NodeShape {...props} maxDepth={maxDepth} valueFormatter={valueFormatter} />

@@ -125,12 +125,6 @@ export default function DependenciesTab({ filters }: TabProps) {
         </LensState>
       </Widget>
 
-      <Widget title={t('insights.deps.pareto')} testId="widget-deps-pareto">
-        <LensState loading={firstLoad} error={error}>
-          <Pareto rows={pareto} valueFormatter={formatBytes} height={240} />
-        </LensState>
-      </Widget>
-
       {/* Concentration scalars over the same pair grouping as the pareto —
           dual-encoded: numeric value + scale/percent spelled out in text. */}
       <Widget
@@ -159,6 +153,16 @@ export default function DependenciesTab({ filters }: TabProps) {
               testId="stat-dependencies-top-share"
             />
           </div>
+        </LensState>
+      </Widget>
+
+      <Widget
+        title={t('insights.deps.pareto')}
+        testId="widget-deps-pareto"
+        className="md:col-span-2 xl:col-span-3"
+      >
+        <LensState loading={firstLoad} error={error}>
+          <Pareto rows={pareto} valueFormatter={formatBytes} />
         </LensState>
       </Widget>
 
