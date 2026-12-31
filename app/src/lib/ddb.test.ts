@@ -620,6 +620,50 @@ describe('queryEdgeSeries', () => {
   });
 });
 
+describe('the end of a window', () => {
+  const prevMonitors = process.env.MONITORS;
+  beforeEach(() => { process.env.MONITORS = 'nfm-eks-demo=eks-demo'; vi.useFakeTimers(); });
+  afterEach(() => {
+    if (prevMonitors === undefined) delete process.env.MONITORS;
+    else process.env.MONITORS = prevMonitors;
+  });
+  const at = (now: string, cycleTs: string) => {
+    ddbMock.reset();
+    vi.setSystemTime(new Date(now));
+    ddbMock.on(GetCommand).resolves({ Item: { cycleTs, stats: {} } });
+    ddbMock.on(QueryCommand).callsFake((input) => {
+      const bucket = String(input.ExpressionAttributeValues[':pk']).split('#')[1];
+      return { Items: [{ edgeHash: bucket, bucket, monitor: 'nfm-eks-demo', metric: 'DATA_TRANSFERRED', value: 1, a: {}, b: {} }] };
+    });
+  };
+  const newest = (flows: { bucket: string }[]) => flows.map((f) => f.bucket).sort().at(-1);
+
+  it('is the last finished collection while the new bucket is still being collected', async () => {
+    at('2026-07-10T09:05:40.000Z', '2026-07-10T09:01:19.000Z');
+    const { current, prior } = await getFlowsWindowPair(3);
+    expect(newest(current)).toBe('2026-07-10T09:00:00Z');
+    expect(newest(prior)).toBe('2026-07-10T08:45:00Z');
+    expect(newest(await getFlowsWindow(3))).toBe('2026-07-10T09:00:00Z');
+    expect(await getFlowsWindow(3)).toHaveLength(3);
+  });
+
+  it('moves on when that collection has finished', async () => {
+    at('2026-07-10T09:06:50.000Z', '2026-07-10T09:06:19.000Z');
+    expect(newest((await getFlowsWindowPair(3)).current)).toBe('2026-07-10T09:05:00Z');
+    expect(newest(await getFlowsWindow(3))).toBe('2026-07-10T09:05:00Z');
+  });
+
+  it('is the clock when the collector is late by more than 15 minutes, so that the gap is seen', async () => {
+    at('2026-07-10T11:20:30.000Z', '2026-07-10T11:01:19.000Z');
+    expect(newest((await getFlowsWindowPair(3)).current)).toBe('2026-07-10T11:20:00Z');
+  });
+
+  it('is the clock when no collection is recorded', async () => {
+    at('2026-07-10T13:05:40.000Z', 'never');
+    expect(newest(await getFlowsWindow(3))).toBe('2026-07-10T13:05:00Z');
+  });
+});
+
 describe('windowPlan / windowPairPlan', () => {
   it('n <= 36 stays raw and matches recentBuckets exactly', () => {
     vi.useFakeTimers();

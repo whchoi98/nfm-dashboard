@@ -1,4 +1,4 @@
-import { cachedLens, getFlowsWindow, lensCacheKey, windowPlan } from '@/lib/ddb';
+import { cachedLens, getFlowsWindow, lensCacheKey, windowEnd, windowPlan } from '@/lib/ddb';
 import { applyFlowFilters, parseLensParams } from '@/lib/analytics/filters';
 import {
   networkAnalyticsLens, NET_METRICS, SCOPES, type NetMetric, type Scope,
@@ -22,7 +22,7 @@ export async function GET(req: Request) {
     const destScope = parseScope(url.searchParams.get('dst'));
     const metric = parseMetric(url.searchParams.get('metric'));
     const data = await cachedLens(lensCacheKey('network', req.url), async () => {
-      const plan = windowPlan(buckets);
+      const plan = windowPlan(buckets, await windowEnd());
       // Both monitors of a flow list it in their own row; asked for together, the two reads share one load.
       const byMonitor = sourceScope === 'monitor' || destScope === 'monitor';
       const [flows, reports] = (await Promise.all([

@@ -287,6 +287,21 @@ function latestCycleId(): Promise<string> {
   return cycleMemo.p;
 }
 
+/** A collector further behind than this (15 minutes) is late: the window follows the clock again and shows the gap. */
+const MAX_LAG_BUCKETS = 3;
+
+/**
+ * The time a window ends at. From a 5-min boundary until its collection has finished (about 2 minutes)
+ * the newest bucket is empty or half written. With it, every service seemed to fall by 8 % against
+ * the hour before, and by 33 % over 15 minutes. So a window ends with the last finished collection.
+ */
+export async function windowEnd(): Promise<number> {
+  const now = Date.now();
+  const collected = Date.parse(await latestCycleId()); // NaN when no cycle is known
+  const lag = Math.floor(now / 300_000) - Math.floor(collected / 300_000);
+  return lag > 0 && lag <= MAX_LAG_BUCKETS ? collected : now;
+}
+
 async function flowsVersion(): Promise<string> {
   return `${await latestCycleId()}|${Math.floor(Date.now() / 300_000)}`;
 }
@@ -378,7 +393,7 @@ export function lensCacheKey(route: string, url: string): string {
 export async function getFlowsWindow(n = 12, options?: FlowsWindowOptions): Promise<FlowEdge[]> {
   const read = partRead(n, options);
   const rows = await cachedFetch(`w:${n}${cacheSuffix(read)}`, async (): Promise<PartRows> => {
-    const parts = await fetchParts(windowPlan(n).parts, read);
+    const parts = await fetchParts(windowPlan(n, await windowEnd()).parts, read);
     return { reports: parts.flatMap((p) => p.reports), once: parts.flatMap((p) => p.once) };
   });
   return options?.everyMonitor ? rows.reports : rows.once;
@@ -411,7 +426,7 @@ export async function getFlowsWindowPair(
 ): Promise<{ current: FlowEdge[]; prior: FlowEdge[] }> {
   const read = partRead(n, options);
   return cachedFetch(`p:${n}${cacheSuffix(read)}`, async () => {
-    const plan = windowPairPlan(n);
+    const plan = windowPairPlan(n, await windowEnd());
     const perPart = await fetchParts([...plan.current, ...plan.prior], read);
     return { current: perPart.slice(0, plan.current.length).flatMap((p) => p.once),
       prior: perPart.slice(plan.current.length).flatMap((p) => p.once) };

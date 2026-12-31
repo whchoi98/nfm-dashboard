@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - An answer of the assistant that broke off because of an error or a stop looked complete. A line below it now says that it was cut off.
+- For about 2 of every 5 minutes, sums and comparisons of up to 3 hours included a 5-minute part that was not collected yet. Every service then seemed to fall by about 8% against the hour before, and by 33% over 15 minutes. They now end with the last finished collection.
 - The paths page said "loading" forever when the topology could not be read.
 - The value column of the workload table was cut off beside the ranking.
 
@@ -355,6 +356,7 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 
 ### Fixed
 - 오류나 중지로 끊긴 AI 어시스턴트 답변이 완성된 답변처럼 보이던 문제를 고쳤습니다. 끊겼다는 안내를 답변 아래에 표시합니다.
+- 5분마다 약 2분 동안, 3시간 이하의 합계와 비교에 아직 수집되지 않은 5분 구간이 포함되던 문제를 고쳤습니다. 그동안 모든 서비스가 직전 1시간보다 약 8%, 15분 비교에서는 33% 줄어든 것처럼 보였습니다. 이제 마지막으로 끝난 수집까지의 값으로 계산합니다.
 - 토폴로지를 읽지 못하면 경로 화면에 "불러오는 중"이 계속 표시되던 문제를 고쳤습니다.
 - 워크로드 표의 값 열이 순위 옆에서 잘리던 문제를 고쳤습니다.
 
