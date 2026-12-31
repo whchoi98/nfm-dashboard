@@ -12,8 +12,8 @@ const mapOf = (links: MapLink[]): TopologyMap => ({ windowSeconds: 3600, cards: 
 
 /** 30 healthy links, the larger the index the more bytes, and two small problems beyond the top 20. */
 const big = Array.from({ length: 30 }, (_, i) => link(`s${i}`, 'db', m(1e9 + i * 1e6)));
-const bad = link('cart', 'redis', m(20e6, 1));
-const worse = link('cart', 'web', m(20e6, 0, 1));
+const bad = link('cart', 'redis', m(20e6, 5));
+const worse = link('cart', 'web', m(20e6, 0, 5));
 const all = mapOf([...big, bad, worse]);
 const draw = (over: Partial<Parameters<typeof linksToDraw>[1]> = {}, map = all) =>
   linksToDraw(map, { filter: 'main', metric: 'bytes', thresholds, selected: null, ...over });
@@ -34,13 +34,22 @@ describe('judge', () => {
 
   it('leaves a problem out under the minimum traffic', () => {
     expect(judge(m(9e6, 900), thresholds)).toMatchObject({ status: 'ok', excluded: true });
-    expect(judge(m(10e6, 1), thresholds)).toMatchObject({ status: 'danger', excluded: false });
+    expect(judge(m(10e6, 5), thresholds)).toMatchObject({ status: 'danger', excluded: false });
     // A quiet link without events was not left out of anything.
     expect(judge(m(9e6), thresholds).excluded).toBe(false);
   });
 
+  it('leaves a problem out under 5 events of one kind', () => {
+    expect(judge(m(20e6, 4), thresholds)).toMatchObject({ status: 'ok', perGb: 200, excluded: true });
+    expect(judge(m(20e6, 4, 4), thresholds)).toMatchObject({ status: 'ok', excluded: true });
+    expect(judge(m(20e6, 5), thresholds)).toMatchObject({ status: 'danger', excluded: false });
+    // Few events at a harmless rate were not left out of anything.
+    expect(judge(m(1e9, 4), thresholds).excluded).toBe(false);
+  });
+
   it('counts events when no bytes were recorded, and never divides by zero', () => {
-    expect(judge(m(0, 2, 3), thresholds)).toEqual({ status: 'warn', worst: 'timeouts', perGb: null, excluded: false });
+    expect(judge(m(0, 2, 3), thresholds)).toMatchObject({ status: 'ok', excluded: true });
+    expect(judge(m(0, 2, 5), thresholds)).toEqual({ status: 'warn', worst: 'timeouts', perGb: null, excluded: false });
     expect(judge(m(0, 4), thresholds)).toEqual({ status: 'ok', worst: 'retransmissions', perGb: null, excluded: true });
     expect(judge(m(0), thresholds)).toEqual({ status: 'ok', worst: null, perGb: null, excluded: false });
   });

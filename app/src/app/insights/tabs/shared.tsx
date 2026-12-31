@@ -3,6 +3,7 @@
 // tabs reuse this): the common tab props and a per-widget lens state wrapper.
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { AnalyticsFilters } from '@/lib/analytics/filters';
+import { breachSeverity, type Counts } from '@/lib/analytics/reliability';
 
 /** Every hub tab receives the global filters and derives its lens query from them. */
 export interface TabProps {
@@ -54,4 +55,10 @@ export function LensState({
     );
   }
   return <>{children}</>;
+}
+
+/** The mark of a row in a list: the same rule as the operations home. */
+export function breachStatus(row: Counts): 'ok' | 'warn' | 'danger' {
+  const severity = breachSeverity(row);
+  return severity === null ? 'ok' : severity === 'critical' ? 'danger' : 'warn';
 }

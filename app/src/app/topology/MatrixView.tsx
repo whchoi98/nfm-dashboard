@@ -11,7 +11,7 @@ import { usePolling } from '@/lib/use-polling';
 import type { DestCategory, FlowEdge, MetricName, TopoEdge, TopologySnapshot } from '@/lib/types';
 import { filterTopology, resolveEdge, type TierLevel } from '@/lib/topology';
 import type { HealthLevel } from '@/lib/analytics/edge-health';
-import { RETRANS_RATE_DANGER, RETRANS_RATE_WARN } from '@/lib/analytics/aggregate';
+import { MIN_EVENTS, RETRANS_RATE_DANGER, RETRANS_RATE_WARN } from '@/lib/analytics/aggregate';
 import { CATEGORY_ORDER, STATUS } from '@/lib/chart-tokens';
 import { formatMetricValue } from '@/lib/format';
 import AdjacencyMatrix from '@/components/topology/AdjacencyMatrix';
@@ -277,7 +277,7 @@ export default function MatrixView() {
                 <div
                   data-testid="matrix-health-legend"
                   className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted"
-                  title={t('topology.healthLegendTitle', { warn: RETRANS_RATE_WARN, danger: RETRANS_RATE_DANGER })}
+                  title={t('topology.healthLegendTitle', { warn: RETRANS_RATE_WARN, danger: RETRANS_RATE_DANGER, n: MIN_EVENTS })}
                 >
                   <span className="font-medium">{t('graph.legendHealth')}</span>
                   {HEALTH_STATUSES.map((s) => (

@@ -17,6 +17,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-31
+
+### Added
+- The assistant shows the figures first. A suggested question or an "Ask AI" button puts a table above the answer, usually within a second, with the values of the page it belongs to and a link there. The answer then explains the figures in up to five sentences. On 20 questions it was complete after 4.9 seconds in the median, before after 33.6 seconds on average (ADR-016).
+- "Analyze in detail" below such an answer asks the same question again with all tools.
+- The figures are part of a saved chat, in Markdown and in HTML.
+- The system map shows which way a question took: how its kind was found and whether figures were computed.
+- Support for a Strands Decider that finds the kind of a typed question. It is not connected: without `DECIDER_URL` a typed question is answered with all tools as before.
+
+### Changed
+- The assistant follows the rule of the pages for few events: fewer than 5 retransmissions or timeouts are not a problem, and with little traffic it judges their number and not the rate.
+
+## [0.15.0] - 2026-12-31
+
+### Added
+- A report for the weekly meeting and the monthly summary. It covers a closed week, month or up to 31 chosen days in Korean time, for everything or one namespace, and compares with the period before it. It starts with a summary in sentences and up to 15 action items: thresholds exceeded, timeouts that last, volumes that tripled or halved, and the largest cost increases, each with its first and last time and a link to the page to check. Traffic, reliability and cost follow with daily charts and tables, and an appendix says how much of the data was collected and what the monitors see (ADR-017).
+- The address of a report holds its period and namespace, so a link opens the same document again. It can be saved as an A4 PDF with page numbers, as Markdown, and each table as CSV.
+- `GET /api/reports/period` for that report.
+- The history page takes its dates and namespace from a link. The query still starts with the button.
+- An e2e spec for the report.
+
+### Changed
+- Fewer than 5 retransmissions or timeouts are no longer marked as a warning or critical, on every page, and do not lower the reliability score of a monitor. Over 10 to 100 MB one retransmission was enough before. The tables still show the measured rate.
+- The alerts page and the reliability tab use the severities of the operations home: critical beyond twice a threshold. Before, the alerts page called every breach a warning and the tab called every breach critical.
+- On the movers tab, errors that rose and traffic that stopped are a warning and no longer critical, and errors that stopped have no mark.
+
+### Removed
+- The report of the last 60 minutes and its address `/api/reports`. The operations home and the alerts show the last hour.
+
 ## [0.14.0] - 2026-12-31
 
 ### Added
@@ -295,7 +324,9 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.15.0...v0.16.0
+[0.15.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.2...v0.13.0
@@ -329,6 +360,35 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다 — 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.16.0] - 2026-12-31
+
+### Added
+- AI 어시스턴트가 수치를 먼저 보여 줍니다. 추천 질문이나 "AI에 질문"로 물으면 대개 1초 안에 답변 위에 표가 나옵니다. 값은 해당 화면과 같고 그 화면으로 가는 링크가 있습니다. 이어서 그 수치를 다섯 문장 이내로 설명합니다. 질문 20개로 측정한 답변 완료 시간은 중앙값 4.9초이며 전에는 평균 33.6초였습니다(ADR-016).
+- 이런 답변 아래의 "자세히 분석"은 같은 질문을 모든 도구로 다시 답합니다.
+- 저장한 대화의 Markdown과 HTML에 수치 표가 들어갑니다.
+- 시스템 구조 화면에 질문이 처리된 경로가 나옵니다. 분석 종류를 어떻게 정했는지와 수치를 계산했는지를 표시합니다.
+- 직접 입력한 질문의 분석 종류를 정하는 Strands Decider를 지원합니다. 아직 연결하지 않았고 `DECIDER_URL`이 없으면 직접 입력한 질문은 전과 같이 모든 도구로 답합니다.
+
+### Changed
+- AI 어시스턴트도 화면과 같은 기준으로 판단합니다. 재전송이나 타임아웃이 5건보다 적으면 문제로 보지 않고 전송량이 적으면 비율 대신 건수로 판단합니다.
+
+## [0.15.0] - 2026-12-31
+
+### Added
+- 주간 회의와 월간 보고에 쓰는 리포트를 만들었습니다. 끝난 한 주, 한 달 또는 최대 31일의 기간(한국 시간)을 전체나 네임스페이스 하나의 범위로 집계하고 바로 앞 기간과 비교합니다. 문장으로 쓴 요약과 조치 항목(최대 15개)이 먼저 나옵니다. 조치 항목은 기준을 넘은 통신, 타임아웃이 계속된 통신, 전송량이 3배로 늘거나 절반으로 준 통신, 비용이 가장 많이 늘어난 통신이며 시작과 마지막 시각, 확인할 화면 링크가 있습니다. 이어서 전송량, 신뢰성, 비용을 일별 차트와 표로 보여 주고 부록에 데이터가 얼마나 모였는지와 모니터가 보는 범위를 적습니다(ADR-017).
+- 리포트 주소에 기간과 네임스페이스가 있어 링크를 열면 같은 문서가 다시 나옵니다. 쪽 번호가 있는 A4 PDF와 Markdown으로, 표는 각각 CSV로 저장합니다.
+- 이 리포트를 반환하는 `GET /api/reports/period`를 추가했습니다.
+- 히스토리 화면이 링크의 날짜와 네임스페이스를 읽습니다. 조회는 지금처럼 버튼으로 시작합니다.
+- 리포트의 e2e 테스트를 추가했습니다.
+
+### Changed
+- 재전송이나 타임아웃이 5건보다 적으면 어느 화면에서도 주의나 위험으로 표시하지 않고 모니터의 신뢰성 점수도 낮추지 않습니다. 전에는 전송량이 10 MB에서 100 MB 사이일 때 재전송 1건으로도 위험이 되었습니다. 표에는 측정한 비율을 그대로 보여 줍니다.
+- 알림 화면과 신뢰성 탭의 심각도를 운영 홈과 맞췄습니다. 기준의 두 배를 넘으면 위험입니다. 전에는 알림 화면이 모든 초과를 주의로, 신뢰성 탭이 모든 초과를 위험으로 표시했습니다.
+- 변화 탭에서 오류가 늘어난 서비스와 통신이 끊긴 서비스를 위험이 아니라 주의로 표시합니다. 오류가 없어진 서비스에는 표시를 붙이지 않습니다.
+
+### Removed
+- 최근 60분 리포트와 그 주소 `/api/reports`를 삭제했습니다. 최근 1시간은 운영 홈과 알림에서 봅니다.
 
 ## [0.14.0] - 2026-12-31
 
@@ -608,7 +668,9 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.15.0...v0.16.0
+[0.15.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.12.2...v0.13.0

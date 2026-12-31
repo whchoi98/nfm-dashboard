@@ -1,7 +1,7 @@
 // Reliability analytics lens (spec §6.2). Pure functions, no I/O.
 // Consumed by /api/analytics/reliability — the route exposes these shapes as JSON verbatim.
 import type { FlowEdge } from '../types';
-import { entityKey, ratePerGb, type EntityKind, type Series } from './aggregate';
+import { entityKey, judgedRate, MIN_JUDGED_BYTES, ratePerGb, severityOver, type EntityKind, type Series } from './aggregate';
 
 // Default breach thresholds in events per GB (spec §6.2) — revisit after observing real data.
 export const DEFAULT_RETRANS_RATE = 10;
@@ -61,20 +61,34 @@ export function ratePer(flows: FlowEdge[], kind: EntityKind = 'service'): Reliab
   return rows;
 }
 
+export type Counts = Pick<ReliabilityRow, 'bytes' | 'retransmissions' | 'timeouts'>;
+interface Rates { retransRate?: number; timeoutRate?: number }
+
 /**
- * Rows exceeding either threshold (strict >), sorted desc by severity =
+ * How bad a row is, null when it breaks no threshold (strict >). The same rule as the
+ * anomalies and the operations home; with little traffic it is a warning at most.
+ */
+export function breachSeverity(row: Counts, opts: Rates = {}): 'critical' | 'warn' | null {
+  const broken = [
+    [judgedRate(row.retransmissions, row.bytes), opts.retransRate ?? DEFAULT_RETRANS_RATE],
+    [judgedRate(row.timeouts, row.bytes), opts.timeoutRate ?? DEFAULT_TIMEOUT_RATE],
+  ].filter(([rate, threshold]) => rate > threshold);
+  if (broken.length === 0) return null;
+  const critical = broken.some(([rate, threshold]) => severityOver(rate, threshold) === 'critical');
+  return critical && row.bytes >= MIN_JUDGED_BYTES ? 'critical' : 'warn';
+}
+
+/**
+ * Rows with a breach, sorted desc by how far they are over it =
  * max(retransRate/retransThreshold, timeoutRate/timeoutThreshold). Input is not mutated.
  */
-export function thresholdBreaches(
-  rows: ReliabilityRow[],
-  opts: { retransRate?: number; timeoutRate?: number } = {},
-): ReliabilityRow[] {
+export function thresholdBreaches(rows: ReliabilityRow[], opts: Rates = {}): ReliabilityRow[] {
   const retransThreshold = opts.retransRate ?? DEFAULT_RETRANS_RATE;
   const timeoutThreshold = opts.timeoutRate ?? DEFAULT_TIMEOUT_RATE;
   const severity = (r: ReliabilityRow) =>
     Math.max(r.retransRate / Math.max(retransThreshold, 1e-9), r.timeoutRate / Math.max(timeoutThreshold, 1e-9));
   return rows
-    .filter((r) => r.retransRate > retransThreshold || r.timeoutRate > timeoutThreshold)
+    .filter((r) => breachSeverity(r, opts) !== null)
     .sort((x, y) => severity(y) - severity(x) || x.key.localeCompare(y.key));
 }
 

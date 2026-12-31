@@ -53,6 +53,18 @@ export const RETRANS_RATE_DANGER = 10;
 export const TIMEOUT_RATE_WARN = 5;
 export const TIMEOUT_RATE_DANGER = 10;
 
+/** Fewer events than this are never a warning or critical: over a few MB one event already breaks a rate. */
+export const MIN_EVENTS = 5;
+
+/** The traffic a rate needs to be called critical, or to be a problem on the operations home and the map. */
+export const MIN_JUDGED_BYTES = 10e6;
+
+/** Events per GB for a comparison with a threshold: 0 for fewer than MIN_EVENTS. Tables show ratePerGb. */
+export const judgedRate = (events: number, bytes: number) => (events < MIN_EVENTS ? 0 : ratePerGb(events, bytes));
+
+/** Severity of a value that broke its bar: critical beyond twice the bar. */
+export const severityOver = (value: number, bar: number): 'critical' | 'warn' => (value > 2 * bar ? 'critical' : 'warn');
+
 /** Sum of `value` over flows whose metric matches. */
 export function sumByMetric(flows: FlowEdge[], metric: MetricName): number {
   let sum = 0;

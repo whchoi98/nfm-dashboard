@@ -35,6 +35,7 @@ describe('the range of a question', () => {
     '어제 재전송이 많았던 경로', '지난주 비용', '지난달 비용', '최근 30일', '최근 2주', '이번 달 비용', '12월 28일의 전송량',
     '2026-12-28 상황', '오전 9시에 무슨 일이 있었나요?', '14:30에 끊긴 통신',
     'what happened yesterday?', 'last month', 'last 30 days', 'at 9 am',
+    '2026. 12. 21.부터 2026. 12. 27.까지 7일 중 7일', 'Dec 21, 2026', 'on December 21', '12/21/2026', '2026/12/21',
     '최근 1시간과 24시간을 비교해 주세요',
   ])('there are no figures for: %s', (question) => expect(read(question)).toBeNull());
 
@@ -42,7 +43,7 @@ describe('the range of a question', () => {
     expect(range('Pod 3개의 재전송 13.0/GB, 전송량 900 MB, p95')).toBe('3h');
     expect(range('10.0.1.15와 통신하는 대상')).toBe('3h');
     expect(range('checkout-7d9f8b6c5d-1h2kp의 상태')).toBe('3h');
-    for (const question of ['10.0.1.1 주소의 상태', '상위 5 분석', '비용이 10 달러를 넘나요?', '많이 사용한 주요 통신', '오래 통신한 시간',
+    for (const question of ['10.0.1.1 주소의 상태', '10.21.12.27과 통신하는 대상', '2026.12 버전', 'maybe 5 retransmissions', 'mark 10 nodes', '상위 5 분석', '비용이 10 달러를 넘나요?', '많이 사용한 주요 통신', '오래 통신한 시간',
       '재전송 3 시도', '상위 3 일반 통신']) expect(range(question), question).toBe('3h');
   });
 });

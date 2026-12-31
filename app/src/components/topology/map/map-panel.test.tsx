@@ -25,7 +25,7 @@ const vpc = card('out:vpc:vpc-0000000000001a2b', 'vpc-0000000000001a2b', { kind:
 const others = Array.from({ length: 23 }, (_, i) => card(`ns:demo/team/svc-${i}`, `svc-${i}`, { name: 'team' }));
 
 const critical = link(api, postgres, m(1e9, 13), { ports: [5432, 5433], topEdge: 'edge-9' });
-const warning = link(api, web, m(0.5e9, 0, 3));
+const warning = link(api, web, m(0.75e9, 0, 6));
 const toS3 = link(api, s3, m(3e9), { categories: ['AMAZON_S3', 'UNCLASSIFIED'] });
 const small = link(postgres, web, m(1e6, 4));
 const map: TopologyMap = {
@@ -84,9 +84,9 @@ describe('the connections to check', () => {
     expect(screen.getByRole('heading').textContent).toBe('확인할 연결 2');
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
       '!! 위험 api, postgres재전송 13.0/GB, 전송량 1 GB',
-      '! 주의 api, web타임아웃 6.0/GB, 전송량 500 MB',
+      '! 주의 api, web타임아웃 8.0/GB, 전송량 750 MB',
     ]);
-    expect(screen.getByText('전송량이 적어 제외한 연결 1개')).toBeTruthy();
+    expect(screen.getByText('재전송이나 타임아웃이 5건보다 적거나 전송량이 적어 제외한 연결 1개')).toBeTruthy();
   });
 
   it('selects the link of a clicked item and marks it', () => {
@@ -100,13 +100,13 @@ describe('the connections to check', () => {
   it('says when nothing is over the thresholds, and still what was left out', () => {
     list({ links: [toS3, small] });
     expect(screen.getByText('기준을 넘은 연결이 없습니다')).toBeTruthy();
-    expect(screen.getByText('전송량이 적어 제외한 연결 1개')).toBeTruthy();
+    expect(screen.getByText('재전송이나 타임아웃이 5건보다 적거나 전송량이 적어 제외한 연결 1개')).toBeTruthy();
   });
 
   it('never shows a rate for a link without recorded traffic', () => {
-    list({ links: [link(api, postgres, m(0, 2, 4))] });
+    list({ links: [link(api, postgres, m(0, 2, 6))] });
     expect(screen.getByRole('button').textContent)
-      .toBe('! 주의 api, postgres전송량 확인 안 됨, 재전송 2회, 타임아웃 4회');
+      .toBe('! 주의 api, postgres전송량 확인 안 됨, 재전송 2회, 타임아웃 6회');
     expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
   });
 
@@ -137,7 +137,7 @@ describe('the detail of a card', () => {
     const rows = within(peers).getAllByRole('button');
     expect(rows).toHaveLength(20);
     expect(rows.slice(0, 3).map((r) => r.textContent)).toEqual([
-      'Amazon S3 외부, AWS3 GB', '!!위험postgres data1 GB', '!주의web checkout500 MB']);
+      'Amazon S3 외부, AWS3 GB', '!!위험postgres data1 GB', '!주의web checkout750 MB']);
     expect(within(peers).getByText('그 외 6개')).toBeTruthy();
     fireEvent.click(rows[1]);
     expect(onSelect).toHaveBeenCalledWith({ kind: 'link', id: critical.id });
@@ -152,11 +152,11 @@ describe('the detail of a card', () => {
   });
 
   it('says why it is not fine when none of its connections is over the thresholds', () => {
-    const quiet = [link(api, web, m(9e6, 1)), link(api, postgres, m(9e6, 1))].map((l) => ({ ...l, ...judge(l.metrics, thresholds) }));
-    const sum = card(api.id, 'api', { name: 'checkout' }, { metrics: m(18e6, 2) });
+    const quiet = [link(api, web, m(9e6, 3)), link(api, postgres, m(9e6, 3))].map((l) => ({ ...l, ...judge(l.metrics, thresholds) }));
+    const sum = card(api.id, 'api', { name: 'checkout' }, { metrics: m(18e6, 6) });
     const root = detail({ kind: 'card', id: api.id }, {
       cards: new Map([sum, web, postgres].map((c) => [c.id, c])), links: quiet, statusOf: () => 'danger' });
-    expect(root.textContent).toContain('모든 통신을 합하면 기준을 넘습니다: 재전송 111.1/GB');
+    expect(root.textContent).toContain('모든 통신을 합하면 기준을 넘습니다: 재전송 333.3/GB');
     cleanup();
     expect(detail({ kind: 'card', id: api.id }).textContent).not.toContain('모든 통신을 합하면');
   });

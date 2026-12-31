@@ -5,7 +5,7 @@
 import type { EndpointInfo, FlowEdge } from '../types';
 import { countOnce } from '../count-once';
 import {
-  ratePerGb,
+  judgedRate, ratePerGb,
   RETRANS_RATE_WARN, RETRANS_RATE_DANGER,
   TIMEOUT_RATE_WARN, TIMEOUT_RATE_DANGER,
 } from './aggregate';
@@ -96,10 +96,12 @@ export function buildHealthMatrix(
   const cells: HealthCell[] = [...acc.values()].map((s) => {
     const retransRate = ratePerGb(s.retrans, s.bytes);
     const timeoutRate = ratePerGb(s.timeouts, s.bytes);
+    const retrans = judgedRate(s.retrans, s.bytes);
+    const timeouts = judgedRate(s.timeouts, s.bytes);
     const status: HealthStatus =
-      retransRate >= retransDanger || timeoutRate >= timeoutDanger
+      retrans >= retransDanger || timeouts >= timeoutDanger
         ? 'danger'
-        : retransRate >= retransWarn || timeoutRate >= timeoutWarn
+        : retrans >= retransWarn || timeouts >= timeoutWarn
           ? 'warn'
           : 'ok';
     return { row: s.row, col: s.col, status, retransRate, timeoutRate, bytes: s.bytes };

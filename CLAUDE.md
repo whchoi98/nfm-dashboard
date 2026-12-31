@@ -1,7 +1,7 @@
 # Project Context
 
 ## Overview
-**NFM Dashboard** (v0.14.0, pre-1.0) — Pod-to-Pod network observability dashboard for AWS CloudWatch Network Flow Monitor (NFM), plus a Bedrock AgentCore AI chatbot.
+**NFM Dashboard** (v0.16.0, pre-1.0) — Pod-to-Pod network observability dashboard for AWS CloudWatch Network Flow Monitor (NFM), plus a Bedrock AgentCore AI chatbot.
 Live: https://dv4r4bnlhlpcx.cloudfront.net (Cognito login). AWS account `<ACCOUNT_ID>`, region `ap-northeast-2`.
 
 > The global `~/.claude/CLAUDE.md` (Korean-first responses) and the spec-driven workflow in `docs/superpowers/` take precedence for language and process. This file only adds project-specific context — keep it complementary and concise.
@@ -38,6 +38,7 @@ docs/         - decisions/ (ADRs), reference/ (layer docs), runbooks/, superpowe
 - `ztd-charts` is imported only under `app/src/components/charts/ztd/`; category-colored and multi-series charts stay on Recharts/custom SVG (ADR-011).
 - Data access via `app/src/lib/ddb.ts` (DynamoDB hot), `app/src/lib/cw-metrics.ts` (CloudWatch), and `app/src/lib/athena.ts` (Parquet archive / long-range history; SQL is injection-guarded). The 5-minute bucket formula in `ddb.ts` MUST match the collector exactly. Flow windows + pure-lens responses are cached in-process, version-aligned to the collector cycle (`cachedLens`; ADR-007); interactive lens ranges go up to 7 days, over 3h from hourly rollups (ADR-009); longer or arbitrary date ranges go through Athena `/history` (ADR-008).
 - AI chat (ADR-016): figures come before the answer and only from the GET handlers of the pages (`app/src/app/api/ai/figures.ts`; RTT per monitor from `cw-metrics.ts`), so chat and page show the same value; the model explains and never computes. The kind of a question comes from its button or from the Decider (`DECIDER_URL`, optional); any doubt leads to the answer with all tools.
+- Reports `/reports` (ADR-017): closed Korean weeks, months or up to 31 chosen days, added up by Athena (`app/src/lib/report/`). The queries only add up, rules and words are code, and page, PDF, Markdown and CSV come from the same sentences and tables. A part that could not be read says so and is never a zero.
 - Sortable data: raw `<table>`s use shared `useSortableRows`/`compareBy` (`app/src/lib/use-sortable.ts`, sorts RAW values not formatted text, null-last) + `SortableHeader` (`app/src/components/SortableHeader.tsx`, `aria-sort`); the ranked `Toplist` (`app/src/components/analytics/Toplist.tsx`) opts in via a `sortable` prop while compact teasers keep a fixed top-N.
 - Topology `/topology` (ADR-014): the map is built on the server (`/api/topology/map`, `app/src/lib/topology-map/build.ts`) and drawn at places computed from the names alone (`layout.ts`), so equal cards always have equal places; nothing is dragged or saved. Color is only for a warning or a critical state and always comes with `!` or `!!` and a word. Whatever the view hides is counted next to it. The matrix (`app/src/app/topology/MatrixView.tsx`) keeps its own filters.
 

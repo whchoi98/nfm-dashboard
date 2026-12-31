@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { entityKey, percentile, sumByMetric, groupBy, ratePerGb } from './aggregate';
+import { entityKey, judgedRate, percentile, severityOver, sumByMetric, groupBy, ratePerGb } from './aggregate';
 import type { FlowEdge } from '../types';
 
 it('entityKey by kind', () => {
@@ -51,4 +51,16 @@ describe('ratePerGb', () => {
     expect(ratePerGb(5, 1e9)).toBeCloseTo(5, 6);   // 5 events over 1 GB
     expect(ratePerGb(2, 5e8)).toBeCloseTo(4, 6);   // 2 events over 0.5 GB
   });
+});
+
+describe('judgedRate', () => {
+  it('has no rate to judge under 5 events, whatever the traffic', () => {
+    expect(judgedRate(4, 1e6)).toBe(0);
+    expect(judgedRate(5, 1e9)).toBe(5);
+    expect(judgedRate(5, 0)).toBe(0);
+  });
+});
+
+it('severityOver is critical beyond twice the threshold', () => {
+  expect([20, 20.1].map((v) => severityOver(v, 10))).toEqual(['warn', 'critical']);
 });

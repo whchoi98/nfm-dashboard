@@ -60,12 +60,18 @@ describe('attentionItems', () => {
   it('minimum traffic: an entity below 10 MB in both hours is not listed, at 10 MB it is', () => {
     expect(ATTENTION_MIN_BYTES).toBe(10e6);
     const at = (moved: number) => attentionItems(
-      [bytes(svc('cart'), moved), retrans(svc('cart'), 1)],
+      [bytes(svc('cart'), moved), retrans(svc('cart'), 5)],
       [bytes(svc('cart'), moved)],
       OPTS,
     ).map((i) => i.name);
     expect(at(9.9e6)).toEqual([]);
     expect(at(10e6)).toEqual(['shop/cart']);
+  });
+
+  it('minimum events: 4 retransmissions over 20 MB are not listed, 5 are', () => {
+    const at = (events: number) => attentionItems(
+      [bytes(svc('cart'), 20e6), retrans(svc('cart'), events)], [bytes(svc('cart'), 20e6)], OPTS).length;
+    expect([at(4), at(5)]).toEqual([0, 1]);
   });
 
   it('minimum traffic: applies to timeouts, spikes and IPs as well', () => {
@@ -79,7 +85,7 @@ describe('attentionItems', () => {
 
   it('minimum traffic: an entity whose traffic fell from above 10 MB stays listed', () => {
     const items = attentionItems(
-      [bytes(svc('cart'), 1e6), retrans(svc('cart'), 1)],
+      [bytes(svc('cart'), 1e6), retrans(svc('cart'), 5)],
       [bytes(svc('cart'), 4e9)],
       OPTS,
     );
@@ -89,7 +95,7 @@ describe('attentionItems', () => {
   it('minimum traffic: an instance counts the bytes of all its IPs', () => {
     const at = (ip: string) => ({ instanceId: 'i-1', ip });
     const items = attentionItems([
-      bytes(at('10.0.0.1'), 6e6), retrans(at('10.0.0.1'), 1),
+      bytes(at('10.0.0.1'), 6e6), retrans(at('10.0.0.1'), 5),
       bytes(at('10.0.0.2'), 6e6),
     ], [], OPTS);
     expect(items.map((i) => i.name)).toEqual(['i-1']);

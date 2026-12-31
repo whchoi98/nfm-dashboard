@@ -14,7 +14,9 @@ export interface Scope {
 
 /** A point in time or a calendar period, which the pages do not have: they always end now. */
 const CALENDAR = new RegExp([
-  '\\d{4}-\\d{1,2}-\\d{1,2}', '\\d+\\s*월\\s*\\d+\\s*일', '\\d{1,2}:\\d{2}', '\\d+\\s*시(?![간도])', '오전|오후|새벽|자정|정오',
+  '\\d{4}-\\d{1,2}-\\d{1,2}', '(?<![\\d.])\\d{4}([./])\\s*\\d{1,2}\\1\\s*\\d{1,2}(?!\\d)', '\\b\\d{1,2}/\\d{1,2}/\\d{2,4}\\b',
+  '\\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t|tember)?|oct(ober)?|nov(ember)?|dec(ember)?)\\.?\\s+\\d{1,2}\\b',
+  '\\d+\\s*월\\s*\\d+\\s*일', '\\d{1,2}:\\d{2}', '\\d+\\s*시(?![간도])', '오전|오후|새벽|자정|정오',
   '\\b\\d{1,2}\\s*[ap]\\.?m\\b', '그저께|그제|어제|지난\\s*주|지난\\s*달|저번|이번\\s*달|(?<![가-힣])한\\s*달(?!러)|작년|올해|지난해',
   '\\b(yesterday|last (week|month|year)|this (month|year))\\b',
 ].join('|'), 'i');

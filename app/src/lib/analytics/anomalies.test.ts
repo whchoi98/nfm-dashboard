@@ -169,3 +169,14 @@ describe('detectAnomalies', () => {
     ]);
   });
 });
+
+it('needs 5 events before a rate breaks a threshold', () => {
+  const over = (n: number, metric: 'RETRANSMISSIONS' | 'TIMEOUTS') => detectAnomalies([
+    flow({ value: 20e6, a: svc('api'), b: svc('api') }),
+    flow({ metric, value: n, a: svc('api'), b: svc('api') }),
+  ], [], OPTS).map((a) => a.kind);
+  expect(over(4, 'RETRANSMISSIONS')).toEqual([]);
+  expect(over(5, 'RETRANSMISSIONS')).toEqual(['retrans']);
+  expect(over(4, 'TIMEOUTS')).toEqual([]);
+  expect(over(5, 'TIMEOUTS')).toEqual(['timeout']);
+});

@@ -250,3 +250,12 @@ describe('networkAnalyticsLens — a table per monitor', () => {
     expect(res.totalBytes).toBe(105);
   });
 });
+
+it('marks no pair for fewer than 5 retransmissions, and still shows its rate', () => {
+  const pair = (n: number) => networkAnalyticsLens(
+    [flow({ metric: 'DATA_TRANSFERRED', value: 20e6 }), flow({ metric: 'RETRANSMISSIONS', value: n })],
+    { sourceScope: 'service', destScope: 'service' },
+  ).pairs[0];
+  expect(pair(4)).toMatchObject({ health: 'ok', retransRate: 200 });
+  expect(pair(5).health).toBe('danger');
+});

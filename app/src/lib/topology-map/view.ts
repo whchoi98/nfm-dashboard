@@ -1,6 +1,6 @@
 // What the map draws: status per link and card, the links a view button leaves, and line widths.
 // Pure and run in the browser, so that a changed threshold needs no new read.
-import { RETRANS_RATE_DANGER, RETRANS_RATE_WARN } from '../analytics/aggregate';
+import { MIN_EVENTS, MIN_JUDGED_BYTES, RETRANS_RATE_DANGER, RETRANS_RATE_WARN } from '../analytics/aggregate';
 import type { MapCard, MapLink, MapMetrics, TopologyMap } from './build';
 
 export type MapStatus = 'ok' | 'warn' | 'danger';
@@ -15,35 +15,33 @@ export interface Judgement {
   worst: 'retransmissions' | 'timeouts' | null;
   /** Events per GB of the worse signal; null when no bytes were recorded. */
   perGb: number | null;
-  /** True when too little traffic keeps events from being judged. */
+  /** True when too few events or too little traffic keep a rate from being judged. */
   excluded: boolean;
 }
 export type JudgedLink = MapLink & Judgement;
 
 export const DEFAULT_RATES = { warn: RETRANS_RATE_WARN, danger: RETRANS_RATE_DANGER };
 
-const MIN_BYTES_PER_HOUR = 10e6;
-/** Without recorded bytes there is no rate: this many events are a warning. */
-const MIN_EVENTS_WITHOUT_BYTES = 5;
 const MAIN_LINKS = 20;
 const RANK: Record<MapStatus, number> = { ok: 0, warn: 1, danger: 2 };
 
 export function judge(m: MapMetrics, t: MapThresholds): Judgement {
-  const events = m.retransmissions + m.timeouts;
+  const events = Math.max(m.retransmissions, m.timeouts);
   const worst = events === 0 ? null : m.timeouts > m.retransmissions ? 'timeouts' : 'retransmissions';
   if (m.bytes === 0) {
-    const warn = events >= MIN_EVENTS_WITHOUT_BYTES;
+    // Without recorded bytes there is no rate, so the events alone are a warning.
+    const warn = events >= MIN_EVENTS;
     return { status: warn ? 'warn' : 'ok', worst, perGb: null, excluded: !warn && events > 0 };
   }
-  const perGb = Math.max(m.retransmissions, m.timeouts) / (m.bytes / 1e9);
+  const perGb = events / (m.bytes / 1e9);
   const status: MapStatus = perGb >= t.danger ? 'danger' : perGb >= t.warn ? 'warn' : 'ok';
-  // A rate over little traffic rises too easily to be called a problem.
-  if (m.bytes < t.minBytes) return { status: 'ok', worst, perGb, excluded: status !== 'ok' };
+  // A rate of few events or over little traffic rises too easily to be called a problem.
+  if (events < MIN_EVENTS || m.bytes < t.minBytes) return { status: 'ok', worst, perGb, excluded: status !== 'ok' };
   return { status, worst, perGb, excluded: false };
 }
 
 export const minBytesFor = (windowSeconds: number) =>
-  MIN_BYTES_PER_HOUR * Math.max(1, windowSeconds / 3600);
+  MIN_JUDGED_BYTES * Math.max(1, windowSeconds / 3600);
 
 const judged = (map: TopologyMap, t: MapThresholds): JudgedLink[] =>
   map.links.map((l) => ({ ...l, ...judge(l.metrics, t) }));

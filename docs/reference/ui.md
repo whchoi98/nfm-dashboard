@@ -55,7 +55,8 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 - Spacing on a 4px grid, 16px between cards.
 - The chat button stands at `--chat-button-bottom` (`globals.css`), on a phone above the tab bar. `AppShell` ends every page 16px above it, so a page needs no bottom padding of its own.
 - Loading, empty and failed say so in their own words at the same height (`LensState`, 128px), so that a card does not jump.
-- A document that is printed (`ReportDocument`) has no `dark:` class: the print rules at the end of `globals.css` hide everything else and set the page, the text roles and `--ui-border` to their light values, whatever the theme.
+- A document that is printed (`app/src/app/reports/ReportDocument.tsx`, `.report-print-root`) has no `dark:` class: the print rules at the end of `globals.css` hide everything else and set the page, the text roles and `--ui-border` to their light values, whatever the theme. No row, action item or chart is split between two pages, and table heads repeat. The document brings its own `@page` rule with the title, the period and the page number in the margin.
+- A chart that must read the same on paper is made of HTML boxes (`app/src/app/reports/DailyChart.tsx`), not of an SVG that is measured in the browser.
 
 **Dates and numbers** are written by `app/src/lib/format.ts` only; `ui-rules.test.ts` fails on `toLocale…` and `Intl` anywhere else. They follow the language of the app, times are in the browser's time zone, and a missing or broken value is a dash.
 
@@ -141,7 +142,8 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 - 간격은 4px 격자에 맞추고 카드 사이는 16px로 한다.
 - 채팅 버튼의 위치는 `--chat-button-bottom`(`globals.css`)이고 휴대폰에서는 하단 탭 위에 있다. `AppShell`이 모든 화면의 끝을 버튼보다 16px 위에서 끝내므로 화면마다 아래 여백을 따로 두지 않는다.
 - 로딩, 데이터 없음, 실패는 같은 높이(`LensState`, 128px)에서 각자의 문구로 알리므로 카드의 크기가 바뀌지 않는다.
-- 인쇄하는 문서(`ReportDocument`)에는 `dark:` 클래스를 쓰지 않는다. `globals.css` 끝의 인쇄 규칙이 나머지를 숨기고 테마와 관계없이 바탕, 글자색 역할, `--ui-border`를 라이트 값으로 바꾼다.
+- 인쇄하는 문서(`app/src/app/reports/ReportDocument.tsx`, `.report-print-root`)에는 `dark:` 클래스를 쓰지 않는다. `globals.css` 끝의 인쇄 규칙이 나머지를 숨기고 테마와 관계없이 바탕, 글자색 역할, `--ui-border`를 라이트 값으로 바꾼다. 표의 행, 조치 항목, 차트는 두 쪽으로 나뉘지 않고 표의 머리글은 쪽마다 반복된다. 여백의 제목, 기간, 쪽 번호는 문서가 직접 넣는 `@page` 규칙이 만든다.
+- 종이에서도 똑같이 보여야 하는 차트는 브라우저가 크기를 재는 SVG가 아니라 HTML 상자로 만든다(`app/src/app/reports/DailyChart.tsx`).
 
 **날짜와 숫자**는 `app/src/lib/format.ts`에서만 만든다. 다른 곳에서 `toLocale…`이나 `Intl`을 쓰면 `ui-rules.test.ts`가 실패한다. 언어는 앱에서 선택한 언어를, 시간대는 브라우저를 따르고 값이 없거나 잘못되었으면 대시로 표시한다.
 

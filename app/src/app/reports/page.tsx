@@ -1,50 +1,92 @@
 'use client';
 
-// /reports — exportable summary of the current network state. /api/reports
-// supplies ReportData; the Markdown is built CLIENT-side (buildReportMarkdown
-// with a client timestamp + the active language's t()) so the preview and the
-// downloaded .md match what the user sees. Downloads are Blob-based
-// (downloadText); Print uses the browser dialog on the current page.
-import { useMemo } from 'react';
+// /reports: the report of a closed week, month or chosen dates (ADR-017). The link has the period and
+// the namespace, so it opens the same document again. /api/reports/period has the numbers; the page,
+// the Markdown file, the CSV files and the PDF are made of them here, in the language of the app.
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Download, Printer } from 'lucide-react';
-import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { usePolling } from '@/lib/use-polling';
-import { buildReportMarkdown, type ReportData } from '@/lib/report';
-import { downloadText, toCsv } from '@/lib/csv';
-import { formatDateTime } from '@/lib/format';
-import ReportDocument from '@/components/analytics/ReportDocument';
-import Widget from '@/components/analytics/Widget';
-import { LensState } from '@/app/insights/tabs/shared';
 import PageHeader from '@/components/PageHeader';
 import { SecondaryButton } from '@/components/ui/Controls';
+import { downloadText } from '@/lib/csv';
+import { calendarDay } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { reportMarkdown } from '@/lib/report/markdown';
+import { ARCHIVE_START, parsePeriod, PeriodError, type Period } from '@/lib/report/period';
+import { fileName, words } from '@/lib/report/text';
+import type { PeriodReport } from '@/lib/report/types';
+import { usePolling } from '@/lib/use-polling';
+import PeriodPicker, { type ReportQuery } from './PeriodPicker';
+import ReportDocument from './ReportDocument';
 
-/** nfm-report-2026-07-11.md style filename stamp (client clock). */
-const dateStamp = () => new Date().toISOString().slice(0, 10);
+const DAY_MS = 86_400_000;
+/** What the server says about a wrong link; every other error is one sentence. */
+const CODES = ['format', 'start', 'length', 'open', 'archive', 'namespace'];
+
+const queryText = (query: ReportQuery) =>
+  new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
+
+function readPeriod(query: ReportQuery, now: number): Period | PeriodError['code'] {
+  try {
+    return parsePeriod(query, now);
+  } catch (e) {
+    if (e instanceof PeriodError) return e.code;
+    throw e;
+  }
+}
 
 export default function ReportsPage() {
+  return <Suspense><Reports /></Suspense>; // for useSearchParams
+}
+
+function Reports() {
   const { t, lang } = useLanguage();
-  const { data, error, loading } = usePolling<ReportData>('/api/reports');
-  const firstLoad = loading && !data;
+  const params = useSearchParams();
+  const value = (name: string) => params.get(name) || undefined;
+  const query: ReportQuery = { type: value('type'), from: value('from'), to: value('to'), ns: value('ns') };
+  // The closed periods depend on the clock, so the server leaves them to the browser.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const now = mounted ? Date.now() : null;
+  const read = now === null ? null : readPeriod(query, now);
+  const period = typeof read === 'string' ? null : read;
 
-  // The time of the data on screen, for the document and the file alike. With its
-  // time zone, because a report is also read in other places.
-  const madeAt = useMemo(() => Date.now(), [data]);
-  const generatedAt = formatDateTime(madeAt, lang, { zone: true });
-  const markdown = useMemo(
-    () => (data ? buildReportMarkdown(data, generatedAt, t) : ''),
-    [data, generatedAt, t],
-  );
+  // As in useAnalyticsFilters: the link changes at once and useSearchParams follows.
+  const writeLink = (next: ReportQuery) => window.history.replaceState(null, '', `${window.location.pathname}?${queryText(next)}`);
+  // A link that names no period would open another document next week, so it gets the one on screen.
+  const named = query.type !== undefined && query.from !== undefined;
+  useEffect(() => {
+    if (period && !named) writeLink({ type: period.type, from: period.from, ns: query.ns });
+  });
 
-  const downloadMd = () => downloadText(`nfm-report-${dateStamp()}.md`, markdown, 'text/markdown');
-  const downloadCsv = () => {
-    if (!data) return;
-    const rows = data.topTalkers.map(({ label, bytes, usd }) => ({ label, bytes, usd }));
-    downloadText(`nfm-top-talkers-${dateStamp()}.csv`, toCsv(rows, [
-      { key: 'label', header: 'label' },
-      { key: 'bytes', header: 'bytes' },
-      { key: 'usd', header: 'usd' },
-    ]));
-  };
+  // A closed period does not change, so it is asked for once; the refresh button asks again.
+  const { data, error } = usePolling<PeriodReport>(period && `/api/reports/period?${queryText({
+    type: period.type, from: period.from, to: period.type === 'custom' ? period.to : undefined, ns: query.ns,
+  })}`, DAY_MS);
+  const w = useMemo(() => data && words(data, t, lang), [data, t, lang]);
+
+  // The list stays while the next report is made.
+  const [namespaces, setNamespaces] = useState<string[]>([]);
+  useEffect(() => {
+    if (data?.namespaces) setNamespaces(data.namespaces.options);
+  }, [data]);
+
+  // The browser offers the title of the page as the name of the PDF.
+  const name = data && fileName(data);
+  useEffect(() => {
+    if (!name) return;
+    let title = document.title;
+    const before = () => { title = document.title; document.title = name; };
+    const after = () => { document.title = title; };
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => {
+      window.removeEventListener('beforeprint', before);
+      window.removeEventListener('afterprint', after);
+    };
+  }, [name]);
+
+  const problem = typeof read === 'string' ? read : error && (CODES.includes(error) ? error : 'other');
 
   return (
     <div data-testid="reports-page" className="flex flex-col gap-4">
@@ -53,32 +95,35 @@ export default function ReportsPage() {
         title={t('reports.title')}
         actions={(
           <>
-            <SecondaryButton onClick={downloadMd} disabled={!data}>
+            <SecondaryButton disabled={!w} onClick={() => w && downloadText(`${fileName(w.report)}.md`, reportMarkdown(w), 'text/markdown')}>
               <Download size={16} strokeWidth={1.5} aria-hidden />
               {t('reports.downloadMd')}
             </SecondaryButton>
-            <SecondaryButton onClick={downloadCsv} disabled={!data}>
-              <Download size={16} strokeWidth={1.5} aria-hidden />
-              {t('reports.downloadCsv')}
-            </SecondaryButton>
-            <SecondaryButton
-              onClick={() => window.print()}
-              title={t('reports.pdfHint')}
-              aria-label={t('reports.pdfHint')}
-            >
+            <SecondaryButton disabled={!w} onClick={() => window.print()} title={t('reports.printHint')}>
               <Printer size={16} strokeWidth={1.5} aria-hidden />
-              {t('reports.downloadPdf')}
+              {t('reports.print')}
             </SecondaryButton>
           </>
         )}
       />
-      <p className="text-xs leading-relaxed text-muted">{t('reports.hint')}</p>
-
-      <Widget title={t('reports.preview')} testId="report-preview">
-        <LensState loading={firstLoad} error={error} empty={!data}>
-          {data && <ReportDocument data={data} generatedAt={generatedAt} />}
-        </LensState>
-      </Widget>
+      {now !== null && (
+        <PeriodPicker
+          query={query}
+          period={period}
+          namespaces={namespaces}
+          now={now}
+          onChange={writeLink}
+        />
+      )}
+      {problem && <p role="alert" className="text-sm">{t(`reports.error.${problem}`, { day: calendarDay(ARCHIVE_START, lang, { year: true }) })}</p>}
+      {w && now !== null ? <ReportDocument words={w} now={now} /> : !problem && (
+        <div role="status" className="ui-card mx-auto flex w-full max-w-5xl flex-col gap-3 sm:p-8">
+          <p className="text-sm text-secondary">{t('reports.making')}</p>
+          <div className="ui-skeleton h-3 w-2/5" aria-hidden />
+          <div className="ui-skeleton h-3 w-full" aria-hidden />
+          <div className="ui-skeleton h-3 w-4/5" aria-hidden />
+        </div>
+      )}
     </div>
   );
 }

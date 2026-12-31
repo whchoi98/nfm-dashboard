@@ -141,12 +141,24 @@ export const formatDate = (at: Time, lang: Lang) => timeText(at, lang, { year: '
 
 /**
  * "2026. 12. 30. 15:45" or "Dec 30, 2026, 15:45". `zone` adds the time zone, for
- * a report or a saved chat that somebody reads in another place.
+ * a report or a saved chat that somebody reads in another place. `korea` writes
+ * Korean time instead of the time zone of the browser.
  */
-export const formatDateTime = (at: Time, lang: Lang, { zone = false }: { zone?: boolean } = {}) =>
+export const formatDateTime = (
+  at: Time, lang: Lang, { zone = false, korea = false }: { zone?: boolean; korea?: boolean } = {},
+) =>
   timeText(at, lang, {
     year: 'numeric', ...dayOf(lang), ...HOURS_MINUTES, ...(zone ? { timeZoneName: 'short' } : {}),
+    ...(korea ? { timeZone: 'Asia/Seoul' } : {}),
   });
+
+/** A calendar day of the report ("2026-12-21"): "12. 21." or "Dec 21". The same day in every time zone. */
+export const calendarDay = (day: string, lang: Lang, { year = false }: { year?: boolean } = {}) =>
+  timeText(day, lang, { ...(year ? { year: 'numeric' } : {}), ...dayOf(lang), timeZone: 'UTC' });
+
+/** The month of a calendar day: "2026년 11월" or "November 2026". */
+export const calendarMonth = (day: string, lang: Lang) =>
+  timeText(day, lang, { year: 'numeric', month: 'long', timeZone: 'UTC' });
 
 /** Short names of the weekdays, Sunday first (the order of Date.getUTCDay). */
 export const weekdayNames = (lang: Lang) =>

@@ -253,7 +253,7 @@ describe('POST /api/ai', () => {
     /** What a question without a Decider sent to the model before there were figures. */
     const before = {
       modelId: 'test-model',
-      system: [{ text: `You are an AWS network operations assistant for an NFM (Network Flow Monitor) dashboard. Use tools to inspect flows, pods, paths and AWS network resources. Answer in English. The monitor nfm-vpc-all also sees the traffic of the nfm-eks-* monitors: never add up their values, and count flow rows with the same bucket, metric, category and edgeHash once. Cite concrete values from tool results.${answerStyle('en')}` }],
+      system: [{ text: `You are an AWS network operations assistant for an NFM (Network Flow Monitor) dashboard. Use tools to inspect flows, pods, paths and AWS network resources. Answer in English. The monitor nfm-vpc-all also sees the traffic of the nfm-eks-* monitors: never add up their values, and count flow rows with the same bucket, metric, category and edgeHash once. Fewer than 5 retransmissions or timeouts are never a problem, however high the rate per GB is; with less than 10 MB of traffic judge their number and not the rate, since a connection that fails carries almost none. Cite concrete values from tool results.${answerStyle('en')}` }],
       messages: [{ role: 'user', content: [{ text: 'q' }] }],
       additionalModelRequestFields: { output_config: { effort: 'medium' } },
       toolConfig: { tools: [{ toolSpec: { name: 'nfm', description: 'd', inputSchema: { json: {} } } }] },
@@ -297,6 +297,7 @@ describe('POST /api/ai', () => {
       expect(requests[0].toolConfig).toBeUndefined();
       expect(effort(requests[0])).toBe('low');
       expect(requests[0].system![0].text).toContain('at most five short sentences');
+      expect(requests[0].system![0].text).toContain('Fewer than 5 retransmissions or timeouts are never a problem');
       expect(requests[0].system![0].text).not.toMatch(/use tools|tool results/i);
       const [question, figures] = requests[0].messages!.at(-1)!.content!;
       expect(question).toEqual({ text: 'q' });

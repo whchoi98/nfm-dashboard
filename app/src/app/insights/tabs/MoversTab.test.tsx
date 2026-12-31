@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
@@ -48,4 +48,33 @@ it('MoversTab shows the change chart and keeps toplist-movers-traffic sortable',
   expect(within(list).getAllByRole('button').length).toBeGreaterThan(0);
   // Nothing to draw for a metric without movers.
   expect(screen.getByTestId('widget-movers-retrans').querySelector('svg.ztd-svg, svg text')).toBeNull();
+});
+
+describe('marks', () => {
+  const flow = (metric: 'DATA_TRANSFERRED' | 'RETRANSMISSIONS', value: number, serviceName: string) => ({
+    edgeHash: `${serviceName}-${metric}`, monitor: 'm', metric, category: 'INTRA_AZ' as const, bucket: 'b', value,
+    unit: 'x', a: { podNamespace: 'shop', serviceName }, b: { podNamespace: 'shop', serviceName }, traversedConstructs: [],
+  });
+  const words = (testId: string) =>
+    [ko['toplist.status.danger'], ko['toplist.status.warn']].filter((w) => screen.getByTestId(testId).textContent?.includes(w));
+  const show = (current: ReturnType<typeof flow>[], prior: ReturnType<typeof flow>[]) => {
+    pollData = moversLens(current, prior);
+    render(<LanguageProvider><ZtdProvider><MoversTab filters={DEFAULT_FILTERS} /></ZtdProvider></LanguageProvider>);
+  };
+
+  it('a rise is marked from 5 events on', () => {
+    show([flow('RETRANSMISSIONS', 4, 'cart')], [flow('RETRANSMISSIONS', 1, 'cart')]);
+    expect(words('widget-movers-retrans')).toEqual([]);
+    cleanup();
+    show([flow('RETRANSMISSIONS', 5, 'cart')], [flow('RETRANSMISSIONS', 1, 'cart')]);
+    expect(words('widget-movers-retrans')).toEqual([ko['toplist.status.warn']]);
+  });
+
+  it('traffic that stopped is a warning, retransmissions that stopped are none', () => {
+    show([], [flow('RETRANSMISSIONS', 90, 'cart')]);
+    expect(words('widget-movers-silent')).toEqual([]);
+    cleanup();
+    show([], [flow('DATA_TRANSFERRED', 90e6, 'cart')]);
+    expect(words('widget-movers-silent')).toEqual([ko['toplist.status.warn']]);
+  });
 });

@@ -5,6 +5,8 @@ const REGION = process.env.AWS_REGION ?? 'ap-northeast-2';
 const GLUE_DB = process.env.GLUE_DB ?? 'nfm_dashboard';
 const GLUE_TABLE = process.env.GLUE_TABLE ?? 'flows_archive';
 const ATHENA_WORKGROUP = process.env.ATHENA_WORKGROUP ?? 'nfm-dashboard';
+/** The flow archive, for the queries of other modules. */
+export const ARCHIVE_TABLE = `${GLUE_DB}.${GLUE_TABLE}`;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // Deny-list-by-allowlist: no quotes, semicolons, backslashes, whitespace, etc. can
@@ -37,7 +39,7 @@ function assertDate(value: string, field: string): void {
 }
 
 /** Validates + single-quotes a filter value against the allowlisted charset. Throws on anything else. */
-function safeLiteral(value: string, field: string): string {
+export function safeLiteral(value: string, field: string): string {
   if (!SAFE_FILTER_RE.test(value)) throw new HistoryValidationError(`invalid ${field}`);
   return `'${value}'`;
 }
@@ -70,7 +72,7 @@ export function buildHistorySql(opts: HistoryQueryOpts): string {
   }
 
   const limit = clampLimit(opts.limit);
-  return `SELECT * FROM ${GLUE_DB}.${GLUE_TABLE} WHERE ${clauses.join(' AND ')} `
+  return `SELECT * FROM ${ARCHIVE_TABLE} WHERE ${clauses.join(' AND ')} `
     + `ORDER BY bucket DESC LIMIT ${limit}`;
 }
 
@@ -95,9 +97,19 @@ function sleep(ms: number): Promise<void> {
 
 /** Starts a history query, polls to completion, and returns the tabular result. */
 export async function runHistoryQuery(opts: HistoryQueryOpts): Promise<HistoryQueryResult> {
-  const sql = buildHistorySql(opts);
+  return runSql(buildHistorySql(opts));
+}
+
+/**
+ * Runs one query and polls to completion. `reuseMinutes`: Athena may answer with the result of
+ * the same query from that long ago (nothing is scanned), whichever pod asked for it.
+ */
+export async function runSql(sql: string, { reuseMinutes }: { reuseMinutes?: number } = {}): Promise<HistoryQueryResult> {
   const { QueryExecutionId } = await athena().send(new StartQueryExecutionCommand({
-    QueryString: sql, WorkGroup: ATHENA_WORKGROUP }));
+    QueryString: sql, WorkGroup: ATHENA_WORKGROUP,
+    ...(reuseMinutes ? { ResultReuseConfiguration: {
+      ResultReuseByAgeConfiguration: { Enabled: true, MaxAgeInMinutes: reuseMinutes } } } : {}),
+  }));
   if (!QueryExecutionId) throw new Error('athena did not return a QueryExecutionId');
 
   const deadline = Date.now() + POLL_TIMEOUT_MS;

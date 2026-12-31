@@ -4,9 +4,13 @@ import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import HistoryPage from './page';
 
+let link = '';
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(link) }));
+
 const LONG = 'a-name-of-more-than-sixty-characters-without-any-space-to-break-the-line-at';
 
 afterEach(() => {
+  link = '';
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -50,4 +54,22 @@ it('shows a cut value in full on hover', async () => {
   show();
   run();
   expect((await screen.findByTitle(LONG)).textContent).toBe(LONG);
+});
+
+it('takes the days and the namespace of a link, and still waits for the button', async () => {
+  const fetchMock = vi.fn(async (_url: string) => Response.json({ columns: [], rows: [], scannedBytes: 0, queryId: 'q' }));
+  vi.stubGlobal('fetch', fetchMock);
+  link = 'from=2026-10-31&to=2026-11-30&namespace=shop';
+  show();
+  expect(fetchMock).not.toHaveBeenCalled();
+  run();
+  expect(fetchMock.mock.calls[0][0]).toBe('/api/history?from=2026-10-31&to=2026-11-30&namespace=shop');
+  expect(await screen.findByText(ko['history.empty'] ?? ko['chart.empty'])).toBeTruthy();
+});
+
+it('keeps the last seven days when a day of the link is none', () => {
+  link = 'from=x&to=2026-11-30';
+  show();
+  expect((screen.getByTestId('history-from') as HTMLInputElement).value).toMatch(/^\d{4}-\d\d-\d\d$/);
+  expect((screen.getByTestId('history-to') as HTMLInputElement).value).not.toBe('2026-11-30');
 });

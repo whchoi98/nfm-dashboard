@@ -41,7 +41,7 @@ it('t() separates the thousands of a number and leaves a text as it is', () => {
   const { result } = renderLanguage('ko');
   expect(result.current.t('flows.count', { n: 15552 })).toContain('15,552');
   expect(result.current.t('flows.count', { n: 0 })).toContain('0');
-  expect(result.current.t('report.basis.rate', { rate: 0.0125 })).toContain('$0.0125/GB');
+  expect(result.current.t('report.appendix.cost.rate', { rate: 0.0125 })).toContain('$0.0125');
   expect(result.current.t('system.v.pop', { pop: '15552' })).toContain('15552');
 });
 
