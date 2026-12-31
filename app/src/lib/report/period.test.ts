@@ -76,6 +76,9 @@ describe('parsePeriod', () => {
     ['the running week', 'open', () => parse('week', '2026-12-28')],
     ['the running month', 'open', () => parse('month', '2026-12-01')],
     ['today', 'open', () => parse('custom', '2026-12-31', '2026-12-31')],
+    ['the last week of the year 9999', 'open', () => parse('week', '9999-12-27')],
+    ['the last month of the year 9999', 'open', () => parse('month', '9999-12-01')],
+    ['days up to the year 9999', 'open', () => parse('custom', '2026-12-21', '9999-12-31')],
     ['a day before the archive', 'archive', () => parse('custom', '2026-07-11', '2026-07-15')],
   ])('refuses %s: %s', (_, code, run) => expect(codeOf(run)).toBe(code));
 });

@@ -26,7 +26,9 @@ describe('the tables', () => {
 
   it('price the billed categories and say how to save', () => {
     expect(texts(tables().costCategories)).toEqual([['AZ 간', '10 GB', '$0.10', '$0.07', '+42.9%'], ['합계', '10 GB', '$0.10', '$0.07', '+42.9%']]);
-    expect(texts(tables().cost)[0].slice(0, 3)).toEqual(['shop/cart ↔ shop/db', 'AZ 간', '$0.12']);
+    // With the traffic that is billed, not with all of the pair: 12 GB at $0.01.
+    expect(texts(tables().cost)[0]).toEqual(['shop/cart ↔ shop/db', 'AZ 간', '$0.12', '$0', '새로 생김', '12 GB']);
+    expect(tables().cost.columns.at(-1)?.header).toBe('과금 전송량');
     expect(tables().cost.note).toBe('줄이는 방법: 같은 AZ에 두는 방안 검토 (AZ 간 전송 비용)');
   });
 
@@ -42,6 +44,12 @@ describe('the tables', () => {
     ]);
     const scoped = tables(report({ cloudwatch: 'scoped', namespace: 'shop' })).quality;
     expect([scoped.rows.length, scoped.note]).toEqual([4, 'RTT와 NHI는 모니터마다 측정하므로 네임스페이스 리포트에는 없습니다.']);
+  });
+
+  it('have no rate without traffic', () => {
+    const r = report();
+    r.daily!.totals.current = { bytes: 0, retransmissions: 0, timeouts: 20_160 };
+    expect(texts(tables(r).quality).slice(2, 4)).toEqual([['타임아웃 횟수', '20,160', '0', '새로 생김'], ['GB당 타임아웃', '—', '0.0', '—']]);
   });
 
   it('have a row for every day, with a dash where nothing was recorded', () => {
@@ -63,8 +71,8 @@ describe('the tables', () => {
 
   it('list the action items with their state, times and days', () => {
     expect(texts(tables().problems)).toEqual([[
-      '위험', 'default/kubernetes ↔ shop/agent', '연결 실패가 계속되었습니다. 타임아웃이 10,000건입니다. 재전송이 GB당 1,200.5건으로 기준 10건을 넘었습니다.',
-      '직전 기간부터 계속', '2026. 12. 21. 00:00', '2026. 12. 27. 23:55', '7일 중 7일',
+      '위험', 'default/kubernetes ↔ shop/agent', '타임아웃이 계속되었습니다. 모두 10,000건이며 일부 연결이 실패했을 수 있습니다. 재전송이 GB당 1,200.5건으로 기준 10건을 넘었습니다.',
+      '직전 기간에도 기준을 넘음', '2026. 12. 21. 00:00', '2026. 12. 27. 23:55', '7일 중 7일',
     ]]);
     expect(texts(tables().changes)[0][0]).toBe('shop/cart ↔ 분류되지 않은 주소 6개');
     const ended = report({ actions: { problems: [{ ...failure, ended: true, sinceBefore: false }], problemCount: 20, changes: [surge], changeCount: 9 } });
@@ -111,7 +119,7 @@ describe('the CSV files', () => {
     const [pair, current, prior, change] = row.split(',');
     expect([pair, current, prior]).toEqual(['shop/cart ↔ shop/db', '12345678901', '1000000000']);
     expect(Number(change)).toBeCloseTo(1134.5678901, 6);
-    expect(tableCsv(tables().cost).split('\r\n')[1]).toContain(',0.12345,0,새로 생김,12345678901');
+    expect(tableCsv(tables().cost).split('\r\n')[1]).toContain(',0.12345,0,새로 생김,12000000000');
     expect(tableCsv(tables().daily).split('\r\n')[1]).toMatch(/^2026-12-21,1000000000,2026-12-14,3000000000,-66\.6/);
     expect(tableCsv(tables().problems).split('\r\n')[1]).toContain('2026-12-21T00:00+09:00,2026-12-27T23:55+09:00,7');
   });

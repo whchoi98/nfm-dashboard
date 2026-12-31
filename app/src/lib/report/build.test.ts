@@ -94,7 +94,7 @@ describe('readPairs', () => {
       rows(pair('w:a/x', 'x:UNCLASSIFIED', 2e9, 0, 5, [1e9, 0, 0], 9, 1, '2026-12-20|0.0|0.0|5.0|5|0|40||')), week,
     );
     expect(p).toMatchObject({
-      a: 'w:a/x', b: 'x:UNCLASSIFIED', addresses: 6, pods: 2, billedCategory: 'INTER_VPC',
+      a: 'w:a/x', b: 'x:UNCLASSIFIED', addresses: 6, pods: 2, billedCategory: 'INTER_VPC', billedBytes: 3e9,
       current: { bytes: 4e9, retransmissions: 6, timeouts: 9 }, prior: { bytes: 2e9, retransmissions: 0, timeouts: 5 },
     });
     expect([p.usd.current, p.usd.prior]).toEqual([expect.closeTo(0.03), expect.closeTo(0.01)]);
@@ -124,7 +124,7 @@ describe('buildPairs', () => {
     expect(p.traffic.slice(0, 3).map((r) => r.a)).toEqual(['i:cost', 'i:00', 'i:01']); // equal ones by name
     expect(p.retransmissions[0].a).toBe('i:11');
     expect(p.cost[0]).toEqual({
-      a: 'i:cost', b: 'i:z', addresses: 0, billedCategory: 'INTER_AZ', usd: { current: 0.01, prior: 0 },
+      a: 'i:cost', b: 'i:z', addresses: 0, billedCategory: 'INTER_AZ', billedBytes: 1e9, usd: { current: 0.01, prior: 0 },
       current: { bytes: 1e9, retransmissions: 0, timeouts: 3 }, prior: { bytes: 0, retransmissions: 0, timeouts: 0 },
     });
   });

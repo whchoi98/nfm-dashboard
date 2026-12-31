@@ -51,6 +51,14 @@ function Reports() {
   const read = now === null ? null : readPeriod(query, now);
   const period = typeof read === 'string' ? null : read;
 
+  // As in useAnalyticsFilters: the link changes at once and useSearchParams follows.
+  const writeLink = (next: ReportQuery) => window.history.replaceState(null, '', `${window.location.pathname}?${queryText(next)}`);
+  // A link that names no period would open another document next week, so it gets the one on screen.
+  const named = query.type !== undefined && query.from !== undefined;
+  useEffect(() => {
+    if (period && !named) writeLink({ type: period.type, from: period.from, ns: query.ns });
+  });
+
   // A closed period does not change, so it is asked for once; the refresh button asks again.
   const { data, error } = usePolling<PeriodReport>(period && `/api/reports/period?${queryText({
     type: period.type, from: period.from, to: period.type === 'custom' ? period.to : undefined, ns: query.ns,
@@ -104,8 +112,7 @@ function Reports() {
           period={period}
           namespaces={namespaces}
           now={now}
-          // As in useAnalyticsFilters: the link changes at once and useSearchParams follows.
-          onChange={(next) => window.history.replaceState(null, '', `${window.location.pathname}?${queryText(next)}`)}
+          onChange={writeLink}
         />
       )}
       {problem && <p role="alert" className="text-sm">{t(`reports.error.${problem}`, { day: calendarDay(ARCHIVE_START, lang, { year: true }) })}</p>}

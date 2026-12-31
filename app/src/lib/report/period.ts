@@ -60,10 +60,12 @@ export const closedWeeks = (now: number) =>
 export const closedMonths = (now: number) =>
   closed(monthBefore(monthFrom(firstOf(addDays(lastClosedDay(now), 1)))), monthBefore);
 
-function day(text: string | undefined): string {
+/** A day of a link that is closed already. */
+function day(text: string | undefined, last: string): string {
   if (!text || !/^\d{4}-\d{2}-\d{2}$/.test(text)) throw new PeriodError('format');
   const ms = utc(text);
   if (Number.isNaN(ms) || dayText(ms) !== text) throw new PeriodError('format');
+  if (text > last) throw new PeriodError('open');
   return text;
 }
 
@@ -77,25 +79,26 @@ function chosen(from: string, to: string): Days {
 /** The period of a link. Without `from` the last closed week or month; throws PeriodError. */
 export function parsePeriod(q: { type?: string; from?: string; to?: string }, now: number): Period {
   const type = q.type ?? 'week';
+  const last = lastClosedDay(now);
   let days: Days;
   let prior: Days;
   if (type === 'week') {
-    const from = q.from === undefined ? closedWeeks(now)[0].from : day(q.from);
+    const from = q.from === undefined ? closedWeeks(now)[0].from : day(q.from, last);
     if (!isMonday(from)) throw new PeriodError('start');
     days = weekFrom(from);
     prior = weekBefore(days);
   } else if (type === 'month') {
-    const from = q.from === undefined ? closedMonths(now)[0].from : day(q.from);
+    const from = q.from === undefined ? closedMonths(now)[0].from : day(q.from, last);
     if (!isFirst(from)) throw new PeriodError('start');
     days = monthFrom(from);
     prior = monthBefore(days);
   } else if (type === 'custom') {
-    days = chosen(day(q.from), day(q.to));
+    days = chosen(day(q.from, last), day(q.to, last));
     prior = between(addDays(days.from, -days.days), addDays(days.from, -1));
   } else {
     throw new PeriodError('format');
   }
   if (days.from < ARCHIVE_START) throw new PeriodError('archive');
-  if (days.to > lastClosedDay(now)) throw new PeriodError('open');
+  if (days.to > last) throw new PeriodError('open');
   return { type, ...days, prior: prior.from < ARCHIVE_START ? null : prior };
 }

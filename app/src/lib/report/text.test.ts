@@ -59,7 +59,7 @@ describe('summaryLines', () => {
       '재전송은 GB당 2.5건이고 직전 주보다 50.0% 늘었습니다.',
       '타임아웃은 GB당 0.7건이고 직전 주에는 없었습니다.',
       '예상 전송 비용은 $0.10이고 직전 주보다 42.9% 늘었습니다.',
-      '기준을 넘은 통신은 1개입니다. 먼저 확인할 통신은 default/kubernetes ↔ shop/agent입니다. 연결 실패가 계속되었습니다. 타임아웃이 10,000건입니다.',
+      '기준을 넘은 통신은 1개입니다. 먼저 확인할 통신은 default/kubernetes ↔ shop/agent입니다. 타임아웃이 계속되었습니다. 모두 10,000건이며 일부 연결이 실패했을 수 있습니다.',
     ]);
     expect(summaryLines(w('en'))[0]).toBe('Traffic was 24 GB, 14.3% more than the week before.');
   });
@@ -83,6 +83,13 @@ describe('summaryLines', () => {
     expect(summaryLines(w('ko', r)).slice(0, 3)).toEqual(['전송량은 60 GB입니다.', '재전송은 없었습니다.', '타임아웃은 없었습니다.']);
   });
 
+  it('says how many events there were when there is no traffic for a rate', () => {
+    expect(summaryLines(w('ko', totals(0, 5e9, [0, 20_160]))).slice(1, 3)).toEqual(['재전송은 없었습니다.', '타임아웃은 20,160건입니다.']);
+    expect(summaryLines(w('en', totals(0, 5e9, [7, 0]))).slice(1, 3)).toEqual(['There were 7 retransmissions.', 'There were no timeouts.']);
+    // The prior period had no traffic: there is nothing to compare a rate with.
+    expect(summaryLines(w('ko', totals(5e9, 0, [0, 10])))[2]).toBe('타임아웃은 GB당 2.0건입니다.');
+  });
+
   it('says what could not be read, and that nothing was recorded', () => {
     expect(summaryLines(w('ko', report({ daily: null }))).slice(0, 1)).toEqual(['전송량, 신뢰성, 비용: 읽지 못함']);
     expect(summaryLines(w('ko', report({ actions: null }))).at(-1)).toBe('조치 항목: 읽지 못함');
@@ -102,9 +109,19 @@ describe('summaryLines', () => {
 describe('actionFacts', () => {
   it('says each finding with its value and its threshold', () => {
     expect(actionFacts(failure, w('ko'))).toEqual([
-      '연결 실패가 계속되었습니다. 타임아웃이 10,000건입니다.', '재전송이 GB당 1,200.5건으로 기준 10건을 넘었습니다.',
+      '타임아웃이 계속되었습니다. 모두 10,000건이며 일부 연결이 실패했을 수 있습니다.', '재전송이 GB당 1,200.5건으로 기준 10건을 넘었습니다.',
     ]);
     expect(actionFacts(surge, w('ko'))).toEqual(['전송량이 1 GB에서 9 GB로 늘었습니다.', '예상 비용이 늘었습니다. 직전 기간은 $0.01, 이번 기간은 $0.09입니다.']);
+  });
+
+  it('says that connections failed where there was no traffic', () => {
+    expect(actionFacts({ ...failure, kinds: ['failure'], timeoutRate: null }, w('ko'))).toEqual(['연결 실패가 계속되었습니다. 타임아웃이 10,000건입니다.']);
+  });
+
+  it('calls a pair new or gone only when it had nothing at all in the other period', () => {
+    const failed = { bytes: 0, retransmissions: 0, timeouts: 20_000 };
+    expect(actionFacts({ ...surge, kinds: ['surge'], prior: failed }, w('ko'))).toEqual(['전송량이 0 B에서 9 GB로 늘었습니다.']);
+    expect(actionFacts({ ...surge, kinds: ['drop'], current: failed }, w('ko'))).toEqual(['전송량이 1 GB에서 0 B로 줄었습니다.']);
   });
 
   it('says what is new or gone, and daily means for a month', () => {
@@ -119,6 +136,6 @@ describe('actionFacts', () => {
 
   it('gives the chatbot the target, the period and the findings', () => {
     expect(askText(failure, w('ko'))).toBe('2026. 12. 21.부터 2026. 12. 27.까지 default/kubernetes ↔ shop/agent 통신에서 다음 내용이 확인되었습니다. '
-      + '연결 실패가 계속되었습니다. 타임아웃이 10,000건입니다. 재전송이 GB당 1,200.5건으로 기준 10건을 넘었습니다. 원인과 확인할 순서를 알려 주세요.');
+      + '타임아웃이 계속되었습니다. 모두 10,000건이며 일부 연결이 실패했을 수 있습니다. 재전송이 GB당 1,200.5건으로 기준 10건을 넘었습니다. 원인과 확인할 순서를 알려 주세요.');
   });
 });

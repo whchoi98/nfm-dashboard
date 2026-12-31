@@ -145,6 +145,19 @@ describe('getNfmMetrics sharing', () => {
     expect(reads()).toBe(2);
   });
 
+  it('fails on request when CloudWatch did not read a metric completely, and does not keep that', async () => {
+    const page = (StatusCode: 'Complete' | 'PartialData' | 'InternalError', NextToken?: string) =>
+      ({ NextToken, MetricDataResults: [{ Id: 'm0', Timestamps: [t], Values: [1], StatusCode }] });
+    // A result over several pages is partial until the last one.
+    cwMock.on(GetMetricDataCommand).resolvesOnce(page('PartialData', 'next')).resolvesOnce(page('Complete'));
+    expect((await getNfmMetrics(60, { whole: true }))['DataTransferred:nfm-vpc-all'].values).toEqual([1, 1]);
+    vi.setSystemTime(now + 31_000);
+    cwMock.on(GetMetricDataCommand).resolves(page('InternalError'));
+    await expect(getNfmMetrics(60, { whole: true })).rejects.toThrow('DataTransferred');
+    expect((await getNfmMetrics(60))['DataTransferred:nfm-vpc-all'].values).toEqual([1]);
+    await expect(getNfmMetrics(60, { whole: true })).rejects.toThrow('DataTransferred');
+  });
+
   it('says an answer is kept from the first one until 30 s later, without asking itself', async () => {
     expect(isNfmMetricsCached(60)).toBe(false);
     expect(cwMock.calls()).toHaveLength(0);

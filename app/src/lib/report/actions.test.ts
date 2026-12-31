@@ -10,7 +10,7 @@ const november = parsePeriod({ type: 'month', from: '2026-11-01' }, NOW);
 const zero: Counts = { bytes: 0, retransmissions: 0, timeouts: 0 };
 
 const pair = (a: string, over: Partial<PairRecord> = {}): PairRecord => ({
-  a, b: 'w:z/z', addresses: 0, pods: 0, billedCategory: null, days: [],
+  a, b: 'w:z/z', addresses: 0, pods: 0, billedCategory: null, billedBytes: 0, days: [],
   current: { ...zero, bytes: 1e8 }, prior: { ...zero, bytes: 1e8 }, usd: { current: 0, prior: 0 }, ...over,
 });
 /** A day with the given events, spread over the whole day unless told otherwise. */
@@ -43,22 +43,32 @@ describe('thresholds per day', () => {
         day('2026-12-25', { bytes: 3e9, retransmissions: 50, timeouts: 21, timeoutSpan: [5, 100], retransSpan: [50, 60] }),
       ],
     })]);
-    expect(item).toMatchObject({ kinds: ['retransmissions', 'timeouts'], severity: 'critical', badDays: 2, pods: 3, retransRate: 20, timeoutRate: 5.25 });
+    expect(item).toMatchObject({ kinds: ['retransmissions', 'timeouts'], severity: 'critical', badDays: 2, pods: 3, retransRate: 20, timeoutRate: 7 });
     expect(new Date(item.first!).toISOString()).toBe('2026-12-21T16:00:00.000Z'); // 01:00 in Korea on the 22nd
     expect(new Date(item.last!).toISOString()).toBe('2026-12-24T23:20:00.000Z'); // the last timeout, 08:20 on the 25th
   });
 
-  it('is over when the last day was good, and knows a problem that is older than the period', () => {
+  it('has each rate of the days over that threshold, so that it is never below it', () => {
+    const [item] = items([pair('w:a', { days: [
+      day('2026-12-21', { bytes: 1e9, timeouts: 6 }),
+      ...[22, 23, 24, 25, 26, 27].map((d) => day(`2026-12-${d}`, { bytes: 1e10, retransmissions: 200, timeouts: 5 })),
+    ] })]);
+    expect(item).toMatchObject({ kinds: ['retransmissions', 'timeouts'], badDays: 7, retransRate: 20, timeoutRate: 6 });
+  });
+
+  it('is over when the last day was good, and says whether any day of the prior period was bad', () => {
     const bad = (name: string) => day(name, { bytes: 1e9, retransmissions: 30 });
     const [now, over] = items([
       pair('w:over', { days: [bad('2026-12-21'), bad('2026-12-26')] }), pair('w:now', { days: [bad('2026-12-20'), bad('2026-12-27')] }),
     ]);
     expect([now.a, now.ended, now.sinceBefore, now.badDays]).toEqual(['w:now', false, true, 1]);
     expect([over.a, over.ended, over.sinceBefore, over.badDays]).toEqual(['w:over', true, false, 2]);
-    // The first week of the archive: nobody knows what was before it, unless its first day was good.
+    const known = (...days: string[]) => items([pair('w:a', { days: days.map(bad) })])[0].sinceBefore;
+    expect([known('2026-12-14', '2026-12-27'), known('2026-12-20', '2026-12-25'), known('2026-12-21')]).toEqual([true, true, false]);
+    // The first week of the archive: nobody knows what was before it.
     const first = parsePeriod({ type: 'week', from: '2026-07-13' }, NOW);
     expect(items([pair('w:a', { days: [bad('2026-07-13')] })], first)[0].sinceBefore).toBeNull();
-    expect(items([pair('w:a', { days: [bad('2026-07-14')] })], first)[0].sinceBefore).toBe(false);
+    expect(items([pair('w:a', { days: [bad('2026-07-14')] })], first)[0].sinceBefore).toBeNull();
     // Bad before the period only: nothing to do now.
     expect(items([pair('w:past', { days: [bad('2026-12-20')] })])).toEqual([]);
   });
@@ -73,20 +83,33 @@ describe('lasting connection failures', () => {
     expect(facts(failing(12))).toEqual(['w:a warn failure']);
     expect(facts(failing(71))).toEqual(['w:a warn failure']);
     expect(facts(failing(72))).toEqual(['w:a critical failure']);
-    expect(items(failing(72))[0].timeoutRate).toBeNull();
+  });
+
+  it('have a rate only where there is enough traffic for one', () => {
+    const rate = (bytes: number) => items(failing(72, { bytes }))[0].timeoutRate;
+    expect([rate(0), rate(9.9e6), rate(1e7), rate(1e9)]).toEqual([null, null, 7200, 72]);
   });
 
   it('are none where the timeouts are few for the traffic', () => {
     expect(facts(failing(288, { bytes: 100e9 }))).toEqual([]);
     // Over the threshold it is a failure and not also a timeout item.
     expect(facts(failing(288, { bytes: 1e9 }))).toEqual(['w:a critical failure']);
-    expect(facts([pair('w:a', { days: [
+    const both = [pair('w:a', { days: [
       day('2026-12-25', { bytes: 1e9, timeouts: 8, timeoutBuckets: 4 }), day('2026-12-27', { timeouts: 12, timeoutBuckets: 12 }),
-    ] })])).toEqual(['w:a warn failure']);
+    ] })];
+    expect(facts(both)).toEqual(['w:a warn failure']);
+    expect(items(both)[0]).toMatchObject({ timeoutRate: 20, retransRate: null }); // of both days
   });
 
   it('are critical for a short time too when the timeouts are far over the threshold', () => {
     expect(facts(failing(12, { bytes: 1e9, timeouts: 5000 }))).toEqual(['w:a critical failure']);
+  });
+
+  it('are the first finding of an item, whichever day comes first', () => {
+    const [item] = items([pair('w:a', { days: [
+      day('2026-12-21', { bytes: 1e9, retransmissions: 30 }), day('2026-12-27', { timeouts: 288, timeoutBuckets: 288 }),
+    ] }), pair('w:b', { days: [day('2026-12-27', { bytes: 1e9, retransmissions: 9000 })] })]);
+    expect([item.a, item.kinds]).toEqual(['w:a', ['failure', 'retransmissions']]);
   });
 
   it('come first, also before a critical threshold: a month of failures that began before it', () => {
@@ -179,5 +202,19 @@ describe('which items the report shows, and in what order', () => {
     expect(sizes([...bad.slice(0, 4), ...changed])).toEqual([4, 4, 11, 13]);
     expect(sizes([...bad, ...changed.slice(0, 1)])).toEqual([13, 13, 1, 1]);
     expect(findActions(changed, week).changes[0].a).toBe('w:change12');
+  });
+
+  it('the three largest increases of cost always have a place, also on a pair with a small problem', () => {
+    const usd = (prior: number, current: number) => ({ usd: { current, prior } });
+    const changed = Array.from({ length: 13 }, (_, i) =>
+      pair(`w:change${i}`, { current: { ...zero, bytes: 9e9 + i }, prior: { ...zero, bytes: 1e9 } }));
+    const bad = Array.from({ length: 13 }, (_, i) => pair(`w:bad${i + 10}`, { days: over(5, '2026-12-27') }));
+    const found = findActions([
+      ...bad, ...changed, pair('w:dear', usd(1, 3)), pair('w:dearer', usd(1, 4)), pair('w:fourth', usd(1, 1.5)),
+      pair('w:small', { days: over(1, '2026-12-27', 15), ...usd(1, 2) }),
+    ], week);
+    expect(found.problems.map((i) => i.a)).toEqual([...bad.slice(0, 9).map((p) => p.a), 'w:small']);
+    expect(found.changes.map((i) => i.a)).toEqual(['w:change12', 'w:change11', 'w:change10', 'w:dearer', 'w:dear']);
+    expect([found.problemCount, found.changeCount]).toEqual([14, 15]);
   });
 });

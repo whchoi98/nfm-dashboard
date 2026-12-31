@@ -60,15 +60,15 @@ export function pairName({ a, b, addresses }: Ends, t: Translate): string {
 
 export const percent = (share: number) => `${formatNumber(share * 100)}%`;
 
-/** The change as a share of the prior value; null without a prior period, 'new' for something out of nothing. */
-export function changeOf({ current, prior }: Compared<number>, scale = 1): number | 'new' | null {
-  if (prior === null) return null;
+/** The change as a share of the prior value; null when one of them is not there, 'new' for something out of nothing. */
+export function changeOf({ current, prior }: Compared<number | null>, scale = 1): number | 'new' | null {
+  if (current === null || prior === null) return null;
   if (prior === 0) return current === 0 ? 0 : 'new';
   return current / (prior * scale) - 1;
 }
 
 /** The change for a column. The sums of a month are compared by their daily mean, `rate` values as they are. */
-export function changeText(value: Compared<number>, { t, lang, scale }: Words, { rate = false } = {}): string {
+export function changeText(value: Compared<number | null>, { t, lang, scale }: Words, { rate = false } = {}): string {
   const change = changeOf(value, rate ? 1 : scale);
   if (change === null) return DASH;
   if (change === 'new') return t('report.change.new');
@@ -77,10 +77,6 @@ export function changeText(value: Compared<number>, { t, lang, scale }: Words, {
   return change > 0 && text !== '0.0%' ? `+${text}` : text;
 }
 
-const rates = (c: Counts) => ({
-  retransmissions: ratePerGb(c.retransmissions, c.bytes), timeouts: ratePerGb(c.timeouts, c.bytes),
-});
-
 /** Estimated dollars of both periods over all billed categories. */
 export function costOf(daily: Daily): Compared<number> {
   const sum = (which: 'current' | 'prior') =>
@@ -88,12 +84,11 @@ export function costOf(daily: Daily): Compared<number> {
   return { current: sum('current'), prior: daily.totals.prior && sum('prior') };
 }
 
-export function ratesOf({ current, prior }: Compared<Counts>): Record<'retransmissions' | 'timeouts', Compared<number>> {
-  const [now, before] = [rates(current), prior && rates(prior)];
-  return {
-    retransmissions: { current: now.retransmissions, prior: before && before.retransmissions },
-    timeouts: { current: now.timeouts, prior: before && before.timeouts },
-  };
+/** Events per GB; null without traffic, where any number of events can still have happened. */
+export function ratesOf({ current, prior }: Compared<Counts>): Record<'retransmissions' | 'timeouts', Compared<number | null>> {
+  const rate = (c: Counts | null, event: 'retransmissions' | 'timeouts') => (c && c.bytes > 0 ? ratePerGb(c[event], c.bytes) : null);
+  const both = (event: 'retransmissions' | 'timeouts') => ({ current: rate(current, event), prior: rate(prior, event) });
+  return { retransmissions: both('retransmissions'), timeouts: both('timeouts') };
 }
 
 /** "직전 주보다 7.7% 늘었습니다." The end of a sentence that began with the value. */
@@ -115,6 +110,13 @@ function valueSentence(
   return compare === null ? w.t(`report.sum.${metric}.alone`, { value: text }) : w.t(`report.sum.${metric}`, { value: text, compare });
 }
 
+function eventSentence(event: 'retransmissions' | 'timeouts', totals: Compared<Counts>, w: Words): string {
+  const n = totals.current[event];
+  const { current, prior } = ratesOf(totals)[event];
+  return n > 0 && current === null
+    ? w.t(`report.sum.${event}.count`, { n: formatInteger(n, w.lang) }) : valueSentence(event, { current: current ?? 0, prior }, formatNumber(current), w);
+}
+
 const isEmpty = (c: Counts) => c.bytes === 0 && c.retransmissions === 0 && c.timeouts === 0;
 
 /** Three to five sentences made by rules, so that the same period always reads the same. */
@@ -125,12 +127,11 @@ export function summaryLines(w: Words): string[] {
   const lines: string[] = [];
   if (daily) {
     const { totals } = daily;
-    const { retransmissions, timeouts } = ratesOf(totals);
     const cost = costOf(daily);
     lines.push(
       valueSentence('traffic', { current: totals.current.bytes, prior: totals.prior && totals.prior.bytes }, formatBytes(totals.current.bytes), w),
-      valueSentence('retransmissions', retransmissions, formatNumber(retransmissions.current), w),
-      valueSentence('timeouts', timeouts, formatNumber(timeouts.current), w),
+      eventSentence('retransmissions', totals, w),
+      eventSentence('timeouts', totals, w),
       valueSentence('cost', cost, formatUsd(cost.current, t), w),
     );
   } else {
@@ -156,21 +157,21 @@ export function actionFacts(action: Action, { t, lang, report: { period } }: Wor
     t(`report.action.${kind}`, { value: formatNumber(rate), bar });
   return action.kinds.map((kind) => {
     switch (kind) {
-      case 'failure': return t('report.action.failure', { n: formatInteger(current.timeouts, lang) });
+      // With traffic some of the connections worked.
+      case 'failure': return t(`report.action.${action.timeoutRate === null ? 'failure' : 'failing'}`, { n: formatInteger(current.timeouts, lang) });
       case 'retransmissions': return over(kind, action.retransRate, DEFAULT_RETRANS_RATE);
       case 'timeouts': return over(kind, action.timeoutRate, DEFAULT_TIMEOUT_RATE);
       case 'surge': case 'drop': {
-        const bytes = perDay(current.bytes, prior?.bytes ?? 0, formatBytes);
-        if (!prior?.bytes) return t('report.action.appeared', { current: formatBytes(current.bytes) });
-        if (current.bytes === 0) return t('report.action.gone', { prior: formatBytes(prior.bytes) });
-        return t(`report.action.${kind}${monthly ? 'Daily' : ''}`, bytes);
+        if (!prior || isEmpty(prior)) return t('report.action.appeared', { current: formatBytes(current.bytes) });
+        if (isEmpty(current)) return t('report.action.gone', { prior: formatBytes(prior.bytes) });
+        return t(`report.action.${kind}${monthly ? 'Daily' : ''}`, perDay(current.bytes, prior.bytes, formatBytes));
       }
       case 'cost': return t(`report.action.cost${monthly ? 'Daily' : ''}`, perDay(usd.current, usd.prior ?? 0, formatUsdExact));
     }
   });
 }
 
-/** Whether it goes on, and since when. */
+/** Whether it goes on, and whether the prior period had it too. */
 export function actionState(action: Action, { t }: Words): string {
   if (action.badDays === 0) return '';
   if (action.sinceBefore === null) return action.ended ? t('report.action.ended') : '';
@@ -234,6 +235,7 @@ export function appendix({ t }: Words): { title: string; lines: string[] }[] {
         retrans: DEFAULT_RETRANS_RATE, timeout: DEFAULT_TIMEOUT_RATE, bytes: formatBytes(MIN_JUDGED_BYTES), events: MIN_EVENTS,
       }),
       t('report.appendix.rule.failure', { warn: FAILURE_BUCKETS, critical: FAILURE_BUCKETS_CRITICAL }),
+      t('report.appendix.rule.ended'),
       t('report.appendix.rule.change', { surge: SURGE, bytes: formatBytes(MIN_CHANGED_BYTES) }),
     ] },
     { title: t('report.appendix.terms'), lines: ['retransmission', 'timeout', 'rtt', 'nhi'].map((term) => t(`report.appendix.term.${term}`)) },

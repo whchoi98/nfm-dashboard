@@ -46,10 +46,10 @@ export function report(over: Partial<PeriodReport> = {}): PeriodReport {
     },
     pairs: {
       count: 12,
-      traffic: [{ a: 'w:shop/cart', b: 'w:shop/db', addresses: 0, current: counts(12_345_678_901, 3), prior: counts(1e9), usd: { current: 0.12345, prior: 0 }, billedCategory: 'INTER_AZ' }],
-      retransmissions: [{ a: 'i:i-1', b: 'x:UNCLASSIFIED', addresses: 6, current: counts(1e9, 50), prior: counts(1e9, 40), usd: { current: 0, prior: 0 }, billedCategory: null }],
+      traffic: [{ a: 'w:shop/cart', b: 'w:shop/db', addresses: 0, billedBytes: 12e9, current: counts(12_345_678_901, 3), prior: counts(1e9), usd: { current: 0.12345, prior: 0 }, billedCategory: 'INTER_AZ' }],
+      retransmissions: [{ a: 'i:i-1', b: 'x:UNCLASSIFIED', addresses: 6, billedBytes: 0, current: counts(1e9, 50), prior: counts(1e9, 40), usd: { current: 0, prior: 0 }, billedCategory: null }],
       timeouts: [],
-      cost: [{ a: 'w:shop/cart', b: 'w:shop/db', addresses: 0, current: counts(12_345_678_901, 3), prior: counts(1e9), usd: { current: 0.12345, prior: 0 }, billedCategory: 'INTER_AZ' }],
+      cost: [{ a: 'w:shop/cart', b: 'w:shop/db', addresses: 0, billedBytes: 12e9, current: counts(12_345_678_901, 3), prior: counts(1e9), usd: { current: 0.12345, prior: 0 }, billedCategory: 'INTER_AZ' }],
     },
     actions: { problems: [failure], problemCount: 1, changes: [surge], changeCount: 1 },
     cloudwatch: {

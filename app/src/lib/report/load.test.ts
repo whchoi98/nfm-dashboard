@@ -44,7 +44,7 @@ describe('loadReport', () => {
     expect(runSql.mock.calls.map(([sql]) => kindOf(sql)).sort()).toEqual(['coverage', 'daily', 'namespaces', 'pairs', 'pairs']);
     expect(runSql.mock.calls.every(([, options]) => options?.reuseMinutes === 10_080)).toBe(true);
     // Hours of both periods, up to the end of the last day.
-    expect(metrics).toHaveBeenCalledWith(14 * 1440, { periodSeconds: 3600, now: Date.parse('2026-12-27T15:00:00Z') });
+    expect(metrics).toHaveBeenCalledWith(14 * 1440, { periodSeconds: 3600, now: Date.parse('2026-12-27T15:00:00Z'), whole: true });
   });
 
   it('puts the parts together', async () => {

@@ -20,16 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.15.0] - 2026-12-31
 
 ### Added
-- A report for the weekly meeting and the monthly summary. It covers a closed week, month or up to 31 chosen days in Korean time, for everything or one namespace, and compares with the period before it. It starts with a summary in sentences and up to 15 action items: thresholds exceeded, connections that keep failing, volumes that tripled or halved, and the largest cost increases, each with its first and last time and a link to the page to check. Traffic, reliability and cost follow with daily charts and tables, and an appendix says how much of the data was collected and what the monitors see (ADR-017).
+- A report for the weekly meeting and the monthly summary. It covers a closed week, month or up to 31 chosen days in Korean time, for everything or one namespace, and compares with the period before it. It starts with a summary in sentences and up to 15 action items: thresholds exceeded, timeouts that last, volumes that tripled or halved, and the largest cost increases, each with its first and last time and a link to the page to check. Traffic, reliability and cost follow with daily charts and tables, and an appendix says how much of the data was collected and what the monitors see (ADR-017).
 - The address of a report holds its period and namespace, so a link opens the same document again. It can be saved as an A4 PDF with page numbers, as Markdown, and each table as CSV.
 - `GET /api/reports/period` for that report.
 - The history page takes its dates and namespace from a link. The query still starts with the button.
 - An e2e spec for the report.
 
 ### Changed
-- Fewer than 5 retransmissions or timeouts are no longer marked as a warning or critical, on every page. Over 10 to 100 MB one retransmission was enough before. The tables still show the measured rate.
+- Fewer than 5 retransmissions or timeouts are no longer marked as a warning or critical, on every page, and do not lower the reliability score of a monitor. Over 10 to 100 MB one retransmission was enough before. The tables still show the measured rate.
 - The alerts page and the reliability tab use the severities of the operations home: critical beyond twice a threshold. Before, the alerts page called every breach a warning and the tab called every breach critical.
-- On the movers tab, errors that stopped are no longer marked as critical.
+- On the movers tab, errors that rose and traffic that stopped are a warning and no longer critical, and errors that stopped have no mark.
 
 ### Removed
 - The report of the last 60 minutes and its address `/api/reports`. The operations home and the alerts show the last hour.
@@ -351,16 +351,16 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ## [0.15.0] - 2026-12-31
 
 ### Added
-- 주간 회의와 월간 보고에 쓰는 리포트를 만들었습니다. 끝난 한 주, 한 달 또는 최대 31일의 기간(한국 시간)을 전체나 네임스페이스 하나의 범위로 집계하고 바로 앞 기간과 비교합니다. 문장으로 쓴 요약과 조치 항목(최대 15개)이 먼저 나옵니다. 조치 항목은 기준을 넘은 통신, 연결 실패가 이어지는 통신, 전송량이 3배로 늘거나 절반으로 준 통신, 비용이 가장 많이 늘어난 통신이며 시작과 마지막 시각, 확인할 화면 링크가 있습니다. 이어서 전송량, 신뢰성, 비용을 일별 차트와 표로 보여 주고 부록에 데이터가 얼마나 모였는지와 모니터가 보는 범위를 적습니다(ADR-017).
+- 주간 회의와 월간 보고에 쓰는 리포트를 만들었습니다. 끝난 한 주, 한 달 또는 최대 31일의 기간(한국 시간)을 전체나 네임스페이스 하나의 범위로 집계하고 바로 앞 기간과 비교합니다. 문장으로 쓴 요약과 조치 항목(최대 15개)이 먼저 나옵니다. 조치 항목은 기준을 넘은 통신, 타임아웃이 계속된 통신, 전송량이 3배로 늘거나 절반으로 준 통신, 비용이 가장 많이 늘어난 통신이며 시작과 마지막 시각, 확인할 화면 링크가 있습니다. 이어서 전송량, 신뢰성, 비용을 일별 차트와 표로 보여 주고 부록에 데이터가 얼마나 모였는지와 모니터가 보는 범위를 적습니다(ADR-017).
 - 리포트 주소에 기간과 네임스페이스가 있어 링크를 열면 같은 문서가 다시 나옵니다. 쪽 번호가 있는 A4 PDF와 Markdown으로, 표는 각각 CSV로 저장합니다.
 - 이 리포트를 반환하는 `GET /api/reports/period`를 추가했습니다.
 - 히스토리 화면이 링크의 날짜와 네임스페이스를 읽습니다. 조회는 지금처럼 버튼으로 시작합니다.
 - 리포트의 e2e 테스트를 추가했습니다.
 
 ### Changed
-- 재전송이나 타임아웃이 5건보다 적으면 어느 화면에서도 주의나 위험으로 표시하지 않습니다. 전에는 전송량이 10 MB에서 100 MB 사이일 때 재전송 1건으로도 위험이 되었습니다. 표에는 측정한 비율을 그대로 보여 줍니다.
+- 재전송이나 타임아웃이 5건보다 적으면 어느 화면에서도 주의나 위험으로 표시하지 않고 모니터의 신뢰성 점수도 낮추지 않습니다. 전에는 전송량이 10 MB에서 100 MB 사이일 때 재전송 1건으로도 위험이 되었습니다. 표에는 측정한 비율을 그대로 보여 줍니다.
 - 알림 화면과 신뢰성 탭의 심각도를 운영 홈과 맞췄습니다. 기준의 두 배를 넘으면 위험입니다. 전에는 알림 화면이 모든 초과를 주의로, 신뢰성 탭이 모든 초과를 위험으로 표시했습니다.
-- 변화 탭에서 오류가 없어진 서비스를 위험으로 표시하지 않습니다.
+- 변화 탭에서 오류가 늘어난 서비스와 통신이 끊긴 서비스를 위험이 아니라 주의로 표시합니다. 오류가 없어진 서비스에는 표시를 붙이지 않습니다.
 
 ### Removed
 - 최근 60분 리포트와 그 주소 `/api/reports`를 삭제했습니다. 최근 1시간은 운영 홈과 알림에서 봅니다.

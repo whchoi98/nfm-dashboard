@@ -45,7 +45,7 @@ async function makeReport(period: Period, namespace: string | null): Promise<Per
     namespace !== null ? 'scoped' as const : part('cloudwatch', async () => {
       const minutes = (period.days + (prior?.days ?? 0)) * 1440;
       const now = startMs(addDays(period.to, 1));
-      return buildCloudWatch(await getNfmMetrics(minutes, { periodSeconds: 3600, now }), period);
+      return buildCloudWatch(await getNfmMetrics(minutes, { periodSeconds: 3600, now, whole: true }), period);
     }),
   ]);
   return {

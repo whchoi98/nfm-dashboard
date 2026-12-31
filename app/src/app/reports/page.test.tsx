@@ -63,6 +63,18 @@ describe('the period', () => {
     expect(weeks.at(-1)).toBe('2026. 7. 13.부터 2026. 7. 19.까지');
   });
 
+  it('is written into a link that does not name it, or the link would open another one next week', async () => {
+    await open();
+    expect(window.location.search).toBe('?type=week&from=2026-12-21');
+    cleanup();
+    await open('?type=month&ns=shop');
+    expect(window.location.search).toBe('?type=month&from=2026-11-01&ns=shop');
+    expect(asked).toEqual(['/api/reports/period?type=week&from=2026-12-21', '/api/reports/period?type=month&from=2026-11-01&ns=shop']);
+    cleanup();
+    await open('?type=year');
+    expect(window.location.search).toBe('?type=year'); // a wrong link stays as it is
+  });
+
   it('comes from the link, with the namespace', async () => {
     await open('?type=month&from=2026-11-01&ns=shop');
     expect(asked).toEqual(['/api/reports/period?type=month&from=2026-11-01&ns=shop']);

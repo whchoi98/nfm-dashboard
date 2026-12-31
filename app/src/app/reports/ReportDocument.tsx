@@ -127,7 +127,7 @@ function Stats({ w }: { w: Words }) {
   if (!daily) return null;
   const { totals } = daily;
   const { retransmissions, timeouts } = ratesOf(totals);
-  const stats: { label: string; value: Compared<number>; format: (n: number) => string; rate?: boolean }[] = [
+  const stats: { label: string; value: Compared<number | null>; format: (n: number) => string; rate?: boolean }[] = [
     { label: t('report.col.bytes'), value: { current: totals.current.bytes, prior: totals.prior && totals.prior.bytes }, format: formatBytes },
     { label: t('report.col.retransRate'), value: retransmissions, format: (n) => formatNumber(n), rate: true },
     { label: t('report.col.timeoutRate'), value: timeouts, format: (n) => formatNumber(n), rate: true },
@@ -138,7 +138,7 @@ function Stats({ w }: { w: Words }) {
       {stats.map(({ label, value, format, rate }) => (
         <div key={label} className="flex min-w-0 flex-col gap-1">
           <dt className="text-xs font-medium text-muted">{label}</dt>
-          <dd className="text-xl font-semibold tabular-nums">{format(value.current)}</dd>
+          <dd className="text-xl font-semibold tabular-nums">{value.current === null ? '—' : format(value.current)}</dd>
           {value.prior !== null && (
             <dd className="text-xs text-muted">
               {t('report.stat.prior', { prior: format(value.prior), change: changeText(value, w, { rate }) })}

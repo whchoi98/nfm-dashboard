@@ -45,7 +45,7 @@ function cells(w: Words) {
     rate: (n: number | null) => known(n, (v) => formatNumber(v)),
     usd: (n: number | null) => known(n, (v) => formatUsd(v, t)),
     time: (at: number | null): Cell => ({ text: koreanTime(at, lang), raw: isoKorea(at) }),
-    change(value: Compared<number>, options: { rate?: boolean } = {}): Cell {
+    change(value: Compared<number | null>, options: { rate?: boolean } = {}): Cell {
       const change = changeOf(value, options.rate ? 1 : w.scale);
       return { text: changeText(value, w, options), raw: typeof change === 'number' ? change * 100 : change && t('report.change.new') };
     },
@@ -92,7 +92,7 @@ export function reportTables(w: Words): Record<TableId, Table> {
     { key: 'pair', header: header('pair') }, ...compared(),
     { key: 'rate', header: header(id === 'timeouts' ? 'timeoutRate' : 'retransRate'), numeric: true },
   ], pairs && pairs[id].map((p) => ({
-    pair: pairRow(p), ...values(field(p, id), cell.count), rate: cell.rate(p.current.bytes > 0 ? ratesOf(p)[id].current : null),
+    pair: pairRow(p), ...values(field(p, id), cell.count), rate: cell.rate(ratesOf(p)[id].current),
   })));
 
   const billed = daily?.categories.filter((c) => BILLED_CATEGORIES.has(c.category)) ?? [];
@@ -119,7 +119,7 @@ export function reportTables(w: Words): Record<TableId, Table> {
     ].filter((c) => period.prior || !['priorDay', 'prior', 'change'].includes(c.key)),
     daily && Array.from({ length: Math.max(daily.days.current.length, daily.days.prior.length) }, (_, i) => {
       const [now, before] = [daily.days.current[i], daily.days.prior[i]];
-      const rates = now?.counts && now.counts.bytes > 0 ? ratesOf({ current: now.counts, prior: null }) : null;
+      const rates = now?.counts ? ratesOf({ current: now.counts, prior: null }) : null;
       const date = (day: string | undefined): Cell => ({ text: day ? calendarDay(day, lang) : '', raw: day ?? null });
       return {
         day: date(now?.day), current: cell.bytes(now?.counts?.bytes ?? null),
@@ -141,10 +141,10 @@ export function reportTables(w: Words): Record<TableId, Table> {
       { key: 'namespace', header: header('namespace') }, ...compared('bytes'),
       { key: 'retransmissions', header: header('retransRate'), numeric: true }, { key: 'timeouts', header: header('timeoutRate'), numeric: true },
     ], namespaces && namespaces.top.map((n) => {
-      const rates = n.current.bytes > 0 ? ratesOf(n) : null;
+      const rates = ratesOf(n);
       return {
         namespace: text(n.namespace || t('report.namespace.none')), ...values(field(n, 'bytes'), cell.bytes),
-        retransmissions: cell.rate(rates && rates.retransmissions.current), timeouts: cell.rate(rates && rates.timeouts.current),
+        retransmissions: cell.rate(rates.retransmissions.current), timeouts: cell.rate(rates.timeouts.current),
       };
     }), { note: t('report.note.namespaces') }),
     traffic: table('traffic', [{ key: 'pair', header: header('pair') }, ...compared('bytes')],
@@ -162,10 +162,10 @@ export function reportTables(w: Words): Record<TableId, Table> {
     }))), { total: true }),
     cost: table('cost', [
       { key: 'pair', header: header('pair') }, { key: 'category', header: header('category') },
-      ...compared('USD'), { key: 'bytes', header: header('bytes'), numeric: true, unit: 'bytes' },
+      ...compared('USD'), { key: 'bytes', header: header('billed'), numeric: true, unit: 'bytes' },
     ], pairs && pairs.cost.map((p) => ({
       pair: pairRow(p), category: text(p.billedCategory ? t(`category.${p.billedCategory}`) : ''),
-      ...values(p.usd, cell.usd), bytes: cell.bytes(p.current.bytes),
+      ...values(p.usd, cell.usd), bytes: cell.bytes(p.billedBytes),
     })), { note: savings.length > 0 ? t('report.note.savings', { list: savings.join('. ') }) : undefined }),
     monitors: table('monitors', [{ key: 'monitor', header: header('monitor') }, { key: 'received', header: header('intervals'), numeric: true }],
       coverage && coverage.monitors.map((m) => ({ monitor: text(m.name), received: cell.count(m.received) }))),
@@ -189,23 +189,24 @@ function qualityRows(w: Words): Table['rows'] {
   const { t, lang, report: { daily, cloudwatch, period } } = w;
   const cell = cells(w);
   const unread: Cell = { text: t('report.notRead'), raw: null };
-  const row = (metric: string, value: { current: number | null; prior: number | null } | null, write: (n: number) => string, rate = true) => {
-    const one = (n: number | null): Cell => (n === null ? unread : { text: write(n), raw: n });
-    const full = value !== null && value.current !== null && (value.prior !== null || !period.prior);
+  const none: Cell = { text: DASH, raw: null };
+  /** `missing` stands for a null inside of a value. */
+  const row = (metric: string, value: Compared<number | null> | null, write: (n: number) => string, rate = true, missing = unread) => {
+    const one = (n: number | null): Cell => (n === null ? missing : { text: write(n), raw: n });
     return {
       metric: text(metric),
-      current: one(value && value.current),
-      prior: period.prior ? one(value && value.prior) : { text: DASH, raw: null },
-      change: full ? cell.change(value as Compared<number>, { rate }) : { text: DASH, raw: null },
+      current: value ? one(value.current) : unread,
+      prior: !period.prior ? none : value ? one(value.prior) : unread,
+      change: value ? cell.change(value, { rate }) : none,
     };
   };
   const rates = daily && ratesOf(daily.totals);
   const integer = (n: number) => formatInteger(n, lang);
   const rows = [
     row(t('report.metric.retransmissions'), daily && field(daily.totals, 'retransmissions'), integer, false),
-    row(t('report.col.retransRate'), rates && rates.retransmissions, (n) => formatNumber(n)),
+    row(t('report.col.retransRate'), rates && rates.retransmissions, (n) => formatNumber(n), true, none),
     row(t('report.metric.timeouts'), daily && field(daily.totals, 'timeouts'), integer, false),
-    row(t('report.col.timeoutRate'), rates && rates.timeouts, (n) => formatNumber(n)),
+    row(t('report.col.timeoutRate'), rates && rates.timeouts, (n) => formatNumber(n), true, none),
   ];
   if (cloudwatch === 'scoped') return rows;
   return [

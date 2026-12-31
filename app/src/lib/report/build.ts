@@ -118,7 +118,7 @@ export function readPairs(current: Rows, prior: Rows | null, period: Period): Pa
       let pair = pairs.get(key);
       if (!pair) {
         pair = {
-          a, b, addresses: Number(addresses), pods: 0, billedCategory: null, days: [],
+          a, b, addresses: Number(addresses), pods: 0, billedCategory: null, billedBytes: 0, days: [],
           current: zero(), prior: period.prior ? zero() : null, usd: { current: 0, prior: period.prior ? 0 : null },
         };
         pairs.set(key, pair);
@@ -131,6 +131,7 @@ export function readPairs(current: Rows, prior: Rows | null, period: Period): Pa
         const most = Math.max(...billed);
         pair.pods = Number(pods);
         pair.billedCategory = most > 0 ? BILLED[billed.indexOf(most)] : null;
+        pair.billedBytes = billed.reduce((sum, b) => sum + b, 0);
       }
     }
   };

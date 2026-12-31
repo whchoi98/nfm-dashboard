@@ -36,6 +36,8 @@ export interface Pair extends Ends, Compared<Counts> {
   usd: Compared<number>;
   /** The billed category with the most bytes; null when the pair costs nothing. */
   billedCategory: DestCategory | null;
+  /** Bytes of this period in the billed categories; `current.bytes` has the others too. */
+  billedBytes: number;
 }
 export interface Pairs {
   traffic: Pair[]; retransmissions: Pair[]; timeouts: Pair[]; cost: Pair[];
@@ -47,16 +49,16 @@ export type Severity = 'critical' | 'warn' | 'info';
 export interface Action extends Ends, Compared<Counts> {
   kinds: ActionKind[];
   severity: Severity;
-  /** It was over before the last day of the period. */
+  /** No threshold was exceeded on the last day of the period. */
   ended: boolean;
   /** Days of the period on which a threshold was exceeded; 0 for a change of traffic or cost. */
   badDays: number;
   /** First and last 5-minute bucket with such events on those days, in UTC milliseconds. */
   first: number | null;
   last: number | null;
-  /** The day before the period was bad too; null when nobody knows, at the start of the archive. */
+  /** A threshold was exceeded in the prior period too; null when there is none. */
   sinceBefore: boolean | null;
-  /** Events per GB on the bad days together; null without traffic. */
+  /** Events per GB on the days over that threshold; null with too little traffic for a rate. */
   retransRate: number | null;
   timeoutRate: number | null;
   /** Pods with timeouts. */
