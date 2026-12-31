@@ -60,6 +60,13 @@ test.describe.serial('NFM Dashboard smoke', () => {
     await page.context().storageState({ path: authFile });
   });
 
+  test('a link to an incident survives the login', async ({ request }) => {
+    test.skip(authDisabled, 'there is no login');
+    const res = await request.get('/incidents?id=20260101-0000-abcd', { maxRedirects: 0 });
+    expect(res.headers().location).toContain('/login?next=%2Fincidents%3Fid%3D20260101-0000-abcd');
+    expect(await (await request.get(res.headers().location)).text()).toContain('/api/auth/login?next=%2Fincidents%3Fid%3D20260101-0000-abcd');
+  });
+
   test.describe(() => {
     test.use({ storageState: authFile });
 
@@ -188,6 +195,22 @@ test.describe.serial('NFM Dashboard smoke', () => {
       await expect(inMain(page, 'map-detail').getByRole('heading', { level: 2 })).toHaveText(card.name);
       await inMain(page, 'topology-view-matrix').click();
       await expect(inMain(page, 'adjacency-matrix')).toBeVisible({ timeout: 30_000 });
+    });
+
+    test('/incidents lists what the judge recorded and opens one from its address', async ({ page }) => {
+      const answer = answerOf(page, '/api/incidents');
+      await page.goto('/incidents');
+      const res = await answer;
+      expect(res.status()).toBe(200);
+      const { items, judge } = await res.json();
+      // Also when nothing is recorded: the pods may read the table and the judge has run.
+      expect(judge.cycleTs, 'the judge has not judged any collection').not.toBeNull();
+      expect(Date.now() - Date.parse(judge.cycleTs), 'the judge is late: see docs/runbooks/incidents.md').toBeLessThan(20 * 60_000);
+      await expect(page.getByRole('main').getByTestId('incident-row')).toHaveCount(items.length);
+      if (items.length === 0) return;
+      // The link in a message. Nothing is written: a note could never be removed again.
+      await page.goto(`/incidents?id=${items[0].id}`);
+      await expect(page.getByTestId('incident-panel').getByTestId('incident-facts')).toBeVisible();
     });
 
     test('/reports makes the report of the last closed week and offers it as CSV', async ({ page }) => {

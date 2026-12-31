@@ -21,13 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The new page "Incidents" keeps every network problem for 400 days: when it began and ended, how often it came back, and what the figures were at the start. Until now a problem was gone from the dashboard an hour after it ended (ADR-021).
 - Critical problems can be sent by email. The message says where the problem is, how large it is and what to check first, with a first analysis of the AI and a link. Short problems and sudden spikes are only recorded, each with the reason. Messages stay off until an administrator switches them on.
 - You can take an incident, write notes, and mark a problem as known for up to 30 days. Everyone sees who looks at what.
-- The list "Needs attention now" on the overview says since when a target has been critical and who looks at it.
+- The list "Needs attention now" on the operations home says since when a target has been critical and who looks at it.
 - The system map shows the two new parts that judge the collection and send messages.
 - An alarm goes off when the collection stops. Before, only a collector that ran and failed was noticed.
 - Every AI answer leaves its number of tokens in the log, so its cost can be looked up per day (ADR-020). The question and the answer are not recorded.
 
 ### Changed
-- After the login you land on the page you wanted to open, not always on the overview.
+- After the login you land on the page you wanted to open, not always on the operations home.
 - A question that needs many tools costs a quarter to a half less. The part of the prompt that was sent before is read from a cache.
 - A new server of the dashboard is left in place for at least an hour after a release. The first pages after it are not slowed down twice.
 
