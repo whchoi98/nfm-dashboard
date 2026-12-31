@@ -258,7 +258,7 @@ test.describe.serial('NFM Dashboard smoke', () => {
       page.on('response', (r) => { if (r.url().includes('/aws-icons/') && !r.ok()) missing.push(r.url()); });
       await page.goto('/system');
       await expect(page.locator('[data-node="decider"]')).toContainText('Decider - Strands v2 (Gemma 4)');
-      await expect(page.locator('[data-node] image')).toHaveCount(19);
+      await expect(page.locator('[data-node] image')).toHaveCount(21);
       await page.waitForLoadState('load');
       expect(missing).toEqual([]);
     });

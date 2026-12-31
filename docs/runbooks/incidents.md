@@ -132,7 +132,7 @@ do not commit it.
 - Lost or damaged data: `aws dynamodb restore-table-to-point-in-time` creates a new table. Copy the rows back.
 
 ## Notes
-- Last verified: step 1 on 2026-12-31 in production, with sending off. The other steps are not done yet.
+- Last verified: step 1 on 2026-12-31 in production, with sending off, and the page with image `4f51002`. Steps 2 and 3 are not done yet.
 - A run takes under 2 seconds when there is something to judge and 300 MB of memory.
 - Rows expire 400 days after their last change.
 
@@ -262,6 +262,6 @@ npm -w judge run replay -- --days 6.75 --out /tmp/replay.jsonl
 - 데이터를 잃었을 때: `aws dynamodb restore-table-to-point-in-time`으로 새 테이블을 만들고 행을 다시 복사합니다.
 
 ## 참고
-- 마지막 확인: 2026-12-31에 운영 환경에서 1번을 실행했습니다(보내기 꺼짐). 나머지 단계는 아직 하지 않았습니다.
+- 마지막 확인: 2026-12-31에 운영 환경에서 1번을 실행했고(보내기 꺼짐) 이미지 `4f51002`로 화면을 확인했습니다. 2번과 3번은 아직 하지 않았습니다.
 - 판정할 것이 있을 때 한 번 실행하는 데 2초 미만이 걸리고 메모리는 300MB를 씁니다.
 - 행은 마지막 변경에서 400일 뒤 지워집니다.
