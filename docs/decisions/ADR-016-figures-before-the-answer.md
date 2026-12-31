@@ -11,7 +11,7 @@
 
 ## Status
 
-Accepted — 2026-12-31. Design: [the design document](../superpowers/specs/2026-12-30-chatbot-decider-design.md). The chat runs without a Decider until `DECIDER_URL` is set: a typed question is then answered as before.
+Accepted — 2026-12-31. Design: [the design document](../superpowers/specs/2026-12-30-chatbot-decider-design.md). The Decider is connected since v0.16.1 ([ADR-018](ADR-018-decider-on-its-own-gpu-node.md)); without `DECIDER_URL` a typed question is answered with all tools.
 
 ## Context
 
@@ -55,7 +55,7 @@ Approach 3, with a fallback to the way before it at every step.
 
 ## Status
 
-승인됨(2026-12-31). 설계는 [설계 문서](../superpowers/specs/2026-12-30-chatbot-decider-design.md)에 있습니다. `DECIDER_URL`을 설정하기 전까지 챗봇은 Decider 없이 동작하며 직접 입력한 질문은 이전과 똑같이 답합니다.
+승인됨(2026-12-31). 설계는 [설계 문서](../superpowers/specs/2026-12-30-chatbot-decider-design.md)에 있습니다. Decider는 v0.16.1부터 연결되어 있습니다([ADR-018](ADR-018-decider-on-its-own-gpu-node.md)). `DECIDER_URL`이 없으면 직접 입력한 질문은 모든 도구로 답합니다.
 
 ## Context
 
