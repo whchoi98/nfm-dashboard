@@ -18,7 +18,10 @@ const day = (name: string, over: Partial<PairDay>): PairDay => ({
   day: name, ...zero, timeoutBuckets: 0, timeoutSpan: over.timeouts ? [0, 287] : null,
   retransSpan: over.retransmissions ? [0, 287] : null, ...over,
 });
-const items = (pairs: PairRecord[], period = week) => findActions(pairs, period).items;
+const items = (pairs: PairRecord[], period = week) => {
+  const { problems, changes } = findActions(pairs, period);
+  return [...problems, ...changes];
+};
 const facts = (pairs: PairRecord[], period = week) => items(pairs, period).map((i) => [i.a, i.severity, ...i.kinds].join(' '));
 
 describe('thresholds per day', () => {
@@ -136,25 +139,45 @@ describe('changes of traffic and cost', () => {
   });
 });
 
-it('puts a failure of one day before a threshold of five, and five days before one with more events', () => {
-  const over = (n: number, retransmissions: number) =>
-    Array.from({ length: n }, (_, i) => day(addDays('2026-12-27', i - n + 1), { bytes: 1e9, retransmissions }));
-  expect(items([
-    pair('w:one', { days: over(1, 9000) }), pair('w:five', { days: over(5, 90) }),
-    pair('w:failing', { days: [day('2026-12-27', { timeouts: 72, timeoutBuckets: 72 })] }),
-  ]).map((i) => i.a)).toEqual(['w:failing', 'w:five', 'w:one']);
-});
-
-it('shows 15 items: what still happens before what is over, then by severity and by days', () => {
-  const bad = (n: number, last: string, retransmissions = 15) =>
+describe('which items the report shows, and in what order', () => {
+  const over = (n: number, last: string, retransmissions = 90) =>
     Array.from({ length: n }, (_, i) => day(addDays(last, i - n + 1), { bytes: 1e9, retransmissions }));
-  const many = [
-    pair('w:over', { days: bad(5, '2026-12-25', 90) }), pair('w:short', { days: bad(1, '2026-12-27') }),
-    pair('w:long', { days: bad(4, '2026-12-27') }), pair('w:critical', { days: bad(1, '2026-12-27', 90) }),
-    ...Array.from({ length: 13 }, (_, i) => pair(`w:change${i}`, { current: { ...zero, bytes: 9e9 + i }, prior: { ...zero, bytes: 1e9 } })),
-  ];
-  const { items: shown, more } = findActions(many, week);
-  expect([shown.length, more]).toEqual([15, 2]);
-  expect(shown.slice(0, 4).map((i) => i.a)).toEqual(['w:critical', 'w:long', 'w:short', 'w:change12']);
-  expect(findActions(many.slice(0, 5), week).items.at(-1)?.a).toBe('w:over');
+  const failing = (last: string) => [day(last, { timeouts: 72, timeoutBuckets: 72 })];
+  const names = (pairs: PairRecord[]) => findActions(pairs, week).problems.map((i) => i.a);
+
+  it('failures, then critical before warning, then more days, then more events', () => {
+    expect(names([
+      pair('w:warn', { days: over(5, '2026-12-27', 15) }), pair('w:one', { days: over(1, '2026-12-27', 9000) }),
+      pair('w:five', { days: over(5, '2026-12-27') }), pair('w:six-hours', { days: failing('2026-12-27') }),
+      pair('w:five-more', { days: over(5, '2026-12-27', 91) }),
+    ])).toEqual(['w:six-hours', 'w:five-more', 'w:five', 'w:one', 'w:warn']);
+  });
+
+  it('a problem that began in the period before one that was there all the time', () => {
+    expect(names([pair('w:always', { days: over(9, '2026-12-27', 9000) }), pair('w:new', { days: over(2, '2026-12-27') })]))
+      .toEqual(['w:new', 'w:always']);
+  });
+
+  it('what is over comes last, but a failure that is over is not lost behind what goes on', () => {
+    const many = Array.from({ length: 20 }, (_, i) => pair(`w:${String(i).padStart(2, '0')}`, { days: over(5, '2026-12-27') }));
+    const found = findActions([
+      ...many, pair('w:failed', { days: failing('2026-12-23') }), pair('w:over', { days: over(6, '2026-12-26') }),
+    ], week);
+    expect([found.problems.length, found.problemCount]).toEqual([15, 22]);
+    expect(found.problems.map((i) => i.a)).toEqual([...many.slice(0, 14).map((p) => p.a), 'w:failed']);
+  });
+
+  it('changes keep five of the fifteen places, and take the free ones', () => {
+    const changed = Array.from({ length: 13 }, (_, i) =>
+      pair(`w:change${i}`, { current: { ...zero, bytes: 9e9 + i }, prior: { ...zero, bytes: 1e9 } }));
+    const bad = Array.from({ length: 13 }, (_, i) => pair(`w:bad${i}`, { days: over(5, '2026-12-27') }));
+    const sizes = (pairs: PairRecord[]) => {
+      const f = findActions(pairs, week);
+      return [f.problems.length, f.problemCount, f.changes.length, f.changeCount];
+    };
+    expect(sizes([...bad, ...changed])).toEqual([10, 13, 5, 13]);
+    expect(sizes([...bad.slice(0, 4), ...changed])).toEqual([4, 4, 11, 13]);
+    expect(sizes([...bad, ...changed.slice(0, 1)])).toEqual([13, 13, 1, 1]);
+    expect(findActions(changed, week).changes[0].a).toBe('w:change12');
+  });
 });

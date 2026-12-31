@@ -16,6 +16,8 @@ export const MIN_CHANGED_BYTES = 1e9;
 const COST_ITEMS = 3;
 const MIN_COST_INCREASE = 0.01;
 const MAX_ITEMS = 15;
+/** Of these, places for changes: most problems are there every week and would leave no room. */
+const CHANGE_ITEMS = 5;
 const BUCKET_MS = 300_000;
 
 const RANK: Record<Severity, number> = { critical: 0, warn: 1, info: 2 };
@@ -46,7 +48,7 @@ const spans = (day: BadDay) => [
   day.kinds.some((k) => k !== 'retransmissions') ? day.timeoutSpan : null,
 ].filter((s) => s !== null);
 
-function problems(pair: PairRecord, period: Period) {
+function problemOf(pair: PairRecord, period: Period) {
   const bad = pair.days.map(judge).filter((d) => d !== null);
   const days = bad.filter((d) => d.day >= period.from);
   if (days.length === 0) return null;
@@ -91,7 +93,7 @@ export function findActions(pairs: PairRecord[], period: Period): Actions {
 
   const found: (Action & { weight: number })[] = [];
   for (const p of pairs) {
-    const problem = problems(p, period);
+    const problem = problemOf(p, period);
     const changed = change(p);
     const kinds = [...(problem?.kinds ?? []), ...(changed ? [changed] : []), ...(costliest.has(p) ? ['cost' as const] : [])];
     if (kinds.length === 0) continue;
@@ -105,11 +107,22 @@ export function findActions(pairs: PairRecord[], period: Period): Actions {
       weight: problem ? events : Math.max(changed ? Math.abs(p.current.bytes - (p.prior?.bytes ?? 0) * scale) : 0, increase(p)),
     });
   }
-  const failsFirst = (i: Action) => (i.kinds[0] === 'failure' ? 0 : 1);
-  found.sort((x, y) => Number(x.ended) - Number(y.ended) || RANK[x.severity] - RANK[y.severity]
-    || failsFirst(x) - failsFirst(y) || y.badDays - x.badDays || y.weight - x.weight || (x.a + x.b < y.a + y.b ? -1 : 1));
+  const fails = (i: Action) => i.kinds[0] === 'failure';
+  const first = (yes: boolean) => (yes ? 0 : 1);
+  // What the report has room for. A failure counts whether or not it is over; of the rest first
+  // what goes on, and a problem that began in the period before one that was always there.
+  found.sort((x, y) => RANK[x.severity] - RANK[y.severity] || first(fails(x)) - first(fails(y))
+    || Number(x.ended) - Number(y.ended) || Number(x.sinceBefore) - Number(y.sinceBefore)
+    || y.badDays - x.badDays || y.weight - x.weight || (x.a + x.b < y.a + y.b ? -1 : 1));
+  const all = found.map(({ weight: _weight, ...item }): Action => item);
+  const problems = all.filter((i) => i.badDays > 0);
+  const changes = all.filter((i) => i.badDays === 0);
+  const room = MAX_ITEMS - Math.min(CHANGE_ITEMS, changes.length);
+  const shown = problems.slice(0, room);
   return {
-    items: found.slice(0, MAX_ITEMS).map(({ weight: _weight, ...item }) => item),
-    more: Math.max(0, found.length - MAX_ITEMS),
+    problems: [...shown.filter((i) => !i.ended), ...shown.filter((i) => i.ended)],
+    problemCount: problems.length,
+    changes: changes.slice(0, MAX_ITEMS - shown.length),
+    changeCount: changes.length,
   };
 }

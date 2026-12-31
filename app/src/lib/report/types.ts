@@ -63,7 +63,8 @@ export interface Action extends Ends, Compared<Counts> {
   pods: number;
   usd: Compared<number>;
 }
-export interface Actions { items: Action[]; more: number }
+/** What to repair (a threshold was exceeded) and what changed (traffic, cost), with the number of all found. */
+export interface Actions { problems: Action[]; problemCount: number; changes: Action[]; changeCount: number }
 
 export interface CloudWatch {
   /** Microseconds, over the hourly means of the monitors. */

@@ -119,7 +119,7 @@ describe('buildPairs', () => {
       ...Array.from({ length: 12 }, (_, i) => pair(`i:${String(i).padStart(2, '0')}`, 'x:UNCLASSIFIED', 100, i)),
       pair('i:cost', 'i:z', 1e9, 0, 3, [1e9, 0, 0]),
     );
-    const p = buildPairs(readPairs(current, [], week));
+    const p = buildPairs(readPairs(current, rows(pair('i:gone', 'i:z', 5)), week));
     expect([p.count, p.traffic.length, p.retransmissions.length, p.timeouts.length, p.cost.length]).toEqual([13, 10, 10, 1, 1]);
     expect(p.traffic.slice(0, 3).map((r) => r.a)).toEqual(['i:cost', 'i:00', 'i:01']); // equal ones by name
     expect(p.retransmissions[0].a).toBe('i:11');
