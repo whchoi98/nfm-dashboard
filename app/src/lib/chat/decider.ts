@@ -53,9 +53,12 @@ function read(body: { answers?: Record<string, Record<string, unknown> | undefin
     : { state: 'answered', kind: choice as AnalysisKind, ...rest };
 }
 
+const url = () => process.env.DECIDER_URL?.trim();
+export const deciderConfigured = () => Boolean(url());
+
 /** Throws only when `signal` ended the question. */
 export async function askDecider(question: string, signal: AbortSignal): Promise<Decision> {
-  const base = process.env.DECIDER_URL?.trim();
+  const base = url();
   if (!base) return decision('not_configured');
   const start = Date.now();
   if (start < pausedUntil) return report(decision('paused'));
