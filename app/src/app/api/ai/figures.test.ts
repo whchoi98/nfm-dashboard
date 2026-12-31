@@ -170,6 +170,8 @@ describe('readFigures', () => {
     expect(figures.tables.map((t) => [t.titleKey, ...t.rows.map((r) => [(r[0] as { name: string }).name, ...r.slice(1)])])).toEqual([
       ['chat.figures.t.peersErrors', ['api', 2 * GB, 30, 0], ['cart', 5 * GB, 0, 4]],
       ['chat.figures.t.peers', ['cart', 5 * GB, 0, 4], ['api', 2 * GB, 30, 0]]]);
+    // The only peer is not listed twice.
+    expect((await shown('workload', 'shop/api의 문제', { deep: true })).tables.map((t) => t.titleKey)).toEqual(['chat.figures.t.peersErrors']);
     const named = await shown('workload', 'cart는 누구와 통신하나요?');
     expect(named.tables[0].rows.map((r) => (r[0] as { name: string }).name)).toEqual(['web', 'loki']);
     expect(fact(await shown('workload', 'shop/api 상태'), 'workload')).toMatchObject({ name: 'api' });

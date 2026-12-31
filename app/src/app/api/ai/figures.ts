@@ -263,6 +263,7 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
   const errors = (p: Peer) => p.retransmissions + p.timeouts;
   const volume = (p: Peer) => p.bytes;
   const failing = peers.filter((p) => errors(p) > 0);
+  const problems = ctx.deep && !other && failing.length > 0;
   const target = (c: MapCard): FigureValue => ({ id: c.id, box: c.box, name: c.name });
   const peerTable = (title: string, rows: Peer[]) => table(title, rows, [
     [column('chat.figures.c.peer', 'card'), (p) => target(p.peer)],
@@ -293,8 +294,8 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
     ],
     // Behind a problem are the peers with errors, which are not always those with the most traffic.
     tables: [
-      ...(ctx.deep && !other && failing.length ? [peerTable('peersErrors', failing.sort(byNumber(errors, volume)))] : []),
-      peerTable('peers', peers.sort(byNumber(volume))),
+      ...(problems ? [peerTable('peersErrors', failing.sort(byNumber(errors, volume)))] : []),
+      ...(problems && peers.length === 1 ? [] : [peerTable('peers', peers.sort(byNumber(volume)))]),
     ],
     // The page looks for names, not for IDs of cards.
     href: withQuery('/topology', {
