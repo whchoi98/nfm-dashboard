@@ -471,6 +471,7 @@
   "diagnose.regenerate": "Regenerate",
   "diagnose.running": "Generating diagnosis…",
   "diagnose.meta": "Model {model}, {sec}s",
+  "auth.intro": "See the traffic, retransmissions and cost of your VPC and Kubernetes networks.",
   "auth.login": "Log in",
   "auth.loginError": "Login failed. Please try again.",
   "auth.logout": "Log out",

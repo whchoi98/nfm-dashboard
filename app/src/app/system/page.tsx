@@ -48,9 +48,8 @@ export default function SystemPage() {
     setSentAt((times) => ({ ...times, [which]: new Date().toISOString() }));
   };
 
-  // The bottom padding lets the last card scroll clear of the chat button (and the bottom tabs).
   return (
-    <div className="flex flex-col gap-4 pb-[calc(3rem+env(safe-area-inset-bottom))] lg:pb-20">
+    <div className="flex flex-col gap-4">
       <PageHeader page="system" title={t('nav.system')} />
       <TabList
         items={Object.values(FLOWS).map(({ id, labelKey }) => ({ id, label: t(labelKey) }))}

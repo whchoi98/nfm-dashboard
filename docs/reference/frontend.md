@@ -25,6 +25,7 @@ Next.js 16 App Router frontend (React 19): one page per dashboard view under `ap
 - Range, namespace and category are shared by the home, insights, network, cost and anomalies (`useAnalyticsFilters`: URL, then `sessionStorage`, then the default range from settings). Other pages keep their own controls.
 - The home view is `?view=infra|network|kubernetes`, then `localStorage` `nfm-view`, then `network`.
 - The server renders the language from the `nfm-lang` cookie, or from `Accept-Language` without one. The theme is `localStorage` `nfm-theme`, or the OS theme until one is chosen.
+- `/login` and `/chat-popup` have no app shell: no menu, top bar, tab bar, quick jump or chat. `AppShell` decides it by the path, on the server too, so nothing appears and goes away. `/login` is the name, one sentence and the login button.
 
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
@@ -64,6 +65,7 @@ Next.js 16 App Router 프론트엔드(React 19): `app/src/app/` 아래 대시보
 - 기간, 네임스페이스, 범주는 운영 홈, insights, network, cost, anomalies가 함께 쓴다(`useAnalyticsFilters`: URL, `sessionStorage`, 설정의 기본 기간 순서). 나머지 화면은 자체 컨트롤을 유지한다.
 - 홈의 관점은 `?view=infra|network|kubernetes`, `localStorage`의 `nfm-view`, `network` 순서로 정한다.
 - 서버는 `nfm-lang` 쿠키의 언어로 그리고 쿠키가 없으면 `Accept-Language`를 따른다. 테마는 `localStorage`의 `nfm-theme`이며 고르기 전에는 OS 테마를 따른다.
+- `/login`과 `/chat-popup`에는 앱 셸(메뉴, 상단 바, 하단 탭, 빠른 이동, 채팅)이 없다. `AppShell`이 서버에서도 경로로 판단하므로 메뉴가 잠깐 보였다가 사라지지 않는다. `/login`은 이름, 설명 한 문장, 로그인 버튼으로 이루어진다.
 
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->

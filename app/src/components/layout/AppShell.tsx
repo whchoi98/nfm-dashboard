@@ -12,6 +12,9 @@ import MobileTabs from './MobileTabs';
 import QuickJump from './QuickJump';
 import FloatingChat from '@/components/chat/FloatingChat';
 
+/** Nothing can be opened before the login, and the chat window would hold a chat button of its own. */
+const WITHOUT_SHELL = ['/login', '/chat-popup'];
+
 export default function AppShell({ children, initialLang }: {
   children: React.ReactNode;
   initialLang: Lang;
@@ -20,12 +23,9 @@ export default function AppShell({ children, initialLang }: {
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const openQuickJump = useCallback(() => setQuickJumpOpen(true), []);
   const closeQuickJump = useCallback(() => setQuickJumpOpen(false), []);
-  // /login is unauthenticated: /api/search and /api/ai calls would just 401 there.
-  const signedIn = pathname !== '/login';
 
-  // /chat-popup is a standalone window (popup / iframe): no shell chrome and
-  // no FloatingChat (it would recurse into itself).
-  if (pathname === '/chat-popup') {
+  // The path is known on the server too, so the menu does not appear and go away again.
+  if (WITHOUT_SHELL.includes(pathname)) {
     return (
       <LanguageProvider initialLang={initialLang}>
         <ThemeProvider>
@@ -42,14 +42,13 @@ export default function AppShell({ children, initialLang }: {
           <div className="flex min-h-screen">
             <Sidebar />
             <div className="flex min-w-0 flex-1 flex-col">
-              <Topbar onOpenQuickJump={signedIn ? openQuickJump : undefined} />
-              <main className="w-full flex-1 p-4 pb-20 lg:pb-4">{children}</main>
+              <Topbar onOpenQuickJump={openQuickJump} />
+              {/* The last row of a page ends 16px above the chat button (56px) and the tab bar. */}
+              <main className="w-full flex-1 p-4 pb-[calc(var(--chat-button-bottom)+4.5rem)]">{children}</main>
             </div>
             <MobileTabs />
-            {signedIn && <FloatingChat />}
-            {signedIn && (
-              <QuickJump open={quickJumpOpen} onOpen={openQuickJump} onClose={closeQuickJump} />
-            )}
+            <FloatingChat />
+            <QuickJump open={quickJumpOpen} onOpen={openQuickJump} onClose={closeQuickJump} />
           </div>
         </ZtdProvider>
       </ThemeProvider>

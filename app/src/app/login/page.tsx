@@ -1,38 +1,40 @@
 'use client';
 
+// /login: shown without the app shell (AppShell), because nothing can be opened before the login.
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { LogIn } from 'lucide-react';
+import { LogIn, TriangleAlert } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 
-function LoginCard() {
+function LoginError() {
   const { t } = useLanguage();
-  const hasError = useSearchParams().get('error') === '1';
+  if (useSearchParams().get('error') !== '1') return null;
   return (
-    <div className="flex min-h-[60vh] items-center justify-center">
-      <div className="w-full max-w-sm rounded-card bg-surface p-8 text-center dark:bg-white/5">
-        <h1 className="text-xl font-semibold">NFM Dashboard</h1>
-        {hasError && (
-          <p className="mt-3 text-sm text-red-500" role="alert">
-            {t('auth.loginError')}
-          </p>
-        )}
-        <a
-          href="/api/auth/login"
-          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 py-2.5 text-sm font-medium text-white hover:opacity-90 dark:bg-white dark:text-ink"
-        >
-          <LogIn size={16} aria-hidden />
-          {t('auth.login')}
-        </a>
-      </div>
-    </div>
+    <p role="alert" className="mt-4 flex items-start justify-center gap-2 text-sm">
+      <TriangleAlert size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" aria-hidden />
+      {t('auth.loginError')}
+    </p>
   );
 }
 
 export default function LoginPage() {
+  const { t } = useLanguage();
   return (
-    <Suspense>
-      <LoginCard />
-    </Suspense>
+    <main className="flex min-h-dvh items-center justify-center p-4">
+      <div className="ui-card w-full max-w-sm text-center">
+        <h1 className="text-lg font-semibold">NFM Dashboard</h1>
+        <p className="mt-1 text-sm text-muted">{t('auth.intro')}</p>
+        <Suspense>
+          <LoginError />
+        </Suspense>
+        <a
+          href="/api/auth/login"
+          className="mt-6 flex min-h-10 items-center justify-center gap-2 rounded-lg bg-ink px-4 text-sm font-medium text-white hover:opacity-90 dark:bg-white dark:text-ink"
+        >
+          <LogIn size={16} strokeWidth={1.5} aria-hidden />
+          {t('auth.login')}
+        </a>
+      </div>
+    </main>
   );
 }

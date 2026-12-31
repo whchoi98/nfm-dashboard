@@ -48,6 +48,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 - Buttons (`ui/Controls.tsx`): `PrimaryButton` for the one main action, `SecondaryButton` (outlined) for the others.
 - Icons: lucide, 16px, stroke 1.5, and 12 to 14px beside 12px text.
 - Spacing on a 4px grid, 16px between cards.
+- The chat button stands at `--chat-button-bottom` (`globals.css`), on a phone above the tab bar. `AppShell` ends every page 16px above it, so a page needs no bottom padding of its own.
 - Loading, empty and failed say so in their own words at the same height (`LensState`, 128px), so that a card does not jump.
 - A document that is printed (`ReportDocument`) has no `dark:` class: the print rules at the end of `globals.css` hide everything else and set the page, the text roles and `--ui-border` to their light values, whatever the theme.
 
@@ -128,6 +129,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 - 버튼(`ui/Controls.tsx`): 가장 중요한 동작 하나에 `PrimaryButton`, 나머지에 테두리만 있는 `SecondaryButton`을 쓴다.
 - 아이콘: lucide, 16px, 선 굵기 1.5. 12px 글자 옆에서는 12~14px.
 - 간격은 4px 격자에 맞추고 카드 사이는 16px로 한다.
+- 채팅 버튼의 위치는 `--chat-button-bottom`(`globals.css`)이고 휴대폰에서는 하단 탭 위에 있다. `AppShell`이 모든 화면의 끝을 버튼보다 16px 위에서 끝내므로 화면마다 아래 여백을 따로 두지 않는다.
 - 로딩, 데이터 없음, 실패는 같은 높이(`LensState`, 128px)에서 각자의 문구로 알리므로 카드의 크기가 바뀌지 않는다.
 - 인쇄하는 문서(`ReportDocument`)에는 `dark:` 클래스를 쓰지 않는다. `globals.css` 끝의 인쇄 규칙이 나머지를 숨기고 테마와 관계없이 바탕, 글자색 역할, `--ui-border`를 라이트 값으로 바꾼다.
 

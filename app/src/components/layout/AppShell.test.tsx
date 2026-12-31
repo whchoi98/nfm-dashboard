@@ -37,6 +37,12 @@ it('opens the quick jump from the top bar button and from the shortcut', () => {
   expect(screen.getByRole('dialog')).toBeTruthy();
 });
 
+it('ends every page above the chat button', () => {
+  renderShell('/');
+  // The same variable places the button (FloatingChat), so both move together.
+  expect(screen.getByRole('main').className).toContain('var(--chat-button-bottom)');
+});
+
 it.each(['/login', '/chat-popup'])('renders no quick jump on %s', (path) => {
   renderShell(path);
   expect(button()).toBeNull();

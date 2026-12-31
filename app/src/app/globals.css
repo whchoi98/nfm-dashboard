@@ -43,6 +43,17 @@ body {
   --ui-text-muted: rgb(255 255 255 / 0.6);
 }
 
+/* Where the chat button stands (FloatingChat): above the tab bar on a phone, in the corner from lg.
+ * The end of every page keeps clear of it (AppShell). */
+:root {
+  --chat-button-bottom: calc(4rem + env(safe-area-inset-bottom));
+}
+@media (width >= 64rem) {
+  :root {
+    --chat-button-bottom: 1.5rem;
+  }
+}
+
 /* Text roles (docs/reference/ui.md). Primary is the ink or white of the page;
  * nothing is paler than muted. Utilities, so that hover:text-ink still wins. */
 @utility text-secondary {
