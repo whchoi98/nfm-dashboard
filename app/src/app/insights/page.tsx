@@ -9,7 +9,7 @@ import { useSearchParams } from 'next/navigation';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
 import FilterBar from '@/components/analytics/FilterBar';
 import { HoverSyncProvider } from '@/components/analytics/HoverSync';
 import CostTab from './tabs/CostTab';
@@ -20,7 +20,7 @@ import DnsTab from './tabs/DnsTab';
 import EfficiencyTab from './tabs/EfficiencyTab';
 import ScorecardTab from './tabs/ScorecardTab';
 import MoversTab from './tabs/MoversTab';
-import type { TabProps } from './tabs/shared';
+import { LensState, type TabProps } from './tabs/shared';
 
 interface TabDef {
   key: string;
@@ -52,10 +52,7 @@ export default function InsightsPage() {
 }
 
 function HubFallback() {
-  const { t } = useLanguage();
-  return (
-    <p className="py-8 text-center text-sm text-ink/40 dark:text-white/40">{t('common.loading')}</p>
-  );
+  return <LensState loading error={null}>{null}</LensState>;
 }
 
 function InsightsHub() {
@@ -94,8 +91,7 @@ function InsightsHub() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-lg font-semibold">{t('nav.insights')}</h1>
-      <PageIntro page="insights" />
+      <PageHeader page="insights" title={t('nav.insights')} />
 
       <FilterBar
         filters={filters}
@@ -119,7 +115,7 @@ function InsightsHub() {
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                 isActive
                   ? 'bg-ink text-white dark:bg-white dark:text-ink'
-                  : 'text-ink/60 hover:bg-black/5 dark:text-white/60 dark:hover:bg-white/10'
+                  : 'text-secondary hover:bg-black/5 dark:hover:bg-white/10'
               }`}
             >
               {t(labelKey)}

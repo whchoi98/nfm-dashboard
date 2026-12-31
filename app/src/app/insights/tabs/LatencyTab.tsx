@@ -29,6 +29,8 @@ const TAIL_COLUMNS: SortColumn<TailPath>[] = [
   { key: 'jitter', type: 'number', accessor: (r) => r.jitter },
 ];
 
+const numCls = 'whitespace-nowrap py-1.5 pl-3 text-right tabular-nums';
+
 export default function LatencyTab({ filters }: TabProps) {
   const { t, lang } = useLanguage();
   const { data, error, loading } = usePolling<LatencyLensResult>(
@@ -90,7 +92,7 @@ export default function LatencyTab({ filters }: TabProps) {
           empty={(overall?.count ?? 0) === 0}
           emptyLabel={emptyLabel}
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatDelta
               label={t('insights.latency.p50')}
               value={formatMicros(overall?.p50 ?? 0)}
@@ -132,7 +134,7 @@ export default function LatencyTab({ filters }: TabProps) {
           empty={(data?.intra.count ?? 0) === 0 && (data?.inter.count ?? 0) === 0}
           emptyLabel={emptyLabel}
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-2">
             <StatDelta
               label={`${t('category.INTRA_AZ')} p50`}
               value={formatMicros(data?.intra.p50 ?? 0)}
@@ -179,24 +181,25 @@ export default function LatencyTab({ filters }: TabProps) {
         >
           {/* Capped height + scroll: keeps up to 20 tail rows inside the bento cell. */}
           <div className="max-h-96 overflow-auto">
-            <table data-testid="toplist-latency-tail" className="w-full text-xs">
+            <table data-testid="toplist-latency-tail" className="ui-table-dense w-full">
               <thead>
                 <tr className="text-left">
-                  <SortableHeader label={t('nav.paths')} columnKey="label" sort={tailSort} onSort={onTailSort} className="pr-2" />
-                  <SortableHeader label={t('insights.latency.p50')} columnKey="p50" sort={tailSort} onSort={onTailSort} className="pr-2" />
-                  <SortableHeader label={t('insights.latency.p95')} columnKey="p95" sort={tailSort} onSort={onTailSort} className="pr-2" />
-                  <SortableHeader label={t('insights.latency.jitter')} columnKey="jitter" sort={tailSort} onSort={onTailSort} />
+                  <SortableHeader label={t('nav.paths')} columnKey="label" sort={tailSort} onSort={onTailSort} />
+                  <SortableHeader label={t('insights.latency.p50')} columnKey="p50" sort={tailSort} onSort={onTailSort} align="right" className="pl-3" />
+                  <SortableHeader label={t('insights.latency.p95')} columnKey="p95" sort={tailSort} onSort={onTailSort} align="right" className="pl-3" />
+                  <SortableHeader label={t('insights.latency.jitter')} columnKey="jitter" sort={tailSort} onSort={onTailSort} align="right" className="pl-3" />
                 </tr>
               </thead>
               <tbody>
                 {sortedTail.map((r) => (
-                  <tr key={r.key} className="border-t border-black/5 dark:border-white/10">
-                    <td className="max-w-48 truncate py-1.5 pr-2 font-medium" title={r.label}>
-                      {entityLabel(r.label, t)}
+                  <tr key={r.key}>
+                    {/* max-w-0 gives the name the remaining width; two lines, so that an IP stays readable on a phone. */}
+                    <td className="w-full max-w-0 py-1.5 font-medium" title={entityLabel(r.label, t)}>
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]">{entityLabel(r.label, t)}</span>
                     </td>
-                    <td className="py-1.5 pr-2 tabular-nums">{formatMicros(r.p50)}</td>
-                    <td className="py-1.5 pr-2 tabular-nums">{formatMicros(r.p95)}</td>
-                    <td className="py-1.5 tabular-nums">{formatMicros(r.jitter)}</td>
+                    <td className={numCls}>{formatMicros(r.p50)}</td>
+                    <td className={numCls}>{formatMicros(r.p95)}</td>
+                    <td className={numCls}>{formatMicros(r.jitter)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -211,9 +214,7 @@ export default function LatencyTab({ filters }: TabProps) {
         className="md:col-span-2"
         actions={
           activeT ? (
-            <span className="text-[11px] tabular-nums text-ink/50 dark:text-white/50">
-              {clockTime(activeT)}
-            </span>
+            <span className="text-xs tabular-nums text-muted">{clockTime(activeT)}</span>
           ) : undefined
         }
       >

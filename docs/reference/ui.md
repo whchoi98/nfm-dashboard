@@ -39,10 +39,13 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | Muted text, the palest there is | `text-muted` | ink 65% | white 60% |
 
 - The two classes read `--ui-text-secondary` and `--ui-text-muted` (`globals.css`), so they need no `dark:` partner. Both keep at least 4.5:1 on every card. Only placeholders and disabled controls may be paler.
-- Sizes: page title 18px (`text-lg`), big number 24px (`text-2xl`; over 8 characters 20px on a phone), body and card titles 14px (`text-sm`), tables and ranked lists 13px (`.ui-table-dense`), small text 12px (`text-xs`). Only chart axes and scales have 11px: `text-axis` in HTML, `AXIS_TEXT` from `chart-tokens.ts` in SVG.
+- Sizes: page title 18px (`text-lg`), big number 24px (`text-2xl`; over 8 characters 20px in a tile narrower than 176px inside), body and card titles 14px (`text-sm`), tables and ranked lists 13px (`.ui-table-dense`), small text 12px (`text-xs`). Only chart axes and scales have 11px: `text-axis` in HTML, `AXIS_TEXT` from `chart-tokens.ts` in SVG.
 - No uppercase labels, no wide letter spacing, no negative letter spacing under 18px.
 - `PageHeader` starts every page: the menu name as title, one sentence, the actions on the right.
 - Card: `Card`, `Widget` and `StatDelta` share `.ui-card` (hairline, no shadow, 20px inside). A `.ui-card` inside another becomes a divider with its content below, not a second box. Only things that float over the page (drawers, dialogs, the chat, tooltips) cast a shadow.
+- Metric tiles hold a name, a number and a change, without a small trend line. A grid of tiles takes `.ui-stat-row`: the tiles of a row share the height of the label line, so that their numbers stand on one line.
+- An action that does not fit beside the title of a card goes below it with `wrap` (`Card`, `Widget`), instead of cutting the title.
+- A ranked list (`Toplist`) keeps its second text readable with `subFit`: `whole` cuts only the name, `below` puts the text under the name, for paths and sentences. The full name is always in `title`.
 - Status: `StatusMark` draws a pill with an icon only for `warn` and `danger`. `ok` and `unknown` are plain words without color. A category is a colored dot and its name (`CategoryChip`).
 - A row of a list names its severity once, in front of the name (`StatusMark`), and its value once with the threshold ("재전송 390.4/GB, 기준 10"). Rows are separated by a hairline, not by boxes.
 - A change says what it compares with (`compare` of `StatDelta`).
@@ -121,10 +124,13 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | 흐린 글자. 이보다 흐린 글자는 없음 | `text-muted` | ink 65% | white 60% |
 
 - 두 클래스는 `globals.css`의 `--ui-text-secondary`와 `--ui-text-muted`를 읽으므로 `dark:` 클래스를 함께 쓰지 않는다. 모든 카드 위에서 대비 4.5:1 이상이다. 입력 예시와 비활성 컨트롤만 더 흐려도 된다.
-- 크기: 화면 제목 18px(`text-lg`), 큰 숫자 24px(`text-2xl`, 8자를 넘으면 휴대폰에서 20px), 본문과 카드 제목 14px(`text-sm`), 표와 순위 목록 13px(`.ui-table-dense`), 보조 글자 12px(`text-xs`). 차트의 축과 눈금만 11px이고 HTML에서는 `text-axis`, SVG에서는 `chart-tokens.ts`의 `AXIS_TEXT`를 쓴다.
+- 크기: 화면 제목 18px(`text-lg`), 큰 숫자 24px(`text-2xl`, 8자를 넘고 카드 안쪽 폭이 176px보다 좁으면 20px), 본문과 카드 제목 14px(`text-sm`), 표와 순위 목록 13px(`.ui-table-dense`), 보조 글자 12px(`text-xs`). 차트의 축과 눈금만 11px이고 HTML에서는 `text-axis`, SVG에서는 `chart-tokens.ts`의 `AXIS_TEXT`를 쓴다.
 - 대문자 변환과 넓은 자간을 쓰지 않는다. 18px보다 작은 글자에는 좁은 자간도 쓰지 않는다.
 - 모든 화면은 `PageHeader`로 시작한다. 메뉴 이름과 같은 제목, 설명 한 문장, 오른쪽의 버튼으로 이루어진다.
 - 카드: `Card`, `Widget`, `StatDelta`는 `.ui-card` 하나를 함께 쓴다(1px 테두리, 그림자 없음, 안쪽 여백 20px). `.ui-card` 안의 `.ui-card`는 상자가 되지 않고 구분선과 내용만 남는다. 화면 위에 겹쳐 나오는 것(드로어, 대화 상자, 채팅, 툴팁)에만 그림자를 쓴다.
+- 지표 카드에는 이름, 숫자, 증감만 두고 작은 추세선은 넣지 않는다. 지표 카드를 모은 grid에는 `.ui-stat-row`를 쓴다. 한 줄에 있는 카드의 이름 부분 높이가 같아져 숫자가 한 줄에 놓인다.
+- 카드 제목 옆에 다 들어가지 않는 버튼이나 값은 `wrap`(`Card`, `Widget`)을 써서 제목을 자르지 않고 아래 줄로 내린다.
+- 순위 목록(`Toplist`)의 보조 글자는 `subFit`으로 잘리지 않게 한다. `whole`은 이름만 자르고, `below`는 보조 글자를 이름 아래 줄로 내린다. 경로와 문장에는 `below`를 쓴다. 전체 이름은 항상 `title`에 있다.
 - 상태: `StatusMark`는 `warn`과 `danger`에만 아이콘이 있는 알약 모양을 쓴다. `ok`와 `unknown`은 색 없는 글자다. 분류는 색 점과 이름으로 표시한다(`CategoryChip`).
 - 목록의 한 줄에는 이름 앞에 심각도를 한 번(`StatusMark`), 값을 기준과 함께 한 번만 쓴다("재전송 390.4/GB, 기준 10"). 줄은 상자가 아니라 가는 선으로 나눈다.
 - 증감에는 무엇과 비교한 값인지 쓴다(`StatDelta`의 `compare`).

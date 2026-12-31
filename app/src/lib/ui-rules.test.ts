@@ -5,34 +5,6 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = join(__dirname, '..');
 
-/** Old classes that are still in use, by file. A page that is cleaned up leaves the list; nothing joins it. */
-const LEFT: Record<string, number> = {
-  'app/cost/page.tsx': 3,
-  'app/home/AttentionCard.tsx': 4,
-  'app/home/AttentionPanel.tsx': 4,
-  'app/home/AttentionRow.tsx': 1,
-  'app/home/BottomCards.tsx': 1,
-  'app/home/CollectingCard.tsx': 1,
-  'app/home/CoverageCard.tsx': 4,
-  'app/home/InfraView.tsx': 2,
-  'app/home/KpiRow.tsx': 4,
-  'app/home/KubernetesView.tsx': 3,
-  'app/home/RankCard.tsx': 1,
-  'app/home/RankTable.tsx': 6,
-  'app/home/ServiceChanges.tsx': 1,
-  'app/home/SummaryCard.tsx': 4,
-  'app/home/TrafficWidget.tsx': 3,
-  'app/home/ViewContent.tsx': 1,
-  'app/insights/page.tsx': 3,
-  'app/insights/tabs/DependenciesTab.tsx': 3,
-  'app/insights/tabs/DnsTab.tsx': 19,
-  'app/insights/tabs/LatencyTab.tsx': 3,
-  'app/insights/tabs/MoversTab.tsx': 6,
-  'app/insights/tabs/ReliabilityTab.tsx': 6,
-  'app/insights/tabs/ScorecardTab.tsx': 12,
-  'app/network/page.tsx': 8,
-};
-
 /** Things that float over the page may cast a shadow: drawers, dialogs, the chat, tooltips. */
 const FLOATING: Record<string, number> = {
   'app/home/AttentionPanel.tsx': 1,
@@ -119,8 +91,8 @@ describe('the rule itself', () => {
 });
 
 describe('the screens', () => {
-  it('use readable text without uppercase labels and wide spacing', () => {
-    expect(unlisted(find(broken), LEFT)).toEqual([]);
+  it('use readable text in the colors of the app, without uppercase labels and wide spacing', () => {
+    expect(unlisted(find(broken), {})).toEqual([]);
   });
 
   it('cast a shadow only under things that float', () => {

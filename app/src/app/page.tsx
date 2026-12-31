@@ -2,7 +2,7 @@
 // Operations home: role tabs, "needs attention now" and the range-aware KPI row,
 // the same for every role, above the per-view content.
 import { Suspense } from 'react';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
 import FilterBar from '@/components/analytics/FilterBar';
 import { rangeToBuckets } from '@/lib/analytics/filters';
 import { neverCollected, useCollectionStatus } from '@/lib/collection-status';
@@ -20,7 +20,7 @@ import ViewTabs from './home/ViewTabs';
 
 function Heading() {
   const { t } = useLanguage();
-  return <h1 className="text-lg font-semibold">{t('nav.overview')}</h1>;
+  return <PageHeader page="overview" title={t('nav.overview')} />;
 }
 
 function Home() {
@@ -32,11 +32,9 @@ function Home() {
   const kpis = usePolling<KpisPayload>(ready ? `/api/kpis?buckets=${buckets}` : null);
   const kpisFailed = kpis.error !== null;
 
-  // The bottom padding lets the last card scroll clear of the chat button (and the bottom tabs).
   return (
-    <div className="flex flex-col gap-4 pb-[calc(3rem+env(safe-area-inset-bottom))] lg:pb-20">
+    <div className="flex flex-col gap-4">
       <Heading />
-      <PageIntro page="overview" />
       <ViewTabs view={view} onSelect={setView} />
       <FilterBar
         filters={filters}

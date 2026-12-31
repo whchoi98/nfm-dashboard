@@ -76,6 +76,7 @@ export default function Toplist({
   sortable = false,
   labelHeader,
   valueHeader,
+  subFit = 'cut',
 }: {
   rows: ToplistRow[];
   valueFormatter?: (v: number) => string;
@@ -86,6 +87,11 @@ export default function Toplist({
   sortable?: boolean;
   labelHeader?: string;
   valueHeader?: string;
+  /** What gives way when a name and its `sub` are too long for the line: both
+   *  are cut (default), only the name ('whole', for a short `sub` beside short
+   *  names), or `sub` goes below the name and wraps ('below', for paths and
+   *  sentences). */
+  subFit?: 'cut' | 'whole' | 'below';
 }) {
   const { t } = useLanguage();
 
@@ -120,6 +126,15 @@ export default function Toplist({
         const name = entityLabel(r.label, t);
         const rowCls =
           'relative flex w-full items-center gap-2 overflow-hidden rounded-lg px-2 py-1.5 text-left text-[13px] text-ink dark:text-white';
+        const texts = (
+          <>
+            <span className="truncate font-medium" title={name}>{name}</span>
+            {/* Not muted: it stands on the bar. */}
+            {r.sub ? (
+              <span className={`${{ cut: 'truncate', whole: 'shrink-0', below: 'break-keep' }[subFit]} text-xs text-secondary`} title={r.sub}>{r.sub}</span>
+            ) : null}
+          </>
+        );
         const content = (
           <>
             <span
@@ -131,9 +146,7 @@ export default function Toplist({
             <span className="relative flex min-w-0 flex-1 items-baseline gap-1.5">
               {problem ? <Icon size={14} strokeWidth={1.5} className="shrink-0 self-center" aria-hidden /> : null}
               {r.status ? <span className="sr-only">{t(`toplist.status.${r.status}`)}</span> : null}
-              <span className="truncate font-medium" title={name}>{name}</span>
-              {/* Not muted: it stands on the bar. */}
-              {r.sub ? <span className="truncate text-xs text-secondary" title={r.sub}>{r.sub}</span> : null}
+              {subFit === 'below' ? <span className="flex min-w-0 flex-col">{texts}</span> : texts}
             </span>
             <span className="relative shrink-0 font-semibold tabular-nums">{r.display ?? valueFormatter(r.value)}</span>
           </>

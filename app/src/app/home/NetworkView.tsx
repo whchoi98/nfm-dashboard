@@ -3,6 +3,7 @@
 import type { AnalyticsFilters } from '@/lib/analytics/filters';
 import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '@/lib/analytics/reliability';
 import { scoreStatus, type ScorecardResult } from '@/lib/analytics/scorecard';
+import { CATEGORY_COLORS, type DestCategory } from '@/lib/chart-tokens';
 import { formatBytes, formatCount } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
@@ -28,7 +29,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="ui-stat-row grid grid-cols-1 gap-4 sm:grid-cols-3">
         <SummaryCard
           testId="summary-card-reliability"
           href="/insights?tab=scorecard"
@@ -95,6 +96,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           totalHeader={t('home.col.transferred')}
           auxHeader={t('home.col.share')}
           formatTotal={formatBytes}
+          colorOf={(row) => CATEGORY_COLORS[row.key as DestCategory]}
           hrefOf={(row) => networkWithFilters(filters, { category: row.key })}
         />
       </div>

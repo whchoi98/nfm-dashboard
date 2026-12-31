@@ -80,7 +80,7 @@ export default function Heatmap({
     <div data-testid="chart-heatmap" className="text-ink dark:text-white">
       <div
         className="grid gap-px overflow-x-auto"
-        style={{ gridTemplateColumns: `minmax(0, auto) repeat(${cols.length}, minmax(48px, 1fr))` }}
+        style={{ gridTemplateColumns: `minmax(2rem, auto) repeat(${cols.length}, minmax(48px, 1fr))` }}
       >
         {/* header row */}
         <div aria-hidden />

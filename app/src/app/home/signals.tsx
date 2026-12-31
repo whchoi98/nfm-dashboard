@@ -3,7 +3,7 @@
 import StatusMark from '@/components/cards/StatusMark';
 import type { AttentionSignal } from '@/lib/analytics/attention';
 import { formatAnomalyValue, type Anomaly } from '@/lib/analytics/anomalies';
-import { formatBytes } from '@/lib/format';
+import { formatBytes, formatNumber } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
@@ -27,7 +27,7 @@ function formatValue(s: AttentionSignal, v: number): string {
 
 /** The signal's numbers as display strings; null where the signal has none. */
 export function signalValues(t: T, s: AttentionSignal) {
-  const percent = s.changePct === null ? null : `${s.changePct > 0 ? '+' : ''}${Math.round(s.changePct)}%`;
+  const percent = s.changePct === null ? null : `${s.changePct > 0 ? '+' : ''}${formatNumber(Math.round(s.changePct), 0)}%`;
   return {
     value: s.value === null ? null : formatValue(s, s.value),
     baseline: s.baseline === null ? null : formatValue(s, s.baseline),

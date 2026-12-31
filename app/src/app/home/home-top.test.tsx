@@ -93,6 +93,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   window.localStorage.clear();
   window.sessionStorage.clear();
+  document.cookie = 'nfm-lang=; Max-Age=0; Path=/';
   window.history.replaceState(null, '', '/');
 });
 
@@ -224,9 +225,17 @@ describe('attention list', () => {
     expect(critical.textContent).toContain('급증 (데이터 전송량) 3 GB, 기준 1 GB, 직전 1시간 대비 +200%');
     expect(row('shop/gone').textContent).toContain('주의');
     expect(row('shop/gone').textContent).toContain('전송량이 관측되지 않음 0 B, 기준 60 MB, 직전 1시간 대비 -100%');
-    expect(row('shop/both').textContent).toContain('복합 조건 (재전송) 4.0/GB, 기준 1.0/GB, 전송량 -60%');
+    expect(row('shop/both').textContent).toContain('복합 조건 (재전송) 4.0/GB, 기준 1.0/GB, 직전 1시간 대비 전송량 -60%');
     const shape = (r: HTMLElement) => r.querySelector('svg')!.innerHTML;
     expect(shape(critical)).not.toBe(shape(row('shop/gone')));
+  });
+
+  it('writes a change of a million percent with separators', async () => {
+    replies['/api/attention'] = attention([item('shop/burst', {
+      signals: [signal({ kind: 'spike', metric: 'DATA_TRANSFERRED', value: 171e6, baseline: 1e4, changePct: 1663372.8 })],
+    })]);
+    await renderHome();
+    expect(row('shop/burst').textContent).toContain('직전 1시간 대비 +1,663,373%');
   });
 
   it('원인 보기 opens the panel for a flow item; the network link has range=1h and Escape returns focus', async () => {
@@ -446,6 +455,31 @@ describe('KPI row', () => {
     expect(tile('kpi-dataTransferred').textContent).toContain('5 GB');
     expect(tile('kpi-retransmissions').textContent).toContain('위험');
     expect(tile('kpi-timeouts').textContent).toContain('주의');
+  });
+
+  it.each([
+    ['ko', '+510.2%선택한 기간의 앞 절반 대비'],
+    ['en', '+510.2%vs. the first half of the range'],
+  ] as const)('says in %s what a change compares with, and nothing where there is no change', async (lang, change) => {
+    const base = kpis(12);
+    replies['/api/kpis'] = {
+      ...base,
+      kpis: { ...base.kpis, retransmissions: { value: 1500, deltaPct: 510.2, spark: [1, 2, 9, 12] } },
+    };
+    window.localStorage.setItem('nfm-lang', lang);
+    await renderHome();
+    expect(tile('kpi-retransmissions').textContent).toContain(change);
+    expect(tile('kpi-timeouts').textContent).not.toMatch(/절반|half/);
+  });
+
+  it('draws no trend line in a tile: the trends are the charts below', async () => {
+    const base = kpis(12);
+    replies['/api/kpis'] = {
+      ...base,
+      kpis: { ...base.kpis, dataTransferred: { value: 5e9, deltaPct: 1, spark: [1, 2, 3, 4] } },
+    };
+    await renderHome();
+    expect(tile('kpi-row').querySelector('.ztd-root')).toBeNull();
   });
 
   it('follows the range and never shows the previous values as the new range', async () => {

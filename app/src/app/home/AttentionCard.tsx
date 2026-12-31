@@ -25,7 +25,7 @@ const stateOf = (p: Polling<unknown>): SourceState =>
   p.error ? 'failed' : p.data ? 'ok' : 'loading';
 
 const textButtonCls =
-  'min-h-9 rounded-lg px-2 text-xs font-medium text-ink/70 underline hover:bg-black/5 dark:text-white/70 dark:hover:bg-white/10';
+  'min-h-9 rounded-lg px-2 text-xs font-medium text-secondary underline hover:bg-black/5 dark:hover:bg-white/10';
 
 export default function AttentionCard({
   status,
@@ -96,13 +96,13 @@ export default function AttentionCard({
   const collectedAt = cycleTs ? clockTime(cycleTs) : null;
 
   return (
-    <section data-testid="attention-card" className="ui-hairline rounded-card bg-surface p-4 dark:bg-white/5">
+    <section data-testid="attention-card" className="ui-card">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 ref={headingRef} tabIndex={-1} className="ui-section-title">
           {t('home.attention.title')}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs text-ink/60 dark:text-white/60">
+          <p className="text-xs text-muted">
             {t('home.basis.attention', { min: formatBytes(ATTENTION_MIN_BYTES) })}
           </p>
           {view.items.length > COLLAPSED_ROWS ? (
@@ -111,8 +111,8 @@ export default function AttentionCard({
               aria-expanded={expanded}
               aria-controls={LIST_ID}
               onClick={() => setExpanded((e) => !e)}
-              // The negative margin keeps the header as low as its text.
-              className={`-my-2 ${textButtonCls}`}
+              // The negative margins keep the header as low as its text and the text on the edge of the card.
+              className={`-my-2 -ml-2 sm:-mr-2 sm:ml-0 ${textButtonCls}`}
             >
               {t(expanded ? 'home.attention.showLess' : 'home.attention.showAll')}
             </button>
@@ -122,10 +122,10 @@ export default function AttentionCard({
 
       <div className="flex flex-col gap-2">
         {view.notice ? (
-          <p className="text-sm text-ink/70 dark:text-white/70">
+          <p className="text-sm text-secondary">
             {t(noticeKey)}
             {view.notice === 'empty' && collectedAt ? (
-              <span className="ml-2 text-xs text-ink/60 dark:text-white/60">
+              <span className="ml-2 text-xs text-muted">
                 {t('common.collectedAt', { time: collectedAt })}
               </span>
             ) : null}
@@ -137,14 +137,14 @@ export default function AttentionCard({
           view.alertsFailed ? t('home.attention.alertsFailed') : null,
           view.alertsLoading ? t('home.attention.alertsLoading') : null,
         ].map((line) => (line ? (
-          <p key={line} className="text-sm text-ink/70 dark:text-white/70">{line}</p>
+          <p key={line} className="text-sm text-secondary">{line}</p>
         ) : null))}
         {category !== 'all' ? (
-          <p className="text-xs text-ink/60 dark:text-white/60">{t('home.attention.categoryIgnored')}</p>
+          <p className="text-xs text-muted">{t('home.attention.categoryIgnored')}</p>
         ) : null}
 
         {rows.length > 0 ? (
-          <ul id={LIST_ID} className="flex flex-col gap-2">
+          <ul id={LIST_ID} className="flex flex-col divide-y divide-[var(--ui-border)] border-t border-[var(--ui-border)]">
             {rows.map((item) => (
               <AttentionRow
                 key={item.key}
@@ -159,7 +159,7 @@ export default function AttentionCard({
         ) : null}
 
         {view.hidden > 0 ? (
-          <p className="flex flex-wrap items-center gap-2 text-xs text-ink/60 dark:text-white/60">
+          <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
             {t('home.attention.hidden', { n: view.hidden })}
             <button type="button" onClick={onClearNamespace} className={textButtonCls}>
               {t('home.attention.showHidden')}

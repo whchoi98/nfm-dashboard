@@ -1,8 +1,9 @@
 // /network reads and writes the shared filters; the real usePolling runs, so the
 // fetched urls show what the page actually asks for on load.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
+import type { NetPair } from '@/lib/analytics/network-analytics';
 import NetworkPage from './page';
 
 vi.mock('next/navigation', () => ({
@@ -10,12 +11,13 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
+let pairs: NetPair[];
 const fetchMock = vi.fn((url: string) =>
   Promise.resolve(
     Response.json(
       url === '/api/topology'
         ? { nodes: [{ namespace: 'shop' }] }
-        : { pairs: [], totalBytes: 0, totalRetrans: 0, retransRateOverall: 0 },
+        : { pairs, totalBytes: 0, totalRetrans: 0, retransRateOverall: 0 },
     ),
   ),
 );
@@ -25,6 +27,7 @@ const radio = (name: string, value: string) =>
   document.querySelector<HTMLInputElement>(`input[name="facet-${name}"][value="${value}"]`)!;
 
 beforeEach(() => {
+  pairs = [];
   window.sessionStorage.setItem(
     'nfm-analytics-filters',
     JSON.stringify({ range: '24h', namespace: 'shop' }),
@@ -64,4 +67,37 @@ it('?category=all shows all categories although one is stored', async () => {
     '/api/network?buckets=12&namespace=shop&src=service&dst=service&metric=volume',
   ]));
   expect(radio('category', 'all').checked).toBe(true);
+});
+
+describe('the retransmission rate of a pair', () => {
+  const pair = (source: string, retransRate: number, health: NetPair['health']): NetPair => ({
+    source, dest: 'shop/db', bytes: 3e9, throughput: 1, retransmissions: 1, retransRate, rtt: null, health, spark: [1, 2],
+  });
+  const rates = async (lang: 'ko' | 'en') => {
+    pairs = [pair('a', 0, 'ok'), pair('b', 4.9, 'ok'), pair('c', 5, 'warn'), pair('d', 5025.31, 'danger')];
+    render(<LanguageProvider initialLang={lang}><NetworkPage /></LanguageProvider>);
+    const table = await screen.findByRole('table');
+    return within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[3]);
+  };
+
+  it('is a plain number, with a mark only from the threshold on', async () => {
+    const cells = await rates('ko');
+    // The heading says "per GB", so the cells do not repeat it.
+    expect(cells.map((c) => c.textContent)).toEqual(['0.0', '4.9', '주의5.0', '위험5,025.3']);
+    expect(cells.map((c) => c.querySelectorAll('[style*="background"]').length)).toEqual([0, 0, 1, 1]);
+  });
+
+  it.each([
+    ['ko', 'GB당 재전송이 5건 이상이면 주의, 10건 이상이면 위험으로 표시합니다'],
+    ['en', 'Marked as a warning from 5 retransmissions per GB, as critical from 10'],
+  ] as const)('names the thresholds of the marks in %s', async (lang, note) => {
+    await rates(lang);
+    expect(screen.getByText(note)).toBeTruthy();
+  });
+
+  it('shows a missing name as a word in the hint too', async () => {
+    pairs = [pair('unknown', 0, 'ok')];
+    render(<LanguageProvider><NetworkPage /></LanguageProvider>);
+    expect((await screen.findByText('알 수 없음')).getAttribute('title')).toBe('알 수 없음');
+  });
 });

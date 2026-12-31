@@ -31,13 +31,13 @@ export default function AttentionRow({
   return (
     <li
       data-testid="attention-row"
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-black/5 px-3 py-2 dark:bg-white/5 xl:py-1"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 last:pb-0 max-sm:items-start"
     >
       <Severity severity={item.severity} />
       {/* Side by side on wide screens, so that the metrics below the card stay in view. */}
       <div className="min-w-0 flex-1 basis-48 xl:flex xl:items-center xl:gap-4">
         <p id={nameId} className="truncate text-sm font-medium xl:w-56 xl:shrink-0" title={item.name}>{item.name}</p>
-        <ul className="text-xs text-ink/60 dark:text-white/60 xl:min-w-0 xl:flex-1">
+        <ul className="text-xs text-secondary xl:min-w-0 xl:flex-1">
           {item.signals.map((s, i) => (
             <li key={`${s.kind}:${s.metric}`} className="break-words">{signals[i]}</li>
           ))}

@@ -9,12 +9,10 @@ export default function CollectingCard() {
   return (
     <Card>
       <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accentBlue text-ink">
-          <Hourglass size={18} strokeWidth={1.5} aria-hidden />
-        </span>
+        <Hourglass size={16} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
         <div>
           <p className="text-sm font-semibold">{t('common.collecting')}</p>
-          <p className="text-xs text-ink/60 dark:text-white/60">{t('overview.collectingHint')}</p>
+          <p className="text-xs text-muted">{t('overview.collectingHint')}</p>
         </div>
       </div>
     </Card>

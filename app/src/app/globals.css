@@ -84,6 +84,18 @@ body {
     padding: 0.75rem 0 0;
     background: none;
   }
+  /* On a grid of tiles that have a label line and a body (StatDelta): the tiles of
+   * a row share the height of the label line, so their numbers stand on one line
+   * even where one label wraps or carries a status. */
+  .ui-stat-row > .ui-card {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  .ui-stat-row > .ui-card > :first-child {
+    align-self: start;
+  }
 }
 
 /* Refined keyboard focus ring (token violet) replacing the UA default.

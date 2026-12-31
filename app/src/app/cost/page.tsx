@@ -22,7 +22,7 @@ import StatDelta from '@/components/charts/StatDelta';
 import CategoryDonut from '@/components/charts/CategoryDonut';
 import TimeSeries from '@/components/charts/TimeSeries';
 import { LensState } from '@/app/insights/tabs/shared';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
 
 /** Toplist rows from a lens group: value = USD, sub = bytes, pre-sorted by the lens. */
 function groupRows(rows: CostGroupRow[] | undefined): ToplistRow[] {
@@ -38,9 +38,6 @@ function CostExplorerPageInner() {
     ready ? `/api/cost-explorer${lensQuery(filters)}` : null,
   );
   const firstLoad = loading && !data;
-
-  // Sparkline for the run-rate tile: billed USD per bucket from the trend.
-  const spark = useMemo(() => (data?.trend.points ?? []).map((p) => p.v), [data]);
 
   const clusterRows = useMemo(() => groupRows(data?.byCluster), [data]);
   const namespaceRows = useMemo(() => groupRows(data?.byNamespace), [data]);
@@ -67,12 +64,7 @@ function CostExplorerPageInner() {
 
   return (
     <div data-testid="cost-explorer-page" className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-lg font-semibold">{t('cost.title')}</h1>
-        <p className="text-xs text-ink/50 dark:text-white/50">{t('cost.estimateNote')}</p>
-      </div>
-
-      <PageIntro page="cost" />
+      <PageHeader page="cost" title={t('cost.title')} />
 
       <FilterBar
         filters={filters}
@@ -86,7 +78,7 @@ function CostExplorerPageInner() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Widget title={t('cost.summary')} testId="widget-cost-summary">
           <LensState loading={firstLoad} error={error}>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-2">
               <StatDelta
                 label={t('cost.windowTotal')}
                 value={usd(data?.totalUsd ?? 0)}
@@ -95,11 +87,12 @@ function CostExplorerPageInner() {
               <StatDelta
                 label={t('cost.monthly')}
                 value={usd(data?.monthlyRunRate ?? 0)}
-                spark={spark}
                 testId="stat-cost-monthly"
               />
             </div>
           </LensState>
+          {/* It holds for every amount of the page, also when this card has none to show. */}
+          <p className="mt-3 break-keep text-xs text-muted">{t('cost.estimateNote')}</p>
         </Widget>
 
         <Widget title={t('cost.byCluster')} testId="widget-cost-cluster">
@@ -108,6 +101,7 @@ function CostExplorerPageInner() {
               rows={clusterRows}
               valueFormatter={usd}
               testId="toplist-cost-cluster"
+              subFit="whole"
               sortable
               valueHeader={t('common.usd')}
             />
@@ -120,6 +114,7 @@ function CostExplorerPageInner() {
               rows={namespaceRows}
               valueFormatter={usd}
               testId="toplist-cost-namespace"
+              subFit="whole"
               sortable
               valueHeader={t('common.usd')}
             />
@@ -132,10 +127,11 @@ function CostExplorerPageInner() {
               rows={monitorRows}
               valueFormatter={usd}
               testId="toplist-cost-monitor"
+              subFit="whole"
               sortable
               valueHeader={t('common.usd')}
             />
-            <p className="mt-2 text-xs text-ink/60 dark:text-white/60">{t('cost.byMonitorNote')}</p>
+            <p className="mt-2 break-keep text-xs text-muted">{t('cost.byMonitorNote')}</p>
           </LensState>
         </Widget>
 
@@ -151,6 +147,7 @@ function CostExplorerPageInner() {
               rows={savingsRows}
               valueFormatter={usd}
               testId="toplist-cost-savings"
+              subFit="below"
               sortable
               valueHeader={t('common.usd')}
             />

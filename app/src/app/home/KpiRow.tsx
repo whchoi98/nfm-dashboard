@@ -44,7 +44,8 @@ export default function KpiRow({
         value={value !== null ? format(value) : data || error ? '—' : '…'}
         detail={detail}
         deltaPct={kpi?.deltaPct ?? undefined}
-        spark={kpi?.spark}
+        // halfWindowDeltaPct: the mean of the later half of the range against the earlier half.
+        compare={t('home.kpi.compare')}
         status={data && thresholds ? kpiStatus(value, ...thresholds, data.buckets) : undefined}
         note={note}
       />
@@ -56,15 +57,15 @@ export default function KpiRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-x-2">
           <h2 className="ui-section-title">{t('home.kpi.title')}</h2>
-          <p className="text-xs text-ink/60 dark:text-white/60">{t('home.basis.cloudwatch')}</p>
+          <p className="text-xs text-muted">{t('home.basis.cloudwatch')}</p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-xs text-ink/60 dark:text-white/60">{t('monitors.nhi')}</span>
+          <span className="text-xs text-muted">{t('monitors.nhi')}</span>
           <StatusBadge value={data?.nhi ?? null} testId="nhi-badge" />
         </div>
       </div>
-      {error ? <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p> : null}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      {error ? <p className="text-sm text-muted">{t('common.error')}</p> : null}
+      <div className="ui-stat-row grid grid-cols-2 gap-4 lg:grid-cols-4">
         {tile('dataTransferred', formatBytes)}
         {tile('retransmissions', formatCount, [RETRANS_WARN, RETRANS_DANGER])}
         {tile('timeouts', formatCount, [TIMEOUT_WARN, TIMEOUT_DANGER])}
@@ -78,7 +79,7 @@ export default function KpiRow({
         )}
       </div>
       {data && !data.metricsAvailable ? (
-        <p className="text-xs text-ink/60 dark:text-white/60">{t('home.kpi.unavailable')}</p>
+        <p className="text-xs text-muted">{t('home.kpi.unavailable')}</p>
       ) : null}
     </section>
   );

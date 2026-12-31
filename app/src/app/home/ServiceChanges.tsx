@@ -36,9 +36,9 @@ export default function ServiceChanges({
         format={formatBytes}
         onSelect={onSelect}
       />
-      <ul className="mt-2 flex flex-col text-sm">
+      <ul className="mt-2 flex flex-col text-[13px]">
         {movers.map((m) => (
-          <li key={m.key} className="border-t border-black/5 py-1.5 dark:border-white/10">
+          <li key={m.key} className="border-t border-[var(--ui-border-soft)] py-1.5">
             {moverFocus(m.key) ? (
               <Link href={topologyHref(m.key)} title={m.label} className="block truncate font-medium underline-offset-2 hover:underline">
                 {m.label}
@@ -46,7 +46,7 @@ export default function ServiceChanges({
             ) : (
               <span title={m.label} className="block truncate font-medium">{m.label}</span>
             )}
-            <span className="flex flex-wrap gap-x-3 text-xs tabular-nums text-ink/60 dark:text-white/60">
+            <span className="flex flex-wrap gap-x-3 text-xs tabular-nums text-muted">
               <span>{t('home.change.prior', { v: formatBytes(m.prior) })}</span>
               <span>{t('home.change.current', { v: formatBytes(m.current) })}</span>
               <span>{change(m)}</span>

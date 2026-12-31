@@ -26,7 +26,8 @@ const TREND_ICONS: Record<StatTrend, typeof TrendingUp> = {
  * Stat tile: label, big number, and a change that says what it compares with.
  * The trend is an icon and a signed %, never color alone. A status stands at
  * the end of the label line (StatusMark: a pill only for a problem), whose
- * height is fixed, so the numbers of a row of tiles stand on one line.
+ * height is fixed, so the numbers of a row of tiles stand on one line. Where a
+ * label may wrap, the grid around the tiles takes .ui-stat-row.
  * `testId` overrides the label-derived root data-testid — required for
  * non-ASCII/Korean labels, whose slug collapses to the colliding 'stat-'.
  */
@@ -75,12 +76,13 @@ export default function StatDelta({
         </p>
         {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
       </div>
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          {/* A long value ("15,552.6/GB") is smaller on a phone, so it stays on one line of half a screen. */}
+      <div className="@container mt-2 flex flex-wrap items-end justify-between gap-3">
+        {/* At the top, so that a taller trend line or neighbor does not push the number down. */}
+        <div className="self-start">
+          {/* A long value ("15,552.6/GB", "less than $0.01") is smaller in a narrow tile, so it stays on one line; the line height is the same. */}
           <p
-            className={`font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] [word-break:keep-all] ${
-              text.length > 8 ? 'text-xl sm:text-2xl' : 'text-2xl'
+            className={`leading-8 font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] [word-break:keep-all] ${
+              text.length > 8 ? 'text-xl @min-[11rem]:text-2xl' : 'text-2xl'
             }`}
           >
             {text}
@@ -95,10 +97,10 @@ export default function StatDelta({
                 {deltaPct > 0 ? '+' : ''}
                 {formatNumber(deltaPct)}%
               </span>
-              {compare ? <span className="font-normal text-muted">{compare}</span> : null}
+              {compare ? <span className="break-keep font-normal text-muted">{compare}</span> : null}
             </span>
           ) : null}
-          {note ? <p className="mt-1 text-xs text-muted">{note}</p> : null}
+          {note ? <p className="mt-1 break-keep text-xs text-muted">{note}</p> : null}
         </div>
         {spark ? <ZtdSparkline values={spark} color={sparkColor} /> : null}
       </div>

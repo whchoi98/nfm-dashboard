@@ -20,15 +20,18 @@ export default function Widget({
   children,
   className,
   testId,
+  wrap,
 }: {
   title: string;
   actions?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   testId?: string;
+  /** See Card. */
+  wrap?: boolean;
 }) {
   return (
-    <Card title={title} action={actions} className={className} testId={testId ?? `widget-${slugify(title)}`}>
+    <Card title={title} action={actions} className={className} testId={testId ?? `widget-${slugify(title)}`} wrap={wrap}>
       {children}
     </Card>
   );

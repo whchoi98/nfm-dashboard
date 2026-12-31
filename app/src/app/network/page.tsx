@@ -15,6 +15,7 @@ import {
   lensQuery,
 } from '@/lib/analytics/filters';
 import {
+  DEFAULT_RETRANS_THRESHOLD,
   NET_METRICS,
   SCOPES,
   type NetMetric,
@@ -23,8 +24,8 @@ import {
   type Scope,
 } from '@/lib/analytics/network-analytics';
 import type { TopologySnapshot } from '@/lib/types';
-import { CATEGORY_ORDER, STATUS } from '@/lib/chart-tokens';
-import { entityLabel, formatBytes, formatCount, formatMicros, formatRate } from '@/lib/format';
+import { CATEGORY_ORDER } from '@/lib/chart-tokens';
+import { entityLabel, formatBytes, formatCount, formatMicros, formatNumber, formatRate } from '@/lib/format';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import { Card, Select } from '@/components/ui/Controls';
 import FacetRail, { type FacetGroup } from '@/components/analytics/FacetRail';
@@ -33,7 +34,8 @@ import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import Sparkline from '@/components/charts/Sparkline';
 import { SortableHeader } from '@/components/SortableHeader';
 import { LensState } from '@/app/insights/tabs/shared';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
+import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 
 /** Selected-metric cell, formatted per metric unit. */
 function metricValue(metric: NetMetric, p: NetPair): string {
@@ -151,8 +153,7 @@ function NetworkPageInner() {
 
   return (
     <div data-testid="network-page" className="flex flex-col gap-4">
-      <h1 className="text-lg font-semibold">{t('nav.network')}</h1>
-      <PageIntro page="network" />
+      <PageHeader page="network" title={t('nav.network')} />
 
       <Card>
         <div className="flex flex-wrap items-end gap-3">
@@ -166,7 +167,7 @@ function NetworkPageInner() {
             size={16}
             strokeWidth={1.5}
             aria-hidden
-            className="mb-2.5 shrink-0 text-ink/40 dark:text-white/40"
+            className="mb-2.5 shrink-0 text-muted"
           />
           <Select
             label={t('network.dest')}
@@ -198,7 +199,7 @@ function NetworkPageInner() {
                   className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? 'bg-ink text-white dark:bg-white dark:text-ink'
-                      : 'text-ink/60 hover:bg-black/5 dark:text-white/60 dark:hover:bg-white/10'
+                      : 'text-secondary hover:bg-black/5 dark:hover:bg-white/10'
                   }`}
                 >
                   {t(`netmetric.${m}`)}
@@ -218,9 +219,10 @@ function NetworkPageInner() {
 
         <Card
           title={t('network.tableTitle')}
+          wrap
           action={
             data ? (
-              <span className="flex flex-wrap gap-x-4 text-xs tabular-nums text-ink/50 dark:text-white/50">
+              <span className="flex flex-wrap gap-x-4 text-xs tabular-nums text-muted">
                 <span>{t('network.pairs', { n: pairs.length })}</span>
                 <span>{formatBytes(data.totalBytes)}</span>
                 <span data-testid="network-total-retrans">
@@ -237,18 +239,19 @@ function NetworkPageInner() {
             empty={pairs.length === 0}
             emptyLabel={t('network.empty')}
           >
-            {/* relative: contain the absolutely-positioned sr-only health labels
-                so they clip with the scroller instead of widening the page. */}
-            <div className="relative overflow-x-auto">
-              <table className="w-full min-w-[560px] text-xs">
+            <p className="mb-2 break-keep text-xs text-muted">
+              {t('network.retransMarks', { warn: DEFAULT_RETRANS_THRESHOLD / 2, danger: DEFAULT_RETRANS_THRESHOLD })}
+            </p>
+            <div className="overflow-x-auto">
+              <table className="ui-table-dense w-full min-w-[560px]">
                 <thead>
-                  <tr className="text-left text-ink/50 dark:text-white/50">
+                  <tr className="text-left">
                     <SortableHeader label={t('network.col.source')} columnKey="source" sort={pairSort} onSort={onPairSort} className="pr-2" />
                     <SortableHeader label={t('network.col.dest')} columnKey="dest" sort={pairSort} onSort={onPairSort} className="pr-2" />
                     <SortableHeader label={t(`netmetric.${metric}`)} columnKey="metricValue" sort={pairSort} onSort={onPairSort} align="right" className="pr-2" />
                     <SortableHeader label={t('network.col.retrans')} columnKey="retransRate" sort={pairSort} onSort={onPairSort} align="right" className="pr-2" />
                     <SortableHeader label={t('network.col.rtt')} columnKey="rtt" sort={pairSort} onSort={onPairSort} align="right" className="pr-2" />
-                    <th className="py-1.5 font-medium">{t('network.col.trend')}</th>
+                    <th className="py-1.5 pl-2 text-xs font-semibold text-muted">{t('network.col.trend')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -264,30 +267,28 @@ function NetworkPageInner() {
                           drill(p);
                         }
                       }}
-                      className="cursor-pointer border-t border-black/5 hover:bg-black/[.03] focus:bg-black/[.03] focus:outline-none dark:border-white/10 dark:hover:bg-white/5 dark:focus:bg-white/5"
+                      className="cursor-pointer focus:bg-black/[.03] focus:outline-none dark:focus:bg-white/5"
                     >
-                      <td className="max-w-44 truncate py-1.5 pr-2 font-medium" title={p.source}>
+                      <td className="max-w-32 truncate py-1.5 pr-3 font-medium sm:max-w-44" title={entityLabel(p.source, t)}>
                         {entityLabel(p.source, t)}
                       </td>
-                      <td className="max-w-44 truncate py-1.5 pr-2" title={p.dest}>
+                      <td className="max-w-32 truncate py-1.5 pr-3 sm:max-w-44" title={entityLabel(p.dest, t)}>
                         {entityLabel(p.dest, t)}
                       </td>
-                      <td className="py-1.5 pr-2 text-right font-semibold tabular-nums">
+                      <td className="whitespace-nowrap py-1.5 pr-2 text-right font-semibold tabular-nums">
                         {metricValue(metric, p)}
                       </td>
-                      <td className="py-1.5 pr-2 text-right">
-                        <span
-                          className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums text-ink"
-                          style={{ backgroundColor: STATUS[p.health] }}
-                        >
-                          {formatRate(p.retransRate)}
-                          <span className="sr-only"> ({t(`toplist.status.${p.health}`)})</span>
+                      <td className="whitespace-nowrap py-1.5 pr-2 text-right tabular-nums">
+                        {/* In front of the number, so that the numbers stay in one column. */}
+                        <span className="inline-flex items-center gap-2">
+                          {p.health === 'ok' ? null : <StatusMark status={p.health} label={t(STATUS_WORD[p.health])} />}
+                          {formatNumber(p.retransRate)}
                         </span>
                       </td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums text-ink/70 dark:text-white/70">
+                      <td className="whitespace-nowrap py-1.5 pr-2 text-right tabular-nums text-secondary">
                         {p.rtt == null ? '—' : formatMicros(p.rtt)}
                       </td>
-                      <td className="py-1.5">
+                      <td className="py-1.5 pl-2">
                         {/* Lens spark is NEWEST-first — reverse for left→right time. */}
                         <div className="w-24">
                           <Sparkline values={[...p.spark].reverse()} className="h-5" />

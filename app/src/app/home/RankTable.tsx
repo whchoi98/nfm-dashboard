@@ -18,7 +18,7 @@ function NameLines({ name }: { name: string }) {
   ));
 }
 
-const headCls = 'py-1.5 text-[11px] font-semibold text-ink/60 dark:text-white/60';
+const headCls = 'py-1.5 text-xs font-semibold text-muted';
 
 function defaultAux({ aux }: RankRow): string {
   if (!aux) return '—';
@@ -32,6 +32,7 @@ export default function RankTable({
   formatTotal,
   formatAux = defaultAux,
   hrefOf,
+  colorOf,
   footnote,
   emptyLabel,
   testId,
@@ -42,6 +43,8 @@ export default function RankTable({
   formatTotal: (v: number) => string;
   formatAux?: (row: RankRow) => string;
   hrefOf: (row: RankRow) => string | null;
+  /** The color of what a row stands for (a category), as a dot in front of the name. */
+  colorOf?: (row: RankRow) => string | undefined;
   footnote?: string;
   /** Says what an empty ranking means; the default is "no data yet". */
   emptyLabel?: string;
@@ -54,11 +57,11 @@ export default function RankTable({
   return (
     <div data-testid={testId}>
       {rows.length === 0 ? (
-        <p className="ui-empty flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
+        <p className="ui-empty flex h-32 items-center justify-center text-sm text-muted">
           {emptyLabel ?? t('chart.empty')}
         </p>
       ) : (
-        <table className="w-full text-sm">
+        <table className="ui-table-dense w-full">
           <thead>
             <tr>
               <th className={`${headCls} text-left`}>{t('common.name')}</th>
@@ -72,21 +75,27 @@ export default function RankTable({
           <tbody>
             {rows.map((row, i) => {
               const href = hrefOf(row);
+              const name = colorOf ? (
+                <span className="flex items-center gap-1.5">
+                  <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: colorOf(row) }} />
+                  <span className="truncate">{row.name}</span>
+                </span>
+              ) : <NameLines name={row.name} />;
               return (
-                <tr key={row.key} className="border-t border-black/5 dark:border-white/10">
+                <tr key={row.key}>
                   {/* max-w-0 lets the name take the remaining width and truncate. */}
                   <td className="w-full max-w-0 py-1.5">
                     {href ? (
                       <Link href={href} title={row.name} aria-label={row.name} className="block font-medium underline-offset-2 hover:underline">
-                        <NameLines name={row.name} />
+                        {name}
                       </Link>
                     ) : (
                       <span title={row.name} className="block font-medium">
-                        <NameLines name={row.name} />
+                        {name}
                       </span>
                     )}
                     {row.sub ? (
-                      <span className="block break-words text-[11px] text-ink/60 dark:text-white/60">{row.sub}</span>
+                      <span title={row.sub} className="block truncate text-xs text-muted">{row.sub}</span>
                     ) : null}
                   </td>
                   <td className="whitespace-nowrap py-1.5 pl-3 text-right tabular-nums">{formatTotal(row.total)}</td>
@@ -96,7 +105,7 @@ export default function RankTable({
                       <ZtdSparkline
                         values={row.spark}
                         color={i === 0 ? SERIES_COLORS[0] : ZTD_OVERRIDES[theme].neutral}
-                        width={72}
+                        width={56}
                         height={28}
                       />
                     </td>
@@ -107,7 +116,7 @@ export default function RankTable({
           </tbody>
         </table>
       )}
-      {footnote ? <p className="mt-2 text-xs text-ink/60 dark:text-white/60">{footnote}</p> : null}
+      {footnote ? <p className="mt-2 text-xs text-muted">{footnote}</p> : null}
     </div>
   );
 }
