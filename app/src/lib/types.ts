@@ -10,7 +10,9 @@ export type DestCategory = 'INTRA_AZ' | 'INTER_AZ' | 'INTER_VPC'
   | 'INTERNET' | 'AWS_SERVICE' | 'TRANSIT_GATEWAY' | 'LOCAL_ZONE';
 
 export interface EndpointInfo { ip?: string; instanceId?: string; subnetId?: string; az?: string;
-  vpcId?: string; region?: string; podName?: string; podNamespace?: string; serviceName?: string; }
+  vpcId?: string; region?: string; podName?: string; podNamespace?: string; serviceName?: string;
+  /** The EKS cluster of a named end, set by countOnce where several are shown together. Not collected. */
+  cluster?: string; }
 export interface TraversedComponent { componentId?: string; componentType?: string;
   componentArn?: string; serviceName?: string; }
 export interface FlowEdge { edgeHash: string; monitor: string; metric: MetricName;

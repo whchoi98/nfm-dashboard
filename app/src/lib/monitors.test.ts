@@ -3,6 +3,9 @@ import type { NfmSeries } from './cw-metrics';
 import {
   buildMonitorDetail,
   buildMonitorList,
+  clusterNamer,
+  clusterNames,
+  parseMonitorConfig,
   parseMonitorsEnv,
   rttByMonitor,
   trafficSummary,
@@ -130,5 +133,31 @@ describe('rttByMonitor', () => {
     expect(rows.map(({ points, ...row }) => ({ ...row, n: points.length }))).toEqual([
       { name: 'm3', min: 900, p50: 900, p95: 900, n: 1 }, { name: 'm1', min: 100, p50: 200, p95: 400, n: 4 }]);
     expect(rows[1].points[0]).toEqual({ t: new Date(1700000000000).toISOString(), v: 400 });
+  });
+});
+
+describe('the monitors of the configuration', () => {
+  const ENV = 'nfm-eks-b=b=nfm-vpc-all, nfm-eks-a=a,nfm-vpc-all=,plain,=x';
+
+  it('reads the cluster and the monitor that contains it', () => {
+    expect(parseMonitorConfig(ENV)).toEqual([
+      { name: 'nfm-eks-b', cluster: 'b', within: 'nfm-vpc-all' },
+      { name: 'nfm-eks-a', cluster: 'a', within: null },
+      { name: 'nfm-vpc-all', cluster: null, within: null },
+      { name: 'plain', cluster: null, within: null },
+    ]);
+    expect(parseMonitorConfig(undefined)).toEqual([]);
+    expect(parseMonitorsEnv(ENV)).toEqual({ 'nfm-eks-b': 'b', 'nfm-eks-a': 'a' });
+  });
+
+  it('lists each cluster once, by name', () => {
+    expect(clusterNames(`${ENV},second-of-a=a`)).toEqual(['a', 'b']);
+    expect(clusterNames('')).toEqual([]);
+  });
+
+  it('names clusters only where there are several', () => {
+    const several = clusterNamer(ENV);
+    expect([several('nfm-eks-a'), several('nfm-eks-b'), several('nfm-vpc-all'), several('other')]).toEqual(['a', 'b', undefined, undefined]);
+    expect(clusterNamer('nfm-eks-a=a,nfm-vpc-all=')('nfm-eks-a')).toBeUndefined();
   });
 });

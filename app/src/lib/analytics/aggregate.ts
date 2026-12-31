@@ -1,5 +1,6 @@
 // Shared aggregation helpers for the analytics lenses (cost/reliability/latency/dependencies).
 // Pure functions, no I/O. Consumed by app/src/lib/analytics/{cost,reliability,latency,dependencies}.ts.
+import { withCluster } from '../cluster-name';
 import type { EndpointInfo, FlowEdge, MetricName } from '../types';
 
 export type EntityKind = 'pod' | 'service' | 'namespace' | 'az' | 'azpair' | 'vpc';
@@ -10,17 +11,20 @@ const UNKNOWN = 'unknown';
 /**
  * Stable label for an endpoint at the given entity granularity. Missing fields -> 'unknown'.
  * The collector stores a missing name as an empty text, so `??` would end at it. A name without
- * a namespace stands alone: only a Kubernetes name has a slash.
+ * a namespace stands alone: only a Kubernetes name has a slash. Where several clusters are shown
+ * together, a pod or service also has its cluster (cluster-name.ts); a namespace has none, as its filter.
  */
 export function entityKey(e: EndpointInfo, kind: EntityKind): string {
   const scoped = (name: string) => (e.podNamespace ? `${e.podNamespace}/${name}` : name);
   switch (kind) {
     case 'pod':
-      return e.podName ? scoped(e.podName) : UNKNOWN;
+      return e.podName ? withCluster(scoped(e.podName), e.cluster) : UNKNOWN;
     case 'service': {
       // The IP comes before the instance ID: every flow has it, but not every flow of an instance has the ID.
-      const name = e.serviceName || e.podName || e.ip || e.instanceId;
-      return name ? scoped(name) : UNKNOWN;
+      const name = e.serviceName || e.podName;
+      if (name) return withCluster(scoped(name), e.cluster);
+      const address = e.ip || e.instanceId;
+      return address ? scoped(address) : UNKNOWN;
     }
     case 'namespace':
       return e.podNamespace || UNKNOWN;

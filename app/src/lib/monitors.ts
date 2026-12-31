@@ -53,14 +53,33 @@ function toPoints(s?: NfmSeries): { t: string; v: number }[] {
   return (s?.timestamps ?? []).map((t, i) => ({ t, v: s!.values[i] }));
 }
 
-/** `MONITORS` env ("name=cluster,name2=cluster2") → name→cluster map. */
-export function parseMonitorsEnv(env?: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const part of (env ?? '').split(',')) {
-    const [name, cluster] = part.split('=').map((x) => x.trim());
-    if (name && cluster) out[name] = cluster;
-  }
-  return out;
+export interface MonitorConfig {
+  name: string;
+  /** The EKS cluster it watches; null for a monitor of VPCs. */
+  cluster: string | null;
+  /** The monitor that already contains the traffic of this one. */
+  within: string | null;
+}
+
+/** `MONITORS` env: "name=cluster=containing monitor,…", the last two parts optional. */
+export const parseMonitorConfig = (env?: string): MonitorConfig[] =>
+  (env ?? '').split(',').flatMap((part) => {
+    const [name, cluster, within] = part.split('=').map((x) => x.trim());
+    return name ? [{ name, cluster: cluster || null, within: within || null }] : [];
+  });
+
+/** The same as a name→cluster map. */
+export const parseMonitorsEnv = (env?: string): Record<string, string> =>
+  Object.fromEntries(parseMonitorConfig(env).flatMap(({ name, cluster }) => (cluster ? [[name, cluster]] : [])));
+
+/** The clusters that are collected, each once, by name. */
+export const clusterNames = (env?: string): string[] =>
+  [...new Set(Object.values(parseMonitorsEnv(env)))].sort();
+
+/** The cluster to put on names (countOnce): with a single cluster there is nothing to tell apart. */
+export function clusterNamer(env?: string): (monitor: string) => string | undefined {
+  const clusters = clusterNames(env).length > 1 ? new Map(Object.entries(parseMonitorsEnv(env))) : new Map<string, string>();
+  return (monitor) => clusters.get(monitor);
 }
 
 /** /api/monitors payload: one row per monitor, sorted by dataTransferred desc. */

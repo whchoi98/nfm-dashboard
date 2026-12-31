@@ -2,6 +2,7 @@
 // Consumed by /api/home; browser code also imports parseHomeView/HOME_VIEWS,
 // so nothing here may import ddb, cw-metrics or cw-alarms at runtime.
 import type { DestCategory, EndpointInfo, FlowEdge, MetricName, TraversedComponent } from '../types';
+import { withCluster } from '../cluster-name';
 import { componentName } from '../component-name';
 import { bucketGrouper, errorRateSeries, type ErrorRatePoint } from '../overview-metrics';
 import { ratePerGb } from './aggregate';
@@ -25,10 +26,10 @@ export function parseHomeView(v: string | null | undefined): HomeView | null {
 export type EntityRefKind = 'service' | 'pod' | 'instance' | 'ip' | 'unknown';
 export interface EntityRef { key: string; name: string; kind: EntityRefKind; namespace: string | null }
 
-/** service → pod → instance ID → IP. Never 'unknown/…'; name is '?' when nothing is known. */
+/** service → pod → instance ID → IP. Never 'unknown/…'; name is '?' when nothing is known. The cluster as in entityKey. */
 export function entityRef(e: EndpointInfo): EntityRef {
   const namespace = e.podNamespace || null;
-  const scoped = (name: string) => (namespace ? `${namespace}/${name}` : name);
+  const scoped = (name: string) => withCluster(namespace ? `${namespace}/${name}` : name, e.cluster);
   const [kind, name]: [EntityRefKind, string] =
     e.serviceName ? ['service', scoped(e.serviceName)]
     : e.podName ? ['pod', scoped(e.podName)]

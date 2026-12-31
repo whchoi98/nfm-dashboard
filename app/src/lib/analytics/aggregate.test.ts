@@ -30,6 +30,14 @@ describe('entityKey with the empty texts that the collector stores for a missing
     expect(entityKey({ serviceName: 'api' }, 'service')).toBe('api');
   });
 });
+it('entityKey says which cluster a pod or service is of, where the flow says it', () => {
+  const e = { podNamespace: 'shop', podName: 'api-1', ip: '10.0.0.1', instanceId: 'i-1', az: 'az1', cluster: 'one' };
+  expect(entityKey(e, 'pod')).toBe('shop/api-1@one');
+  expect(entityKey({ ...e, serviceName: 'api' }, 'service')).toBe('shop/api@one');
+  expect(entityKey(e, 'namespace')).toBe('shop');
+  expect(entityKey({ ip: '10.0.0.1', cluster: 'one' }, 'service')).toBe('10.0.0.1');
+  expect(entityKey({ cluster: 'one' }, 'pod')).toBe('unknown');
+});
 it('percentile nearest-rank + empty', () => {
   expect(percentile([],50)).toBe(0);
   expect(percentile([1,2,3,4],50)).toBe(2);

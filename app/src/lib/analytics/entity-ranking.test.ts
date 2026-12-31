@@ -29,6 +29,13 @@ describe('parseHomeView', () => {
 });
 
 describe('entityRef', () => {
+  it('says which cluster a pod or service is of, where the flow says it', () => {
+    expect(entityRef({ podNamespace: 'shop', podName: 'cart-7d9', serviceName: 'cart', cluster: 'one' }))
+      .toEqual({ key: 'service:shop/cart@one', name: 'shop/cart@one', kind: 'service', namespace: 'shop' });
+    expect(entityRef({ podNamespace: 'shop', podName: 'cart-7d9', cluster: 'one' }).name).toBe('shop/cart-7d9@one');
+    expect(entityRef({ instanceId: 'i-1', cluster: 'one' }).name).toBe('i-1');
+  });
+
   it('names an endpoint by service, pod, instance ID, then IP', () => {
     expect(entityRef({ ip: '10.0.1.5' })).toMatchObject({ name: '10.0.1.5', kind: 'ip', namespace: null });
     expect(entityRef({ ip: '10.0.1.5', instanceId: 'i-1' })).toMatchObject({ name: 'i-1', kind: 'instance' });
