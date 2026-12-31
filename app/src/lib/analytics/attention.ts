@@ -46,7 +46,7 @@ const KIND_RANK: Record<EntityRefKind, number> = { service: 0, pod: 1, instance:
  * ID. Built over both windows: flows of one endpoint do not all carry the ID.
  * The 'unknown' label is left out, as it lumps unrelated endpoints together.
  */
-function refsByLabel(flows: FlowEdge[]): Map<string, EntityRef> {
+export function refsByLabel(flows: FlowEdge[]): Map<string, EntityRef> {
   const refs = new Map<string, EntityRef>();
   for (const f of flows) {
     for (const e of [f.a, f.b]) {
