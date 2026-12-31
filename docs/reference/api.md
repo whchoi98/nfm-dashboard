@@ -12,7 +12,7 @@ The API layer is a set of Next.js App Router route handlers under `app/src/app/a
 ### 2. Components
 | Component | Path | Purpose |
 |---|---|---|
-| AI chat (SSE) | `app/src/app/api/ai/route.ts` | Bedrock Converse streaming + MCP tool loop; SSE events, `maxDuration = 300` |
+| AI chat (SSE) | `app/src/app/api/ai/route.ts` | Bedrock Converse streaming + MCP tool loop, the figures of the pages before the answer; SSE events, `maxDuration = 300` |
 | Auth flow | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Cognito Hosted UI + PKCE session flow |
 | Flow data | `app/src/app/api/{flows,topology,paths,workload}/route.ts` | DynamoDB-backed dashboard data via `app/src/lib/ddb.ts` |
 | Analytics | `app/src/app/api/analytics/{latency,reliability,cost,dns,dependencies,efficiency,scorecard,movers}/route.ts` | Aggregations via `app/src/lib/analytics/*`; the `dns` route also returns per-source stats (`bySource`: CoreDNS vs Route53 Resolver) for the resolver-compare panel (G3); `movers?named=1` drops `unknown` keys before ranking and, with `namespace`, keeps only that namespace's keys; the operations home reads it for its service changes; `movers` and `/api/anomalies` answer `insufficientPrior: true` at any range when either window holds less than 80% of its parts (up to 36 buckets the current window may always lack one bucket) (`anomalies` still lists threshold rows up to 36 buckets); the `dns` route returns `cycleTs`, the cycle that stored the aggregate (null when none) |
@@ -34,7 +34,7 @@ The API layer is a set of Next.js App Router route handlers under `app/src/app/a
 
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
-- `app/src/app/api/ai/route.ts` — SSE stream with 15s keepalive `status` events; other stages: `connecting`, `fallback`, `tool:<name>`, `analyzing` (the tools are done, the model reads the results); `tools_ready` and `tool_end` report the tool list and the end of each tool (fields in [Agent and LLM](agent-llm.md)); an aborted request ends the work, with no new model or tool call; language pick order: body `lang` → `Accept-Language` → `'ko'`
+- `app/src/app/api/ai/route.ts` — SSE stream with 15s keepalive `status` events; other stages: `connecting`, `fallback`, `deciding` (the Decider is asked), `figures` (values are computed), `tool:<name>`, `analyzing` (the model reads tool results, or answers without tools); `tools_ready` and `tool_end` report the tool list and the end of each tool and `decision` and `figures` the kind of the question and its values, and `done.form` the form of the answer (fields and the optional body fields `view`, `hint`, `detail` in [Agent and LLM](agent-llm.md)); an aborted request ends the work, with no new model or tool call; language pick order: body `lang` → `Accept-Language` → `'ko'`
 - `app/src/lib/sse.ts` — `sseEvent()` helper used by streaming routes
 - `app/src/middleware.ts` — public paths (`/login`, `/api/health`, `/api/auth/*`) and origin-verify enforcement for everything else
 
@@ -53,7 +53,7 @@ API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음�
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
 |---|---|---|
-| AI 채팅(SSE) | `app/src/app/api/ai/route.ts` | Bedrock Converse 스트리밍 + MCP 툴 루프; SSE 이벤트, `maxDuration = 300` |
+| AI 채팅(SSE) | `app/src/app/api/ai/route.ts` | Bedrock Converse 스트리밍 + MCP 툴 루프, 답변보다 먼저 보내는 화면의 수치; SSE 이벤트, `maxDuration = 300` |
 | 인증 플로우 | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Cognito Hosted UI + PKCE 세션 플로우 |
 | Flow 데이터 | `app/src/app/api/{flows,topology,paths,workload}/route.ts` | `app/src/lib/ddb.ts` 기반 DynamoDB 대시보드 데이터 |
 | 분석 | `app/src/app/api/analytics/{latency,reliability,cost,dns,dependencies,efficiency,scorecard,movers}/route.ts` | `app/src/lib/analytics/*` 기반 집계; `dns` 라우트는 resolver 비교 패널(G3)을 위해 소스별 통계(`bySource`: CoreDNS vs Route53 Resolver)도 반환; `movers?named=1`은 순위를 매기기 전에 `unknown` 키를 빼고, `namespace`가 있으면 그 네임스페이스의 키만 남김; 운영 홈의 서비스별 증감이 이 응답을 씀; `movers`와 `/api/anomalies`는 어느 기간이든 두 창 중 하나가 구간의 80% 미만이면(36 bucket까지의 최근 창은 bucket 하나가 없어도 됨) `insufficientPrior: true`를 반환(`anomalies`는 36 bucket까지 임계값 행을 남김); `dns`는 집계를 저장한 주기 `cycleTs`를 반환(없으면 null) |
@@ -75,7 +75,7 @@ API 계층은 `app/src/app/api/` 아래 Next.js App Router route handler 모음�
 
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->
-- `app/src/app/api/ai/route.ts` — 15초 keepalive `status` 이벤트를 포함한 SSE 스트림; 그 밖의 단계: `connecting`, `fallback`, `tool:<name>`, `analyzing`(도구 실행이 끝나고 모델이 결과를 읽는 중); `tools_ready`와 `tool_end`는 도구 목록의 준비와 각 도구의 종료를 알림(필드는 [Agent와 LLM](agent-llm.md) 참고); 요청이 중단되면 작업을 끝내고 모델이나 도구를 새로 호출하지 않음; 언어 결정 순서: body `lang` → `Accept-Language` → `'ko'`
+- `app/src/app/api/ai/route.ts` — 15초 keepalive `status` 이벤트를 포함한 SSE 스트림; 그 밖의 단계: `connecting`, `fallback`, `deciding`(Decider에 묻는 중), `figures`(수치를 계산하는 중), `tool:<name>`, `analyzing`(모델이 도구 결과를 읽거나 도구 없이 답하는 중); `tools_ready`와 `tool_end`는 도구 목록의 준비와 각 도구의 종료를, `decision`과 `figures`는 질문의 종류와 그 수치를, `done.form`은 답변 형식을 알림(필드와 선택 body 필드 `view`, `hint`, `detail`은 [Agent와 LLM](agent-llm.md) 참고); 요청이 중단되면 작업을 끝내고 모델이나 도구를 새로 호출하지 않음; 언어 결정 순서: body `lang` → `Accept-Language` → `'ko'`
 - `app/src/lib/sse.ts` — 스트리밍 라우트가 쓰는 `sseEvent()` 헬퍼
 - `app/src/middleware.ts` — 공개 경로(`/login`, `/api/health`, `/api/auth/*`)와 그 외 전 경로의 origin-verify 강제
 
