@@ -7,15 +7,14 @@
 // billed per byte scanned, so this is strictly on-demand: nothing fires until
 // the user clicks "Run query" (no polling, no query-on-keystroke).
 import { useEffect, useMemo, useState } from 'react';
-import { History as HistoryIcon, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import PageIntro from '@/components/PageIntro';
-import { Card, Select, TextInput } from '@/components/ui/Controls';
+import PageHeader from '@/components/PageHeader';
+import { Card, PrimaryButton, Select, TextInput } from '@/components/ui/Controls';
 import Widget from '@/components/analytics/Widget';
 import { SortableHeader } from '@/components/SortableHeader';
 import type { SortState } from '@/lib/use-sortable';
 import { sortRowsByColumn, toggleColumnSort } from './history-sort';
-import { STATUS } from '@/lib/chart-tokens';
 import { formatBytes } from '@/lib/format';
 import type { MetricName } from '@/lib/types';
 
@@ -37,8 +36,9 @@ interface HistoryResult {
 
 const METRICS: MetricName[] = ['DATA_TRANSFERRED', 'RETRANSMISSIONS', 'TIMEOUTS', 'ROUND_TRIP_TIME'];
 
+const dateLabelCls = 'flex max-w-full flex-col gap-1 text-xs font-medium text-muted';
 const dateFieldCls =
-  'h-9 max-w-full rounded-lg border border-black/10 bg-white px-2.5 text-xs text-ink outline-none focus:border-chartViolet dark:border-white/15 dark:bg-ink dark:text-white';
+  'h-9 max-w-full rounded-lg border border-black/10 bg-white px-2.5 text-xs text-ink outline-none focus:border-chartViolet dark:border-white/15 dark:bg-ink dark:text-white dark:[color-scheme:dark]';
 
 function isoDaysAgo(days: number): string {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -119,19 +119,11 @@ export default function HistoryPage() {
 
   return (
     <div data-testid="history-page" className="flex flex-col gap-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-lg font-semibold">
-          <HistoryIcon size={18} strokeWidth={1.75} className="text-ink/60 dark:text-white/60" aria-hidden />
-          {t('history.title')}
-        </h1>
-        <p className="mt-1 max-w-2xl text-xs text-ink/50 dark:text-white/50">{t('history.hint')}</p>
-      </div>
-
-      <PageIntro page="history" />
+      <PageHeader page="history" title={t('history.title')} />
 
       <Card>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="flex max-w-full flex-col gap-1 text-[11px] font-medium text-ink/60 dark:text-white/60">
+          <label className={dateLabelCls}>
             {t('history.from')}
             <input
               type="date"
@@ -141,7 +133,7 @@ export default function HistoryPage() {
               className={dateFieldCls}
             />
           </label>
-          <label className="flex max-w-full flex-col gap-1 text-[11px] font-medium text-ink/60 dark:text-white/60">
+          <label className={dateLabelCls}>
             {t('history.to')}
             <input
               type="date"
@@ -160,25 +152,17 @@ export default function HistoryPage() {
             allLabel={t('filter.all')}
             options={METRICS.map((m) => ({ value: m, label: t(`metric.${m}`) }))}
           />
-          <button
-            type="button"
-            onClick={run}
-            disabled={loading}
-            data-testid="history-run"
-            className="h-9 rounded-lg bg-ink px-4 text-xs font-medium text-white transition-colors hover:bg-ink/90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-ink dark:hover:bg-white/90"
-          >
+          <PrimaryButton onClick={run} busy={loading} testId="history-run">
             {loading ? t('history.loading') : t('history.run')}
-          </button>
+          </PrimaryButton>
         </div>
+        <p className="mt-3 text-xs text-muted">{t('history.hint')}</p>
       </Card>
 
       <Widget title={t('history.results')} testId="history-results">
         {error ? (
-          <p
-            className="flex h-32 items-center justify-center gap-2 text-center text-sm"
-            style={{ color: STATUS.danger }}
-          >
-            <TriangleAlert size={16} strokeWidth={1.75} aria-hidden />
+          <p role="alert" className="flex h-32 items-center justify-center gap-2 text-sm text-secondary">
+            <TriangleAlert size={16} strokeWidth={1.5} className="shrink-0" aria-hidden />
             {error}
           </p>
         ) : loading ? (
@@ -189,22 +173,22 @@ export default function HistoryPage() {
             <span className="sr-only">{t('history.loading')}</span>
           </div>
         ) : !queriedRange || !result ? (
-          <p className="ui-empty flex h-32 items-center justify-center text-center text-sm text-ink/45 dark:text-white/45">
+          <p className="ui-empty flex h-32 items-center justify-center px-4 text-center text-sm text-muted">
             {t('history.prompt')}
           </p>
         ) : result.rows.length === 0 ? (
-          <p className="ui-empty flex h-32 items-center justify-center text-sm text-ink/45 dark:text-white/45">
+          <p className="ui-empty flex h-32 items-center justify-center px-4 text-center text-sm text-muted">
             {t('history.empty')}
           </p>
         ) : (
           <>
-            <p className="mb-3 text-xs text-ink/50 dark:text-white/50">
+            <p className="mb-3 text-xs text-muted">
               {t('history.rowsCount', { n: result.rows.length, bytes: formatBytes(result.scannedBytes) })}
               {', '}
               {t('common.range', { from: queriedRange.from, to: queriedRange.to })}
             </p>
             <div className="overflow-x-auto">
-              <table className="ui-table-dense w-full min-w-max border-collapse text-xs">
+              <table className="ui-table-dense w-full min-w-max border-collapse whitespace-nowrap">
                 <thead>
                   <tr className="text-left">
                     {result.columns.map((c, i) => (
@@ -214,7 +198,7 @@ export default function HistoryPage() {
                         columnKey={String(i)}
                         sort={sort}
                         onSort={handleSort}
-                        className="whitespace-nowrap pr-3"
+                        className="pr-3"
                       />
                     ))}
                   </tr>
@@ -223,7 +207,7 @@ export default function HistoryPage() {
                   {sortedRows.map((row, i) => (
                     <tr key={i}>
                       {row.map((cell, j) => (
-                        <td key={j} className="whitespace-nowrap py-1.5 pr-3">
+                        <td key={j} className="max-w-72 truncate py-2 pr-3" title={cell}>
                           {cell}
                         </td>
                       ))}

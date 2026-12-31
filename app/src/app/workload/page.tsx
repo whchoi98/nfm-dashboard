@@ -17,7 +17,8 @@ import Toplist from '@/components/analytics/Toplist';
 import { CategoryChip } from '@/components/FlowTable';
 import { SortableHeader } from '@/components/SortableHeader';
 import { Card, Select, TextInput } from '@/components/ui/Controls';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
+import { LensState } from '@/app/insights/tabs/shared';
 
 // WI metrics present in the snapshot (the collector does not query RTT).
 const METRICS = ['DATA_TRANSFERRED', 'RETRANSMISSIONS', 'TIMEOUTS'] as const;
@@ -25,7 +26,8 @@ type WiMetric = (typeof METRICS)[number];
 
 const TOPLIST_N = 8;
 
-const tdCls = 'py-2.5 pr-3 text-xs text-ink/80 dark:text-white/80';
+const tdCls = 'py-2 pr-3 text-secondary';
+// The cells use `||` for their dash: the snapshot has empty texts as well as missing ones.
 
 // Sort on the RAW fields (e.g. `r.value`), never the `formatMetricValue` display
 // text or a formatted region string. `region` is derived from `localAz` but is
@@ -101,7 +103,8 @@ function MetricSection({
   );
 
   return (
-    <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+    // One below the other: beside the ranking the table has no room for its value column.
+    <section className="flex flex-col gap-4">
       <Widget title={t(`metric.${metric}`)} testId={`workload-widget-${metric}`}>
         <Toplist
           rows={top}
@@ -112,71 +115,59 @@ function MetricSection({
 
       <Card
         title={t('workload.contributors')}
-        className="lg:col-span-2"
         action={
-          <span className="text-xs text-ink/50 dark:text-white/50">
+          <span className="shrink-0 text-xs text-muted">
             {t('workload.count', { n: filtered.length })}
           </span>
         }
         testId={`workload-contributors-${metric}`}
       >
-        {rows.length === 0 ? (
-          <p className="flex h-32 items-center justify-center text-sm text-ink/40 dark:text-white/40">
-            {t('workload.empty')}
-          </p>
-        ) : (
-          <>
-            <div className="mb-3">
-              <TextInput
-                label={t('workload.filter')}
-                value={filter}
-                onChange={setFilter}
-                placeholder="subnet-…"
-              />
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[44rem] border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-black/5 text-left dark:border-white/10">
+        <LensState loading={false} error={null} empty={rows.length === 0} emptyLabel={t('workload.empty')}>
+          <div className="mb-3 flex">
+            <TextInput
+              label={t('workload.filter')}
+              value={filter}
+              onChange={setFilter}
+              placeholder="subnet-…"
+            />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="ui-table-dense w-full border-collapse whitespace-nowrap">
+              <thead>
+                <tr className="text-left">
+                  {all ? (
+                    <SortableHeader label={t('workload.colCategory')} columnKey="category" sort={sort} onSort={onSort} className="pr-3" />
+                  ) : null}
+                  <SortableHeader label={t('workload.colSubnet')} columnKey="localSubnetId" sort={sort} onSort={onSort} className="pr-3" />
+                  <SortableHeader label={t('workload.colAz')} columnKey="localAz" sort={sort} onSort={onSort} className="pr-3" />
+                  <SortableHeader label={t('workload.colVpc')} columnKey="localVpcId" sort={sort} onSort={onSort} className="pr-3" />
+                  <SortableHeader label={t('workload.colRegion')} columnKey="region" sort={sort} onSort={onSort} className="pr-3" />
+                  <SortableHeader label={t('workload.colAccount')} columnKey="accountId" sort={sort} onSort={onSort} className="pr-3" />
+                  <SortableHeader label={t('workload.colRemote')} columnKey="remoteIdentifier" sort={sort} onSort={onSort} className="pr-3" />
+                  <SortableHeader label={t('workload.colValue')} columnKey="value" sort={sort} onSort={onSort} align="right" />
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((r) => (
+                  <tr key={rowKeys.get(r)}>
                     {all ? (
-                      <SortableHeader label={t('workload.colCategory')} columnKey="category" sort={sort} onSort={onSort} className="pr-3" />
+                      <td className="py-2 pr-3"><CategoryChip category={r.category} /></td>
                     ) : null}
-                    <SortableHeader label={t('workload.colSubnet')} columnKey="localSubnetId" sort={sort} onSort={onSort} className="pr-3" />
-                    <SortableHeader label={t('workload.colAz')} columnKey="localAz" sort={sort} onSort={onSort} className="pr-3" />
-                    <SortableHeader label={t('workload.colVpc')} columnKey="localVpcId" sort={sort} onSort={onSort} className="pr-3" />
-                    <SortableHeader label={t('workload.colRegion')} columnKey="region" sort={sort} onSort={onSort} className="pr-3" />
-                    <SortableHeader label={t('workload.colAccount')} columnKey="accountId" sort={sort} onSort={onSort} className="pr-3" />
-                    <SortableHeader label={t('workload.colRemote')} columnKey="remoteIdentifier" sort={sort} onSort={onSort} className="pr-3" />
-                    <SortableHeader label={t('workload.colValue')} columnKey="value" sort={sort} onSort={onSort} align="right" />
+                    <td className="py-2 pr-3 font-medium">{r.localSubnetId || '—'}</td>
+                    <td className={tdCls}>{r.localAz || '—'}</td>
+                    <td className={tdCls}>{r.localVpcId || '—'}</td>
+                    <td className={tdCls}>{regionFromAz(r.localAz) ?? '—'}</td>
+                    <td className={`${tdCls} tabular-nums`}>{r.accountId || '—'}</td>
+                    <td className={`${tdCls} max-w-56 truncate`} title={r.remoteIdentifier}>{r.remoteIdentifier || '—'}</td>
+                    <td className="py-2 text-right font-semibold tabular-nums">
+                      {r.value != null ? formatMetricValue(metric, r.value) : '—'}
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {sorted.map((r) => (
-                    <tr
-                      key={rowKeys.get(r)}
-                      className="border-b border-black/5 dark:border-white/5"
-                    >
-                      {all ? (
-                        <td className="py-2.5 pr-3"><CategoryChip category={r.category} /></td>
-                      ) : null}
-                      <td className={`${tdCls} font-medium text-ink dark:text-white`}>
-                        {r.localSubnetId ?? '—'}
-                      </td>
-                      <td className={tdCls}>{r.localAz ?? '—'}</td>
-                      <td className={tdCls}>{r.localVpcId ?? '—'}</td>
-                      <td className={tdCls}>{regionFromAz(r.localAz) ?? '—'}</td>
-                      <td className={`${tdCls} tabular-nums`}>{r.accountId ?? '—'}</td>
-                      <td className={`${tdCls} max-w-56 truncate`}>{r.remoteIdentifier ?? '—'}</td>
-                      <td className="py-2.5 text-right font-semibold tabular-nums">
-                        {r.value != null ? formatMetricValue(metric, r.value) : '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </LensState>
       </Card>
     </section>
   );
@@ -197,43 +188,30 @@ export default function WorkloadPage() {
 
   const asOf = data?.cycleTs ? formatDateTime(data.cycleTs, lang) : null;
 
-  const notice = (text: string) => (
-    <Card>
-      <p className="flex h-32 items-center justify-center text-sm text-ink/40 dark:text-white/40">
-        {text}
-      </p>
-    </Card>
-  );
-
   return (
     <div data-testid="workload-page" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-lg font-semibold">{t('workload.title')}</h1>
-        {asOf ? (
-          <span className="text-[11px] text-ink/50 dark:text-white/50">
-            {t('workload.asOf', { time: asOf })}
-          </span>
-        ) : null}
-      </div>
+      <PageHeader
+        page="workload"
+        title={t('workload.title')}
+        actions={asOf ? <span className="text-xs text-muted">{t('workload.asOf', { time: asOf })}</span> : null}
+      />
 
-      <PageIntro page="workload" />
-
-      {error ? (
-        notice(t('common.error'))
-      ) : loading && !data ? (
-        notice(t('common.loading'))
-      ) : results.length === 0 ? (
-        notice(t('workload.emptyHint'))
+      {error || results.length === 0 ? (
+        <Card>
+          <LensState loading={loading && !data} error={error} empty emptyLabel={t('workload.emptyHint')}>{null}</LensState>
+        </Card>
       ) : (
         <>
           <Card>
-            <Select
-              label={t('filter.category')}
-              value={category}
-              onChange={setCategory}
-              allLabel={t('filter.all')}
-              options={categories.map((c) => ({ value: c, label: t(`category.${c}`) }))}
-            />
+            <div className="flex">
+              <Select
+                label={t('filter.category')}
+                value={category}
+                onChange={setCategory}
+                allLabel={t('filter.all')}
+                options={categories.map((c) => ({ value: c, label: t(`category.${c}`) }))}
+              />
+            </div>
           </Card>
 
           {METRICS.map((m) => (

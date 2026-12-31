@@ -29,25 +29,41 @@ export function Card({
   );
 }
 
+const buttonCls = 'inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-medium';
+
 /** The one action of a card or a page. While `busy` it does nothing, but it stays readable and keeps the focus. */
-export function PrimaryButton({ onClick, busy, children, ref }: {
-  onClick: () => void;
+export function PrimaryButton({ onClick, busy, children, ref, type = 'button', testId }: {
+  onClick?: () => void;
   busy?: boolean;
   children: React.ReactNode;
   ref?: React.Ref<HTMLButtonElement>;
+  type?: 'button' | 'submit';
+  testId?: string;
 }) {
   return (
     <button
       ref={ref}
-      type="button"
+      type={type}
+      data-testid={testId}
       onClick={busy ? undefined : onClick}
       aria-disabled={busy || undefined}
-      className={`min-h-9 rounded-lg bg-ink px-4 text-sm font-medium text-white dark:bg-white dark:text-ink ${
+      className={`${buttonCls} bg-ink text-white dark:bg-white dark:text-ink ${
         busy ? 'cursor-default opacity-60' : 'hover:opacity-90'
       }`}
     >
       {children}
     </button>
+  );
+}
+
+/** A further action beside or without a PrimaryButton: outlined. */
+export function SecondaryButton(props: Omit<React.ComponentProps<'button'>, 'className'>) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`${buttonCls} border border-black/10 text-secondary hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:hover:bg-white/10`}
+    />
   );
 }
 

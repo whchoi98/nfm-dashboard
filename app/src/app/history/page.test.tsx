@@ -1,0 +1,53 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { LanguageProvider } from '@/lib/i18n/LanguageContext';
+import ko from '@/lib/i18n/translations/ko.json';
+import HistoryPage from './page';
+
+const LONG = 'a-name-of-more-than-sixty-characters-without-any-space-to-break-the-line-at';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const show = () => render(<LanguageProvider><HistoryPage /></LanguageProvider>);
+const run = () => fireEvent.click(screen.getByTestId('history-run'));
+
+it('starts no query by itself and says that every query costs money', () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  show();
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(screen.getByText(ko['history.hint'])).toBeTruthy();
+  expect(screen.getByText(ko['history.prompt'])).toBeTruthy();
+});
+
+it('starts one query at a time', () => {
+  const fetchMock = vi.fn(() => new Promise(() => {}));
+  vi.stubGlobal('fetch', fetchMock);
+  show();
+  run();
+  expect(screen.getByTestId('history-run').textContent).toBe(ko['history.loading']);
+  run();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('shows a failure as readable text with an icon', async () => {
+  vi.stubGlobal('fetch', async () => Response.json({ error: 'x' }, { status: 500 }));
+  show();
+  run();
+  const failure = await screen.findByRole('alert');
+  expect(failure.textContent).toBe(ko['common.error']);
+  expect(failure.querySelector('svg')).not.toBeNull();
+  // The status colors are pastels: as a text color they cannot be read on a light card.
+  expect(failure.getAttribute('style')).toBeNull();
+});
+
+it('shows a cut value in full on hover', async () => {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ columns: ['a_pod'], rows: [[LONG]], scannedBytes: 10, queryId: 'q' }));
+  show();
+  run();
+  expect((await screen.findByTitle(LONG)).textContent).toBe(LONG);
+});

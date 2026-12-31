@@ -24,7 +24,8 @@ import TopEdgesPanel from '@/components/topology/TopEdgesPanel';
 import Distribution from '@/components/charts/Distribution';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import { Card, Select } from '@/components/ui/Controls';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
+import { LensState } from '@/app/insights/tabs/shared';
 
 // Mounted only when an edge is chosen, so the poll only runs with a real hash.
 function PathResult({ edgeId }: { edgeId: string }) {
@@ -32,30 +33,11 @@ function PathResult({ edgeId }: { edgeId: string }) {
   const { data, error, loading } = usePolling<{ series: FlowEdge[]; latest: FlowEdge | null }>(
     `/api/paths?edge=${encodeURIComponent(edgeId)}`,
   );
-  if (error) {
-    return (
-      <Card>
-        <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p>
-      </Card>
-    );
-  }
-  if (loading && !data) {
-    return (
-      <Card>
-        <p className="text-sm text-ink/40 dark:text-white/40">{t('common.loading')}</p>
-      </Card>
-    );
-  }
-  if (!data?.latest) {
-    return (
-      <Card>
-        <p className="text-sm text-ink/40 dark:text-white/40">{t('paths.noData')}</p>
-      </Card>
-    );
-  }
   return (
     <Card>
-      <HopPath edge={data.latest} />
+      <LensState loading={loading && !data} error={error} empty={!data?.latest} emptyLabel={t('paths.noData')}>
+        {data?.latest ? <HopPath edge={data.latest} /> : null}
+      </LensState>
     </Card>
   );
 }
@@ -75,17 +57,9 @@ function RttDistributionPanel() {
   const bins = data?.distribution ?? [];
   return (
     <Card title={t('paths.rttTitle')} testId="paths-rtt-dist">
-      {error ? (
-        <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p>
-      ) : loading && !data ? (
-        <p className="text-sm text-ink/40 dark:text-white/40">{t('common.loading')}</p>
-      ) : bins.length === 0 ? (
-        <p className="flex h-32 items-center justify-center px-4 text-center text-sm text-ink/40 dark:text-white/40">
-          {t('paths.rttEmpty')}
-        </p>
-      ) : (
+      <LensState loading={loading && !data} error={error} empty={bins.length === 0} emptyLabel={t('paths.rttEmpty')}>
         <Distribution bins={bins} unit="µs" height={200} />
-      )}
+      </LensState>
     </Card>
   );
 }
@@ -107,15 +81,7 @@ function HopCompositionPanel() {
   );
   return (
     <Card title={t('paths.hopsTitle')} testId="paths-hops">
-      {error ? (
-        <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p>
-      ) : loading && !data ? (
-        <p className="text-sm text-ink/40 dark:text-white/40">{t('common.loading')}</p>
-      ) : rows.length === 0 ? (
-        <p className="flex h-32 items-center justify-center px-4 text-center text-sm text-ink/40 dark:text-white/40">
-          {t('paths.hopsEmpty')}
-        </p>
-      ) : (
+      <LensState loading={loading && !data} error={error} empty={rows.length === 0} emptyLabel={t('paths.hopsEmpty')}>
         <Toplist
           rows={rows}
           valueFormatter={formatCount}
@@ -123,7 +89,7 @@ function HopCompositionPanel() {
           sortable
           valueHeader={t('common.count')}
         />
-      )}
+      </LensState>
     </Card>
   );
 }
@@ -134,7 +100,7 @@ function PathsContent() {
   const searchParams = useSearchParams();
   const edgeFromQuery = searchParams.get('edge') ?? '';
 
-  const { data: topo } = usePolling<TopologySnapshot>('/api/topology', 120000);
+  const { data: topo, error: topoError } = usePolling<TopologySnapshot>('/api/topology', 120000);
   const [podA, setPodA] = useState('');
   const [edgeId, setEdgeId] = useState(edgeFromQuery);
   // Recent lookups live in sessionStorage; hydrate after mount (SSR-safe).
@@ -205,8 +171,7 @@ function PathsContent() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-lg font-semibold">{t('nav.paths')}</h1>
-      <PageIntro page="paths" />
+      <PageHeader page="paths" title={t('nav.paths')} />
 
       <Card>
         <div className="flex flex-wrap items-end gap-2">
@@ -228,8 +193,8 @@ function PathsContent() {
             options={peerEdges.map((p) => ({ value: p.edgeId, label: p.label }))}
           />
           {edgeId ? (
-            <span className="flex h-9 items-center gap-1.5 rounded-lg bg-accentLav px-3 text-[11px] font-medium text-ink">
-              <Route size={13} strokeWidth={1.5} aria-hidden />
+            <span className="flex h-9 items-center gap-1.5 text-xs text-muted" title={edgeId}>
+              <Route size={14} strokeWidth={1.5} aria-hidden />
               {t('paths.edge')}: {edgeId.slice(0, 12)}…
             </span>
           ) : null}
@@ -240,18 +205,16 @@ function PathsContent() {
         <PathResult edgeId={edgeId} />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card>
-            <p className="mb-4 text-sm text-ink/50 dark:text-white/50">{t('paths.pickHint')}</p>
-            {topo ? (
-              <TopEdgesPanel topology={topo} metric="DATA_TRANSFERRED" onEdgeSelect={selectEdge} />
-            ) : (
-              <p className="text-sm text-ink/40 dark:text-white/40">{t('common.loading')}</p>
-            )}
+          <Card testId="paths-top">
+            <p className="mb-4 text-sm text-muted">{t('paths.pickHint')}</p>
+            <LensState loading={!topo && !topoError} error={topo ? null : topoError}>
+              {topo ? <TopEdgesPanel topology={topo} metric="DATA_TRANSFERRED" onEdgeSelect={selectEdge} /> : null}
+            </LensState>
           </Card>
 
           <Card title={t('paths.recentTitle')} testId="paths-recent">
             {recent.length === 0 ? (
-              <p className="text-sm text-ink/40 dark:text-white/40">{t('paths.recentEmpty')}</p>
+              <p className="text-sm text-muted">{t('paths.recentEmpty')}</p>
             ) : (
               <ul className="flex flex-col gap-1">
                 {recent.map((r) => (
@@ -259,20 +222,16 @@ function PathsContent() {
                     <button
                       type="button"
                       onClick={() => selectEdge(r.edgeId)}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
                     >
-                      <History
-                        size={13}
-                        className="shrink-0 text-ink/40 dark:text-white/40"
-                        aria-hidden
-                      />
+                      <History size={14} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
                       <span
                         className="min-w-0 flex-1 truncate font-medium text-ink dark:text-white"
                         title={r.label}
                       >
                         {r.label}
                       </span>
-                      <span className="shrink-0 tabular-nums text-[11px] text-ink/40 dark:text-white/40">
+                      <span className="shrink-0 text-xs tabular-nums text-muted">
                         {relTime(r.ts)}
                       </span>
                     </button>

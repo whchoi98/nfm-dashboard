@@ -10,13 +10,13 @@ import { flowAggregates } from '@/lib/flow-aggregates';
 import { CATEGORY_ORDER } from '@/lib/chart-tokens';
 import { clockTime, formatBytes } from '@/lib/format';
 import FlowTable from '@/components/FlowTable';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
 import Widget from '@/components/analytics/Widget';
 import Toplist from '@/components/analytics/Toplist';
 import CategoryDonut from '@/components/charts/CategoryDonut';
 import StreamGraph from '@/components/charts/StreamGraph';
 import { LensState } from '@/app/insights/tabs/shared';
-import { Card, Select, TextInput } from '@/components/ui/Controls';
+import { Card, PrimaryButton, SecondaryButton, Select, TextInput } from '@/components/ui/Controls';
 
 /** n most-recent 5-minute grid buckets, newest first (mirrors collector formula). */
 function recentBuckets(n: number): string[] {
@@ -145,8 +145,7 @@ function FlowsContent() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-lg font-semibold">{t('nav.flows')}</h1>
-      <PageIntro page="flows" />
+      <PageHeader page="flows" title={t('nav.flows')} />
 
       <Card>
         <form
@@ -178,28 +177,21 @@ function FlowsContent() {
             onChange={setLimit}
             options={LIMITS.map((l) => ({ value: l, label: l }))}
           />
-          <button
-            type="submit"
-            className="h-9 rounded-lg bg-ink px-4 text-xs font-semibold text-white hover:opacity-90 dark:bg-white dark:text-ink"
-          >
-            {t('filter.apply')}
-          </button>
+          <PrimaryButton type="submit">{t('filter.apply')}</PrimaryButton>
           {podMode ? (
-            <button
-              type="button"
+            <SecondaryButton
               onClick={() => {
                 setNs('');
                 setPod('');
                 applyByHand({ ns: '', pod: '' });
               }}
-              className="h-9 rounded-lg bg-surface px-4 text-xs font-medium text-ink/70 hover:text-ink dark:bg-white/10 dark:text-white/70 dark:hover:text-white"
             >
               {t('filter.clear')}
-            </button>
+            </SecondaryButton>
           ) : null}
         </form>
         {podMode ? (
-          <p className="mt-2 text-[11px] text-ink/50 dark:text-white/50">
+          <p className="mt-2 text-xs text-muted [overflow-wrap:anywhere]">
             {t('flows.podModeHint', { ns: applied.ns, pod: applied.pod })}
           </p>
         ) : null}
@@ -230,17 +222,16 @@ function FlowsContent() {
       <Card
         title={t('flows.tableTitle')}
         action={
-          <span className="text-xs text-ink/50 dark:text-white/50">
+          <span className="shrink-0 text-xs text-muted">
             {pending ? t('common.loading') : t('flows.count', { n: flows.length })}
           </span>
         }
       >
-        {error ? <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p> : null}
-        {error && !rows ? null : (
-          <LensState loading={pending} error={null}>
-            <FlowTable flows={flows} />
-          </LensState>
-        )}
+        {/* The rows of the last answer stay below the message. */}
+        {error && rows ? <p className="mb-2 text-sm text-muted">{t('common.error')}</p> : null}
+        <LensState loading={pending} error={rows ? null : error}>
+          <FlowTable flows={flows} />
+        </LensState>
       </Card>
     </div>
   );
