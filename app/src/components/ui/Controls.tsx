@@ -8,19 +8,22 @@ export function Card({
   children,
   className = '',
   testId,
+  wrap = false,
 }: {
   title?: string;
   action?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   testId?: string;
+  /** An action that does not fit beside the title goes below it, instead of cutting the title. */
+  wrap?: boolean;
 }) {
   // The look is .ui-card (globals.css), which also turns a card inside a card into a divider.
   return (
     <section data-testid={testId} className={`ui-card ${className}`}>
       {title || action ? (
-        <div className="mb-3 flex items-center justify-between gap-2">
-          {title ? <h2 className="ui-section-title min-w-0 truncate" title={title}>{title}</h2> : <span />}
+        <div className={`mb-3 flex items-center justify-between ${wrap ? 'flex-wrap gap-x-4 gap-y-1' : 'gap-2'}`}>
+          {title ? <h2 className={`ui-section-title min-w-0 ${wrap ? '' : 'truncate'}`} title={title}>{title}</h2> : <span />}
           {action}
         </div>
       ) : null}

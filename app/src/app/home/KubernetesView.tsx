@@ -21,8 +21,8 @@ import type { ViewProps } from './ViewContent';
 const DNS_FAIL_WARN = 0.01;
 const DNS_FAIL_DANGER = 0.05;
 
-/** Resolver answers are often under 1 ms, which whole numbers would show as 0ms. */
-const dnsMillis = (ms: number) => `${ms < 10 ? ms.toFixed(2) : Math.round(ms)}ms`;
+/** Resolver answers are often under 1 ms, which whole numbers would show as 0 ms. */
+const dnsMillis = (ms: number) => `${ms < 10 ? ms.toFixed(2) : Math.round(ms)} ms`;
 
 export default function KubernetesView({ data, error, filters }: ViewProps<'kubernetes'> & { filters: AnalyticsFilters }) {
   const { t } = useLanguage();
@@ -62,7 +62,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div className="ui-stat-row grid grid-cols-1 gap-4 sm:grid-cols-2">
         <SummaryCard
           testId="summary-card-dns"
           href="/insights?tab=dns"
@@ -94,7 +94,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
           footnote={excluded('home.excluded.k8s', data?.namespaces.excludedShare)}
         />
         <Widget title={t('home.rank.changes')} testId="rank-changes" className="min-w-0">
-          <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{t('home.basis.hourPair')}</p>
+          <p className="mb-2 text-xs text-muted">{t('home.basis.hourPair')}</p>
           <LensState
             loading={!movers.data}
             error={movers.data ? null : movers.error}
@@ -112,10 +112,8 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
         </Widget>
         {off ? (
           <Widget title={t('home.rank.dnsFailures')} testId="rank-dns-failures" className="min-w-0">
-            <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{dnsBasis}</p>
-            <p className="ui-empty flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
-              {t('overview.summary.dnsOff')}
-            </p>
+            <p className="mb-2 text-xs text-muted">{dnsBasis}</p>
+            <LensState loading={false} error={null} empty emptyLabel={t('overview.summary.dnsOff')}>{null}</LensState>
           </Widget>
         ) : (
           <RankCard

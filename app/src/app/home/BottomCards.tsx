@@ -1,5 +1,6 @@
 'use client';
 // Trends, collection status and agent coverage, the same for every role.
+import { LensState } from '@/app/insights/tabs/shared';
 import { HoverSyncProvider, useHoverSync } from '@/components/analytics/HoverSync';
 import Widget from '@/components/analytics/Widget';
 import CollectionStatusCard from '@/components/cards/CollectionStatusCard';
@@ -12,13 +13,9 @@ import type { ErrorRatePoint, KpisPayload } from '@/lib/overview-metrics';
 import CoverageCard from './CoverageCard';
 import TrafficWidget from './TrafficWidget';
 
+/** In place of a card's content while there is none: the failure or the skeleton. */
 function Pending({ error }: { error: boolean }) {
-  const { t } = useLanguage();
-  return (
-    <p className="flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
-      {t(error ? 'common.error' : 'common.loading')}
-    </p>
-  );
+  return <LensState loading error={error ? 'failed' : null}>{null}</LensState>;
 }
 
 /** Retransmissions and timeouts per GB, on the same hover time as the traffic chart. */

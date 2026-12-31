@@ -277,6 +277,18 @@ describe('view contents', () => {
     expect(text('rank-retrans-paths')).toContain('12.3');
     expect(text('rank-components')).toContain('nat-1');
     expect(text('rank-categories')).toContain('AZ 간');
+    // A category is its colour and its name, as in every table.
+    expect(card('rank-categories').querySelectorAll('tbody [style*="background-color"]')).toHaveLength(1);
+  });
+
+  it('keeps the numbers of the summary cards on one line: the status stands beside the label', async () => {
+    await renderHome('/?view=network');
+    const cards = ['summary-card-reliability', 'summary-card-concentration', 'summary-card-breaches'].map(card);
+    // The rows of the grid are shared by the cards of a row (.ui-stat-row): label line, then number.
+    expect(cards.map((c) => c.children.length)).toEqual([2, 2, 2]);
+    expect(cards[0].parentElement!.className).toContain('ui-stat-row');
+    expect(cards.map((c) => c.children[0].textContent)).toEqual(['신뢰성 점수주의', '트래픽 집중도', '기준 초과 대상 수주의']);
+    expect(cards.map((c) => c.children[1].firstElementChild!.textContent)).toEqual(['82/100', '37%', '2']);
   });
 
   it('kubernetes: DNS failure rate and p95, namespaces, service changes, DNS failures', async () => {
@@ -284,7 +296,7 @@ describe('view contents', () => {
     expect(text('summary-card-dns')).toContain('6.0%');
     expect(text('summary-card-dns')).toContain('위험');
     expect(card('summary-card-dns').getAttribute('href')).toBe('/insights?tab=dns');
-    expect(text('summary-card-dns-p95')).toContain('42ms');
+    expect(text('summary-card-dns-p95')).toContain('42 ms');
     expect(text('rank-namespaces')).toContain('shop');
     const changes = card('service-changes');
     expect(changes.querySelector('svg')).toBeTruthy();
@@ -323,7 +335,7 @@ describe('view contents', () => {
     for (const id of ['summary-card-dns', 'summary-card-dns-p95', 'rank-dns-failures']) {
       expect(text(id)).toContain('DNS 수집 안 함');
       expect(text(id)).not.toContain('0%');
-      expect(text(id)).not.toContain('0ms');
+      expect(text(id)).not.toMatch(/0 ?ms/);
     }
   });
 
@@ -378,10 +390,10 @@ describe('view contents', () => {
     expect(text('summary-card-breaches')).toContain('GB당 재전송 10, 타임아웃 5 기준');
   });
 
-  it('shows a DNS p95 under 10 ms with decimals instead of 0ms', async () => {
+  it('shows a DNS p95 under 10 ms with decimals instead of 0 ms', async () => {
     replies['/api/analytics/dns'] = { enabled: true, failures: [], latency: { p95: 0.131, count: 10 } };
     await renderHome('/?view=kubernetes');
-    expect(text('summary-card-dns-p95')).toContain('0.13ms');
+    expect(text('summary-card-dns-p95')).toContain('0.13 ms');
   });
 
   it('puts each end of a path on its own line, so that two paths from one source stay apart', async () => {
@@ -425,6 +437,13 @@ describe('view contents', () => {
     await renderHome('/?view=kubernetes');
     expect(text('rank-namespaces')).toContain('아직 데이터가 없습니다');
     expect(text('rank-namespaces')).toContain('쿠버네티스 이름이 없는 전송량 100%');
+  });
+
+  it('cuts a long second line instead of breaking it, with the full text in title', async () => {
+    const kind = 'AWS::ElasticLoadBalancingV2::LoadBalancer';
+    replies['/api/home'] = { ...network(), components: ranking([row('nat-1', { sub: kind })]) };
+    await renderHome('/?view=network');
+    expect(within(card('rank-components')).getByTitle(kind).className).toContain('truncate');
   });
 
   it('keeps the full name in title, hides the trend column on narrow screens and accents only the first', async () => {

@@ -1,6 +1,7 @@
 'use client';
 // Traffic per monitor over the selected range. Wrap in HoverSyncProvider.
 import { ExternalLink } from 'lucide-react';
+import { LensState } from '@/app/insights/tabs/shared';
 import { useHoverSync } from '@/components/analytics/HoverSync';
 import Widget from '@/components/analytics/Widget';
 import TimeSeries from '@/components/charts/TimeSeries';
@@ -31,26 +32,22 @@ export default function TrafficWidget({
           href={cloudWatchMetricsUrl()}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-1 text-xs font-medium text-ink/60 hover:text-ink dark:text-white/60 dark:hover:text-white"
+          className="flex items-center gap-1 text-xs font-medium text-muted hover:text-ink dark:hover:text-white"
         >
           {t('monitors.viewInCloudWatch')}
           <ExternalLink size={12} strokeWidth={1.5} aria-hidden />
         </a>
       }
     >
-      <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{t('home.basis.cloudwatch')}</p>
-      {traffic ? (
+      <p className="mb-2 text-xs text-muted">{t('home.basis.cloudwatch')}</p>
+      <LensState loading={!traffic} error={!traffic && error ? 'failed' : null}>
         <TimeSeries
-          series={traffic.map((s) => ({ name: s.label, points: s.points }))}
+          series={(traffic ?? []).map((s) => ({ name: s.label, points: s.points }))}
           valueFormatter={formatBytes}
           activeT={activeT}
           onActiveTimeChange={setActiveT}
         />
-      ) : (
-        <p className="flex h-32 items-center justify-center text-sm text-ink/60 dark:text-white/60">
-          {t(error ? 'common.error' : 'common.loading')}
-        </p>
-      )}
+      </LensState>
     </Widget>
   );
 }

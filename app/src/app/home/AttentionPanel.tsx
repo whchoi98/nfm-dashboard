@@ -55,32 +55,32 @@ export default function AttentionPanel({
             type="button"
             aria-label={t('anomalies.detail.close')}
             onClick={onClose}
-            className="shrink-0 rounded-lg p-1 text-ink/60 hover:bg-black/5 hover:text-ink dark:text-white/60 dark:hover:bg-white/10 dark:hover:text-white"
+            className="shrink-0 rounded-lg p-1 text-muted hover:bg-black/5 hover:text-ink dark:hover:bg-white/10 dark:hover:text-white"
           >
-            <X size={18} aria-hidden />
+            <X size={16} strokeWidth={1.5} aria-hidden />
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Severity severity={item.severity} />
-          <span className="text-xs text-ink/60 dark:text-white/60">{t('home.basis.hourPair')}</span>
+          <span className="text-xs text-muted">{t('home.basis.hourPair')}</span>
         </div>
 
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col divide-y divide-[var(--ui-border)] border-t border-[var(--ui-border)]">
           {item.signals.map((s) => {
             const { value, baseline, change } = signalValues(t, s);
             return (
-              <li key={`${s.kind}:${s.metric}`} className="rounded-lg bg-black/5 px-3 py-2 text-sm dark:bg-white/5">
+              <li key={`${s.kind}:${s.metric}`} className="py-3 text-sm">
                 <p className="font-medium">{signalName(t, s)}</p>
                 <dl className="mt-1 grid grid-cols-2 gap-x-3 text-xs">
                   {value !== null ? (
                     <>
-                      <dt className="text-ink/60 dark:text-white/60">{t('anomalies.detail.current')}</dt>
+                      <dt className="text-muted">{t('anomalies.detail.current')}</dt>
                       <dd className="text-right font-semibold tabular-nums">{value}</dd>
                     </>
                   ) : null}
                   {baseline !== null ? (
                     <>
-                      <dt className="text-ink/60 dark:text-white/60">{t('anomalies.detail.baseline')}</dt>
+                      <dt className="text-muted">{t('anomalies.detail.baseline')}</dt>
                       <dd className="text-right tabular-nums">{baseline}</dd>
                     </>
                   ) : null}

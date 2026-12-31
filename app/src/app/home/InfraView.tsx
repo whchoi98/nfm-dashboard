@@ -61,7 +61,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="ui-stat-row grid grid-cols-1 gap-4 sm:grid-cols-3">
         <SummaryCard
           testId="summary-card-cost"
           href="/cost"
@@ -104,14 +104,14 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
           testId="rank-az"
           className="min-w-0"
           actions={
-            <Link href={networkLink} className="text-xs font-medium text-ink/60 hover:underline dark:text-white/60">
+            <Link href={networkLink} className="text-xs font-medium text-muted hover:underline">
               {t('nav.network')}
             </Link>
           }
         >
           <LensState loading={!data} error={data ? null : error}>
             <AzHeatmap cells={data?.az.cells ?? []} onSelect={() => router.push(networkLink)} />
-            {unknownAz ? <p className="mt-2 text-xs text-ink/60 dark:text-white/60">{unknownAz}</p> : null}
+            {unknownAz ? <p className="mt-2 text-xs text-muted">{unknownAz}</p> : null}
           </LensState>
         </Widget>
         <RankCard

@@ -43,7 +43,7 @@ export default function ViewContent({
         aria-labelledby={view ? homeTabId(view) : undefined}
         className="flex flex-col gap-4"
       >
-        {data && error ? <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p> : null}
+        {data && error ? <p className="text-sm text-muted">{t('common.error')}</p> : null}
         {!ready ? null : view === 'infra' ? (
           <InfraView data={data?.view === 'infra' ? data : null} error={error} filters={filters} />
         ) : view === 'network' ? (

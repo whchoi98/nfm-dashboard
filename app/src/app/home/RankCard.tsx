@@ -32,7 +32,7 @@ export default function RankCard({
 }) {
   return (
     <Widget title={title} testId={testId} className="min-w-0">
-      {basis ? <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{basis}</p> : null}
+      {basis ? <p className="mb-2 text-xs text-muted">{basis}</p> : null}
       <LensState loading={!rows} error={rows ? null : error}>
         <RankTable rows={rows ?? []} testId={`${testId}-table`} {...table} />
       </LensState>

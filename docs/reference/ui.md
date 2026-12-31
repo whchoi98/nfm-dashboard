@@ -42,6 +42,8 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 - No uppercase labels, no wide letter spacing, no negative letter spacing under 18px.
 - `PageHeader` starts every page: the menu name as title, one sentence, the actions on the right.
 - Card: `Card`, `Widget` and `StatDelta` share `.ui-card` (hairline, no shadow, 20px inside). A `.ui-card` inside another becomes a divider with its content below, not a second box. Only things that float over the page (drawers, dialogs, the chat, tooltips) cast a shadow.
+- Metric tiles hold a name, a number and a change, without a small trend line. A grid of tiles takes `.ui-stat-row`: the tiles of a row share the height of the label line, so that their numbers stand on one line.
+- An action that does not fit beside the title of a card goes below it with `wrap` (`Card`, `Widget`), instead of cutting the title.
 - Status: `StatusMark` draws a pill with an icon only for `warn` and `danger`. `ok` and `unknown` are plain words without color. A category is a colored dot and its name (`CategoryChip`).
 - A change says what it compares with (`compare` of `StatDelta`).
 - Icons: lucide, 16px, stroke 1.5, and 12 to 14px beside 12px text.
@@ -119,6 +121,8 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 - 대문자 변환과 넓은 자간을 쓰지 않는다. 18px보다 작은 글자에는 좁은 자간도 쓰지 않는다.
 - 모든 화면은 `PageHeader`로 시작한다. 메뉴 이름과 같은 제목, 설명 한 문장, 오른쪽의 버튼으로 이루어진다.
 - 카드: `Card`, `Widget`, `StatDelta`는 `.ui-card` 하나를 함께 쓴다(1px 테두리, 그림자 없음, 안쪽 여백 20px). `.ui-card` 안의 `.ui-card`는 상자가 되지 않고 구분선과 내용만 남는다. 화면 위에 겹쳐 나오는 것(드로어, 대화 상자, 채팅, 툴팁)에만 그림자를 쓴다.
+- 지표 카드에는 이름, 숫자, 증감만 두고 작은 추세선은 넣지 않는다. 지표 카드를 모은 grid에는 `.ui-stat-row`를 쓴다. 한 줄에 있는 카드의 이름 부분 높이가 같아져 숫자가 한 줄에 놓인다.
+- 카드 제목 옆에 다 들어가지 않는 버튼이나 값은 `wrap`(`Card`, `Widget`)을 써서 제목을 자르지 않고 아래 줄로 내린다.
 - 상태: `StatusMark`는 `warn`과 `danger`에만 아이콘이 있는 알약 모양을 쓴다. `ok`와 `unknown`은 색 없는 글자다. 분류는 색 점과 이름으로 표시한다(`CategoryChip`).
 - 증감에는 무엇과 비교한 값인지 쓴다(`StatDelta`의 `compare`).
 - 아이콘: lucide, 16px, 선 굵기 1.5. 12px 글자 옆에서는 12~14px.

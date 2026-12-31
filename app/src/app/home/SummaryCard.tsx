@@ -37,23 +37,22 @@ export default function SummaryCard({
   error?: boolean;
 }) {
   const { t } = useLanguage();
+  // Two parts, the label line and the body: the grid around the cards (.ui-stat-row) aligns both.
   return (
-    <Link
-      href={href}
-      data-testid={testId}
-      className="ui-hairline group block min-w-0 rounded-card bg-surface p-4 text-ink dark:bg-white/5 dark:text-white"
-    >
-      <p className="flex items-center justify-between gap-2 text-xs font-medium text-ink/60 dark:text-white/60">
-        <span className="min-w-0">{label}</span>
+    <Link href={href} data-testid={testId} className="ui-card group min-w-0 text-ink dark:text-white">
+      <div className="flex min-h-5 items-center justify-between gap-2 text-xs font-medium text-muted">
+        <span className="flex min-w-0 grow flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          {label}
+          {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
+        </span>
         <ArrowRight size={14} strokeWidth={1.5} aria-hidden className="shrink-0 group-hover:text-ink dark:group-hover:text-white" />
-      </p>
-      <p className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
-        {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
-      </p>
-      {sub ? <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{sub}</p> : null}
-      {error ? <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{t('common.error')}</p> : null}
-      {basis ? <p className="mt-1 text-xs text-ink/60 dark:text-white/60">{basis}</p> : null}
+      </div>
+      <div className="mt-2 flex flex-col gap-1 text-xs text-muted">
+        <p className="text-2xl font-semibold tracking-tight tabular-nums text-ink dark:text-white">{value}</p>
+        {sub ? <p>{sub}</p> : null}
+        {error ? <p>{t('common.error')}</p> : null}
+        {basis ? <p>{basis}</p> : null}
+      </div>
     </Link>
   );
 }
