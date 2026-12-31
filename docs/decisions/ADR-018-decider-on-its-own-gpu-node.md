@@ -42,6 +42,22 @@ Approach 1 was recommended for its cost. The owner of the dashboard chose approa
 - The node is replaced at least every 30 days, and then the first start takes about 10 minutes.
 - If no `g6e.xlarge` is available in the region, the pod waits and the chat works without it.
 
+## Cheaper nodes, measured on 2026-12-31
+
+A `g6.xlarge` (L4, 24 GB) costs 722 USD a month instead of 1,670. A temporary one answered the same 90 questions through the server of strands-decider 0.5.0. The limit of the app is one second.
+
+| Node and model | Right / wrong / unsure | Median | Four at the same moment | 2,000 characters | GPU memory at most |
+|---|---|---|---|---|---|
+| `g6e.xlarge`, 12B (in use) | 87 / 1 / 2 | 206 ms | all within 0.84 s | not measured | not measured |
+| `g6.xlarge`, 12B with 8 bits | 86 / 1 / 3 | 827 ms | the second after 1.7 to 1.9 s | 1.1 s | 14.4 GiB |
+| `g6.xlarge`, 12B with 4 bits | 85 / 1 / 4 | 671 ms | the second after 1.4 to 1.6 s | 1.2 s | 8.1 GiB |
+| `g6.xlarge`, E4B | 81 / 0 / 9 | 252 ms | the fourth after 1.0 s | 0.4 s | 14.8 GiB |
+| `g6.xlarge`, 31B with 4 bits | 88 / 0 / 2 | 1,860 ms | the first after 1.9 to 2.1 s | 3.4 s | 18.5 GiB |
+
+The 12B fits into the memory of the cheaper node but is too slow for two questions at the same moment. E4B is fast enough and leaves 9 of 90 questions to the slow answer instead of 2. A spot `g6e.xlarge` would cost about 830 USD a month and can be interrupted; AWS lists it in the class above 20% a month.
+
+The owner of the dashboard decided to keep the `g6e.xlarge` on demand.
+
 ---
 
 <a id="korean"></a>
@@ -80,3 +96,19 @@ Approach 1 was recommended for its cost. The owner of the dashboard chose approa
 - 비용은 고정입니다. 수치만으로 짧게 답하면 모든 도구를 쓸 때보다 약 0.21 USD가 덜 듭니다. 직접 입력한 질문이 모두 그런 질문이어도 한 달에 약 8,000개는 되어야 노드 비용이 상쇄됩니다. 그보다 적으면 비용이 아니라 시간을 줄이는 효과입니다.
 - 노드는 적어도 30일마다 교체되고 그때 처음 시작하는 데 약 10분이 걸립니다.
 - 리전에 쓸 수 있는 `g6e.xlarge`가 없으면 Pod는 기다리고 챗봇은 Decider 없이 동작합니다.
+
+## 더 저렴한 노드 측정(2026-12-31)
+
+`g6.xlarge`(L4, 24 GB)는 한 달 비용이 1,670 USD가 아닌 722 USD입니다. 시험용 노드를 만들어 strands-decider 0.5.0 서버로 같은 질문 90개를 측정했습니다. 앱의 제한 시간은 1초입니다.
+
+| 노드와 모델 | 맞음 / 틀림 / 불확실 | 중앙값 | 같은 순간의 질문 4개 | 2,000자 질문 | GPU 메모리 최대 |
+|---|---|---|---|---|---|
+| `g6e.xlarge`, 12B(사용 중) | 87 / 1 / 2 | 206 ms | 모두 0.84초 안 | 측정하지 않음 | 측정하지 않음 |
+| `g6.xlarge`, 12B 8비트 | 86 / 1 / 3 | 827 ms | 두 번째가 1.7~1.9초 | 1.1초 | 14.4 GiB |
+| `g6.xlarge`, 12B 4비트 | 85 / 1 / 4 | 671 ms | 두 번째가 1.4~1.6초 | 1.2초 | 8.1 GiB |
+| `g6.xlarge`, E4B | 81 / 0 / 9 | 252 ms | 네 번째가 1.0초 | 0.4초 | 14.8 GiB |
+| `g6.xlarge`, 31B 4비트 | 88 / 0 / 2 | 1,860 ms | 첫 번째가 1.9~2.1초 | 3.4초 | 18.5 GiB |
+
+12B는 저렴한 노드의 메모리에 들어가지만 두 질문이 겹치면 제한 시간을 넘습니다. E4B는 충분히 빠르지만 느린 답변으로 넘어가는 질문이 90개 중 2개에서 9개로 늘어납니다. 스팟 `g6e.xlarge`는 한 달에 약 830 USD이지만 중단될 수 있고 AWS는 월간 중단 빈도를 20% 초과 등급으로 분류합니다.
+
+대시보드 소유자가 On-Demand `g6e.xlarge`를 유지하기로 결정했습니다.
