@@ -1,7 +1,7 @@
 // Reliability analytics lens (spec §6.2). Pure functions, no I/O.
 // Consumed by /api/analytics/reliability — the route exposes these shapes as JSON verbatim.
 import type { FlowEdge } from '../types';
-import { entityKey, judgedRate, MIN_JUDGED_BYTES, ratePerGb, severityOver, type EntityKind, type Series } from './aggregate';
+import { entityKey, instanceNames, judgedRate, ratePerGb, severityOver, type EntityKind, type Series } from './aggregate';
 
 // Default breach thresholds in events per GB (spec §6.2) — revisit after observing real data.
 export const DEFAULT_RETRANS_RATE = 10;
@@ -35,8 +35,9 @@ export interface ReliabilityLensResult {
  * Per-entity retransmission/timeout rates normalized by transferred GB, desc by retransRate.
  * Each flow's counts are attributed to BOTH endpoint entities (a and b) — an unreliable
  * link shows up on either side; same-entity flows are counted once, not twice.
+ * `nameOf` turns the key into the label; a comparison of two windows passes the names of both.
  */
-export function ratePer(flows: FlowEdge[], kind: EntityKind = 'service'): ReliabilityRow[] {
+export function ratePer(flows: FlowEdge[], kind: EntityKind = 'service', nameOf = instanceNames(flows)): ReliabilityRow[] {
   const acc = new Map<string, { bytes: number; retransmissions: number; timeouts: number }>();
   for (const f of flows) {
     if (f.metric !== 'DATA_TRANSFERRED' && f.metric !== 'RETRANSMISSIONS' && f.metric !== 'TIMEOUTS') continue;
@@ -50,7 +51,7 @@ export function ratePer(flows: FlowEdge[], kind: EntityKind = 'service'): Reliab
   }
   const rows: ReliabilityRow[] = [...acc.entries()].map(([key, s]) => ({
     key,
-    label: key,
+    label: nameOf(key),
     bytes: s.bytes,
     retransmissions: s.retransmissions,
     timeouts: s.timeouts,
@@ -74,8 +75,7 @@ export function breachSeverity(row: Counts, opts: Rates = {}): 'critical' | 'war
     [judgedRate(row.timeouts, row.bytes), opts.timeoutRate ?? DEFAULT_TIMEOUT_RATE],
   ].filter(([rate, threshold]) => rate > threshold);
   if (broken.length === 0) return null;
-  const critical = broken.some(([rate, threshold]) => severityOver(rate, threshold) === 'critical');
-  return critical && row.bytes >= MIN_JUDGED_BYTES ? 'critical' : 'warn';
+  return broken.some(([rate, threshold]) => severityOver(rate, threshold, row.bytes) === 'critical') ? 'critical' : 'warn';
 }
 
 /**

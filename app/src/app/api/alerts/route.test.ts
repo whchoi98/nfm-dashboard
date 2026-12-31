@@ -7,7 +7,7 @@ import { GET } from './route';
 const send = vi.hoisted(() => vi.fn());
 vi.mock('@aws-sdk/client-cloudwatch', () => ({
   CloudWatchClient: class { send = send; },
-  DescribeAlarmsCommand: class {},
+  DescribeAlarmsCommand: class { constructor(readonly input: unknown) {} },
 }));
 vi.mock('@/lib/cw-metrics', () => ({ getNfmMetrics: vi.fn() }));
 vi.mock('@/lib/ddb', () => ({
@@ -51,6 +51,24 @@ it('unavailable is [] when CloudWatch answers and ["alarms","metrics"] when both
   const down = await get();
   expect(down.status).toBe(200);
   expect(down.body).toMatchObject({ alarms: [], unavailable: ['alarms', 'metrics'] });
+});
+
+it('lists the alarms of the dashboard and of the incidents, and no other', async () => {
+  const names = ['nfm-dashboard-x', 'nfm-incidents-collection', 'nfm-other'];
+  send.mockResolvedValue({ MetricAlarms: names.map((AlarmName) => ({ AlarmName, StateValue: 'OK' })) });
+  expect((await get()).body.alarms.map((a: { name: string }) => a.name)).toEqual(names.slice(0, 2));
+  // One prefix for both, or CloudWatch would leave some out.
+  expect(send.mock.calls[0][0].input).toMatchObject({ AlarmNamePrefix: 'nfm-' });
+});
+
+it('names an instance by its ID and its address, as the operations home does', async () => {
+  const at = (e: FlowEdge['a']) => window_(1e9, 6).map((f) => ({ ...f, a: e, b: e }));
+  flows.mockResolvedValue([...at({ ip: '10.0.0.1' }), ...at({ ip: '10.0.0.1', instanceId: 'i-0aa' })]);
+  pair.mockResolvedValue({ current: at({ ip: '10.0.0.1' }), prior: window_(10e9, 6).map((f) => ({ ...f, a: { ip: '10.0.0.1', instanceId: 'i-0aa' }, b: {} })) });
+  const { body } = await get();
+  expect(body.events.filter((e: { kind: string }) => e.kind === 'breach').map((e: { id: string; label: string }) => [e.id, e.label]))
+    .toEqual([['breach:i-0aa (10.0.0.1)', 'i-0aa (10.0.0.1)']]);
+  expect(body.composite.map((r: { label: string }) => r.label)).toEqual(['i-0aa (10.0.0.1)']);
 });
 
 it('keeps the alarms of earlier pages when a later page fails', async () => {

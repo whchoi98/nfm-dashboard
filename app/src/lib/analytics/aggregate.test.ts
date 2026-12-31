@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { entityKey, judgedRate, percentile, severityOver, sumByMetric, groupBy, ratePerGb } from './aggregate';
+import { entityKey, instanceNames, judgedRate, percentile, severityOver, sumByMetric, groupBy, ratePerGb } from './aggregate';
 import type { FlowEdge } from '../types';
 
 it('entityKey by kind', () => {
@@ -62,5 +62,20 @@ describe('judgedRate', () => {
 });
 
 it('severityOver is critical beyond twice the threshold', () => {
-  expect([20, 20.1].map((v) => severityOver(v, 10))).toEqual(['warn', 'critical']);
+  expect([20, 20.1].map((v) => severityOver(v, 10, 10e6))).toEqual(['warn', 'critical']);
+});
+
+it('severityOver is a warning at most below 10 MB', () => {
+  expect(severityOver(5000, 10, 9.9e6)).toBe('warn');
+});
+
+it('instanceNames adds the instance to the address the lenses show, and leaves every other name', () => {
+  const flow = (a: FlowEdge['a'], b: FlowEdge['b'] = {}) => ({ a, b }) as FlowEdge;
+  const name = instanceNames([
+    flow({ ip: '10.0.0.1' }), flow({ ip: '10.0.0.1', instanceId: 'i-0aa' }), flow({}, { ip: '10.0.0.2', instanceId: 'i-0aa' }),
+    // The address of a pod is on the node, but the pod has its own name.
+    flow({ ip: '10.0.0.3', instanceId: 'i-0bb', podNamespace: 'shop', podName: 'cart-1' }),
+  ]);
+  expect(['10.0.0.1', '10.0.0.2', '10.0.0.3', 'shop/cart-1', 'unknown'].map(name))
+    .toEqual(['i-0aa (10.0.0.1)', 'i-0aa (10.0.0.2)', '10.0.0.3', 'shop/cart-1', 'unknown']);
 });

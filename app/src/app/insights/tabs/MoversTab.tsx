@@ -12,7 +12,7 @@ import { usePolling } from '@/lib/use-polling';
 import { MIN_EVENTS } from '@/lib/analytics/aggregate';
 import { lensQuery } from '@/lib/analytics/filters';
 import type { Mover, MoversResult } from '@/lib/analytics/movers';
-import { formatBytes, formatCount, formatNumber } from '@/lib/format';
+import { formatBytes, formatCount, formatNumber, MANY_PERCENT, timesOf } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import ChangeBars from '@/components/charts/ztd/ChangeBars';
@@ -51,6 +51,7 @@ export default function MoversTab({ filters }: TabProps) {
     const deltaText = (m: Mover): string => {
       if (m.deltaPct == null) return t('insights.movers.new');
       if (m.direction === 'flat') return t('insights.movers.flat');
+      if (m.deltaPct >= MANY_PERCENT) return t('insights.movers.times', { n: timesOf(m.deltaPct) });
       const pct = formatNumber(Math.abs(m.deltaPct));
       return t(m.direction === 'up' ? 'insights.movers.up' : 'insights.movers.down', { pct });
     };

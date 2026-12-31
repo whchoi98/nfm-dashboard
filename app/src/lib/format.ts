@@ -90,6 +90,12 @@ export function formatCount(n: number): string {
   return `${neg}${trim1(v / 1_000_000_000)}B`;
 }
 
+/** From this rise on (more than ten times as much) a percentage is hard to read: write the factor. */
+export const MANY_PERCENT = 1000;
+
+/** What a rise in percent multiplies the previous value by, as a whole number: 51413.3 → 515. */
+export const timesOf = (risePercent: number) => Math.round(risePercent / 100 + 1);
+
 /** Format a value using the unit implied by its NFM metric name. */
 export function formatMetricValue(
   metric: 'DATA_TRANSFERRED' | 'RETRANSMISSIONS' | 'TIMEOUTS' | 'ROUND_TRIP_TIME',

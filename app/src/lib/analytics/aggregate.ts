@@ -34,6 +34,20 @@ export function entityKey(e: EndpointInfo, kind: EntityKind): string {
   }
 }
 
+/**
+ * The name shown for a label of entityKey(e, 'service'): an instance by its ID and its address,
+ * because the operations home and the incidents know it by its ID. Every other label stays.
+ */
+export function instanceNames(...windows: FlowEdge[][]): (label: string) => string {
+  const ids = new Map<string, string>();
+  for (const flows of windows) {
+    for (const f of flows) {
+      for (const e of [f.a, f.b]) if (e.instanceId && e.ip && !e.serviceName && !e.podName) ids.set(entityKey(e, 'service'), e.instanceId);
+    }
+  }
+  return (label) => (ids.has(label) ? `${ids.get(label)} (${label})` : label);
+}
+
 /** Nearest-rank percentile over an ascending-sorted array; index clamped to [0, len-1]; empty -> 0. */
 export function percentile(sortedAsc: number[], p: number): number {
   if (sortedAsc.length === 0) return 0;
@@ -62,8 +76,13 @@ export const MIN_JUDGED_BYTES = 10e6;
 /** Events per GB for a comparison with a threshold: 0 for fewer than MIN_EVENTS. Tables show ratePerGb. */
 export const judgedRate = (events: number, bytes: number) => (events < MIN_EVENTS ? 0 : ratePerGb(events, bytes));
 
-/** Severity of a value that broke its bar: critical beyond twice the bar. */
-export const severityOver = (value: number, bar: number): 'critical' | 'warn' => (value > 2 * bar ? 'critical' : 'warn');
+/**
+ * Severity of a value that broke its bar: critical beyond twice the bar, and only for an entity
+ * that moved MIN_JUDGED_BYTES. A comparison of two windows passes the larger of both volumes, so
+ * that traffic that collapsed does not hide how bad it is.
+ */
+export const severityOver = (value: number, bar: number, bytes: number): 'critical' | 'warn' =>
+  (value > 2 * bar && bytes >= MIN_JUDGED_BYTES ? 'critical' : 'warn');
 
 /** Sum of `value` over flows whose metric matches. */
 export function sumByMetric(flows: FlowEdge[], metric: MetricName): number {

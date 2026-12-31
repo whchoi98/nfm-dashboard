@@ -92,7 +92,7 @@ export function CompositeConditions({
   return (
     <ul data-testid="alerts-composite-list" className={`${listCls} grid-cols-[auto_minmax(0,1fr)]`}>
       {rows.map((r) => (
-        <li key={r.label} className={rowCls}>
+        <li key={r.key} className={rowCls}>
           <span><StatusMark status={SEVERITY_STATUS[r.severity]} label={t(`alerts.severity.${r.severity}`)} /></span>
           <div className="min-w-0">
             <p className="truncate text-sm font-medium" title={r.label}>

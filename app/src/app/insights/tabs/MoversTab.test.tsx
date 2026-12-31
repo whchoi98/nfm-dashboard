@@ -70,6 +70,13 @@ describe('marks', () => {
     expect(words('widget-movers-retrans')).toEqual([ko['toplist.status.warn']]);
   });
 
+  it('writes a rise of more than ten times as a factor, not as a percentage', () => {
+    show([flow('DATA_TRANSFERRED', 515e6, 'cart'), flow('DATA_TRANSFERRED', 3e6, 'pay')], [flow('DATA_TRANSFERRED', 1e6, 'cart'), flow('DATA_TRANSFERRED', 1e6, 'pay')]);
+    const list = screen.getByTestId('toplist-movers-traffic').textContent;
+    expect(list).toContain('직전의 515배');
+    expect(list).toContain('200.0% 증가');
+  });
+
   it('traffic that stopped is a warning, retransmissions that stopped are none', () => {
     show([], [flow('RETRANSMISSIONS', 90, 'cart')]);
     expect(words('widget-movers-silent')).toEqual([]);

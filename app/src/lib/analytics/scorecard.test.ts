@@ -148,7 +148,7 @@ describe('scorecardLens', () => {
       flow({ value: 9e9, a: { podNamespace: 'ns', serviceName: 'clean' }, b: { podNamespace: 'ns', serviceName: 'clean' } }),
       ...Array.from({ length: 10 }, (_, i) => [
         flow({ value: 1e9, a: { podNamespace: 'ns', serviceName: `svc-${i}` }, b: { podNamespace: 'ns', serviceName: `svc-${i}` } }),
-        flow({ metric: 'RETRANSMISSIONS' as const, value: i + 1, a: { podNamespace: 'ns', serviceName: `svc-${i}` }, b: { podNamespace: 'ns', serviceName: `svc-${i}` } }),
+        flow({ metric: 'RETRANSMISSIONS' as const, value: i + 5, a: { podNamespace: 'ns', serviceName: `svc-${i}` }, b: { podNamespace: 'ns', serviceName: `svc-${i}` } }),
       ]).flat(),
     ];
     const r = scorecardLens(flows, {});
@@ -156,6 +156,16 @@ describe('scorecardLens', () => {
     const rates = r.worst.map((w) => w.retransRate);
     expect([...rates].sort((a, b) => b - a)).toEqual(rates);
     expect(r.worst.some((w) => w.label.includes('clean'))).toBe(false);
+  });
+
+  it('worst leaves out services with fewer than 5 events, however high the rate of a small volume is', () => {
+    const service = (serviceName: string, bytes: number, metric: FlowEdge['metric'], events: number) => {
+      const e = { podNamespace: 'ns', serviceName };
+      return [flow({ value: bytes, a: e, b: e }), flow({ metric, value: events, a: e, b: e })];
+    };
+    const r = scorecardLens([...service('once', 1e5, 'RETRANSMISSIONS', 1), ...service('often', 1e9, 'RETRANSMISSIONS', 90),
+      ...service('slow', 1e9, 'TIMEOUTS', 5)], {});
+    expect(r.worst.map((w) => w.label)).toEqual(['ns/often', 'ns/slow']);
   });
 
   it('empty flows + no CW → empty scorecard with nulls/zeros and no NaN', () => {

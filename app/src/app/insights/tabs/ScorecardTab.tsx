@@ -77,9 +77,16 @@ export default function ScorecardTab({ filters }: TabProps) {
             value={overall?.availabilityPct ?? 0}
             max={100}
             label={t('insights.scorecard.overallLabel')}
-            status={overall ? scoreStatus(overall.score) : undefined}
             valueFormatter={(n) => `${n.toFixed(1)}%`}
           />
+          {/* The score falls with retransmissions and timeouts too, so its verdict is not one on the availability. */}
+          {overall ? (
+            <p data-testid="scorecard-overall-score" className="mt-2 flex items-center justify-center gap-2 text-sm">
+              <span className="text-muted">{t('insights.scorecard.score')}</span>
+              <span className="font-semibold tabular-nums">{overall.score.toFixed(0)}</span>
+              <StatusMark status={scoreStatus(overall.score)} label={t(STATUS_WORD[scoreStatus(overall.score)])} />
+            </p>
+          ) : null}
         </LensState>
       </Widget>
 

@@ -35,6 +35,13 @@ it('compares two complete windows', async () => {
   expect(body.insufficientPrior).toBeUndefined();
 });
 
+it('names an instance by its ID and its address and keeps the key', async () => {
+  const at = (flows: FlowEdge[], e: FlowEdge['a']) => flows.map((f) => ({ ...f, a: e, b: e }));
+  read.mockResolvedValue({ current: at(window_(current, 12), { ip: '10.0.0.1' }), prior: at(window_(prior, 12), { ip: '10.0.0.1', instanceId: 'i-0aa' }) });
+  const { body } = await get(12);
+  expect(new Set(body.anomalies.map((a: { key: string; label: string }) => `${a.key} ${a.label}`))).toEqual(new Set(['10.0.0.1 i-0aa (10.0.0.1)']));
+});
+
 it('keeps the threshold rows and says so when a short window is partial', async () => {
   read.mockResolvedValue({ current: window_(current, 12), prior: window_(prior, 3) });
   const { kinds, body } = await get(12);

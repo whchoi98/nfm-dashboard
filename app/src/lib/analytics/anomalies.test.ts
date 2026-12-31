@@ -74,7 +74,7 @@ describe('detectAnomalies', () => {
   });
 
   it('spike severity escalates to critical above 2 × sigma × prior', () => {
-    const current = [flow({ metric: 'TIMEOUTS', value: 70, a: svc('api'), b: svc('api') })];
+    const current = [flow({ metric: 'TIMEOUTS', value: 70, a: svc('api'), b: svc('api') }), flow({ value: 20 * GB, a: svc('api'), b: svc('api') })];
     const prior = [flow({ metric: 'TIMEOUTS', value: 10, a: svc('api'), b: svc('api') })];
     const r = detectAnomalies(current, prior, OPTS);
     expect(r[0]).toMatchObject({ kind: 'spike', severity: 'critical' }); // 70 > 60
@@ -159,6 +159,7 @@ describe('detectAnomalies', () => {
       flow({ metric: 'RETRANSMISSIONS', value: 15, a: svc('b'), b: svc('b') }),
       // ns/c: timeout spike 70 vs 10 → critical (70 > 2×3×10), magnitude 7
       flow({ metric: 'TIMEOUTS', value: 70, a: svc('c'), b: svc('c') }),
+      flow({ value: 20 * GB, a: svc('c'), b: svc('c') }),
     ];
     const prior = [flow({ metric: 'TIMEOUTS', value: 10, a: svc('c'), b: svc('c') })];
     const r = detectAnomalies(current, prior, OPTS);
@@ -168,6 +169,20 @@ describe('detectAnomalies', () => {
       'retrans:ns/b', // warn
     ]);
   });
+});
+
+it('is a warning at most when neither window moved 10 MB, like the alerts and the operations home', () => {
+  const severity = (now: number, before: number) => detectAnomalies([
+    flow({ value: now, a: svc('api'), b: svc('api') }),
+    flow({ metric: 'RETRANSMISSIONS', value: 90, a: svc('api'), b: svc('api') }),
+  ], [
+    flow({ value: before, a: svc('api'), b: svc('api') }),
+    flow({ metric: 'RETRANSMISSIONS', value: 10, a: svc('api'), b: svc('api') }),
+  ], OPTS).map((a) => `${a.kind} ${a.severity}`).sort();
+  expect(severity(1e6, 1e6)).toEqual(['retrans warn', 'spike warn']);
+  expect(severity(10e6, 1e6)).toEqual(['retrans critical', 'spike critical']);
+  // Traffic that collapsed must not hide how bad it is.
+  expect(severity(1e6, 10e6)).toEqual(['retrans critical', 'spike critical']);
 });
 
 it('needs 5 events before a rate breaks a threshold', () => {

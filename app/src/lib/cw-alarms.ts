@@ -1,10 +1,13 @@
 // CloudWatch alarm states for the Alerts page (Phase 8 Task 1). Server-only.
 // Mirrors the cw-metrics client pattern; scoped to this dashboard's alarms
-// via the `nfm-dashboard-` name prefix (infra names all its alarms that way).
+// via the names that infra gives them: `nfm-dashboard-*` and, in the stack of the
+// incidents, `nfm-incidents-*`.
 import { CloudWatchClient, DescribeAlarmsCommand } from '@aws-sdk/client-cloudwatch';
 
 const REGION = process.env.AWS_REGION ?? 'ap-northeast-2';
-const ALARM_PREFIX = 'nfm-dashboard-';
+/** What CloudWatch is asked for; it takes one prefix only. */
+const COMMON_PREFIX = 'nfm-';
+const ALARM_PREFIXES = ['nfm-dashboard-', 'nfm-incidents-'];
 
 let client: CloudWatchClient | undefined;
 function cw(): CloudWatchClient {
@@ -24,7 +27,7 @@ function toStateValue(v: string | undefined): AlarmState['stateValue'] {
 }
 
 /**
- * All `nfm-dashboard-*` CloudWatch alarms with their current state.
+ * All CloudWatch alarms of the dashboard and of the incidents with their current state.
  * NEVER throws — any failure (missing IAM, region issues, throttling) gives
  * ok: false with the alarms read so far, so the alerts route can still serve
  * derived events and an ALARM from an earlier page is not lost.
@@ -35,12 +38,13 @@ export async function readAlarms(): Promise<{ alarms: AlarmState[]; ok: boolean 
     let nextToken: string | undefined;
     do {
       const res = await cw().send(
-        new DescribeAlarmsCommand({ AlarmNamePrefix: ALARM_PREFIX, NextToken: nextToken }),
+        new DescribeAlarmsCommand({ AlarmNamePrefix: COMMON_PREFIX, NextToken: nextToken }),
       );
       for (const a of res.MetricAlarms ?? []) {
-        if (!a.AlarmName?.startsWith(ALARM_PREFIX)) continue;
+        const name = a.AlarmName;
+        if (!name || !ALARM_PREFIXES.some((p) => name.startsWith(p))) continue;
         alarms.push({
-          name: a.AlarmName,
+          name,
           stateValue: toStateValue(a.StateValue),
           stateReason: a.StateReason,
           metricName: a.MetricName,

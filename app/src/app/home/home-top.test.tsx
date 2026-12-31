@@ -260,12 +260,12 @@ describe('attention list', () => {
     expect(card().textContent).not.toContain('못했습니다');
   });
 
-  it('writes a change of a million percent with separators', async () => {
+  it('writes a rise of more than ten times as a factor with separators', async () => {
     replies['/api/attention'] = attention([item('shop/burst', {
       signals: [signal({ kind: 'spike', metric: 'DATA_TRANSFERRED', value: 171e6, baseline: 1e4, changePct: 1663372.8 })],
     })]);
     await renderHome();
-    expect(row('shop/burst').textContent).toContain('직전 1시간 대비 +1,663,373%');
+    expect(row('shop/burst').textContent).toContain('직전 1시간 대비 16,635배');
   });
 
   it('원인 보기 opens the panel for a flow item; the network link has range=1h and Escape returns focus', async () => {

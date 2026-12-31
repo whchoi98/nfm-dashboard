@@ -20,6 +20,7 @@ describe('CompositeConditions', () => {
   it('renders a flagged row with its conditions as text and one mark for the severity', () => {
     const rows: CompositeRow[] = [
       {
+        key: 'ecommerce/cart-svc',
         label: 'ecommerce/cart-svc',
         conditions: ['retrans', 'volumeDrop'],
         severity: 'critical',
@@ -41,7 +42,7 @@ describe('CompositeConditions', () => {
 
   it('renders a warn-severity row with its own text label', () => {
     const rows: CompositeRow[] = [
-      { label: 'ns/svc', conditions: ['retrans', 'volumeDrop'], severity: 'warn',
+      { key: 'ns/svc', label: 'ns/svc', conditions: ['retrans', 'volumeDrop'], severity: 'warn',
         retransRate: 12, volumeDeltaPct: -55 },
     ];
     wrap(rows);

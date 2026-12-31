@@ -200,7 +200,7 @@ export default function FlowTable({
           className="inline-flex items-center gap-1 rounded-md bg-ink/[.06] px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-ink/10 hover:text-ink dark:bg-white/10 dark:hover:bg-white/20 dark:hover:text-white"
         >
           <Download size={12} strokeWidth={1.5} aria-hidden />
-          {t('reports.exportCsv')}
+          {t('flows.exportCsv')}
         </button>
       </div>
       {/* Desktop table; text size, hairlines, zebra and hover come from .ui-table-dense. */}

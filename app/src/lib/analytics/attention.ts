@@ -134,14 +134,14 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Ano
   };
 
   for (const a of detectAnomalies(current, prior, opts)) {
-    add(busy(a.label), {
+    add(busy(a.key), {
       kind: a.kind, metric: a.metric, severity: a.severity, value: a.value, baseline: a.baseline,
       // A spike requires a prior above 0.
       changePct: a.kind === 'spike' ? ((a.value - a.baseline) / a.baseline) * 100 : null,
     });
   }
   for (const row of compositeConditions(current, prior)) {
-    add(busy(row.label), {
+    add(busy(row.key), {
       kind: 'composite', metric: null, severity: row.severity,
       value: row.retransRate, baseline: RETRANS_RATE_DANGER, changePct: row.volumeDeltaPct,
     });

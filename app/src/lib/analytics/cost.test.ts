@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { bytesToUsd, costLens } from './cost';
+import { bytesToUsd, costLens, topCostContributors } from './cost';
 import type { FlowEdge } from '../types';
 
 it('bytesToUsd bills only inter-az/vpc/region', () => {
@@ -20,4 +20,12 @@ it('costLens totals + region arcs', () => {
   expect(c.totalUsd).toBeCloseTo(0.03);  // 2e9*.01 + 1e9*.01 (intra=0)
   expect(c.regionArcs).toContainEqual(expect.objectContaining({ from:'ap-northeast-2', to:'us-east-1' }));
   expect(c.byCategory.INTER_AZ.usd).toBeCloseTo(0.02);
+});
+
+it('topCostContributors names an instance by its ID and its address and keeps the key', () => {
+  const flow = (a: FlowEdge['a'], value: number) => ({
+    edgeHash: 'h', monitor: 'm', metric: 'DATA_TRANSFERRED', category: 'INTER_AZ', bucket: 'b', value, unit: 'Bytes',
+    a, b: { podNamespace: 'shop', serviceName: 'cart' }, traversedConstructs: [] }) as FlowEdge;
+  const rows = topCostContributors([flow({ ip: '10.0.0.1' }, 1e9), flow({ ip: '10.0.0.1', instanceId: 'i-0aa' }, 1e9)]);
+  expect(rows.map((r) => [r.key, r.label])).toEqual([['10.0.0.1|shop/cart', 'i-0aa (10.0.0.1) ↔ shop/cart']]);
 });

@@ -104,6 +104,9 @@ describe('deriveEvents', () => {
     expect(api?.title).toBe('alerts.event.spikeRetrans');
     expect(api).toMatchObject({ label: 'ns/api', measured: { key: 'alerts.detail.spike', params: { pct: 250 } } });
     expect(api?.href).toBe('/insights?tab=movers');
+    const tenfold = deriveEvents({ ...EMPTY, now: NOW,
+      movers: [{ label: 'ns/api', metric: 'TIMEOUTS', deltaPct: 51_413.3, direction: 'up', current: 515 }] });
+    expect(tenfold[0].measured).toEqual({ key: 'alerts.detail.spikeTimes', params: { factor: 515 } });
     expect(events.find((e) => e.id === 'spike:TIMEOUTS:ns/db')?.title).toBe('alerts.event.spikeTimeout');
   });
 

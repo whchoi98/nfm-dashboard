@@ -3,7 +3,7 @@
 // Per-monitor NHI availability comes from CW HealthIndicator series (0 = healthy,
 // > 0 = degraded); retrans/timeout rates come from the flows window grouped by monitor.
 import type { FlowEdge } from '../types';
-import { judgedRate, type Series } from './aggregate';
+import { judgedRate, MIN_EVENTS, type Series } from './aggregate';
 import { ratePer, type ReliabilityRow } from './reliability';
 
 // ── Score normalization constants (lab-scale, like reliability.ts thresholds) ──
@@ -37,7 +37,7 @@ export interface ScorecardResult {
   monitors: MonitorScore[]; // sorted worst-first (score asc, then monitor name)
   overall: { availabilityPct: number | null; score: number };
   breachTimeline: { t: string; count: number }[]; // degraded-monitor count per timestamp
-  worst: ReliabilityRow[]; // services with non-zero event rates, desc by retransRate
+  worst: ReliabilityRow[]; // services with MIN_EVENTS retransmissions or timeouts, desc by retransRate
 }
 
 /** Events per GB with 0-division guard: bytes=0 → 0 (no traffic ≠ infinitely bad). */
@@ -150,9 +150,9 @@ export function scorecardLens(
     monitors.length > 0 ? monitors.reduce((sum, m) => sum + m.score, 0) / monitors.length : 0;
 
   // Worst services: reliability ratePer is already sorted desc by retransRate then
-  // timeoutRate — keep only rows with actual events (all-clean lab → empty list).
+  // timeoutRate. One event over a few KB is the highest rate of all, so it must not lead.
   const worst = ratePer(flows, 'service')
-    .filter((r) => r.retransRate > 0 || r.timeoutRate > 0)
+    .filter((r) => r.bytes > 0 && Math.max(r.retransmissions, r.timeouts) >= MIN_EVENTS)
     .slice(0, WORST_LIMIT);
 
   return {

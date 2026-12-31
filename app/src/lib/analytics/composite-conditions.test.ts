@@ -68,6 +68,13 @@ describe('compositeConditions', () => {
   });
 });
 
+it('is a warning at most when neither window moved 10 MB', () => {
+  const severity = (before: number) => compositeConditions(
+    [edge('svc', 'DATA_TRANSFERRED', 1e6), edge('svc', 'RETRANSMISSIONS', 100)], [edge('svc', 'DATA_TRANSFERRED', before, 'b0')],
+  )[0].severity;
+  expect([severity(9e6), severity(10e6)]).toEqual(['warn', 'critical']);
+});
+
 it('takes fewer than 5 retransmissions for no condition', () => {
   const rows = (n: number) => compositeConditions(
     [edge('svc', 'DATA_TRANSFERRED', 20e6), edge('svc', 'RETRANSMISSIONS', n)],

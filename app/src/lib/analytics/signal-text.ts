@@ -1,5 +1,5 @@
 // The signals of an attention item in words, for the home, its panel and the figures of the chat.
-import { formatBytes, formatNumber } from '../format';
+import { formatBytes, formatNumber, MANY_PERCENT, timesOf } from '../format';
 import type { T } from '../i18n/translate';
 import { formatAnomalyValue, type Anomaly } from './anomalies';
 import type { AttentionSignal } from './attention';
@@ -23,7 +23,9 @@ function formatValue(s: AttentionSignal, v: number): string {
 
 /** The signal's numbers as display strings; null where the signal has none. */
 export function signalValues(t: T, s: AttentionSignal) {
-  const percent = s.changePct === null ? null : `${s.changePct > 0 ? '+' : ''}${formatNumber(Math.round(s.changePct), 0)}%`;
+  const percent = s.changePct === null ? null
+    : s.changePct >= MANY_PERCENT ? t('common.times', { n: timesOf(s.changePct) })
+    : `${s.changePct > 0 ? '+' : ''}${formatNumber(Math.round(s.changePct), 0)}%`;
   return {
     value: s.value === null ? null : formatValue(s, s.value),
     baseline: s.baseline === null ? null : formatValue(s, s.baseline),

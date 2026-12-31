@@ -9,7 +9,7 @@
 
 import { MIN_EVENTS } from './analytics/aggregate';
 import { breachSeverity, type Counts } from './analytics/reliability';
-import { formatRate } from './format';
+import { formatRate, MANY_PERCENT, timesOf } from './format';
 
 export type AlertSeverity = 'critical' | 'warn' | 'info';
 export type AlertKind = 'nhi' | 'breach' | 'collection' | 'spike';
@@ -112,7 +112,9 @@ export function deriveEvents(input: AlertsInput): AlertEvent[] {
       kind: 'spike',
       title: m.metric === 'RETRANSMISSIONS' ? 'alerts.event.spikeRetrans' : 'alerts.event.spikeTimeout',
       label: m.label,
-      measured: { key: 'alerts.detail.spike', params: { pct: Math.round(m.deltaPct) } },
+      measured: m.deltaPct >= MANY_PERCENT
+        ? { key: 'alerts.detail.spikeTimes', params: { factor: timesOf(m.deltaPct) } }
+        : { key: 'alerts.detail.spike', params: { pct: Math.round(m.deltaPct) } },
       ts: now,
       href: '/insights?tab=movers',
     });

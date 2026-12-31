@@ -60,7 +60,9 @@ export default function ReliabilityTab({ filters }: TabProps) {
   // Toplist contract: rows pre-sorted desc by value (retransRate).
   const hotspotRows: ToplistRow[] = useMemo(
     () =>
-      [...(data?.hotspots ?? [])]
+      (data?.hotspots ?? [])
+        // One retransmission over a few KB is the highest rate of all, so it must not lead.
+        .filter((r) => r.retransmissions >= MIN_EVENTS)
         .sort((a, b) => b.retransRate - a.retransRate)
         .slice(0, 10)
         .map((r) => ({

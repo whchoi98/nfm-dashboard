@@ -4,7 +4,7 @@
 // window. Consumed by /api/analytics/movers — the route exposes this shape
 // as JSON verbatim.
 import type { FlowEdge, MetricName } from '../types';
-import { entityKey } from './aggregate';
+import { entityKey, instanceNames } from './aggregate';
 
 const DEFAULT_TOP_N = 8;
 
@@ -64,6 +64,7 @@ function moversFor(
   metric: MetricName,
   topN: number,
   accept: (key: string) => boolean,
+  nameOf: (key: string) => string,
 ): Mover[] {
   const cur = sumsByEntity(current, metric);
   const pri = sumsByEntity(prior, metric);
@@ -75,7 +76,7 @@ function moversFor(
     if (!accept(key)) continue; // before the cut, so rejected keys take no top-N slot
     movers.push({
       key,
-      label: key,
+      label: nameOf(key),
       metric,
       current: c,
       prior: p,
@@ -123,9 +124,10 @@ export function moversLens(
       ? Math.floor(opts.topN)
       : DEFAULT_TOP_N;
   const accept = opts?.accept ?? (() => true);
-  const dataTransferred = moversFor(current, prior, 'DATA_TRANSFERRED', topN, accept);
-  const retransmissions = moversFor(current, prior, 'RETRANSMISSIONS', topN, accept);
-  const timeouts = moversFor(current, prior, 'TIMEOUTS', topN, accept);
+  const nameOf = instanceNames(current, prior);
+  const dataTransferred = moversFor(current, prior, 'DATA_TRANSFERRED', topN, accept, nameOf);
+  const retransmissions = moversFor(current, prior, 'RETRANSMISSIONS', topN, accept, nameOf);
+  const timeouts = moversFor(current, prior, 'TIMEOUTS', topN, accept, nameOf);
   return {
     dataTransferred,
     retransmissions,

@@ -2,7 +2,7 @@
 // Consumed by /api/analytics/cost — the route exposes these shapes as JSON verbatim.
 import type { DestCategory, FlowEdge } from '../types';
 import { CATEGORY_ORDER } from '../chart-tokens';
-import { entityKey, groupBy, type EntityKind, type Series } from './aggregate';
+import { entityKey, groupBy, instanceNames, type EntityKind, type Series } from './aggregate';
 
 // Pricing assumption (spec §6.1): inter-AZ data transfer in ap-northeast-2 is billed
 // $0.01/GB in EACH direction (≈ $0.02/GB round trip). INTER_VPC and INTER_REGION are
@@ -56,9 +56,10 @@ function zeroByCategory(): Record<DestCategory, number> {
  */
 export function topCostContributors(flows: FlowEdge[], kind: EntityKind = 'service', n = 20): CostRow[] {
   const groups = groupBy(dataFlows(flows), (f) => pairOf(f, kind).join('|'));
+  const nameOf = instanceNames(flows);
   const rows: CostRow[] = [];
   for (const [key, group] of groups) {
-    const [a, b] = pairOf(group[0], kind);
+    const [a, b] = pairOf(group[0], kind).map(nameOf);
     let bytes = 0;
     let usd = 0;
     const bytesByCategory = new Map<DestCategory, number>();

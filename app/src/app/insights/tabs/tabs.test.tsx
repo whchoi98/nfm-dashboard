@@ -84,6 +84,14 @@ describe('reliability', () => {
     for (const cell of cells.slice(1)) expect(cell.className).toContain('whitespace-nowrap');
   });
 
+  it('ranks a service from 5 retransmissions on', () => {
+    const row = (label: string, retransmissions: number, bytes: number) =>
+      ({ ...breach(label), bytes, retransmissions, retransRate: retransmissions / (bytes / 1e9) });
+    show(ReliabilityTab, reliability({ hotspots: [row('shop/once', 1, 1e5), row('shop/often', 90, 1e9)] }));
+    expect(within(screen.getByTestId('toplist-reliability-hotspots')).getAllByRole('listitem').map((r) => r.textContent)).toHaveLength(1);
+    expect(text('toplist-reliability-hotspots')).toContain('shop/often');
+  });
+
   it('writes a correlation in words, without a status color', () => {
     show(ReliabilityTab, reliability({ correlation: { r: 0.82, n: 9 } }));
     expect(text('reliability-correlation')).toBe('RTT와 재전송의 상관계수 0.82, 강함');
@@ -141,6 +149,12 @@ describe('scores', () => {
     expect(rows[2].textContent).toContain('정상');
   });
 
+  it('gives the availability no verdict and marks the score, which is lowered by retransmissions too', () => {
+    show(ScorecardTab, scorecard);
+    expect(text('chart-gauge')).toBe('100.0%가용성');
+    expect(text('scorecard-overall-score')).toBe('점수86주의');
+  });
+
   it('marks a service from 5 events on', () => {
     const worst = [5, 4].map((n) => ({
       key: `s${n}`, label: `s${n}`, bytes: 20e6, retransmissions: n, timeouts: 0, retransRate: n / 0.02, timeoutRate: 0,
@@ -179,6 +193,11 @@ describe('cost and efficiency', () => {
     show(CostTab, { totalUsd: 1.5, byCategory, top: [], stream: [], regionArcs: [], series: [{ label: 'INTER_AZ', points }] });
     expect(text('stat-cost-total')).toContain('$1.50');
     expect(screen.getByTestId('widget-cost-total').querySelector('.ztd-root')).toBeNull();
+  });
+
+  it('names the ranking of all billed paths by what it holds', () => {
+    show(EfficiencyTab, efficiency);
+    expect(text('widget-efficiency-top')).toContain('요금이 많은 경로');
   });
 
   it('never cuts the traffic of a path with a long name', () => {
