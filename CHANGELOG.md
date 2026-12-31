@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Fewer than 5 retransmissions or timeouts are no longer marked as a warning or critical, on every page. Over 10 to 100 MB one retransmission was enough before. The tables still show the measured rate.
+- The alerts page and the reliability tab use the severities of the operations home: critical beyond twice a threshold. Before, the alerts page called every breach a warning and the tab called every breach critical.
+- On the movers tab, errors that stopped are no longer marked as critical.
+
 ## [0.14.0] - 2026-12-31
 
 ### Added
@@ -329,6 +334,11 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다 — 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+### Changed
+- 재전송이나 타임아웃이 5건보다 적으면 어느 화면에서도 주의나 위험으로 표시하지 않습니다. 전에는 전송량이 10 MB에서 100 MB 사이일 때 재전송 1건으로도 위험이 되었습니다. 표에는 측정한 비율을 그대로 보여 줍니다.
+- 알림 화면과 신뢰성 탭의 심각도를 운영 홈과 맞췄습니다. 기준의 두 배를 넘으면 위험입니다. 전에는 알림 화면이 모든 초과를 주의로, 신뢰성 탭이 모든 초과를 위험으로 표시했습니다.
+- 변화 탭에서 오류가 없어진 서비스를 위험으로 표시하지 않습니다.
 
 ## [0.14.0] - 2026-12-31
 

@@ -88,8 +88,8 @@ describe('the retransmission rate of a pair', () => {
   });
 
   it.each([
-    ['ko', 'GB당 재전송이 5건 이상이면 주의, 10건 이상이면 위험으로 표시합니다'],
-    ['en', 'Marked as a warning from 5 retransmissions per GB, as critical from 10'],
+    ['ko', 'GB당 재전송이 5건 이상이면 주의, 10건 이상이면 위험으로 표시합니다. 모두 5건보다 적으면 표시하지 않습니다'],
+    ['en', 'Marked as a warning from 5 retransmissions per GB, as critical from 10. Fewer than 5 in total are not marked'],
   ] as const)('names the thresholds of the marks in %s', async (lang, note) => {
     await rates(lang);
     expect(screen.getByText(note)).toBeTruthy();

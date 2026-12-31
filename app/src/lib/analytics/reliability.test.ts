@@ -1,6 +1,6 @@
 // app/src/lib/analytics/reliability.test.ts
-import { it, expect } from 'vitest';
-import { ratePer, thresholdBreaches, reliabilityLens, correlation } from './reliability';
+import { describe, it, expect } from 'vitest';
+import { breachSeverity, ratePer, thresholdBreaches, reliabilityLens, correlation } from './reliability';
 import type { FlowEdge } from '../types';
 
 const flows = [
@@ -38,4 +38,26 @@ it('reliabilityLens exposes correlation computed from its scatter points', () =>
   const rl = reliabilityLens(flows);
   expect(rl.correlation).toEqual(correlation(rl.scatter));
   expect(rl.correlation.n).toBe(rl.scatter.length);
+});
+
+describe('a breach', () => {
+  const row = (bytes: number, retransmissions: number, timeouts: number) => ({
+    key: 'k', label: 'k', bytes, retransmissions, timeouts,
+    retransRate: retransmissions / (bytes / 1e9), timeoutRate: timeouts / (bytes / 1e9),
+  });
+
+  it('needs 5 events of the kind that breaks the threshold', () => {
+    expect(thresholdBreaches([row(20e6, 4, 4)])).toEqual([]);
+    expect(thresholdBreaches([row(20e6, 5, 0)])).toHaveLength(1);
+    expect(thresholdBreaches([row(20e6, 0, 5)])).toHaveLength(1);
+  });
+
+  it('is critical beyond twice a threshold, with enough traffic for a rate', () => {
+    expect(breachSeverity(row(1e9, 20, 0))).toBe('warn');
+    expect(breachSeverity(row(1e9, 21, 0))).toBe('critical');
+    expect(breachSeverity(row(1e9, 0, 11))).toBe('critical');
+    expect(breachSeverity(row(9e6, 900, 0))).toBe('warn');
+    expect(breachSeverity(row(1e9, 10, 5))).toBeNull();
+    expect(breachSeverity(row(20e6, 4, 4))).toBeNull();
+  });
 });

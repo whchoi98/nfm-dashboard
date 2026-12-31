@@ -7,6 +7,8 @@
 // i18n contract: `title` and `measured.key` are translation KEYS (alerts.event.*,
 // alerts.detail.*) the page resolves via t(); `label` and `measured.params` are data.
 
+import { MIN_EVENTS } from './analytics/aggregate';
+import { breachSeverity, type Counts } from './analytics/reliability';
 import { formatRate } from './format';
 
 export type AlertSeverity = 'critical' | 'warn' | 'info';
@@ -31,7 +33,7 @@ export interface AlertsInput {
   /** Latest CW HealthIndicator per monitor: degraded ⇔ latest value > 0. */
   nhiByMonitor: { monitor: string; degraded: boolean }[];
   /** reliabilityLens(...).breaches — already threshold-filtered. */
-  breaches: { label: string; retransRate: number; timeoutRate: number }[];
+  breaches: (Counts & { label: string; retransRate: number; timeoutRate: number })[];
   /** Collector cycles (CollectionStatus.stats flattened). */
   collectionHistory: { cycleTs: string; failed: number; started: number; throttled?: number }[];
   /** moversLens retransmissions+timeouts movers. */
@@ -48,10 +50,10 @@ const SEVERITY_RANK: Record<AlertSeverity, number> = { critical: 0, warn: 1, inf
 /**
  * Derive the alert event feed from already-collected signals. Rules:
  * - degraded NHI monitor → critical (AWS-detected network impairment);
- * - each reliability breach → warn;
+ * - each reliability breach → critical beyond twice its threshold, warn otherwise (breachSeverity);
  * - collection cycle with failed>0 → warn, throttled-only → info, clean → nothing;
  * - retrans/timeout mover rising ≥ SPIKE_DELTA_PCT% vs prior window → warn
- *   (deltaPct null = no baseline → skipped: growth is not measurable).
+ *   (deltaPct null = no baseline → skipped: growth is not measurable; so are fewer than MIN_EVENTS events).
  * Sorted by severity (critical > warn > info), then ts desc, then id for stability.
  */
 export function deriveEvents(input: AlertsInput): AlertEvent[] {
@@ -74,7 +76,7 @@ export function deriveEvents(input: AlertsInput): AlertEvent[] {
   for (const b of input.breaches) {
     events.push({
       id: `breach:${b.label}`,
-      severity: 'warn',
+      severity: breachSeverity(b) ?? 'warn',
       kind: 'breach',
       title: 'alerts.event.breach',
       label: b.label,
@@ -103,7 +105,7 @@ export function deriveEvents(input: AlertsInput): AlertEvent[] {
 
   for (const m of input.movers) {
     if (m.direction !== 'up' || m.deltaPct === null || m.deltaPct < SPIKE_DELTA_PCT) continue;
-    if (m.metric !== 'RETRANSMISSIONS' && m.metric !== 'TIMEOUTS') continue;
+    if ((m.metric !== 'RETRANSMISSIONS' && m.metric !== 'TIMEOUTS') || m.current < MIN_EVENTS) continue;
     events.push({
       id: `spike:${m.metric}:${m.label}`,
       severity: 'warn',

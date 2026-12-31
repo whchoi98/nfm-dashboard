@@ -41,7 +41,7 @@ const cart = item('shop/cart', {
 const kpi = (value: number | null) => ({ value, deltaPct: null, spark: [] as number[] });
 const kpis = (buckets: number, over: Record<string, unknown> = {}) => ({
   kpis: {
-    dataTransferred: kpi(5e9), retransmissions: kpi(20_000), timeouts: kpi(2), rtt: kpi(900),
+    dataTransferred: kpi(5e9), retransmissions: kpi(20_000), timeouts: kpi(6), rtt: kpi(900),
   },
   rttP50: null, rttP95: null, nhi: 0, buckets, traffic: [], status: null, coverage: null,
   metricsAvailable: true, ...over,
@@ -218,7 +218,7 @@ describe('attention list', () => {
         }),
     ]);
     await renderHome();
-    expect(within(card()).getByText('최근 1시간과 직전 1시간, 전송량 10 MB 이상')).toBeTruthy();
+    expect(within(card()).getByText('최근 1시간과 직전 1시간, 전송량 10 MB 이상, 재전송과 타임아웃은 5건 이상')).toBeTruthy();
     const critical = row('shop/cart');
     expect(critical.textContent).toContain('위험');
     expect(critical.textContent).toContain('재전송 12.3/GB, 기준 10.0/GB');

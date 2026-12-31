@@ -278,3 +278,8 @@ describe('trafficByMonitor', () => {
     ]);
   });
 });
+
+it('kpiStatus says ok for fewer than 5 events in a short range', () => {
+  expect(kpiStatus(4, 1, 100, 3)).toBe('ok');
+  expect(kpiStatus(5, 1, 100, 3)).toBe('warn');
+});

@@ -4,7 +4,7 @@
 // window-over-window volume drop.
 import type { FlowEdge } from '../types';
 import { ratePer } from './reliability';
-import { RETRANS_RATE_DANGER } from './aggregate';
+import { judgedRate, RETRANS_RATE_DANGER, severityOver } from './aggregate';
 import { moversLens } from './movers';
 
 /** A rate over the danger threshold, or half of the traffic gone. The page words them. */
@@ -29,7 +29,7 @@ export const VOLUME_DROP_PCT = -50;
 
 /**
  * Flags service entities breaching >=2 of:
- *  1) retransRate > RETRANS_RATE_DANGER (reliability lens, ratePer('service'))
+ *  1) retransRate > RETRANS_RATE_DANGER with at least MIN_EVENTS retransmissions (reliability lens, ratePer('service'))
  *  2) a >= 50% window-over-window drop in DATA_TRANSFERRED (movers lens)
  * Both lenses attribute bilaterally (each flow counts toward both endpoint
  * entities), so a single noisy edge can flag both sides — expected, mirrors
@@ -39,7 +39,7 @@ export const VOLUME_DROP_PCT = -50;
 export function compositeConditions(current: FlowEdge[], prior: FlowEdge[]): CompositeRow[] {
   // Condition 1: high retransmission rate per service entity.
   const retrans = new Map<string, number>();
-  for (const r of ratePer(current, 'service')) retrans.set(r.label, r.retransRate);
+  for (const r of ratePer(current, 'service')) retrans.set(r.label, judgedRate(r.retransmissions, r.bytes));
 
   // Condition 2: large volume drop (deltaPct <= VOLUME_DROP_PCT) from the
   // DATA_TRANSFERRED movers list — NOT `.movers`, which does not exist on
@@ -63,7 +63,7 @@ export function compositeConditions(current: FlowEdge[], prior: FlowEdge[]): Com
     if (rr > RETRANS_RATE_DANGER) conditions.push('retrans');
     if (drop.has(label)) conditions.push('volumeDrop');
     if (conditions.length >= 2) {
-      rows.push({ label, conditions, severity: rr > 2 * RETRANS_RATE_DANGER ? 'critical' : 'warn',
+      rows.push({ label, conditions, severity: severityOver(rr, RETRANS_RATE_DANGER),
         retransRate: rr, volumeDeltaPct: drop.get(label) ?? 0 });
     }
   }

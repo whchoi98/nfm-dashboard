@@ -2,7 +2,7 @@
 // Pure functions, no I/O, no clock. Consumed by /api/network (the route supplies
 // windowSeconds and the bucket keys for sparklines via recentBuckets()).
 import type { FlowEdge } from '../types';
-import { entityKey, ratePerGb } from './aggregate';
+import { entityKey, judgedRate, ratePerGb } from './aggregate';
 import { portLabel } from './port-mix';
 
 export type Scope = 'service' | 'namespace' | 'subnet' | 'az' | 'vpc' | 'category' | 'monitor' | 'port';
@@ -170,6 +170,7 @@ export function networkAnalyticsLens(
 
   const pairs: NetPair[] = [...acc.values()].map((p) => {
     const retransRate = ratePerGb(p.retransmissions, p.bytes);
+    const judged = judgedRate(p.retransmissions, p.bytes);
     return {
       source: p.source,
       dest: p.dest,
@@ -178,7 +179,7 @@ export function networkAnalyticsLens(
       retransmissions: p.retransmissions,
       retransRate,
       rtt: p.rttCount === 0 ? null : p.rttSum / p.rttCount,
-      health: retransRate >= retransThreshold ? 'danger' : retransRate >= retransThreshold / 2 ? 'warn' : 'ok',
+      health: judged >= retransThreshold ? 'danger' : judged >= retransThreshold / 2 ? 'warn' : 'ok',
       spark: buckets.map((b) => sparkValue(p.byBucket.get(b), metric)),
     };
   });

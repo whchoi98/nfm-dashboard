@@ -65,7 +65,10 @@ describe('reliability', () => {
 
   it('names the thresholds behind the number of breaches', () => {
     show(ReliabilityTab, reliability());
-    expect(text('stat-reliability-breaches')).toContain('GB당 재전송 10, 타임아웃 5 기준');
+    expect(text('stat-reliability-breaches')).toContain('GB당 재전송 10, 타임아웃 5 초과이고 5건 이상');
+    expect(pills('stat-reliability-breaches')).toEqual(['주의']);
+    cleanup();
+    show(ReliabilityTab, reliability({ breaches: [{ ...breach('shop/cart'), bytes: 1e9, retransmissions: 21 }] }));
     expect(pills('stat-reliability-breaches')).toEqual(['위험']);
     cleanup();
     show(ReliabilityTab, reliability({ breaches: [] }));
@@ -136,6 +139,14 @@ describe('scores', () => {
     const rows = screen.getAllByTestId('scorecard-monitor-row');
     expect(rows.map((r) => [...r.querySelectorAll('.rounded-full')].map((e) => e.textContent))).toEqual([['위험'], ['주의'], []]);
     expect(rows[2].textContent).toContain('정상');
+  });
+
+  it('marks a service from 5 events on', () => {
+    const worst = [5, 4].map((n) => ({
+      key: `s${n}`, label: `s${n}`, bytes: 20e6, retransmissions: n, timeouts: 0, retransRate: n / 0.02, timeoutRate: 0,
+    }));
+    show(ScorecardTab, { ...scorecard, worst });
+    expect(within(screen.getByTestId('toplist-scorecard-worst')).getAllByRole('listitem').map((r) => r.querySelectorAll('svg').length)).toEqual([1, 0]);
   });
 
   it('writes the unit in the heading of a rate and names the traffic below it', () => {

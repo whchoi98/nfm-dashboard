@@ -6,7 +6,7 @@
 // then reduced to the KPI value; deltaPct compares the window's halves.
 import type { NfmSeries } from './cw-metrics';
 import type { CollectionStatus, Coverage, DnsAggregate, FlowEdge } from './types';
-import { percentile, ratePerGb, type Series } from './analytics/aggregate';
+import { MIN_EVENTS, percentile, ratePerGb, type Series } from './analytics/aggregate';
 import { GRAIN_SWITCH_BUCKETS } from './analytics/filters';
 import { isClusterMonitor, isVpcMonitor } from './count-once';
 
@@ -43,6 +43,7 @@ export const TIMEOUT_DANGER = 100;
 /**
  * Tile status over a range of `buckets` 5-min buckets. The thresholds above are
  * for 1 h (12 buckets) and event sums grow with the range, so they scale with it.
+ * Fewer than MIN_EVENTS events are never a problem.
  */
 export function kpiStatus(
   value: number | null,
@@ -51,6 +52,7 @@ export function kpiStatus(
   buckets: number,
 ): 'ok' | 'warn' | 'danger' | undefined {
   if (value === null) return undefined;
+  if (value < MIN_EVENTS) return 'ok';
   const scale = buckets / 12;
   return value >= danger * scale ? 'danger' : value >= warn * scale ? 'warn' : 'ok';
 }

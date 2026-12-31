@@ -5,7 +5,7 @@
 import type { AlertEvent } from '../alerts';
 import type { AlarmState } from '../cw-alarms';
 import type { CycleStats, EndpointInfo, FlowEdge, MetricName } from '../types';
-import { entityKey, RETRANS_RATE_DANGER } from './aggregate';
+import { entityKey, MIN_JUDGED_BYTES, RETRANS_RATE_DANGER } from './aggregate';
 import { detectAnomalies, type AnomalyOpts } from './anomalies';
 import { compositeConditions } from './composite-conditions';
 import { entityRef, type EntityRef, type EntityRefKind } from './entity-ranking';
@@ -24,7 +24,7 @@ export interface AttentionItem {
  * Bytes an entity must have moved in one of the two hours for its rates and changes
  * to be reported: over a few MB, a single event already breaks a per-GB threshold.
  */
-export const ATTENTION_MIN_BYTES = 10e6;
+export const ATTENTION_MIN_BYTES = MIN_JUDGED_BYTES;
 
 /** Bytes an entity must have moved in the prior window for its absence to be reported. */
 export const MISSING_MIN_BYTES = 50e6;

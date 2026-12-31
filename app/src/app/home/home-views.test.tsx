@@ -387,7 +387,7 @@ describe('view contents', () => {
 
   it('states the thresholds behind the breach count', async () => {
     await renderHome('/?view=network');
-    expect(text('summary-card-breaches')).toContain('GB당 재전송 10, 타임아웃 5 기준');
+    expect(text('summary-card-breaches')).toContain('GB당 재전송 10, 타임아웃 5 초과이고 5건 이상');
   });
 
   it('shows a DNS p95 under 10 ms with decimals instead of 0 ms', async () => {
