@@ -41,6 +41,7 @@ Approach 3, with a fallback to the way before it at every step.
 - Measured on live data with the correct kind given (20 questions, 2026-12-31): the first number after 0.2 seconds in the median (up to 8 seconds for 7 days with a cold cache), the end of a short answer after 4.9 seconds and about 0.01 USD. Of 525 numbers in 40 answers none was wrong.
 - `low` had the right conclusion in 19 of 20 questions. The miss was a list of AWS resources with one entry missing, a question that the app answers with `medium` and all tools.
 - The Decider found the right kind for 57 of 60 questions, one was wrong and two were unsure, which leads to the answer with all tools (2026-12-31, median 206 ms). For 30 further questions that were not used to choose the wording it was right every time. Deep reasoning and a lookup were never missed, and were taken without need for 2 of 79 and 1 of 71 questions where the right answer was clear.
+- Measured in production with 20 typed questions, up to four at once (v0.16.1, 2026-12-31): the figures came within 0.9 seconds every time, 0.3 in the median, and the answer was complete after 6.4 seconds on average. The kind was right for 19; the question why retransmissions happen got its explanation together with the retransmission table. One of these questions without the Decider takes 35 to 38 seconds.
 - A wrong kind shows figures for another question. Their title says what they are, the model is told to say so, and "Analyze in detail" is one click away.
 - A change of a page API is a change of the figures. `figures.test.ts` runs the real handlers, so a renamed field fails there.
 - The map knows links between groups only. For one Pod or one node of a larger group the figures show its own values first, and the peers are those of the group, which a note says.
@@ -85,6 +86,7 @@ Approach 3, with a fallback to the way before it at every step.
 - 올바른 종류를 지정하고 운영 데이터로 측정했습니다(질문 20개, 2026-12-31). 첫 수치는 중앙값 0.2초(캐시가 없는 7일은 최대 8초), 짧은 답변은 4.9초에 끝났고 비용은 약 0.01 USD였습니다. 답변 40개에 나온 수치 525개 중 틀린 값은 없었습니다.
 - `low`는 20개 중 19개에서 결론이 맞았습니다. 틀린 하나는 AWS 리소스 목록에서 한 항목이 빠진 답변이며 앱은 이런 질문을 `medium`과 모든 도구로 답합니다.
 - Decider는 질문 60개 중 57개의 종류를 맞혔습니다. 하나는 틀렸고 두 개는 확신도가 낮아 모든 도구를 쓰는 답변으로 진행합니다(2026-12-31, 중앙값 206ms). 문구를 정할 때 쓰지 않은 질문 30개는 모두 맞혔습니다. 필요한 깊은 추론이나 조회를 놓친 적은 없었고 정답이 분명한 질문 중 깊은 추론은 79개 중 2개, 조회는 71개 중 1개를 필요 없는데 선택했습니다.
+- 운영에서 직접 입력한 질문 20개로 측정했습니다(v0.16.1, 2026-12-31, 최대 네 개 동시). 수치는 모두 0.9초 안에 나왔고 중앙값은 0.3초입니다. 답변은 평균 6.4초에 끝났습니다. 종류는 19개를 맞혔습니다. 재전송이 생기는 이유를 물은 질문은 재전송 표와 함께 설명을 받았습니다. Decider 없이 같은 질문을 하면 35초에서 38초가 걸립니다.
 - 종류가 틀리면 다른 질문의 수치가 표시됩니다. 표의 제목에 무엇의 수치인지 나오고 모델은 질문과 맞지 않으면 그렇게 말하도록 지시받으며 "자세히 분석"으로 다시 물을 수 있습니다.
 - 화면 API를 바꾸면 수치도 바뀝니다. `figures.test.ts`가 실제 핸들러를 실행하므로 필드 이름이 바뀌면 테스트가 실패합니다.
 - 지도에는 묶음 사이의 연결만 있습니다. 큰 묶음에 속한 Pod나 노드 하나를 물으면 그 대상의 값을 먼저 보여 주고 통신 상대는 묶음 전체의 값이라고 안내합니다.
