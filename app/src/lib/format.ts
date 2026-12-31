@@ -156,6 +156,10 @@ export const formatDateTime = (
 export const calendarDay = (day: string, lang: Lang, { year = false }: { year?: boolean } = {}) =>
   timeText(day, lang, { ...(year ? { year: 'numeric' } : {}), ...dayOf(lang), timeZone: 'UTC' });
 
+/** The month of a calendar day: "2026년 11월" or "November 2026". */
+export const calendarMonth = (day: string, lang: Lang) =>
+  timeText(day, lang, { year: 'numeric', month: 'long', timeZone: 'UTC' });
+
 /** Short names of the weekdays, Sunday first (the order of Date.getUTCDay). */
 export const weekdayNames = (lang: Lang) =>
   // 2023-01-01 was a Sunday.

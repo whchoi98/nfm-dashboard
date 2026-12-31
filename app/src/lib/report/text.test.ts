@@ -30,8 +30,10 @@ describe('names', () => {
   });
 
   it('of the files say the kind and the first day', () => {
-    expect(fileName(report().period)).toBe('nfm-report-week-2026-12-21');
-    expect(fileName(month, 'namespaces')).toBe('nfm-report-month-2026-11-01-namespaces');
+    expect(fileName(report())).toBe('nfm-report-week-2026-12-21');
+    expect(fileName({ period: month, namespace: 'shop' }, 'traffic')).toBe('nfm-report-month-2026-11-01-shop-traffic');
+    const chosen = parsePeriod({ type: 'custom', from: '2026-12-02', to: '2026-12-09' }, NOW);
+    expect(fileName({ period: chosen, namespace: null })).toBe('nfm-report-custom-2026-12-02-2026-12-09');
   });
 });
 

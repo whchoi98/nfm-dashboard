@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  calendarDay, clockTime, formatBytes, formatCount, formatDate, formatDateTime, formatInteger, formatMicros,
+  calendarDay, calendarMonth, clockTime, formatBytes, formatCount, formatDate, formatDateTime, formatInteger, formatMicros,
   formatNumber, formatRate, formatUsd, formatUsdExact, weekdayNames,
 } from './format';
 import type { Lang } from './i18n/lang';
@@ -190,6 +190,11 @@ describe('days and times of the report', () => {
     expect(calendarDay('2026-12-21', 'ko', { year: true })).toBe('2026. 12. 21.');
     expect(calendarDay('2026-12-21', 'en', { year: true })).toBe('Dec 21, 2026');
     expect(calendarDay('', 'ko')).toBe('—');
+  });
+
+  it('names a month', () => {
+    expect(calendarMonth('2026-11-01', 'ko')).toBe('2026년 11월');
+    expect(calendarMonth('2026-11-01', 'en')).toBe('November 2026');
   });
 
   it('writes a time in Korean time when asked to', () => {

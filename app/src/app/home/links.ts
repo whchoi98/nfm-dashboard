@@ -29,6 +29,10 @@ export function networkWithFilters(
 export const topologyHref = (focus: string, range?: TimeRange) =>
   withQuery('/topology', { focus, range });
 
+/** The archive between two UTC days, for what is older than the seven days of the other pages. */
+export const historyHref = (p: { from: string; to: string; namespace?: string }) =>
+  withQuery('/history', { from: p.from, to: p.to, namespace: p.namespace });
+
 /** The hop path of one flow edge; it also works for flows that are no topology node. */
 export const pathsHref = (edge: string) => withQuery('/paths', { edge });
 

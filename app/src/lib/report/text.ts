@@ -40,9 +40,9 @@ export function words(report: PeriodReport, t: Translate, lang: Lang): Words {
   };
 }
 
-/** `nfm-report-week-2026-12-21`, with the name of a table behind it. */
-export const fileName = (period: Period, table?: string) =>
-  ['nfm-report', period.type, period.from, table].filter(Boolean).join('-');
+/** `nfm-report-week-2026-12-21`; the end of chosen dates, the namespace and the name of a table follow. */
+export const fileName = ({ period, namespace }: Pick<PeriodReport, 'period' | 'namespace'>, table?: string) =>
+  ['nfm-report', period.type, period.from, period.type === 'custom' && period.to, namespace, table].filter(Boolean).join('-');
 
 export function endName(code: string, t: Translate, addresses = 0): string {
   const [kind, name] = [code.slice(0, 2), code.slice(2)];

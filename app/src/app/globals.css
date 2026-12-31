@@ -457,50 +457,39 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
- * Print stylesheet (/reports "Download PDF" -> window.print()).
- * Isolates ReportDocument (wrapper class .report-print-root, set in
- * ReportDocument.tsx) so the printed/PDF output shows only the report:
- * app chrome (Sidebar, Topbar, MobileTabs <nav>, the reports-page action-
- * button row + hint paragraph, the always-mounted FloatingChat FAB) is
- * hidden, the enclosing Widget/Card (its "Report Preview" title bar +
- * border/background/shadow/padding) is unwrapped, the shell is reset to a
- * plain white page, token colors/bars are preserved, and section cards
- * avoid breaking across a page boundary.
+ * Print: the report of /reports as a document (.report-print-root in
+ * app/reports/ReportDocument.tsx). The app around it and the controls of the
+ * page are left out, the dark theme prints light, and no row, action item or
+ * chart is cut in two. The head and foot of the pages (@page) come from the
+ * document itself, because they have its title and period.
  * ------------------------------------------------------------------------- */
 @media print {
-  /* Hide app chrome so only the report prints. */
   [data-testid="sidebar"],
   [data-testid="topbar"],
   [data-testid="page-header"],
   [data-testid="floating-chat-fab"],
-  nav,
-  [data-testid="reports-page"] > p,              /* the page hint paragraph */
-  [data-testid="report-preview"] > div:first-child /* the Widget/Card "Report Preview" title bar */ {
+  [data-testid="report-controls"],
+  nav {
     display: none !important;
   }
-  /* Unwrap the report card (Widget/Card in ui/Controls.tsx) so only the report
-   * content prints — strip its own border/background/shadow/padding. */
-  [data-testid="report-preview"] {
-    border: none !important;
-    background: none !important;
-    box-shadow: none !important;
-    padding: 0 !important;
-  }
-  /* Reset the shell to a plain white page. */
   html, body { background: #fff !important; color: #1c1c1c !important; }
-  /* The dark theme prints with the light text and line colors. */
   .dark {
     --ui-border: rgb(28 28 28 / 0.08);
+    --ui-border-soft: rgb(28 28 28 / 0.05);
+    --ui-zebra: rgb(28 28 28 / 0.02);
     --ui-text-secondary: rgb(28 28 28 / 0.8);
     --ui-text-muted: rgb(28 28 28 / 0.65);
   }
   main { padding: 0 !important; max-width: none !important; }
-  /* Preserve token colors + bars in print. */
-  .report-print-root, .report-print-root * {
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
+  .report-print-root {
+    max-width: none !important;
+    padding: 0 !important;
+    border: none !important;
+    background: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
-  /* Avoid breaking a section card across pages. */
-  .report-print-root section, .report-print-root header { break-inside: avoid; }
-  @page { margin: 14mm; }
+  .report-print-root .report-scroll { overflow: visible; }
+  .report-print-root :is(tr, li, figure, dl) { break-inside: avoid; }
+  .report-print-root :is(h3, h4) { break-after: avoid; }
 }
