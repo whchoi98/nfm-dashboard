@@ -53,6 +53,7 @@ describe('the namespace of a question', () => {
     ['monitoring 네임스페이스의 전송량', 'monitoring'], ['네임스페이스 default에서 많은 통신', 'default'],
     ['the namespace monitoring', 'monitoring'], ['traffic of the default namespace', 'default'],
     ['네임스페이스 전체에서 가장 많은 통신', 'all'], ['모든 네임스페이스', 'all'], ['across all namespaces', 'all'],
+    ['네임스페이스별 비용', 'all'], ['비용이 가장 큰 네임스페이스는?', 'all'], ['which namespace costs the most?', 'all'],
   ])('%s is %s', (question, want) => expect(read(question)?.namespace).toBe(want));
 
   it('an ordinary word that is also a namespace does not filter', () => {
@@ -87,5 +88,20 @@ describe('what the page sends', () => {
     expect(parseHint({ kind: 'cost' })).toEqual({ kind: 'cost', deep: false });
     expect(parseHint({ kind: 'workload', deep: true, focus: ['a/b', 3, '', 'c', 'd', 'e', 'f'] }))
       .toEqual({ kind: 'workload', deep: true, focus: ['a/b', 'c', 'd', 'e'] });
+  });
+});
+
+describe('the category of a question', () => {
+  it.each([
+    ['AZ 간 데이터 전송 비용이 가장 높은 경로', 'INTER_AZ'], ['가용 영역 간 전송량', 'INTER_AZ'], ['cross-AZ traffic', 'INTER_AZ'],
+    ['같은 AZ 안의 통신', 'INTRA_AZ'], ['VPC 간 비용', 'INTER_VPC'], ['traffic between VPCs', 'INTER_VPC'],
+    ['리전 간 전송량', 'INTER_REGION'], ['S3로 나가는 전송량', 'AMAZON_S3'], ['DynamoDB 전송량', 'AMAZON_DYNAMODB'],
+    ['AZ 간 비용과 VPC 간 비용 중 어느 쪽이 큰가요?', 'all'], ['범주별 비용', 'all'],
+  ])('%s is %s', (question, want) => expect(readScope(question, parseView({}), names)?.category).toBe(want));
+
+  it('is that of the page when the question names none', () => {
+    expect(read('AZ별 전송량')?.category).toBe('INTER_AZ');
+    expect(read('범주별 비용')?.category).toBe('all');
+    expect(read('AZ 간격')?.category).toBe('INTER_AZ');
   });
 });

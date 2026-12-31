@@ -53,7 +53,7 @@ export interface FigureView {
   caption: string;
   facts: { label: string; text: string }[];
   tables: { title: string; columns: { label: string; numeric: boolean }[]; rows: string[][]; more: string | null }[];
-  note: string | null;
+  notes: string[];
   /** What stands in place of the rows of an empty table. */
   empty: string;
 }
@@ -77,7 +77,7 @@ export function figureView(figures: Figures, t: T, lang: Lang, { times = true }:
       rows: rows.map((row) => row.map((value, i) => figureText(columns[i].unit, value, t, lang))),
       more: total > rows.length ? t('chat.figures.more', { n: total - rows.length }) : null,
     })),
-    note: figures.noteKey && t(figures.noteKey),
+    notes: figures.notes.map((n) => t(n.key, n.params)),
     empty: t('chat.figures.empty'),
   };
 }
@@ -97,6 +97,6 @@ export function figuresMarkdown(view: FigureView, escape: (text: string) => stri
       ].join('\n') : view.empty,
       more,
     ]),
-    view.note,
+    ...view.notes.map(escape),
   ].filter(Boolean).join('\n\n');
 }

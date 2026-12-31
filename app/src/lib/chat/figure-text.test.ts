@@ -34,7 +34,7 @@ describe('figureText', () => {
 });
 
 const figures: Figures = {
-  kind: 'traffic', period: '3h', namespace: 'shop', category: 'INTER_AZ', noteKey: 'chat.figures.overlap',
+  kind: 'traffic', period: '3h', namespace: 'shop', category: 'INTER_AZ', notes: [{ key: 'chat.figures.overlap' }, { key: 'home.attention.hidden', params: { n: 3 } }],
   facts: [{ labelKey: 'chat.figures.f.total', unit: 'bytes', value: 2e9 },
     { labelKey: 'chat.figures.f.collected', unit: 'time', value: '2026-12-31T00:56:19.078Z' }],
   tables: [
@@ -50,7 +50,7 @@ describe('figureView', () => {
   it('says the period, the filters and what is not listed', () => {
     const view = figureView(figures, ko, 'ko');
     expect(view.caption).toBe('최근 3시간, 네임스페이스 shop, AZ 간');
-    expect(view.note).toBe('모니터의 범위가 겹칠 수 있으므로 값을 더하지 않습니다.');
+    expect(view.notes).toEqual(['모니터의 범위가 겹칠 수 있으므로 값을 더하지 않습니다.', '필터 때문에 표시하지 않은 항목 3건']);
     expect(view.facts[0]).toEqual({ label: '전체 전송량', text: '2 GB' });
     expect(view.tables[0]).toEqual({ title: '전송량이 많은 통신', more: '외 7건',
       columns: [{ label: '출발지', numeric: false }, { label: '전송량', numeric: true }],
@@ -69,6 +69,7 @@ describe('figuresMarkdown', () => {
       '최근 3시간, 네임스페이스 shop, AZ 간', '- 전체 전송량: 2 GB\n- 마지막 수집: 2026. 12. 31. 00:56',
       '**전송량이 많은 통신**', '| 출발지 | 전송량 |\n| --- | ---: |\n| shop/a\\|b\\_c | 1 GB |\n| shop/c | 500 MB |', '외 7건',
       '**전송량이 많은 대상**', '해당 항목이 없습니다', '모니터의 범위가 겹칠 수 있으므로 값을 더하지 않습니다.',
+      '필터 때문에 표시하지 않은 항목 3건',
     ].join('\n\n'));
   });
 

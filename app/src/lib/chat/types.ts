@@ -47,6 +47,8 @@ export interface FigureTable {
   /** Rows there are, of which `rows` holds the first. */
   total: number;
 }
+/** What the values do not cover, or how to read them. */
+export interface FigureNote { key: string; params?: Record<string, number> }
 export interface Figures {
   kind: AnalysisKind;
   /** The range of the filters, or a fixed period: the last hour, the last hour against the one before, the last collection. */
@@ -55,7 +57,7 @@ export interface Figures {
   namespace: string | null; category: string | null;
   facts: FigureFact[];
   tables: FigureTable[];
-  noteKey: string | null;
+  notes: FigureNote[];
   /** The page that shows the same values, with range and namespace. */
   href: string;
   sources: ('dynamodb' | 'cloudwatch')[];

@@ -1,6 +1,7 @@
 // Which period and namespace a question means. Rules only: the result is one of the ranges of the
 // filter bar and one of the known namespaces, so no text of the question gets into a query.
 import type { TimeRange } from '../analytics/filters';
+import type { DestCategory } from '../types';
 import type { ChatView } from './types';
 
 export interface Scope {
@@ -63,7 +64,28 @@ function rangeOf(question: string): TimeRange | null | undefined {
 
 export const mentionsNamespace = (question: string) => /네임스페이스|namespace/i.test(question);
 
-const ALL_NAMESPACES = /(모든|전체)\s*네임스페이스|네임스페이스\s*전체|(all|every|across) namespaces?/i;
+/** About all of them, or a question which of them it is. */
+const ALL_NAMESPACES = new RegExp([
+  '(모든|전체|어느|어떤|많은|적은|큰|작은|높은|낮은)\\s*네임스페이스', '네임스페이스\\s*(전체|별)',
+  '\\b(all|every|across|by|per|which|each) namespaces?\\b',
+].join('|'), 'i');
+
+const CATEGORIES: [DestCategory, RegExp][] = [
+  ['INTRA_AZ', /(같은|동일한?)\s*(AZ|가용\s*영역)|\b(same|intra)[- ]AZ\b/i],
+  ['INTER_AZ', /(\bAZ|가용\s*영역)\s*(간(?!격)|사이)|\b(inter|cross)[- ]AZ\b|\bbetween AZs\b/i],
+  ['INTER_VPC', /\bVPC\s*(간(?!격)|사이)|\b(inter|cross)[- ]VPC\b|\bbetween VPCs\b/i],
+  ['INTER_REGION', /리전\s*(간(?!격)|사이)|\b(inter|cross)[- ]region\b|\bbetween regions\b/i],
+  ['AMAZON_S3', /\bS3(?![\w-])/i],
+  ['AMAZON_DYNAMODB', /\bDynamoDB\b/i],
+];
+const ALL_CATEGORIES = /범주|\bcategor(y|ies)\b/i;
+
+function categoryOf(question: string, view: string): string {
+  const named = CATEGORIES.filter(([, pattern]) => pattern.test(question));
+  if (named.length === 1) return named[0][0];
+  return named.length > 1 || ALL_CATEGORIES.test(question) ? 'all' : view;
+}
+export const mentionsCategories = (question: string) => ALL_CATEGORIES.test(question);
 
 /** The known namespaces the question names. A plain word such as "default" counts only beside "namespace". */
 function namespacesOf(question: string, known: string[]): string[] {
@@ -85,6 +107,6 @@ export function readScope(question: string, view: ChatView, namespaces: string[]
     range: range ?? view.range,
     rangeNamed: range !== undefined,
     namespace: named[0] ?? (ALL_NAMESPACES.test(question) ? 'all' : view.namespace),
-    category: view.category,
+    category: categoryOf(question, view.category),
   };
 }
