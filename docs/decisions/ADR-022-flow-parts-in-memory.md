@@ -48,6 +48,7 @@ Approach 3.
 ## Consequences
 
 - Measured with live data on the same machine, first request after a collection: anomalies over 7 days 0.18 s instead of 8.0 s, over 1 hour 0.03 to 0.27 s instead of 0.77 s. Network analytics, topology, operations home and cost answered in 0.3 s or less for every range.
+- In production (v0.20.0, 2026-12-31) the content of the anomalies, the network analytics over 7 days, the operations home over 24 hours and the topology appeared within 1.0 s. The two pods needed 33 and 58 s for reading ahead after their start.
 - The old and the new build gave the same values for 78 requests at the same collection.
 - A pod uses about 450 MB instead of 300 to 400 MB. Reading ahead takes about 20 s after a start, and other requests waited 0.25 s at most during that time. Until it is done, a long range is as slow as before.
 - DynamoDB is read less: a part is read once per pod, not once per range and collection. Without visitors a pod reads two or three buckets every five minutes. A start of a pod costs about 0.02 USD of reads.
@@ -99,6 +100,7 @@ ADR-007의 캐시는 윈도우 전체를 보관하고, 수집이 끝날 때와 5
 ## Consequences
 
 - 같은 서버에서 실제 데이터로 수집 직후 첫 요청을 측정했습니다. 이상 징후 7일은 8.0초에서 0.18초로, 1시간은 0.77초에서 0.03~0.27초로 줄었습니다. 네트워크 분석, 토폴로지, 운영 홈, 비용은 모든 기간에서 0.3초 안에 응답했습니다.
+- 운영 환경(v0.20.0, 2026-12-31)에서는 이상 징후, 네트워크 분석 7일, 운영 홈 24시간, 토폴로지의 내용이 1.0초 안에 나타났습니다. 두 Pod는 시작 후 미리 읽는 데 33초와 58초가 걸렸습니다.
 - 같은 수집 시각에 이전 빌드와 새 빌드로 요청 78개를 비교했고 값이 같았습니다.
 - Pod의 메모리는 300~400MB에서 약 450MB가 됩니다. 시작 후 미리 읽는 데 약 20초가 걸리고 그동안 다른 요청은 최대 0.25초를 기다렸습니다. 미리 읽기가 끝나기 전에는 긴 기간이 전처럼 느립니다.
 - DynamoDB 읽기는 줄어듭니다. 기간과 수집마다 읽던 구간을 Pod마다 한 번만 읽습니다. 방문자가 없을 때 Pod는 5분마다 버킷 두세 개를 읽습니다. Pod를 한 번 시작할 때 드는 읽기 비용은 약 0.02 USD입니다.

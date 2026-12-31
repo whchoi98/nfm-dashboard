@@ -42,6 +42,7 @@ The index `byMonth` (`month` = `MONTH#<yyyy-mm>`, `start`) serves the lists.
 - **A window ends with the last finished collection, not with the clock** (`windowEnd` in `app/src/lib/ddb.ts`). A collection finishes about 2 minutes after its 5-minute boundary, and until then the newest bucket is empty or half written. When the collector is more than 15 minutes behind, the window follows the clock again, so that the gap is seen.
 - **Sums of the archive and of the hourly rollups differ slightly.** A rollup keeps the 200 largest flows per monitor, metric, category and hour, and the archive keeps every row the collector wrote. Measured on 2026-12-31 over 167 closed hours: bytes were equal in 81 hours and up to 0.05% smaller in the rollups in 86, together 0.007%. The archive has a few rows twice (0.05% of the rows of a week, when a collection wrote a bucket again); the largest value per bucket, metric, category and `edge_hash` is right for them too, a plain sum is not.
 - **The report adds up closed Korean days from the archive** (`app/src/lib/report/sql.ts`, ADR-017). A bucket from 15:00 UTC on belongs to the next Korean day, so a query names the UTC partitions around the period and then the exact buckets.
+- **The archive keeps its small files (288 a day).** Merging them into one file a day was measured on 2026-12-31 with copies of 60 days. It lowered what Athena reads (375 MB to 62 MB for one query of a four-week report) but the longest query of the report took 7.3 to 9.1 s instead of 4.6 to 4.9 s. A similar query was as slow with eight files a day, and the history took about the same time. An engine that reads local files (DuckDB) gains from merged files, Athena does not.
 
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
@@ -95,6 +96,7 @@ collector Lambda가 5분마다 CloudWatch Network Flow Monitor를 조회해 flow
 - **구간의 끝은 현재 시각이 아니라 마지막으로 끝난 수집이다**(`app/src/lib/ddb.ts`의 `windowEnd`). 수집은 5분 경계에서 약 2분 뒤에 끝나고 그때까지 가장 새 버킷은 비어 있거나 일부만 기록되어 있다. 수집기가 15분 넘게 늦으면 다시 현재 시각을 따르므로 빠진 구간이 드러난다.
 - **아카이브와 시간별 집계의 합계는 조금 다르다.** 시간별 집계는 모니터, 지표, 범주, 시간마다 큰 흐름 200개만 저장하고 아카이브는 수집기가 쓴 행을 모두 저장한다. 2026-12-31에 끝난 167시간을 비교했을 때 전송량은 81시간에서 같고 86시간에서 시간별 집계가 최대 0.05% 작았으며 전체로는 0.007%였다. 아카이브에는 같은 행이 두 번 있는 경우가 조금 있다(한 주의 행 중 0.05%, 수집이 같은 버킷을 다시 기록한 경우). 버킷, 지표, 범주, `edge_hash`마다 가장 큰 값을 쓰면 이때도 맞지만 단순 합계는 맞지 않는다.
 - **리포트는 아카이브에서 끝난 한국 날짜를 집계한다**(`app/src/lib/report/sql.ts`, ADR-017). UTC 15:00부터의 버킷은 다음 한국 날짜에 속하므로 쿼리에 기간을 포함하는 UTC 파티션을 먼저 쓰고 정확한 버킷 범위를 이어서 쓴다.
+- **아카이브는 작은 파일(하루 288개)을 그대로 둔다.** 하루 한 파일로 합친 60일치 사본으로 2026-12-31에 측정했다. Athena가 읽는 양은 줄었지만(4주 리포트의 질의 하나가 375MB에서 62MB) 리포트에서 가장 오래 걸리는 질의는 4.6~4.9초에서 7.3~9.1초로 늘었다. 비슷한 질의는 하루 여덟 파일로 나눠도 똑같이 느렸고 히스토리 조회 시간은 비슷했다. 합친 파일은 로컬 파일을 읽는 엔진(DuckDB)에서만 빨랐다.
 
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->

@@ -18,8 +18,8 @@ stack(s), verifying the rollout, running the smoke test, and rolling back.
 Production runs on EKS pods since 2026-12-30 (CloudFront, VPC origin, internal ALB, pods).
 Users see a new image only after `bash scripts/deploy-eks.sh <image-tag>`. The ECS service in
 `NfmDash-App` still runs without user traffic until step 6 of the
-[EKS cutover](eks-cutover.md); its image stays `a40ef7e` until then. The pods run `d81d93a`
-(v0.19.0) since 2026-12-31, so moving the origin back to ECS also brings back v0.11.
+[EKS cutover](eks-cutover.md); its image stays `a40ef7e` until then. The pods run `974e665`
+(v0.20.0) since 2026-12-31, so moving the origin back to ECS also brings back v0.11.
 
 > **Warning:** until `feat/eks-migration` is merged, deploy `NfmDash-App` and
 > `NfmDash-Ops` only from that branch. Other branches have neither the alias, the
@@ -162,7 +162,7 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 - `-c imageTag` is mandatory on every cdk invocation (synth reads it); non-App
   stacks use `-c imageTag=unused`.
 - ECR repo `nfm-dashboard-app` is tag-immutable — never reuse a SHA tag.
-- Last verified: 2026-12-31 (app image `d81d93a`, `NfmDash-Eks`; `NfmDash-Data` on 2026-12-30)
+- Last verified: 2026-12-31 (app image `974e665`; `NfmDash-Data` on 2026-12-30)
 
 ---
 
@@ -178,7 +178,7 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 2026-12-30부터 운영은 EKS Pod에서 동작한다(CloudFront, VPC Origin, 내부 ALB, Pod).
 새 이미지는 `bash scripts/deploy-eks.sh <image-tag>`를 실행해야 사용자에게 보인다.
 `NfmDash-App`의 ECS 서비스는 [EKS 전환](eks-cutover.md) 6단계까지 사용자 요청 없이 계속
-동작하며, 그때까지 ECS의 이미지는 `a40ef7e`로 둔다. Pod는 2026-12-31부터 `d81d93a`(v0.19.0)로
+동작하며, 그때까지 ECS의 이미지는 `a40ef7e`로 둔다. Pod는 2026-12-31부터 `974e665`(v0.20.0)로
 동작하므로, 원본을 ECS로 되돌리면 화면도 v0.11로 돌아간다.
 
 > **주의:** `feat/eks-migration`이 병합될 때까지 `NfmDash-App`과 `NfmDash-Ops`는
@@ -321,4 +321,4 @@ Manager에서 Cognito 관리자 비밀번호를 가져온다(디스크에 저장
 - 모든 cdk 호출에 `-c imageTag`가 필수(synth가 읽음). 비-App 스택은
   `-c imageTag=unused`를 사용한다.
 - ECR 저장소 `nfm-dashboard-app`은 태그 불변 — SHA 태그를 재사용하지 말 것.
-- 최종 검증일: 2026-12-31(앱 이미지 `d81d93a`, `NfmDash-Eks`. `NfmDash-Data`는 2026-12-30)
+- 최종 검증일: 2026-12-31(앱 이미지 `974e665`. `NfmDash-Data`는 2026-12-30)
