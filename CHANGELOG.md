@@ -28,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The assistant judges by the thresholds of the page it is opened on and follows its rule for few events: fewer than 5 retransmissions or timeouts are not a problem, and with little traffic it judges their number and not the rate.
-- A question typed after figures keeps their period and filters until the filters of the page change.
+- A question typed after figures keeps their period and filters until the filters of the page change, or until it asks for the current state or for everything.
 
 ## [0.15.0] - 2026-12-31
 
@@ -373,7 +373,7 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 
 ### Changed
 - AI 어시스턴트도 열려 있는 화면의 임계값과 같은 기준으로 판단합니다. 재전송이나 타임아웃이 5건보다 적으면 문제로 보지 않고 전송량이 적으면 비율 대신 건수로 판단합니다.
-- 수치가 나온 답변 다음에 직접 입력한 질문은 화면의 필터를 바꾸기 전까지 그 수치의 기간과 필터를 이어서 씁니다.
+- 수치가 나온 답변 다음에 직접 입력한 질문은 그 수치의 기간과 필터를 이어서 씁니다. 화면의 필터를 바꾸거나 지금 상태 또는 전체를 물으면 화면의 값을 다시 씁니다.
 
 ## [0.15.0] - 2026-12-31
 

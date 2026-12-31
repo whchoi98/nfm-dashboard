@@ -11,7 +11,7 @@ import type { ReliabilityLensResult, ReliabilityRow } from '@/lib/analytics/reli
 import { ratePerGb } from '@/lib/analytics/aggregate';
 import { isStale, type StatusPayload } from '@/lib/collection-age';
 import { getNfmMetrics } from '@/lib/cw-metrics';
-import { MAX_QUESTION, mentionsCategories, mentionsNamespace, readScope, type Scope } from '@/lib/chat/scope';
+import { MAX_QUESTION, mentionsCategories, mentionsNamespace, namesUnknownNamespace, readScope, type Scope } from '@/lib/chat/scope';
 import type {
   AnalysisKind, ChatView, FigureCard, FigureColumn, Figures, FiguresEvent, FigureTable, FigureUnit, FigureValue,
 } from '@/lib/chat/types';
@@ -21,7 +21,7 @@ import { isOtherVpc } from '@/lib/topology-map/card-text';
 import { workloadName } from '@/lib/topology-map/names';
 import { addMetrics, cardStatus, cardTotal, DEFAULT_RATES, judge, judged, minBytesFor, worse, type MapStatus } from '@/lib/topology-map/view';
 import type { DnsAggregate, TopologySnapshot } from '@/lib/types';
-import { findCards } from '@/app/topology/focus-param';
+import { findCards, withoutCluster } from '@/app/topology/focus-param';
 import { withQuery } from '@/app/home/links';
 import { GET as alerts } from '../alerts/route';
 import { GET as dns } from '../analytics/dns/route';
@@ -74,7 +74,7 @@ const TIMEOUTS = column('metric.TIMEOUTS', 'count');
 const CATEGORY = column('filter.category', 'category');
 const NAMESPACE = column('filter.namespace', 'label');
 const COST = column('chat.figures.c.usd', 'usd');
-const STATUS = column('chat.figures.f.status', 'status');
+const STATUS = column('chat.figures.c.health', 'status');
 
 /** `cut`: the handler answers only the first rows, so how many more there are is not known. */
 function table<R>(titleKey: string, rows: R[], columns: [FigureColumn, (row: R) => FigureValue][], cut = false): FigureTable {
@@ -266,16 +266,22 @@ function namedTargets(map: TopologyMap, { question, focus, scope }: Context): Ta
   for (const name of names) {
     // A name alone means the one in the selected namespace, if there is one.
     const inNamespace = scope.namespace !== 'all' && !name.includes('/') ? findCards(map, `${scope.namespace}/${name}`) : [];
-    const cards = inNamespace.length ? inNamespace : findCards(map, name);
+    // "cart" of a namespace that the question names and that has none is not the one of another namespace.
+    const cards = inNamespace.length || (scope.namespaceNamed && !name.includes('/')) ? inNamespace : findCards(map, name);
     if (!cards.length) continue;
     if (new Set(cards.map((c) => c.box.name)).size > 1) return null;
-    const asked = lower(afterSlash(name));
+    const asked = lower(afterSlash(withoutCluster(name)));
+    const member = cards.some((c) => c.id === name || lower(c.name) === asked) ? null : asked;
     const key = cards.map((c) => c.id).join();
-    if (!found.has(key)) {
-      found.set(key, { cards, member: cards.some((c) => c.id === name || lower(c.name) === asked) ? null : asked });
-    }
+    const same = found.get(key);
+    // The map has no values between two pods of one card.
+    if (same?.member && member && same.member !== member) return null;
+    if (!same?.member) found.set(key, { cards, member });
   }
-  return [...found.values()];
+  // "cart" with one of its pods: the pod is meant, which only one of the clusters may have.
+  const targets = [...found.values()];
+  const isInside = (a: Target, b: Target) => a.cards.length < b.cards.length && a.cards.every((c) => b.cards.includes(c));
+  return targets.filter((t) => !targets.some((other) => isInside(other, t)));
 }
 
 const retransRate = (m: MapMetrics) => (m.bytes ? ratePerGb(m.retransmissions, m.bytes) : null);
@@ -301,8 +307,8 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
   const errors = ({ metrics }: Row) => metrics.retransmissions + metrics.timeouts;
   const volume = ({ metrics }: Row) => metrics.bytes;
   const cardTable = (title: string, first: string, rows: Row[]) => table(title, rows, [
-    [column(first, 'card'), (r) => label(r.card)], [BYTES, volume], [RETRANS, (r) => r.metrics.retransmissions],
-    [TIMEOUTS, (r) => r.metrics.timeouts], [STATUS, (r) => r.status]]);
+    [column(first, 'card'), (r) => label(r.card)], [STATUS, (r) => r.status], [BYTES, volume],
+    [RETRANS, (r) => r.metrics.retransmissions], [TIMEOUTS, (r) => r.metrics.timeouts]]);
 
   const byPeer = new Map<string, Row>();
   for (const link of links) {
@@ -443,6 +449,7 @@ async function build(request: FiguresRequest, over: AbortSignal): Promise<Figure
   const read = reader(over);
   const { nodes } = await read<TopologySnapshot>(topology);
   const names = [...new Set(nodes.map((n) => n.namespace).filter((ns) => ns !== undefined))];
+  if (names.length && namesUnknownNamespace(question, names)) return null;
   // The two ends of a connection may stand in two namespaces, which no filter of a page can serve,
   // and the names of the targets say where they are.
   const scope = readScope(question, view, names)
@@ -453,6 +460,8 @@ async function build(request: FiguresRequest, over: AbortSignal): Promise<Figure
   const part = await READERS[kind]({ ...request, scope, read, filters: { ...DEFAULT_FILTERS, range, namespace, category } });
   return part && {
     kind, period: range, namespace: active(namespace), category: active(category), facts: [], sources: ['dynamodb'], ...part,
+    filters: { range, namespace: part.namespace === null ? view.namespace : namespace,
+      category: part.category === null ? view.category : category },
     notes: [...(scope.wider ? [{ key: 'chat.figures.wider' }] : []), ...(part.notes ?? [])],
   };
 }

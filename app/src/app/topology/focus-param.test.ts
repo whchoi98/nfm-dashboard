@@ -56,6 +56,14 @@ describe('findCard', () => {
     expect(typed(' ')).toBeNull();
   });
 
+  it('an ID never opens the card of another cluster', () => {
+    const two = card('ns:two/shop/cart', 'cart', { name: 'shop', cluster: 'two' });
+    const unknown = card('ns:/shop/cart', 'cart', { name: 'shop' });
+    expect(findCard({ ...map, cards: [two] }, 'ns:one/shop/cart')).toBeNull();
+    expect(findCard({ ...map, cards: [two, unknown] }, 'ns:one/shop/cart')).toBe(unknown);
+    expect(findCard({ ...map, cards: [two] }, 'ns:/shop/cart')).toBe(two);
+  });
+
   it('finds a card by its ID, and by its name when the ID has another cluster now', () => {
     expect(findCard(map, 'ns:demo/shop/cart')).toBe(cart);
     expect(findCard(map, 'node:az-a')).toBe(nodes);

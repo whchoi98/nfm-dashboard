@@ -49,7 +49,7 @@ const delta = (contentBlockIndex: number, d: unknown) => ({ contentBlockDelta: {
 const decided = (more: Partial<Decision> = {}): Decision =>
   ({ by: 'decider', state: 'answered', kind: 'cost', confidence: 0.9, deep: false, resources: false, ms: 200, ...more });
 const FIGURES: Figures = {
-  kind: 'cost', period: '3h', namespace: null, category: null, notes: [], href: '/cost?range=3h', sources: ['dynamodb'],
+  kind: 'cost', period: '3h', namespace: null, category: null, filters: { range: '3h', namespace: 'all', category: 'all' }, notes: [], href: '/cost?range=3h', sources: ['dynamodb'],
   facts: [{ labelKey: 'cost.windowTotal', unit: 'usd', value: 4.87 },
     { labelKey: 'chat.figures.f.collected', unit: 'time', value: '2026-12-31T00:00:00Z' }],
   tables: [{ titleKey: 'chat.figures.t.costPaths', total: 1, rows: [['shop/a|b', 4.87]],

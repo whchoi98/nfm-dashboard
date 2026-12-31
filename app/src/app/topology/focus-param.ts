@@ -1,6 +1,10 @@
 import type { MapCard, TopologyMap } from '@/lib/topology-map/build';
 import { workloadName } from '@/lib/topology-map/names';
 
+/** The ID of a workload's card starts with its cluster, which is empty when it is not known. */
+const CLUSTER = /^ns:([^/]*)\//i;
+export const withoutCluster = (name: string) => name.replace(CLUSTER, '');
+
 interface Search {
   partial?: boolean;
   /** The name on the screen, where it is not the stored one. */
@@ -19,13 +23,14 @@ export function findCards(map: TopologyMap, query: string, { partial = false, la
   const byId = map.cards.filter((c) => c.id.toLowerCase() === asked);
   if (byId.length) return byId;
   // The cluster of a workload can be known in one window and not in another, which changes its ID.
-  const q = asked.replace(/^ns:[^/]*\//, '');
+  const cluster = asked.match(CLUSTER)?.[1];
+  const q = withoutCluster(asked);
   const slash = q.indexOf('/');
   const namespace = slash < 0 ? null : q.slice(0, slash);
   const name = q.slice(slash + 1);
   const workload = workloadName(name);
-  const isIn = (c: MapCard) =>
-    namespace === null || (c.box.kind === 'namespace' && c.box.name?.toLowerCase() === namespace);
+  const isIn = (c: MapCard) => (namespace === null || (c.box.kind === 'namespace' && c.box.name?.toLowerCase() === namespace))
+    && (!cluster || !c.box.cluster || c.box.cluster.toLowerCase() === cluster);
 
   const tests: ((c: MapCard) => boolean)[] = [
     (c) => isIn(c) && (c.name.toLowerCase() === name || label(c).toLowerCase() === name),

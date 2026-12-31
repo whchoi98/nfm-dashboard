@@ -39,7 +39,7 @@ describe('figureText', () => {
 });
 
 const figures: Figures = {
-  kind: 'traffic', period: '3h', namespace: 'shop', category: 'INTER_AZ', notes: [{ key: 'chat.figures.overlap' }, { key: 'home.attention.hidden', params: { n: 3 } }],
+  kind: 'traffic', period: '3h', namespace: 'shop', category: 'INTER_AZ', filters: { range: '3h', namespace: 'shop', category: 'INTER_AZ' }, notes: [{ key: 'chat.figures.overlap' }, { key: 'home.attention.hidden', params: { n: 3 } }],
   facts: [{ labelKey: 'chat.figures.f.total', unit: 'bytes', value: 2e9 },
     { labelKey: 'chat.figures.f.collected', unit: 'time', value: '2026-12-31T00:56:19.078Z' }],
   tables: [

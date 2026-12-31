@@ -61,6 +61,8 @@ export interface Figures {
   period: TimeRange | 'hourPair' | 'latest';
   /** Filters that apply to the values; null where there is none. */
   namespace: string | null; category: string | null;
+  /** What the question asked for, also where the values cannot follow it: the next question goes on from here. */
+  filters: Pick<ChatView, 'range' | 'namespace' | 'category'>;
   facts: FigureFact[];
   tables: FigureTable[];
   notes: FigureNote[];

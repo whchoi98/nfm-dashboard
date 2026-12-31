@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_QUESTION, mentionsNamespace, readScope } from './scope';
+import { MAX_QUESTION, mentionsNamespace, namesUnknownNamespace, readScope } from './scope';
 import { parseHint, parseView } from './types';
 
 const view = parseView({ range: '3h', namespace: 'shop', category: 'INTER_AZ' });
@@ -22,7 +22,10 @@ describe('the range of a question', () => {
     ['today', '24h'], ['this week', '7d'], ['in the last 7 days', '7d'],
     // Compared with the period before.
     ['어제보다 늘어난 통신', '24h'], ['지난주보다 비용이 늘었나요?', '7d'], ['compared to yesterday', '24h'],
-    ['최근 1시간과 직전 1시간', '1h'], ['전주 대비 비용', '7d'],
+    ['최근 1시간과 직전 1시간', '1h'], ['전주 대비 비용', '7d'], ['직전 시간 대비 증가', '1h'], ['전날과 비교해줘', '24h'], ['어제랑 비교하면?', '24h'],
+    ['What changed against the hour before?', '1h'], ['compared to the previous hour', '1h'], ['What is different from an hour ago?', '1h'],
+    ['traffic vs yesterday', '24h'], ['Compare with the day before', '24h'], ['What changed from the previous day?', '24h'], ['cost vs. last week', '7d'], ['Compared with the week before', '7d'],
+    ['금일 전송량', '24h'], ['금주 비용', '7d'], ['주간 비용', '7d'], ['스물네 시간 동안', '24h'], ['in the last 15-minute window', '15m'],
     ['최근 24h 재전송', '24h'], ['7d 비용', '7d'], ['errors in the last 15m', '15m'], ['last 3h?', '3h'], ['1w', '7d'],
     ['세 시간 동안', '3h'], ['the last three hours', '3h'],
   ])('%s is %s', (question, want) => {
@@ -32,6 +35,7 @@ describe('the range of a question', () => {
   it.each([
     ['최근 30분', '1h'], ['최근 2시간', '3h'], ['지난 6시간', '24h'], ['최근 3일', '7d'], ['last 90 minutes', '3h'],
     ['이틀간의 전송량', '7d'], ['최근 두 시간', '3h'], ['the last two days', '7d'], ['half an hour', '1h'], ['최근 2h', '3h'],
+    ['1시간 반 동안', '3h'], ['최근 1.5시간', '3h'], ['the last hour and a half', '3h'], ['the last two and a half hours', '3h'],
   ])('%s takes the next longer range of the pages, and says that it is longer: %s', (question, want) =>
     expect(read(question)).toMatchObject({ range: want, wider: true }));
 
@@ -46,6 +50,10 @@ describe('the range of a question', () => {
     '3분기 비용', '반나절 동안', '며칠 동안의 변화', '최근 몇 시간', '배포 이후 재전송', '전월 대비 비용', '열흘 동안', '28일에 무슨 일이 있었나요?', '최근 30d', '연말 비용',
     'what happened last night?', 'over the weekend', 'since Monday', 'since the deployment', 'on Friday', 'this morning', 'in the last few hours',
     'a couple of days', 'this quarter', 'around noon',
+    '지난밤에 끊긴 통신', '28일부터 늘어난 재전송', '12월 비용', '최근 1년', '금월 비용', '전일 전송량', '전날 비용은?', '전주 비용은?', '최근 두세 시간', '서너 시간 동안',
+    '당월 비용', '월간 비용', '상반기 비용', '반년 동안', '최근 수 시간', '여러 날 동안', 'December costs', 'Q3 costs',
+    'costs in December', 'over the past month', 'the past year', 'traffic of the previous week', 'What was sent the previous day?', 'compared with the previous month',
+    'in the hour before the outage', 'traffic up to yesterday', 'traffic from yesterday',
   ])('there are no figures for: %s', (question) => expect(read(question)).toBeNull());
 
   it('does not read a name as a time', () => {
@@ -61,7 +69,10 @@ describe('the range of a question', () => {
     expect(range('checkout-7d9f8b6c5d-1h2kp의 상태')).toBe('3h');
     for (const question of ['10.0.1.1 주소의 상태', '10.21.12.27과 통신하는 대상', '2026.12 버전', 'maybe 5 retransmissions', 'mark 10 nodes', '상위 5 분석', '비용이 10 달러를 넘나요?', '많이 사용한 주요 통신', '오래 통신한 시간',
       '재전송 3 시도', '상위 3 일반 통신', '무엇부터 확인해야 하나요?', '어디까지 확인했나요?', '타이틀 서비스', '한 주요 경로', '두 서비스의 통신', '전송량이 낮은 경로',
-      'backup-24h-worker의 상태', 'job.7d의 상태', '밤송이 서비스']) expect(range(question), question).toBe('3h');
+      'backup-24h-worker의 상태', 'job.7d의 상태', '밤송이 서비스', 'CPU 500m인 Pod의 재전송', '완전주의 서비스', '운전주기', '점수 시간대', 'the march of errors', 'It may be the node',
+      // The step of a series is no period.
+      '5분 단위로 보여 주세요', '1시간 간격의 추이', '5분마다 나는 재전송', 'errors in five minute buckets', 'at 5-minute intervals',
+      'What did I ask before?', 'the previous answer']) expect(range(question), question).toBe('3h');
   });
 });
 
@@ -81,6 +92,16 @@ describe('the namespace of a question', () => {
     expect(read('my-kube-system-2에서')?.namespace).toBe('shop');
     expect(read('monitoring-agent의 상태')?.namespace).toBe('shop');
     expect(read('monitoring/prometheus의 재전송')).toMatchObject({ namespace: 'monitoring', namespaceNamed: true });
+  });
+
+  it('a namespace that is not known is not another one', () => {
+    for (const question of ['payments 네임스페이스의 재전송', '네임스페이스 pay-prod의 비용', 'traffic of the payments namespace', 'errors in namespace pay-prod']) {
+      expect(namesUnknownNamespace(question, names), question).toBe(true);
+    }
+    for (const question of ['shop 네임스페이스의 재전송', 'Kubernetes 네임스페이스별 비용', '상위 5 네임스페이스', '어느 네임스페이스가', 'which namespace', 'traffic in the same namespace',
+      'cost of each namespace', '네임스페이스 TCP 재전송 순위', 'errors in namespace kube-system', 'traffic of the default namespace']) {
+      expect(namesUnknownNamespace(question, names), question).toBe(false);
+    }
   });
 
   it('two names cannot be served by one filter', () => {
@@ -130,5 +151,13 @@ describe('the category of a question', () => {
     expect(read('AZ별 전송량')?.category).toBe('INTER_AZ');
     expect(read('범주별 비용')?.category).toBe('all');
     expect(read('AZ 간격')?.category).toBe('INTER_AZ');
+  });
+
+  it('is not read from the name of a workload', () => {
+    for (const question of ['carts/carts-dynamodb의 재전송', 'carts와 carts-dynamodb 사이의 통신', 'storage/s3의 상태', 'my-s3의 전송량']) {
+      expect(readScope(question, parseView({}), names)?.category, question).toBe('all');
+    }
+    expect(readScope('S3/DynamoDB 비용', view, names)?.category).toBe('all');
+    expect(readScope('S3-DynamoDB 비용', view, names)?.category).toBe('all');
   });
 });

@@ -224,7 +224,7 @@ export default function ChatPanel({
     if (!text || streamingRef.current) return;
     const page = currentView();
     const asked = before
-      ?? { page, view: hint ? { ...page, ...hint.view } : followingView(page, messagesRef.current.at(-1)) };
+      ?? { page, view: hint ? { ...page, ...hint.view } : followingView(page, text, messagesRef.current.at(-1)) };
     filledRef.current = null;
     setInput('');
     setDraftKept(false);

@@ -232,6 +232,7 @@ describe('ChatPanel', () => {
 describe('figures before the answer', () => {
   const FIGURES: Figures = {
     kind: 'cost', period: '3h', namespace: 'shop', category: null, href: '/cost?range=3h&namespace=shop', sources: ['dynamodb'],
+    filters: { range: '3h', namespace: 'shop', category: 'INTER_VPC' },
     notes: [{ key: 'cost.estimateNote' }], facts: [{ labelKey: 'cost.windowTotal', unit: 'usd', value: 4.87 }],
     tables: [{ titleKey: 'chat.figures.t.costPaths', total: 7, rows: [['shop/a_b', 4.5]],
       columns: [{ labelKey: 'chat.figures.c.path', unit: 'label' }, { labelKey: 'chat.figures.c.usd', unit: 'usd' }] }],
@@ -340,11 +341,22 @@ describe('figures before the answer', () => {
       first();
       typeAndSend('타임아웃은?');
       expect(body().view).toMatchObject({ range: '3h', namespace: 'shop', category: 'INTER_VPC' });
-      act(() => handlers.onFigures?.({ state: 'shown', figures: { ...FIGURES, period: 'latest', namespace: null, category: 'INTER_AZ' }, ms: 5 }));
+      act(() => handlers.onFigures?.({ state: 'shown', ms: 5,
+        figures: { ...FIGURES, period: 'latest', namespace: null, category: null, filters: { range: '7d', namespace: 'all', category: 'INTER_AZ' } } }));
       act(() => handlers.onFollowups?.(['비용은?']));
       done('short');
       fireEvent.click(screen.getByRole('button', { name: '비용은?' }));
-      expect(body().view).toMatchObject({ range: '1h', namespace: 'all', category: 'INTER_AZ' });
+      expect(body().view).toMatchObject({ range: '7d', namespace: 'all', category: 'INTER_AZ' });
+    });
+
+    it.each([
+      ['지금 재전송이 많은 곳은?', { range: '1h', namespace: 'shop' }], ['Which one is it right now?', { range: '1h', namespace: 'shop' }],
+      ['전체에서 재전송이 많은 곳은?', { range: '3h', namespace: 'all' }], ['and overall?', { range: '3h', namespace: 'all' }],
+      ['현재 전체 비용은?', { range: '1h', namespace: 'all' }],
+    ])('"%s" means the filters of the page again', (question, want) => {
+      first();
+      typeAndSend(question);
+      expect(body().view).toMatchObject({ ...want, category: 'INTER_VPC' });
     });
 
     it('unless the filters of the page have changed since, or the last answer had none', () => {
@@ -504,7 +516,7 @@ describe('saving the chat', () => {
     renderPanel();
     typeAndSend('q1');
     act(() => handlers.onFigures?.({ state: 'shown', ms: 1, figures: {
-      kind: 'dns', period: 'latest', namespace: null, category: null, facts: [], notes: [], href: '/insights?tab=dns', sources: ['dynamodb'],
+      kind: 'dns', period: 'latest', namespace: null, category: null, filters: { range: '1h', namespace: 'all', category: 'all' }, facts: [], notes: [], href: '/insights?tab=dns', sources: ['dynamodb'],
       tables: [{ titleKey: 'chat.figures.t.dnsDomains', total: 1, rows: [['*.a_b|c.<b>', 1200]],
         columns: [{ labelKey: 'chat.figures.c.domain', unit: 'text' }, { labelKey: 'chat.figures.c.queries', unit: 'count' }] }] } }));
     act(() => handlers.onDone?.({ content: 'Because.', elapsedMs: 1, model: 'm', form: 'short' }));
