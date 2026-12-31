@@ -77,7 +77,8 @@ export function figureView(figures: Figures, t: T, lang: Lang, { times = true }:
       title: t(titleKey),
       columns: columns.map((c) => ({ label: t(c.labelKey), numeric: !LEFT.includes(c.unit) })),
       rows: rows.map((row) => row.map((value, i) => figureText(columns[i].unit, value, t, lang))),
-      more: total > rows.length ? t('chat.figures.more', { n: total - rows.length }) : null,
+      more: total === null ? t('chat.figures.top', { n: rows.length })
+        : total > rows.length ? t('chat.figures.more', { n: total - rows.length }) : null,
     })),
     notes: figures.notes.map((n) => t(n.key, n.params)),
     empty: t('chat.figures.empty'),

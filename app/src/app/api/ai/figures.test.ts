@@ -150,6 +150,16 @@ describe('readFigures', () => {
     expect((await shown('traffic', '범주별 전송량')).tables[1].rows).toEqual([['INTRA_AZ', 5 * GB], ['INTER_AZ', 3 * GB]]);
   });
 
+  it('a list that its page cuts off has no number of rows', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => flow(pod('shop', `job${i}`), api, 'DATA_TRANSFERRED', (i + 1) * GB));
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue(many);
+    vi.mocked(ddb.getFlowsWindowPair).mockResolvedValue({ current: hour(many), prior: hour(many, 0.5) });
+    const totals = async (kind: AnalysisKind) => (await shown(kind)).tables.map((t) => [t.rows.length, t.total]);
+    expect((await totals('changes'))[0]).toEqual([5, null]);
+    expect((await totals('traffic'))[0]).toEqual([5, null]);
+    expect((await totals('traffic'))[1]).toEqual([5, 10]);
+  });
+
   it('workload: the target of a button or of the question', async () => {
     const figures = await shown('workload', '이 대상의 문제', { focus: ['shop/web'], deep: true });
     expect(figures).toMatchObject({ namespace: null, href: '/topology?range=1h&focus=shop%2Fweb' });

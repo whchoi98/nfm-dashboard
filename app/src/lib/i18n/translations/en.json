@@ -490,6 +490,7 @@
   "chat.figures.newTab": "new tab",
   "chat.figures.latest": "Latest collection",
   "chat.figures.namespace": "Namespace {name}",
+  "chat.figures.top": "Top {n} only",
   "chat.figures.more": "{n} more",
   "chat.figures.empty": "There are no such items",
   "chat.figures.noPathRtt": "There are no RTT values per path, so these are the values per monitor of the last hour.",

@@ -490,6 +490,7 @@
   "chat.figures.newTab": "새 탭",
   "chat.figures.latest": "마지막 수집 기준",
   "chat.figures.namespace": "네임스페이스 {name}",
+  "chat.figures.top": "상위 {n}건만 표시",
   "chat.figures.more": "외 {n}건",
   "chat.figures.empty": "해당 항목이 없습니다",
   "chat.figures.noPathRtt": "경로별 RTT 측정값이 없어 최근 1시간의 모니터별 값을 표시합니다.",

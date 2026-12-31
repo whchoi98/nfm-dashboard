@@ -44,8 +44,8 @@ export interface FigureFact { labelKey: string; unit: FigureUnit; value: FigureV
 export interface FigureColumn { labelKey: string; unit: FigureUnit }
 export interface FigureTable {
   titleKey: string; columns: FigureColumn[]; rows: FigureValue[][];
-  /** Rows there are, of which `rows` holds the first. */
-  total: number;
+  /** Rows there are, of which `rows` holds the first; null: more than these, but how many is not known. */
+  total: number | null;
 }
 /** What the values do not cover, or how to read them. */
 export interface FigureNote { key: string; params?: Record<string, number> }

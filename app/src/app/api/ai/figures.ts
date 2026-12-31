@@ -67,9 +67,11 @@ const CATEGORY = column('filter.category', 'category');
 const NAMESPACE = column('filter.namespace', 'label');
 const COST = column('chat.figures.c.usd', 'usd');
 
-function table<R>(titleKey: string, rows: R[], columns: [FigureColumn, (row: R) => FigureValue][]): FigureTable {
+/** `cut`: the handler answers only the first rows, so how many more there are is not known. */
+function table<R>(titleKey: string, rows: R[], columns: [FigureColumn, (row: R) => FigureValue][], cut = false): FigureTable {
   return {
-    titleKey: `chat.figures.t.${titleKey}`, columns: columns.map(([c]) => c), total: rows.length,
+    titleKey: `chat.figures.t.${titleKey}`, columns: columns.map(([c]) => c),
+    total: cut && rows.length > ROWS ? null : rows.length,
     rows: rows.slice(0, ROWS).map((row) => columns.map(([, value]) => value(row))),
   };
 }
@@ -151,7 +153,7 @@ async function latencyFigures(ctx: Context): Promise<Part | null> {
       facts: [{ labelKey: 'chat.figures.f.rttP50', unit: 'micros', value: overall.p50 },
         { labelKey: 'chat.figures.f.rttP95', unit: 'micros', value: overall.p95 }],
       tables: [table('slowest', slowest, [
-        [column('chat.figures.c.path', 'label'), (r) => r.label], [column('metric.ROUND_TRIP_TIME', 'micros'), (r) => r.rtt]])],
+        [column('chat.figures.c.path', 'label'), (r) => r.label], [column('metric.ROUND_TRIP_TIME', 'micros'), (r) => r.rtt]], true)],
       href: page('/insights', ctx, { tab: 'latency' }),
     };
   }
@@ -183,7 +185,7 @@ async function costFigures(ctx: Context): Promise<Part | null> {
     tables: [
       mentionsNamespace(ctx.question)
         ? table('costNamespaces', lens.byNamespace, [[NAMESPACE, (r) => r.label], [BYTES, (r) => r.bytes], [COST, (r) => r.usd]])
-        : table('costPaths', lens.savings, [[column('chat.figures.c.path', 'label'), (r) => r.label], [COST, (r) => r.usd]]),
+        : table('costPaths', lens.savings, [[column('chat.figures.c.path', 'label'), (r) => r.label], [COST, (r) => r.usd]], true),
       table('costCategories', categories, [[CATEGORY, ([name]) => name], [BYTES, ([, c]) => c.bytes], [COST, ([, c]) => c.usd]]),
     ],
     notes: [{ key: 'cost.estimateNote' }],
@@ -196,7 +198,7 @@ async function changeFigures(ctx: Context): Promise<Part | null> {
   if (lens.insufficientPrior || lens.dataTransferred.length === 0) return null;
   const changes = (title: string, rows: Mover[], unit: FigureUnit) => table(title, rows, [
     [TARGET, (m) => m.label], [column('chat.figures.c.now', unit), (m) => m.current],
-    [column('chat.figures.c.before', unit), (m) => m.prior], [column('chat.figures.c.change', 'change'), (m) => m.deltaPct]]);
+    [column('chat.figures.c.before', unit), (m) => m.prior], [column('chat.figures.c.change', 'change'), (m) => m.deltaPct]], true);
   return {
     tables: [changes('changedTraffic', lens.dataTransferred, 'bytes'), changes('changedRetrans', lens.retransmissions, 'count')],
     href: page('/insights', ctx, { tab: 'movers' }),
@@ -212,12 +214,12 @@ async function trafficFigures(ctx: Context): Promise<Part | null> {
     if (mentionsNamespace(ctx.question)) {
       const answer = await ranking('kubernetes');
       return table('namespaces', answer.view === 'kubernetes' ? answer.namespaces.rows : [],
-        [[NAMESPACE, (r) => r.name], [BYTES, (r) => r.total]]);
+        [[NAMESPACE, (r) => r.name], [BYTES, (r) => r.total]], true);
     }
     if (mentionsCategories(ctx.question)) {
       const answer = await ranking('network');
       return table('categories', answer.view === 'network' ? answer.categories.rows : [],
-        [[CATEGORY, (r) => r.name], [BYTES, (r) => r.total]]);
+        [[CATEGORY, (r) => r.name], [BYTES, (r) => r.total]], true);
     }
     const { hotspots } = await read<ReliabilityLensResult>(reliability, lensQuery(ctx.filters));
     return table('services', hotspots.sort(byNumber<ReliabilityRow>((r) => r.bytes)), [[TARGET, (r) => r.label], [BYTES, (r) => r.bytes]]);
@@ -226,7 +228,7 @@ async function trafficFigures(ctx: Context): Promise<Part | null> {
     facts: [{ labelKey: 'chat.figures.f.total', unit: 'bytes', value: lens.totalBytes }],
     tables: [
       table('pairs', lens.pairs, [[column('network.col.source', 'label'), (p) => p.source],
-        [column('network.col.dest', 'label'), (p) => p.dest], [BYTES, (p) => p.bytes]]),
+        [column('network.col.dest', 'label'), (p) => p.dest], [BYTES, (p) => p.bytes]], true),
       await second(),
     ],
     href: page('/network', ctx),
@@ -299,7 +301,7 @@ async function dnsFigures(): Promise<Part | null> {
         [column('chat.figures.c.source', 'label'), (f) => f.label], [column('chat.figures.c.failures', 'count'), failed],
         [column('chat.figures.c.queries', 'count'), (f) => f.total], [column('insights.dns.failRate', 'share'), (f) => f.failRate]]),
       table('dnsDomains', [...topDomains].sort(byNumber((d) => d.count)), [
-        [column('chat.figures.c.domain', 'text'), (d) => d.name], [column('chat.figures.c.queries', 'count'), (d) => d.count]]),
+        [column('chat.figures.c.domain', 'text'), (d) => d.name], [column('chat.figures.c.queries', 'count'), (d) => d.count]], true),
     ],
     href: '/insights?tab=dns',
   };

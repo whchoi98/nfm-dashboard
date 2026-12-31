@@ -62,6 +62,14 @@ describe('figureView', () => {
   });
 });
 
+it('says how many rows are left out, or only that there may be more', () => {
+  const [first] = figures.tables;
+  const more = (total: number | null, t = ko, lang: 'ko' | 'en' = 'ko') =>
+    figureView({ ...figures, tables: [{ ...first, total }] }, t, lang).tables[0].more;
+  expect([more(9), more(first.rows.length), more(null), more(null, en, 'en')])
+    .toEqual(['외 7건', null, '상위 2건만 표시', 'Top 2 only']);
+});
+
 describe('figuresMarkdown', () => {
   it('is a table that a name with a bar does not break', () => {
     const text = figuresMarkdown(figureView(figures, ko, 'ko'), escapeMarkdown);
