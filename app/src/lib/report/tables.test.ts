@@ -26,7 +26,8 @@ describe('the tables', () => {
 
   it('price the billed categories and say how to save', () => {
     expect(texts(tables().costCategories)).toEqual([['AZ 간', '10 GB', '$0.10', '$0.07', '+42.9%'], ['합계', '10 GB', '$0.10', '$0.07', '+42.9%']]);
-    expect(tables().cost.rows[0].pair).toMatchObject({ text: 'shop/cart ↔ shop/db', sub: '같은 AZ에 두는 방안 검토 (AZ 간 전송 비용)' });
+    expect(texts(tables().cost)[0].slice(0, 3)).toEqual(['shop/cart ↔ shop/db', 'AZ 간', '$0.12']);
+    expect(tables().cost.note).toBe('줄이는 방법: 같은 AZ에 두는 방안 검토 (AZ 간 전송 비용)');
   });
 
   it('have the reliability of both periods, and never 0 for a value that is not known', () => {
@@ -54,7 +55,10 @@ describe('the tables', () => {
     const r = report({ period: parsePeriod({ type: 'month', from: '2026-11-01' }, NOW) });
     r.daily!.days = { current: Array.from({ length: 30 }, (_, i) => day(i + 1, '11')), prior: Array.from({ length: 31 }, (_, i) => day(i + 1, '10')) };
     expect(texts(tables(r).daily)[30].slice(0, 3)).toEqual(['', '—', '10. 31.']);
-    expect(tables(r).categories.note).toContain('하루 평균');
+    expect(tables(r).categories.columns.map((c) => c.header)).toContain('변화 (하루 평균)');
+    expect(tables(r).daily.columns.map((c) => c.header)).toContain('변화'); // two single days
+    expect(markdown(r)).toContain('변화는 하루 평균으로 계산했습니다.');
+    expect(markdown()).not.toContain('하루 평균으로 계산했습니다.');
   });
 
   it('list the action items with their state, times and days', () => {

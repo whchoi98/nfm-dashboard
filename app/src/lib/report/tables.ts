@@ -14,7 +14,7 @@ export type TableId =
 
 export interface Column { key: string; header: string; numeric?: boolean; /** Only for the CSV file, whose numbers have none. */ unit?: string }
 /** `raw` is the value for the CSV file, neither rounded nor formatted. */
-export interface Cell { text: string; raw: string | number | null; /** A second line. */ sub?: string }
+export interface Cell { text: string; raw: string | number | null }
 export interface Table {
   id: TableId;
   title: string;
@@ -60,7 +60,12 @@ export function reportTables(w: Words): Record<TableId, Table> {
   const { period, coverage, daily, namespaces, pairs, actions, cloudwatch } = report;
   const cell = cells(w);
   const header = (key: string) => t(`report.col.${key}`);
-  const monthNote = period.type === 'month' && period.prior ? t('report.note.daily') : undefined;
+  const careful = w.careful && t('report.careful');
+  const monthly = period.type === 'month' && t('report.col.perDay');
+  const changeHeader = (...hints: (string | false)[]) => {
+    const said = hints.filter(Boolean).join(', ');
+    return said ? `${header('change')} (${said})` : header('change');
+  };
 
   const table = (id: TableId, columns: Column[], rows: Table['rows'] | null, rest: Partial<Table> = {}): Table => ({
     id, title: t(`report.table.${id}`), columns, rows: rows ?? [], missing: rows === null, empty: t('report.none'), ...rest,
@@ -69,7 +74,7 @@ export function reportTables(w: Words): Record<TableId, Table> {
   const compared = (unit?: string): Column[] => [
     { key: 'current', header: header('current'), numeric: true, unit },
     { key: 'prior', header: header('prior'), numeric: true, unit },
-    { key: 'change', header: header(w.careful ? 'changeCareful' : 'change'), numeric: true, unit: '%' },
+    { key: 'change', header: changeHeader(monthly, careful), numeric: true, unit: '%' },
   ];
   const values = (c: Compared<number>, write: (n: number | null) => Cell) =>
     ({ current: write(c.current), prior: write(c.prior), change: cell.change(c) });
@@ -88,7 +93,7 @@ export function reportTables(w: Words): Record<TableId, Table> {
     { key: 'rate', header: header(id === 'timeouts' ? 'timeoutRate' : 'retransRate'), numeric: true },
   ], pairs && pairs[id].map((p) => ({
     pair: pairRow(p), ...values(field(p, id), cell.count), rate: cell.rate(p.current.bytes > 0 ? ratesOf(p)[id].current : null),
-  })), { note: monthNote });
+  })));
 
   const billed = daily?.categories.filter((c) => BILLED_CATEGORIES.has(c.category)) ?? [];
   const sum = (rows: Compared<Counts>[]): Compared<number> => ({
@@ -99,6 +104,8 @@ export function reportTables(w: Words): Record<TableId, Table> {
     current: bytesToUsd(bytes.current, 'INTER_AZ'), prior: bytes.prior === null ? null : bytesToUsd(bytes.prior, 'INTER_AZ'),
   });
 
+  const savings = [...new Set(pairs?.cost.flatMap((p) => (p.billedCategory ? [t(savingsHint(p.billedCategory))] : [])))];
+
   return {
     problems: table('problems', ['severity', 'target', 'fact', 'state', 'first', 'last', 'days'].map((key) => ({ key, header: header(key) })),
       actions && actions.problems.map(actionRow), { note: actions ? shown('problems', actions.problems, actions.problemCount) : undefined }),
@@ -107,7 +114,7 @@ export function reportTables(w: Words): Record<TableId, Table> {
     daily: table('daily', [
       { key: 'day', header: header('day') }, { key: 'current', header: header('bytes'), numeric: true, unit: 'bytes' },
       { key: 'priorDay', header: header('priorDay') }, { key: 'prior', header: header('prior'), numeric: true, unit: 'bytes' },
-      { key: 'change', header: header(w.careful ? 'changeCareful' : 'change'), numeric: true, unit: '%' },
+      { key: 'change', header: changeHeader(careful), numeric: true, unit: '%' },
       { key: 'retransmissions', header: header('retransRate'), numeric: true }, { key: 'timeouts', header: header('timeoutRate'), numeric: true },
     ].filter((c) => period.prior || !['priorDay', 'prior', 'change'].includes(c.key)),
     daily && Array.from({ length: Math.max(daily.days.current.length, daily.days.prior.length) }, (_, i) => {
@@ -129,7 +136,7 @@ export function reportTables(w: Words): Record<TableId, Table> {
       { name: t('report.total'), bytes: field(daily.totals, 'bytes') }].map(({ name, bytes }) => {
       const share = daily.totals.current.bytes > 0 ? bytes.current / daily.totals.current.bytes : null;
       return { category: text(name), ...values(bytes, cell.bytes), share: share === null ? { text: DASH, raw: null } : { text: percent(share), raw: share * 100 } };
-    }), { note: monthNote, total: true }),
+    }), { total: true }),
     namespaces: table('namespaces', [
       { key: 'namespace', header: header('namespace') }, ...compared('bytes'),
       { key: 'retransmissions', header: header('retransRate'), numeric: true }, { key: 'timeouts', header: header('timeoutRate'), numeric: true },
@@ -141,9 +148,9 @@ export function reportTables(w: Words): Record<TableId, Table> {
       };
     }), { note: t('report.note.namespaces') }),
     traffic: table('traffic', [{ key: 'pair', header: header('pair') }, ...compared('bytes')],
-      pairs && pairs.traffic.map((p) => ({ pair: pairRow(p), ...values(field(p, 'bytes'), cell.bytes) })), { note: monthNote }),
+      pairs && pairs.traffic.map((p) => ({ pair: pairRow(p), ...values(field(p, 'bytes'), cell.bytes) }))),
     quality: table('quality', [{ key: 'metric', header: header('metric') }, ...compared()], qualityRows(w), {
-      note: cloudwatch === 'scoped' ? t('report.note.scoped') : monthNote,
+      note: cloudwatch === 'scoped' ? t('report.note.scoped') : undefined,
     }),
     retransmissions: events('retransmissions'),
     timeouts: events('timeouts'),
@@ -152,13 +159,14 @@ export function reportTables(w: Words): Record<TableId, Table> {
     ], daily && (billed.length === 0 ? [] : [...billed.map((c) => ({ name: t(`category.${c.category}`), bytes: field(c, 'bytes') })),
       { name: t('report.total'), bytes: sum(billed) }].map(({ name, bytes }) => ({
       category: text(name), bytes: cell.bytes(bytes.current), ...values(usdOf(bytes), cell.usd),
-    }))), { note: monthNote, total: true }),
+    }))), { total: true }),
     cost: table('cost', [
-      { key: 'pair', header: header('pair') }, ...compared('USD'), { key: 'bytes', header: header('bytes'), numeric: true, unit: 'bytes' },
+      { key: 'pair', header: header('pair') }, { key: 'category', header: header('category') },
+      ...compared('USD'), { key: 'bytes', header: header('bytes'), numeric: true, unit: 'bytes' },
     ], pairs && pairs.cost.map((p) => ({
-      pair: { ...pairRow(p), ...(p.billedCategory ? { sub: t(savingsHint(p.billedCategory)) } : {}) },
+      pair: pairRow(p), category: text(p.billedCategory ? t(`category.${p.billedCategory}`) : ''),
       ...values(p.usd, cell.usd), bytes: cell.bytes(p.current.bytes),
-    })), { note: monthNote }),
+    })), { note: savings.length > 0 ? t('report.note.savings', { list: savings.join(', ') }) : undefined }),
     monitors: table('monitors', [{ key: 'monitor', header: header('monitor') }, { key: 'received', header: header('intervals'), numeric: true }],
       coverage && coverage.monitors.map((m) => ({ monitor: text(m.name), received: cell.count(m.received) }))),
     gaps: table('gaps', [

@@ -14,13 +14,15 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { reportTables, tableCsv, type Table, type TableId } from '@/lib/report/tables';
 import {
   actionDays, actionFacts, actionState, appendix, askText, carefulNote, changeText, costOf, daySpan, fileName, headerFacts,
-  koreanTime, monthlyCost, pairName, ratesOf, summaryLines, type Words,
+  koreanTime, monthlyCost, monthlyNote, pairName, ratesOf, summaryLines, type Words,
 } from '@/lib/report/text';
 import type { Action, Compared } from '@/lib/report/types';
 import { actionLink } from './action-link';
 import DailyChart from './DailyChart';
 
-const toolCls = 'inline-flex items-center gap-1 rounded text-xs font-medium text-secondary underline-offset-2 hover:underline print:hidden';
+/** A table of up to this many rows stays on one printed page. */
+const KEEP_ROWS = 12;
+const toolCls = 'inline-flex items-center gap-1 rounded text-xs font-medium text-secondary underline decoration-1 underline-offset-2 hover:decoration-2 print:hidden';
 
 export default function ReportDocument({ words: w, now }: { words: Words; now: number }) {
   const { t, report } = w;
@@ -33,6 +35,7 @@ export default function ReportDocument({ words: w, now }: { words: Words; now: n
     <ActionList table={tables[id]} actions={actions && actions[id]} w={w} now={now} />
   );
   const careful = carefulNote(w);
+  const monthly = monthlyNote(w);
   // The head and foot of every printed page. Browsers without margin boxes print without them.
   const pages = `@page { size: A4; margin: 18mm 14mm 16mm;
     @top-left { content: "${t('report.title')}"; font: 8pt sans-serif; color: #555; }
@@ -61,6 +64,7 @@ export default function ReportDocument({ words: w, now }: { words: Words; now: n
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm leading-relaxed">
           {summaryLines(w).map((line) => <li key={line}>{line}</li>)}
         </ul>
+        {monthly && <p className="text-xs text-muted">{monthly}</p>}
       </Section>
 
       <Section title={t('report.section.actions')}>
@@ -182,7 +186,7 @@ function Heading({ table, file }: { table: Table; file: string }) {
 function ReportTable({ table, file }: { table: Table; file: string }) {
   const { columns, rows, missing, empty, note, total } = table;
   return (
-    <div data-testid={`report-${table.id}`} className="flex min-w-0 flex-col gap-2">
+    <div data-testid={`report-${table.id}`} className={`flex min-w-0 flex-col gap-2 ${rows.length <= KEEP_ROWS ? 'break-inside-avoid' : ''}`}>
       <Heading table={table} file={file} />
       {missing ? <NotRead /> : rows.length === 0 ? <p className="text-sm text-muted">{empty}</p> : (
         <>
@@ -191,7 +195,7 @@ function ReportTable({ table, file }: { table: Table; file: string }) {
               <thead>
                 <tr>
                   {columns.map((c) => (
-                    <th key={c.key} scope="col" className={`py-1.5 pr-4 align-bottom text-xs font-medium text-muted last:pr-0 ${c.numeric ? 'text-right' : 'text-left'}`}>
+                    <th key={c.key} scope="col" className={`py-1.5 pr-4 align-bottom text-xs font-medium text-muted last:pr-0 ${c.numeric ? 'whitespace-nowrap text-right' : 'text-left'}`}>
                       {c.header}
                     </th>
                   ))}
@@ -203,7 +207,6 @@ function ReportTable({ table, file }: { table: Table; file: string }) {
                     {columns.map((c) => (
                       <td key={c.key} className={`py-1.5 pr-4 align-top last:pr-0 ${c.numeric ? 'whitespace-nowrap text-right tabular-nums' : 'wrap-anywhere min-w-20'}`}>
                         {row[c.key].text}
-                        {row[c.key].sub && <span className="block text-xs font-normal text-muted">{row[c.key].sub}</span>}
                       </td>
                     ))}
                   </tr>

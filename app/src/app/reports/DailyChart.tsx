@@ -57,7 +57,7 @@ export default function DailyChart({ title, days, value, format }: {
         <span className="ui-section-title">{title}</span>
         <span className="flex flex-wrap gap-x-3 text-xs text-muted">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: TOKENS.chartViolet }} aria-hidden />
+            <span className="h-2.5 w-2.5 rounded-[2px]" style={{ backgroundColor: TOKENS.chartViolet }} aria-hidden />
             {t('report.chart.current')}
           </span>
           {days.prior.length > 0 && (

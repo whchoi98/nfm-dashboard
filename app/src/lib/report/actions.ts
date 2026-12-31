@@ -109,11 +109,10 @@ export function findActions(pairs: PairRecord[], period: Period): Actions {
   }
   const fails = (i: Action) => i.kinds[0] === 'failure';
   const first = (yes: boolean) => (yes ? 0 : 1);
-  // What the report has room for. A failure counts whether or not it is over; of the rest first
-  // what goes on, and a problem that began in the period before one that was always there.
+  // What the report has room for: failures, then what happened most often. Whether it is over or was
+  // always there does not matter for a place, or a few events of every day would hide an incident.
   found.sort((x, y) => RANK[x.severity] - RANK[y.severity] || first(fails(x)) - first(fails(y))
-    || Number(x.ended) - Number(y.ended) || Number(x.sinceBefore) - Number(y.sinceBefore)
-    || y.badDays - x.badDays || y.weight - x.weight || (x.a + x.b < y.a + y.b ? -1 : 1));
+    || y.weight - x.weight || (x.a + x.b < y.a + y.b ? -1 : 1));
   const all = found.map(({ weight: _weight, ...item }): Action => item);
   const problems = all.filter((i) => i.badDays > 0);
   const changes = all.filter((i) => i.badDays === 0);

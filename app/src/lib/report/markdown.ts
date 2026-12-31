@@ -1,9 +1,9 @@
 // The whole report as Markdown, for a wiki. The same tables and sentences as on the page.
 import { formatUsd } from '../format';
 import { reportTables, type Cell, type Table, type TableId } from './tables';
-import { appendix, carefulNote, headerFacts, monthlyCost, summaryLines, type Words } from './text';
+import { appendix, carefulNote, headerFacts, monthlyCost, monthlyNote, summaryLines, type Words } from './text';
 
-const cellText = ({ text, sub }: Cell) => (sub ? `${text} (${sub})` : text).replaceAll('|', '\\|');
+const cellText = ({ text }: Cell) => text.replaceAll('|', '\\|');
 
 function tableText({ title, columns, rows, missing, empty, note }: Table, notRead: string): string[] {
   const line = (values: string[]) => `| ${values.join(' | ')} |`;
@@ -21,11 +21,12 @@ export function reportMarkdown(w: Words): string {
   const show = (...ids: TableId[]) => ids.flatMap((id) => tableText(tables[id], t('report.notRead')));
   const list = (lines: string[]) => [...lines.map((l) => `- ${l}`), ''];
   const careful = carefulNote(w);
+  const monthly = monthlyNote(w);
   return [
     `# ${t('report.title')}`, '',
     ...list(headerFacts(w).map(({ label, value }) => `${label}: ${value}`)),
     ...(careful ? [`> ${careful}`, ''] : []),
-    `## ${t('report.section.summary')}`, '', ...list(summaryLines(w)),
+    `## ${t('report.section.summary')}`, '', ...list(summaryLines(w)), ...(monthly ? [monthly, ''] : []),
     `## ${t('report.section.actions')}`, '', ...show('problems', 'changes'),
     `## ${t('report.section.traffic')}`, '', ...show('categories', 'namespaces', 'traffic'),
     `## ${t('report.section.reliability')}`, '', ...show('quality', 'retransmissions', 'timeouts'),

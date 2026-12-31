@@ -218,6 +218,10 @@ export function carefulNote({ t, careful, report: { coverage } }: Words): string
     : t('report.carefulNoteAlone', { current: percent(receivedShare(current)) });
 }
 
+/** Why 6.8 TB after 7.1 TB is no change: the months have not the same number of days. */
+export const monthlyNote = ({ t, report: { period } }: Words) =>
+  (period.type === 'month' && period.prior ? t('report.note.daily') : null);
+
 /** At the pace of the period, in dollars per 30 days. */
 export const monthlyCost = (daily: Daily, period: Period) => (costOf(daily).current / period.days) * 30;
 

@@ -145,26 +145,22 @@ describe('which items the report shows, and in what order', () => {
   const failing = (last: string) => [day(last, { timeouts: 72, timeoutBuckets: 72 })];
   const names = (pairs: PairRecord[]) => findActions(pairs, week).problems.map((i) => i.a);
 
-  it('failures, then critical before warning, then more days, then more events', () => {
+  it('failures, then critical before warning, then more events, however old the problem is', () => {
     expect(names([
-      pair('w:warn', { days: over(5, '2026-12-27', 15) }), pair('w:one', { days: over(1, '2026-12-27', 9000) }),
-      pair('w:five', { days: over(5, '2026-12-27') }), pair('w:six-hours', { days: failing('2026-12-27') }),
-      pair('w:five-more', { days: over(5, '2026-12-27', 91) }),
-    ])).toEqual(['w:six-hours', 'w:five-more', 'w:five', 'w:one', 'w:warn']);
+      pair('w:warn', { days: over(5, '2026-12-27', 15) }), pair('w:new', { days: over(2, '2026-12-27') }),
+      pair('w:one', { days: over(1, '2026-12-27', 9000) }), pair('w:six-hours', { days: failing('2026-12-27') }),
+      pair('w:always', { days: over(9, '2026-12-27') }),
+    ])).toEqual(['w:six-hours', 'w:one', 'w:always', 'w:new', 'w:warn']);
   });
 
-  it('a problem that began in the period before one that was there all the time', () => {
-    expect(names([pair('w:always', { days: over(9, '2026-12-27', 9000) }), pair('w:new', { days: over(2, '2026-12-27') })]))
-      .toEqual(['w:new', 'w:always']);
-  });
-
-  it('what is over comes last, but a failure that is over is not lost behind what goes on', () => {
+  it('what is over comes last, but a big problem that is over is not lost behind small ones that go on', () => {
     const many = Array.from({ length: 20 }, (_, i) => pair(`w:${String(i).padStart(2, '0')}`, { days: over(5, '2026-12-27') }));
     const found = findActions([
-      ...many, pair('w:failed', { days: failing('2026-12-23') }), pair('w:over', { days: over(6, '2026-12-26') }),
+      ...many, pair('w:small', { days: over(4, '2026-12-26') }), pair('w:over', { days: over(1, '2026-12-25', 5000) }),
+      pair('w:failed', { days: failing('2026-12-23') }),
     ], week);
-    expect([found.problems.length, found.problemCount]).toEqual([15, 22]);
-    expect(found.problems.map((i) => i.a)).toEqual([...many.slice(0, 14).map((p) => p.a), 'w:failed']);
+    expect([found.problems.length, found.problemCount]).toEqual([15, 23]);
+    expect(found.problems.map((i) => i.a)).toEqual([...many.slice(0, 13).map((p) => p.a), 'w:failed', 'w:over']);
   });
 
   it('changes keep five of the fifteen places, and take the free ones', () => {
