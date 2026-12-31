@@ -16,7 +16,7 @@ import type {
   AnalysisKind, ChatView, FigureColumn, Figures, FiguresEvent, FigureTable, FigureUnit, FigureValue,
 } from '@/lib/chat/types';
 import { trafficSummary, type MonitorListItem } from '@/lib/monitors';
-import type { MapCard, TopologyMap } from '@/lib/topology-map/build';
+import type { MapCard, MapMetrics, TopologyMap } from '@/lib/topology-map/build';
 import type { DnsAggregate, TopologySnapshot } from '@/lib/types';
 import { findCard } from '@/app/topology/focus-param';
 import { withQuery } from '@/app/home/links';
@@ -267,16 +267,29 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
   const peerTable = (title: string, rows: Peer[]) => table(title, rows, [
     [column('chat.figures.c.peer', 'card'), (p) => target(p.peer)],
     [BYTES, volume], [RETRANS, (p) => p.retransmissions], [TIMEOUTS, (p) => p.timeouts]]);
-  const { bytes, retransmissions, timeouts } = card.metrics;
+  // One pod, address or instance of a larger card: its own figures come first, since the sum of
+  // the card can say something else. Links exist between cards only, so the peers are those of the card.
+  const asked = name.slice(name.indexOf('/') + 1).toLowerCase();
+  const member = !other && card.memberCount > 1 && card.name.toLowerCase() !== asked
+    ? card.members.find((m) => m.name.toLowerCase() === asked) : undefined;
+  const own = (member ?? card).metrics;
+  const rate = (m: MapMetrics) => (m.bytes ? ratePerGb(m.retransmissions, m.bytes) : null);
   return {
     namespace: null, category: null,
+    notes: member ? [{ key: 'chat.figures.groupPeers' }] : [],
     facts: [
-      { labelKey: 'chat.figures.f.workload', unit: 'card', value: target(card) },
-      { labelKey: 'insights.reliability.colBytes', unit: 'bytes', value: bytes },
-      { labelKey: 'metric.RETRANSMISSIONS', unit: 'count', value: retransmissions },
-      { labelKey: 'chat.figures.f.rate', unit: 'rate', value: bytes ? ratePerGb(retransmissions, bytes) : null },
-      { labelKey: 'metric.TIMEOUTS', unit: 'count', value: timeouts },
-      { labelKey: 'chat.figures.f.inside', unit: 'bytes', value: card.inside.bytes },
+      member ? { labelKey: 'chat.figures.f.workload', unit: 'text', value: member.name }
+        : { labelKey: 'chat.figures.f.workload', unit: 'card', value: target(card) },
+      { labelKey: 'insights.reliability.colBytes', unit: 'bytes', value: own.bytes },
+      { labelKey: 'metric.RETRANSMISSIONS', unit: 'count', value: own.retransmissions },
+      { labelKey: 'chat.figures.f.rate', unit: 'rate', value: rate(own) },
+      { labelKey: 'metric.TIMEOUTS', unit: 'count', value: own.timeouts },
+      ...(member ? [
+        { labelKey: 'chat.figures.f.group', unit: 'card' as const, value: target(card) },
+        { labelKey: 'chat.figures.f.members', unit: 'count' as const, value: card.memberCount },
+        { labelKey: 'chat.figures.f.groupBytes', unit: 'bytes' as const, value: card.metrics.bytes },
+        { labelKey: 'chat.figures.f.groupRate', unit: 'rate' as const, value: rate(card.metrics) },
+      ] : [{ labelKey: 'chat.figures.f.inside', unit: 'bytes' as const, value: card.inside.bytes }]),
     ],
     // Behind a problem are the peers with errors, which are not always those with the most traffic.
     tables: [

@@ -178,6 +178,26 @@ describe('readFigures', () => {
     expect((await read('workload', 'payment 상태')).state).toBe('none');
   });
 
+  it('workload: one of several members has its own figures before those of its group', async () => {
+    const more = { ...FLOWS[0], a: { ...FLOWS[0].a, podName: 'web-1' }, value: 3 * GB, edgeHash: 'more' };
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...FLOWS, more]);
+    const alone = await shown('workload', 'shop/web 상태');
+    expect(alone.notes).toEqual([]);
+    const figures = await shown('workload', '문제', { focus: ['shop/web-1'], deep: true });
+    expect(figures.facts).toEqual([
+      { labelKey: 'chat.figures.f.workload', unit: 'text', value: 'web-1' },
+      { labelKey: 'insights.reliability.colBytes', unit: 'bytes', value: 3 * GB },
+      { labelKey: 'metric.RETRANSMISSIONS', unit: 'count', value: 0 },
+      { labelKey: 'chat.figures.f.rate', unit: 'rate', value: 0 },
+      { labelKey: 'metric.TIMEOUTS', unit: 'count', value: 0 },
+      { labelKey: 'chat.figures.f.group', unit: 'card', value: fact(alone, 'workload') },
+      { labelKey: 'chat.figures.f.members', unit: 'count', value: 2 },
+      { labelKey: 'chat.figures.f.groupBytes', unit: 'bytes', value: fact(alone, 'colBytes') },
+      { labelKey: 'chat.figures.f.groupRate', unit: 'rate', value: fact(alone, 'rate') },
+    ]);
+    expect(figures.notes).toEqual([{ key: 'chat.figures.groupPeers' }]);
+  });
+
   it('workload: two targets are the link between them', async () => {
     const figures = await shown('workload', '둘 사이', { focus: ['shop/web', 'shop/api'], deep: true });
     expect(figures.tables[0]).toMatchObject({ total: 1, rows: [[{ name: 'api' }, 2 * GB, 30, 0]] });

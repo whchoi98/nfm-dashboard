@@ -103,7 +103,7 @@ main { max-width: 60rem; margin: 0 auto; padding: 2rem 1.25rem; overflow-wrap: a
 h1 { font-size: 1.5rem; } h2 { font-size: 1.2rem; margin-top: 2rem; } h3 { font-size: 1.05rem; }
 blockquote { margin: 0; padding: 0.5rem 1rem; background: var(--soft); border-left: 3px solid ${TOKENS.chartViolet}; }
 blockquote.question { white-space: pre-wrap; }
-table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.9em; }
+table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.9em; margin: 1rem 0; }
 th, td { border: 1px solid var(--line); padding: 0.4rem 0.65rem; text-align: left; vertical-align: top; }
 caption { text-align: left; font-weight: 600; padding-bottom: 0.35rem; } .number { text-align: right; }
 th, pre, :not(pre) > code { background: var(--soft); }
