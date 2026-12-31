@@ -15,6 +15,11 @@ describe('parseFollowups', () => {
       .toEqual(['numbered question one', 'numbered question two']);
   });
 
+  it('keeps an address at the start of a question', () => {
+    expect(parseFollowups('10.0.12.7은 어떤 Pod인가요?\n2. 10.0.12.8은 어디와 통신하나요?'))
+      .toEqual(['10.0.12.7은 어떤 Pod인가요?', '10.0.12.8은 어디와 통신하나요?']);
+  });
+
   it('drops blank lines, lines under 5 chars and lines over 120 chars', () => {
     const long = 'x'.repeat(121);
     expect(parseFollowups(`\n   \nok?\n${long}\na valid question here\n`))
