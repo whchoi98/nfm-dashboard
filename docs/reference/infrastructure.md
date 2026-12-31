@@ -14,14 +14,14 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 ### 2. Components
 | Component | Path | Purpose |
 |---|---|---|
-| App container image | `app/Dockerfile` | Next.js standalone build; linux/arm64 image consumed by `NfmDash-App` |
+| App container image | `app/Dockerfile` | Next.js standalone build, linux/arm64. The last stage is plain Alpine with the `node` program: npm is not in it, since 65 of the 69 findings of the ECR scan came from there |
 | App stack | `infra/lib/app-stack.ts` | `NfmDash-App`: ECR image → ECS Fargate (arm64) behind ALB, fronted by CloudFront, Cognito Hosted UI (PKCE); login can be temporarily disabled via the `authDisabled` context but is currently OFF — login enforced (ADR-005) |
 | Ops alarms stack | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: CloudWatch alarms on the collector and on the ALB / target group of the selected origin (`NfmDash-Eks`) |
 | Image build script | `scripts/build-push.sh` | Builds and pushes the app image to ECR (tag = git sha) |
 | Smoke test | `scripts/smoke.sh`, `e2e/smoke.spec.ts` | Playwright e2e smoke against the live CloudFront URL |
 | EKS stack (production) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: internal ALB in `icn-vpc-01`, CloudFront VPC origin, pod role |
 | Decider (GPU node) | `k8s/decider.yaml`, `scripts/deploy-decider.sh`, `infra/lib/decider-stack.ts` | One `g6e.xlarge` with the Strands Decider for the chat, reachable only by the dashboard pods; [runbook](../runbooks/decider.md) |
-| Kubernetes manifest (production) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding and PodDisruptionBudget; see `k8s/CLAUDE.md` |
+| Kubernetes manifest (production) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding and PodDisruptionBudget. Karpenter leaves a new pod alone for an hour; see `k8s/CLAUDE.md` |
 | EKS scripts | `scripts/deploy-eks.sh`, `scripts/verify-origin.sh` | Apply the manifest; check a dashboard address |
 
 ### 3. Key Decisions
@@ -51,14 +51,14 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
 |---|---|---|
-| 앱 컨테이너 이미지 | `app/Dockerfile` | Next.js standalone 빌드; `NfmDash-App`이 사용하는 linux/arm64 이미지 |
+| 앱 컨테이너 이미지 | `app/Dockerfile` | Next.js standalone 빌드, linux/arm64. 마지막 단계는 `node` 실행 파일만 있는 Alpine이다. ECR 검사에서 나온 69건 중 65건이 npm에서 나왔기 때문에 npm을 포함하지 않는다 |
 | App 스택 | `infra/lib/app-stack.ts` | `NfmDash-App`: ECR 이미지 → ALB 뒤 ECS Fargate(arm64), CloudFront 프론팅, Cognito Hosted UI(PKCE); 로그인은 `authDisabled` 컨텍스트로 임시 비활성화할 수 있으나 현재는 OFF — 로그인 강제 상태(ADR-005) |
 | Ops 알람 스택 | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: 컬렉터와 선택한 원본(`NfmDash-Eks`)의 ALB/타깃그룹을 보는 CloudWatch 알람 |
 | 이미지 빌드 스크립트 | `scripts/build-push.sh` | 앱 이미지를 ECR에 빌드/푸시 (태그 = git sha) |
 | 스모크 테스트 | `scripts/smoke.sh`, `e2e/smoke.spec.ts` | 라이브 CloudFront URL 대상 Playwright e2e 스모크 |
 | EKS 스택(운영) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: `icn-vpc-01`의 내부 ALB, CloudFront VPC Origin, Pod 역할 |
 | Decider(GPU 노드) | `k8s/decider.yaml`, `scripts/deploy-decider.sh`, `infra/lib/decider-stack.ts` | 챗봇용 Strands Decider를 실행하는 `g6e.xlarge` 1대. 대시보드 Pod만 연결할 수 있다. [런북](../runbooks/decider.md) |
-| Kubernetes 매니페스트(운영) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding, PodDisruptionBudget. `k8s/CLAUDE.md` 참조 |
+| Kubernetes 매니페스트(운영) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding, PodDisruptionBudget. Karpenter는 새 Pod를 1시간 동안 옮기지 않는다. `k8s/CLAUDE.md` 참조 |
 | EKS 스크립트 | `scripts/deploy-eks.sh`, `scripts/verify-origin.sh` | 매니페스트 적용, 대시보드 주소 확인 |
 
 ### 3. 주요 결정
@@ -67,7 +67,7 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->
 - `infra/lib/app-stack.ts` — 헤더 주석에 ALB → CloudFront → Cognito 순환 의존성 해소와 origin-verify 시크릿 배선이 문서화됨; ALB 인그레스는 CloudFront origin-facing 관리형 prefix list로 제한
-- `app/Dockerfile` — `scripts/build-push.sh <sha>`로 빌드 후 `npx cdk deploy NfmDash-App -c imageTag=<sha>`로 배포
+- `app/Dockerfile` — `scripts/build-push.sh <sha>`로 빌드하고 `scripts/deploy-eks.sh <sha>`로 Pod에 배포
 - `infra/lib/ops-alarms.ts` — AppStack의 `alb` / `targetGroup` props 사용 (`infra/bin/nfm-dashboard.ts` 참조)
 - `app/src/app/api/health/route.ts` — 비인증 ALB 타깃그룹 헬스체크 엔드포인트
 

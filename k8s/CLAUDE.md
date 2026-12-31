@@ -23,7 +23,8 @@ Filled by `envsubst`: `APP_IMAGE`, `TARGET_GROUP_ARN`, `APP_URL`, `COGNITO_USER_
 - TargetGroupBinding without `spec.networking`: with it the AWS Load Balancer Controller writes rules to the node security group that the whole cluster shares.
 - `DECIDER_URL`: the Service of `decider.yaml`. Without it a typed question is answered with all tools; removing it is the way back.
 - `automountServiceAccountToken: false`: the app does not call the Kubernetes API. Pod Identity injects its own token volume through its webhook, which does not depend on this field.
-- The image has no non-root user of its own; the pod sets uid and gid 1000.
+- The image is plain Alpine with the `node` program, without npm, and its user is `node` (1000); the pod sets uid and gid 1000 as well.
+- `karpenter.sh/do-not-disrupt: "1h"` and a high `disruption-cost`: each pod keeps the computed answers in memory, and Karpenter had moved one two minutes after a rollout. Never `"true"`: the shared node pool has no `terminationGracePeriod`, so an expired node would then wait for this pod forever.
 
 ## Writable Paths
 The root filesystem is read-only. Two `emptyDir` volumes:

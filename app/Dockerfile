@@ -1,5 +1,6 @@
 # Build context = repo root (monorepo): docker build -f app/Dockerfile .
-FROM public.ecr.aws/docker/library/node:22-alpine AS deps
+# The Alpine version is written out: the last stage takes node from here and must have the same libraries.
+FROM public.ecr.aws/docker/library/node:22-alpine3.25 AS deps
 WORKDIR /repo
 COPY package.json package-lock.json ./
 # All workspace manifests must exist for npm ci to resolve the workspace tree.
@@ -8,7 +9,7 @@ COPY collector/package.json collector/
 COPY infra/package.json infra/
 RUN npm ci --workspace app
 
-FROM public.ecr.aws/docker/library/node:22-alpine AS build
+FROM public.ecr.aws/docker/library/node:22-alpine3.25 AS build
 WORKDIR /repo
 COPY --from=deps /repo/node_modules ./node_modules
 # package-lock.json lets Next infer the workspace root for standalone tracing.
@@ -27,7 +28,12 @@ ENV NEXT_PUBLIC_RUM_ENDPOINT=$NEXT_PUBLIC_RUM_ENDPOINT \
     NEXT_PUBLIC_RUM_API_KEY=$NEXT_PUBLIC_RUM_API_KEY
 RUN cd app && npx next build
 
-FROM public.ecr.aws/docker/library/node:22-alpine
+# Only node itself: the server needs no npm, and 65 of the 69 known vulnerabilities of the image were in
+# the packages that npm brings (2026-12-31). User, group and libraries are those of the node image.
+FROM public.ecr.aws/docker/library/alpine:3.25
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++ \
+  && addgroup -g 1000 node && adduser -u 1000 -G node -s /bin/sh -D node
+COPY --from=build /usr/local/bin/node /usr/local/bin/node
 WORKDIR /srv
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=build /repo/app/.next/standalone ./

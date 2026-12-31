@@ -146,3 +146,11 @@ it('pins the deployment, placement, resource, probe and security values', () => 
     ['        - name: tmp', '          emptyDir:', '            sizeLimit: 64Mi',
       '        - name: next-cache', '          emptyDir:', '            sizeLimit: 256Mi']);
 });
+
+it('Karpenter moves the pods late and rarely, but can always empty a node', () => {
+  const template = document('Deployment').match(/\n  template:\n([\s\S]*?)\n    spec:/)![1];
+  // A duration, never "true": the node pool has expireAfter but no terminationGracePeriod,
+  // so a permanent protection would keep an expired node forever.
+  expect(template).toMatch(/karpenter\.sh\/do-not-disrupt: "1h"/);
+  expect(Number(template.match(/karpenter\.sh\/disruption-cost: "(\d+)"/)?.[1])).toBeGreaterThan(0);
+});

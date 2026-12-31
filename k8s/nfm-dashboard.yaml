@@ -99,6 +99,11 @@ spec:
         instrumentation.opentelemetry.io/inject-python: "false"
         instrumentation.opentelemetry.io/inject-dotnet: "false"
         sidecar.istio.io/inject: "false"
+        # Each pod keeps the computed answers in memory, so a move makes the next readers wait. Karpenter
+        # leaves a new pod alone for an hour (it moved one two minutes after a rollout) and empties
+        # other nodes first. Not "true": that would keep an expired node of the shared pool forever.
+        karpenter.sh/do-not-disrupt: "1h"
+        karpenter.sh/disruption-cost: "1000000000"
     spec:
       serviceAccountName: nfm-dashboard
       automountServiceAccountToken: false
