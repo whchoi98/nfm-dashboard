@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-31
+
 ### Added
 - The new page "Incidents" keeps every network problem for 400 days: when it began and ended, how often it came back, and what the figures were at the start. Until now a problem was gone from the dashboard an hour after it ended (ADR-021).
 - Critical problems can be sent by email. The message says where the problem is, how large it is and what to check first, with a first analysis of the AI and a link. Short problems and sudden spikes are only recorded, each with the reason. Messages stay off until an administrator switches them on.
@@ -367,7 +369,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.15.0...v0.16.0
@@ -405,6 +408,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다. 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.18.0] - 2026-12-31
 
 ### Added
 - 새 메뉴 "이상 이력"이 네트워크 문제를 400일 동안 보관합니다. 언제 시작하고 끝났는지, 몇 번 다시 나타났는지, 시작할 때의 수치가 얼마였는지 볼 수 있습니다. 지금까지는 문제가 끝나고 한 시간이 지나면 대시보드에서 찾을 수 없었습니다(ADR-021).
@@ -756,7 +761,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.15.0...v0.16.0
