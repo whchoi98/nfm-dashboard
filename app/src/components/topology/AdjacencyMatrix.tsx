@@ -15,23 +15,17 @@
 // via buildHealthMatrix. 'metric' stays the default and is otherwise
 // byte-for-byte unchanged. Health cells are informational only (no
 // onCellSelect wiring): the underlying (service/namespace/az/vpc) grouping
-// doesn't line up with the tier-map TopoEdge ids resolveEdge expects, so a
+// doesn't line up with the entity ids resolveEdge expects, so a
 // click could resolve to the wrong edge — printed rate + tooltip already
 // dual-encode the color.
 import { Fragment, useMemo } from 'react';
 import type { FlowEdge, MetricName, TopologySnapshot } from '@/lib/types';
 import { buildMatrix, type TierLevel } from '@/lib/topology';
 import { buildHealthMatrix, type HealthLevel } from '@/lib/analytics/edge-health';
-import { formatBytes, formatMetricValue } from '@/lib/format';
+import { formatBytes, formatMetricValue, formatRate } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { STATUS } from '@/lib/chart-tokens';
 import Heatmap from '@/components/charts/Heatmap';
-
-/** 1 decimal, trailing '.0' dropped — same rounding rule as format.ts's trim1 (not exported there). */
-function fmtRate(n: number): string {
-  const r = Math.round(n * 10) / 10;
-  return Number.isInteger(r) ? String(r) : r.toFixed(1);
-}
 
 /** Composite (row, col) map key; the unit-separator escape avoids collisions with label text. */
 const cellKey = (row: string, col: string) => `${row}\x1f${col}`;
@@ -54,7 +48,7 @@ export default function AdjacencyMatrix({
   mode?: 'metric' | 'health';
   /** Raw flows for health mode — ignored in metric mode. */
   flows?: FlowEdge[];
-  /** Grouping granularity for health mode (independent of the tier-map `level`). */
+  /** Grouping granularity for health mode (independent of `level`). */
   healthLevel?: HealthLevel;
 }) {
   const { t } = useLanguage();
@@ -69,7 +63,7 @@ export default function AdjacencyMatrix({
       return (
         <div
           data-testid="adjacency-matrix-health"
-          className="flex h-40 items-center justify-center text-sm text-ink/50 dark:text-white/50"
+          className="flex h-40 items-center justify-center text-sm text-muted"
         >
           {t('topology.empty')}
         </div>
@@ -86,7 +80,7 @@ export default function AdjacencyMatrix({
           {health.cols.map((c) => (
             <div
               key={`hcol-${c}`}
-              className="truncate px-1 pb-1 text-center text-[11px] font-medium text-ink/60 dark:text-white/60"
+              className="truncate px-1 pb-1 text-center text-xs font-medium text-muted"
               title={c}
             >
               {c}
@@ -95,7 +89,7 @@ export default function AdjacencyMatrix({
           {health.rows.map((r) => (
             <Fragment key={r}>
               <div
-                className="truncate py-1 pr-2 text-right text-[11px] font-medium text-ink/60 dark:text-white/60"
+                className="truncate py-1 pr-2 text-right text-xs font-medium text-muted"
                 title={r}
               >
                 {r}
@@ -106,7 +100,7 @@ export default function AdjacencyMatrix({
                   return (
                     <div
                       key={`${r}-${c}`}
-                      className="flex h-9 items-center justify-center rounded-sm bg-black/[0.03] text-[11px] text-ink/25 dark:bg-white/[0.06] dark:text-white/25"
+                      className="flex h-9 items-center justify-center rounded-sm bg-black/[0.03] text-xs text-muted dark:bg-white/[0.06]"
                       title={`${r} × ${c}: —`}
                     >
                       –
@@ -114,16 +108,16 @@ export default function AdjacencyMatrix({
                   );
                 }
                 const title = `${r} × ${c}: ${t(`graph.status.${cell.status}`)}, `
-                  + `${t('metric.RETRANSMISSIONS')} ${fmtRate(cell.retransRate)}/GB, `
-                  + `${t('metric.TIMEOUTS')} ${fmtRate(cell.timeoutRate)}/GB, ${formatBytes(cell.bytes)}`;
+                  + `${t('metric.RETRANSMISSIONS')} ${formatRate(cell.retransRate)}, `
+                  + `${t('metric.TIMEOUTS')} ${formatRate(cell.timeoutRate)}, ${formatBytes(cell.bytes)}`;
                 return (
                   <div
                     key={`${r}-${c}`}
-                    className="flex h-9 items-center justify-center rounded-sm text-[11px] font-medium tabular-nums text-ink"
+                    className="flex h-9 items-center justify-center rounded-sm text-xs font-medium tabular-nums text-ink"
                     style={{ backgroundColor: STATUS[cell.status] }}
                     title={title}
                   >
-                    {fmtRate(Math.max(cell.retransRate, cell.timeoutRate))}/GB
+                    {formatRate(Math.max(cell.retransRate, cell.timeoutRate))}
                   </div>
                 );
               })}
@@ -138,7 +132,7 @@ export default function AdjacencyMatrix({
     return (
       <div
         data-testid="adjacency-matrix"
-        className="flex h-40 items-center justify-center text-sm text-ink/50 dark:text-white/50"
+        className="flex h-40 items-center justify-center text-sm text-muted"
       >
         {t('topology.empty')}
       </div>

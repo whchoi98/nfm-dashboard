@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import type { MapCard, TopologyMap } from '@/lib/topology-map/build';
+import { findCard } from './focus-param';
+
+const m = (bytes: number) => ({ bytes, retransmissions: 0, timeouts: 0 });
+const card = (id: string, name: string, box: Partial<MapCard['box']>, members: string[] = [], bytes = 1): MapCard => ({
+  id, name, box: { kind: 'namespace', name: null, cluster: null, ...box }, memberCount: members.length,
+  members: members.map((member) => ({ name: member, metrics: m(1) })), metrics: m(bytes), inside: m(0) });
+
+const cart = card('ns:demo/shop/cart', 'cart', { name: 'shop' }, ['cart-7d9f8b6c5d-x2k4p']);
+const cartDb = card('ns:demo/shop/cart-db', 'cart-db', { name: 'shop' }, ['cart-db-0']);
+const quietApi = card('ns:demo/blog/api', 'api', { name: 'blog' }, [], 10);
+const busyApi = card('ns:demo/shop/api', 'api', { name: 'shop' }, [], 1000);
+const nodes = card('node:az-a', 'az-a', { kind: 'nodes' }, ['i-0000000000000001a']);
+const s3 = card('out:AMAZON_S3', 'AMAZON_S3', { kind: 'outside' }, ['10.0.0.9']);
+const map: TopologyMap = { windowSeconds: 3600, cards: [quietApi, busyApi, cart, cartDb, nodes, s3], links: [] };
+
+describe('findCard', () => {
+  it('finds namespace/service, whatever the case', () => {
+    expect(findCard(map, 'shop/cart')).toBe(cart);
+    expect(findCard(map, ' SHOP/Cart-DB ')).toBe(cartDb);
+    expect(findCard(map, 'blog/api')).toBe(quietApi);
+  });
+
+  it('finds the card that holds a pod, an instance or an address', () => {
+    expect(findCard(map, 'cart-7d9f8b6c5d-x2k4p')).toBe(cart);
+    expect(findCard(map, 'shop/cart-7d9f8b6c5d-x2k4p')).toBe(cart);
+    expect(findCard(map, 'i-0000000000000001a')).toBe(nodes);
+    expect(findCard(map, '10.0.0.9')).toBe(s3);
+  });
+
+  it('finds a pod that is not among the listed members by its workload', () => {
+    expect(findCard(map, 'shop/cart-db-7')).toBe(cartDb);
+    expect(findCard(map, 'cart-5c6b7d8f9g-zzxx4')).toBe(cart);
+  });
+
+  it('takes the card with the most traffic when a name is in several namespaces', () => {
+    expect(findCard(map, 'api')).toBe(busyApi);
+  });
+
+  it('gives null for a name that is not on the map, not the next best card', () => {
+    // A deep link to shop/car must not open shop/cart.
+    for (const query of ['', '  ', 'shop/car', 'data/cart', 'nope', 'i-0000000000000001b', 'shop/']) {
+      expect(findCard(map, query)).toBeNull();
+    }
+  });
+
+  it('finds a part of a name only when asked, and an exact name first', () => {
+    const typed = (query: string) => findCard(map, query, { partial: true, label: (c) => (c === s3 ? 'Amazon S3' : c.name) });
+    expect(typed('car')).toBe(cart);
+    expect(typed('cart-d')).toBe(cartDb);
+    expect(typed('cart')).toBe(cart);
+    expect(typed('amazon s3')).toBe(s3);
+    expect(typed('0000001a')).toBe(nodes);
+    expect(typed('nope')).toBeNull();
+    expect(typed(' ')).toBeNull();
+  });
+});

@@ -7,13 +7,14 @@
 ## English
 
 ### 1. Overview
-Presentational component layer built on Tailwind CSS v4 with SnowUI design tokens: recharts, `ztd-charts` wrappers and custom SVG chart primitives, a reactflow topology graph, chat UI, and the app shell. All colors flow from `app/src/lib/chart-tokens.ts`.
+Presentational component layer built on Tailwind CSS v4 with SnowUI design tokens: recharts, `ztd-charts` wrappers and custom SVG chart primitives, a topology map on reactflow, chat UI, and the app shell. All colors flow from `app/src/lib/chart-tokens.ts`.
 
 ### 2. Components
 | Component | Path | Purpose |
 |---|---|---|
 | Chart primitives | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, … + `ChartTooltip.tsx` |
-| Topology graph | `app/src/components/topology/` | reactflow-based pod/service topology view |
+| Topology map | `app/src/components/topology/map/` | Namespace map: cards at fixed places, lines whose width is the traffic, the list of connections to check, card and connection detail (ADR-014) |
+| Topology matrix | `app/src/components/topology/{AdjacencyMatrix,TopEdgesPanel}.tsx` | Who talks to whom at the latest collection, as traffic or as state |
 | System map | `app/src/components/system-map/` | Custom SVG of the services behind the dashboard (`SystemMap`), step strip with playback, step detail, segment list as the text version, page load and AI question panels, last collections (ADR-013) |
 | Chat UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle` (size kept per browser), `save-chat` (answer or whole chat as MD or HTML) |
 | App shell | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar` (collection time and delay warning, quick jump, refresh, language, theme), `MobileTabs`, `QuickJump` (Ctrl/Cmd+K), `nav.ts` |
@@ -52,7 +53,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 - Loading, empty and failed say so in their own words at the same height (`LensState`, 128px), so that a card does not jump.
 - A document that is printed (`ReportDocument`) has no `dark:` class: the print rules at the end of `globals.css` hide everything else and set the page, the text roles and `--ui-border` to their light values, whatever the theme.
 
-**Dates and numbers** are written by `app/src/lib/format.ts` only; `ui-rules.test.ts` fails on `toLocale…` and `Intl` anywhere else (the topology is not checked yet). They follow the language of the app, times are in the browser's time zone, and a missing or broken value is a dash.
+**Dates and numbers** are written by `app/src/lib/format.ts` only; `ui-rules.test.ts` fails on `toLocale…` and `Intl` anywhere else. They follow the language of the app, times are in the browser's time zone, and a missing or broken value is a dash.
 
 | Function | Korean | English |
 |---|---|---|
@@ -66,7 +67,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 - `t()` adds the thousands separators to a parameter that is a number, so pass the number itself. Text parameters stay as they are.
 - Time charts of a cost use `formatUsdExact`, because every tick below one cent would read the same.
 - `zone: true` is for reports and saved chats, which are read in other places. CSV files keep raw numbers.
-- The server does not know the time zone of the browser. Show a date only with data that the browser fetched, or after mount (`app/src/lib/i18n/server-render.test.tsx` checks all pages except the topology).
+- The server does not know the time zone of the browser. Show a date only with data that the browser fetched, or after mount (`app/src/lib/i18n/server-render.test.tsx` checks all pages).
 
 ### 4. Key Decisions
 - `ztd-charts` is used where one accent color is enough; category-colored and multi-series charts stay on Recharts and custom SVG (ADR-011).
@@ -88,13 +89,14 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 ## 한국어
 
 ### 1. 개요
-Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트 계층: recharts, `ztd-charts` 래퍼, 커스텀 SVG 차트 프리미티브, reactflow 토폴로지 그래프, 채팅 UI, 앱 셸로 구성. 모든 색상은 `app/src/lib/chart-tokens.ts`에서 나온다.
+Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트 계층: recharts, `ztd-charts` 래퍼, 커스텀 SVG 차트 프리미티브, reactflow 위에 그리는 토폴로지 지도, 채팅 UI, 앱 셸로 구성. 모든 색상은 `app/src/lib/chart-tokens.ts`에서 나온다.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
 |---|---|---|
 | 차트 프리미티브 | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap 등 + `ChartTooltip.tsx` |
-| 토폴로지 그래프 | `app/src/components/topology/` | reactflow 기반 pod/서비스 토폴로지 뷰 |
+| 토폴로지 지도 | `app/src/components/topology/map/` | 네임스페이스 지도. 자리가 정해진 카드, 굵기가 전송량인 연결선, 확인할 연결 목록, 카드와 연결의 상세(ADR-014) |
+| 토폴로지 매트릭스 | `app/src/components/topology/{AdjacencyMatrix,TopEdgesPanel}.tsx` | 최근 수집에서 누가 누구와 통신했는지 전송량이나 상태로 표시 |
 | 시스템 구조 | `app/src/components/system-map/` | 대시보드를 이루는 서비스를 그린 커스텀 SVG(`SystemMap`), 재생할 수 있는 단계 띠, 단계 설명, 그림과 같은 내용을 글자로 적은 구간 목록, 화면 조회와 AI 질문 패널, 최근 수집(ADR-013) |
 | 채팅 UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle`(크기를 브라우저에 기억), `save-chat`(답변 하나 또는 대화 전체를 MD나 HTML로 저장) |
 | 앱 셸 | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar`(수집 시각과 지연 알림, 빠른 이동, 새로고침, 언어, 테마), `MobileTabs`, `QuickJump`(Ctrl/Cmd+K), `nav.ts` |
@@ -133,7 +135,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 - 로딩, 데이터 없음, 실패는 같은 높이(`LensState`, 128px)에서 각자의 문구로 알리므로 카드의 크기가 바뀌지 않는다.
 - 인쇄하는 문서(`ReportDocument`)에는 `dark:` 클래스를 쓰지 않는다. `globals.css` 끝의 인쇄 규칙이 나머지를 숨기고 테마와 관계없이 바탕, 글자색 역할, `--ui-border`를 라이트 값으로 바꾼다.
 
-**날짜와 숫자**는 `app/src/lib/format.ts`에서만 만든다. 다른 곳에서 `toLocale…`이나 `Intl`을 쓰면 `ui-rules.test.ts`가 실패한다(토폴로지는 아직 검사하지 않는다). 언어는 앱에서 선택한 언어를, 시간대는 브라우저를 따르고 값이 없거나 잘못되었으면 대시로 표시한다.
+**날짜와 숫자**는 `app/src/lib/format.ts`에서만 만든다. 다른 곳에서 `toLocale…`이나 `Intl`을 쓰면 `ui-rules.test.ts`가 실패한다. 언어는 앱에서 선택한 언어를, 시간대는 브라우저를 따르고 값이 없거나 잘못되었으면 대시로 표시한다.
 
 | 함수 | 한국어 | 영어 |
 |---|---|---|
@@ -147,7 +149,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 - `t()`는 숫자로 받은 인자에 천 단위 구분을 붙이므로 숫자를 그대로 넘긴다. 글자로 넘긴 인자는 바꾸지 않는다.
 - 비용의 시간 차트는 `formatUsdExact`를 쓴다. `formatUsd`를 쓰면 0.01달러보다 작은 눈금이 모두 같은 글자가 된다.
 - `zone: true`는 다른 곳에서도 읽는 리포트와 저장한 대화에 쓴다. CSV 파일의 숫자는 원래 값 그대로 둔다.
-- 서버는 브라우저의 시간대를 모른다. 날짜는 브라우저가 받아 온 데이터와 함께, 또는 마운트한 다음에만 표시한다(`app/src/lib/i18n/server-render.test.tsx`가 토폴로지를 뺀 모든 화면을 검사한다).
+- 서버는 브라우저의 시간대를 모른다. 날짜는 브라우저가 받아 온 데이터와 함께, 또는 마운트한 다음에만 표시한다(`app/src/lib/i18n/server-render.test.tsx`가 모든 화면을 검사한다).
 
 ### 4. 주요 결정
 - 강조색 하나로 충분한 곳에 `ztd-charts`를 쓰고 범주 색을 쓰는 차트와 여러 계열 차트는 Recharts와 커스텀 SVG를 유지한다(ADR-011).

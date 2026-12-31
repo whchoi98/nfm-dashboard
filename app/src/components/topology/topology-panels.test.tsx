@@ -90,8 +90,8 @@ describe('AdjacencyMatrix', () => {
     );
     const root = screen.getByTestId('adjacency-matrix-health');
     // Dual-encoded: the per-GB rate is printed on the cell, never color alone.
-    expect(within(root).getByText('100/GB')).toBeTruthy();
-    expect(within(root).getByText('0/GB')).toBeTruthy();
+    expect(within(root).getByText('100.0/GB')).toBeTruthy();
+    expect(within(root).getByText('0.0/GB')).toBeTruthy();
     expect(within(root).getAllByText('svcA').length).toBeGreaterThanOrEqual(1);
     // Metric-mode's own testid/heatmap must not appear in health mode.
     expect(screen.queryByTestId('adjacency-matrix')).toBeNull();

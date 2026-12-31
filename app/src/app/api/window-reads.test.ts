@@ -25,6 +25,7 @@ const routes = {
   'cost-explorer': () => import('./cost-explorer/route'),
   anomalies: () => import('./anomalies/route'),
   network: () => import('./network/route'),
+  'topology/map': () => import('./topology/map/route'),
   'analytics/dependencies': () => import('./analytics/dependencies/route'),
   home: () => import('./home/route'),
 };

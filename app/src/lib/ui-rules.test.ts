@@ -5,9 +5,6 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = join(__dirname, '..');
 
-/** The topology is being rebuilt on its own branch, with the same rules. */
-const OUT_OF_SCOPE = /^(app|components)\/topology\//;
-
 /** Old classes that are still in use, by file. A page that is cleaned up leaves the list; nothing joins it. */
 const LEFT: Record<string, number> = {
   'app/cost/page.tsx': 3,
@@ -40,11 +37,13 @@ const LEFT: Record<string, number> = {
 const FLOATING: Record<string, number> = {
   'app/home/AttentionPanel.tsx': 1,
   'app/monitors/[name]/page.tsx': 1,
+  'app/topology/MatrixView.tsx': 1,
   'components/analytics/AnomalyDetailPanel.tsx': 1,
   'components/charts/ChartTooltip.tsx': 1,
   'components/chat/ChatPanel.tsx': 1,
   'components/chat/FloatingChat.tsx': 3,
   'components/layout/QuickJump.tsx': 1,
+  'components/topology/map/MapPanel.tsx': 1,
 };
 
 /** Classes in front of a rule that take it out of the normal text. */
@@ -70,7 +69,7 @@ function broken(token: string): string | null {
 const isShadow = (token: string) => /^shadow(-|$)/.test(token.slice(token.lastIndexOf(':') + 1)) && !token.endsWith('shadow-none');
 
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
-  .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !OUT_OF_SCOPE.test(f))
+  .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
   .sort();
 
 /** Source lines without comments. */

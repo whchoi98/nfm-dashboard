@@ -115,3 +115,21 @@ export const ZTD_OVERRIDES: Record<'light' | 'dark', { panel: string; neutral: s
 
 /** Axis and scale labels of every chart: the muted text role (`.text-axis` in HTML) at 11px, the smallest text there is. */
 export const AXIS_TEXT = { fill: 'var(--ui-text-muted)', fontSize: 11 } as const;
+
+/**
+ * Lines of the namespace map on CARD_BG. STATUS is too pale for a line (below 2:1 on white), so
+ * warning and critical have colors of their own, at least 4.5:1; a healthy line stays grey.
+ */
+export const LINK_COLORS: Record<'light' | 'dark', Record<'ok' | 'warn' | 'danger', string>> = {
+  light: { ok: '#8A929E', warn: '#8A5A00', danger: '#C0262D' },
+  dark: { ok: '#7A828E', warn: '#F2C14E', danger: '#FF7B7B' },
+};
+
+/**
+ * Grounds of the namespace map: the map, a namespace box on it and a card in the box. Opaque,
+ * because lines run behind the cards.
+ */
+export const MAP_COLORS: Record<'light' | 'dark', { map: string; box: string; card: string; border: string }> = {
+  light: { map: '#FFFFFF', box: CARD_BG.light, card: '#FFFFFF', border: '#E1E4E8' },
+  dark: { map: TOKENS.ink, box: CARD_BG.dark, card: '#333333', border: '#454545' },
+};
