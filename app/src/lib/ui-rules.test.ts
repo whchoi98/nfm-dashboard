@@ -8,6 +8,7 @@ const SRC = join(__dirname, '..');
 /** Things that float over the page may cast a shadow: drawers, dialogs, the chat, tooltips. */
 const FLOATING: Record<string, number> = {
   'app/home/AttentionPanel.tsx': 1,
+  'app/incidents/IncidentPanel.tsx': 1,
   'app/monitors/[name]/page.tsx': 1,
   'app/topology/MatrixView.tsx': 1,
   'components/analytics/AnomalyDetailPanel.tsx': 1,

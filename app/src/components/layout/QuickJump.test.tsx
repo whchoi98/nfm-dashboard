@@ -77,11 +77,11 @@ it('opens with Ctrl+K while a Korean input source reports a Hangul key', () => {
   expect(screen.getByRole('dialog')).toBeTruthy();
 });
 
-it('lists the 18 menus before typing and filters them by the current-language label', () => {
+it('lists the 19 menus before typing and filters them by the current-language label', () => {
   renderJump('ko');
   openJump();
-  expect(NAV_ITEMS).toHaveLength(18);
-  expect(options()).toHaveLength(18);
+  expect(NAV_ITEMS).toHaveLength(19);
+  expect(options()).toHaveLength(19);
   type(ko['nav.topology']);
   expect(options()).toHaveLength(1);
   expect(options()[0]).toContain(ko['nav.topology']);

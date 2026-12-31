@@ -16,7 +16,7 @@ const CHAT_MAX = 8000;
 const NAMES = 3;
 const SUMMARY_LINES = 20;
 const DAY_MS = 24 * 3600_000;
-const RATES: RateKind[] = ['retrans', 'timeout'];
+export const RATES: RateKind[] = ['retrans', 'timeout'];
 /** Which change of an incident its headline names. */
 const WEIGHT: IncidentEvent['kind'][] = ['start', 'raised', 'worse', 'kind', 'target'];
 
@@ -31,6 +31,9 @@ function listed(t: T, names: string[]): string {
   const text = names.slice(0, NAMES).join(', ');
   return names.length > NAMES ? t('incidents.moreTargets', { names: text, n: names.length - NAMES }) : text;
 }
+
+/** All targets of it, the first three by name. */
+export const targetsText = (t: T, inc: Named): string => listed(t, inc.targets.map((x) => oneLine(x.name)));
 
 /** The first target that somebody was told of stands for the incident. */
 export const incidentName = (inc: Named): string => oneLine((inc.targets.find((x) => x.told) ?? inc.targets[0])?.name ?? '');
@@ -124,7 +127,7 @@ function place(t: T, inc: Incident, atStart: boolean): string | null {
 function details(t: T, inc: Incident, events: IncidentEvent[], appUrl: string): string {
   const start = events.find(isStart);
   const rows = ([
-    ['targets', start ? null : listed(t, inc.targets.map((x) => oneLine(x.name)))],
+    ['targets', start ? null : targetsText(t, inc)],
     ['start', koreanMinute(inc.start)],
     ['hour', start ? lastHour(t, inc, start) : null],
     ['place', place(t, inc, start !== undefined)],

@@ -19,6 +19,7 @@ export const PAGE_TOPICS = {
   monitors: 'collection', monitor: 'collection',
   history: 'report',
   alerts: 'attention',
+  incidents: 'attention', incident: 'workload', incidentMonitor: 'collection',
   anomalies: 'anomalies', anomaly: 'workload',
   agents: 'agents',
   cost: 'cost',

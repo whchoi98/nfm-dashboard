@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Bell,
   Bot,
+  ClipboardList,
   FileText,
   History,
   Layers,
@@ -66,6 +67,7 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: 'nav.group.ops',
     items: [
       { href: '/alerts', key: 'nav.alerts', icon: Bell },
+      { href: '/incidents', key: 'nav.incidents', icon: ClipboardList },
       { href: '/anomalies', key: 'nav.anomalies', icon: TriangleAlert },
       { href: '/diagnose', key: 'nav.diagnose', icon: Stethoscope },
       { href: '/agents', key: 'nav.agents', icon: Bot },
