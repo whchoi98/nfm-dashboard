@@ -30,6 +30,8 @@ export interface DependenciesLensResult {
   /** True when the sankey was capped to SANKEY_MAX_LINKS (UI shows a top-N caption). */
   sankeyTruncated: boolean;
   ports: PortRow[];
+  /** Bytes of the flows without a known port, which `ports` leaves out. */
+  portlessBytes: number;
   namespaces: NamespaceRow[];
   categories: CategoryRow[];
   hops: HopCount[];
@@ -156,14 +158,15 @@ export function serviceGraph(flows: FlowEdge[]): SankeyData {
 
 /**
  * Traffic composition from DATA_TRANSFERRED flows, each list sorted desc by bytes:
- * - ports: per targetPort flow count + bytes (flows without targetPort are skipped),
+ * - ports: per targetPort flow count + bytes; portlessBytes: the bytes of the flows without one,
  * - namespaces: bytes attributed to BOTH endpoint namespaces (same-ns flows counted once),
  * - categories: bytes per DestCategory.
  */
 export function composition(flows: FlowEdge[]): {
-  ports: PortRow[]; namespaces: NamespaceRow[]; categories: CategoryRow[];
+  ports: PortRow[]; portlessBytes: number; namespaces: NamespaceRow[]; categories: CategoryRow[];
 } {
   const ports = new Map<number, { count: number; bytes: number }>();
+  let portlessBytes = 0;
   const namespaces = new Map<string, number>();
   const categories = new Map<DestCategory, number>();
   for (const f of dataFlows(flows)) {
@@ -172,6 +175,8 @@ export function composition(flows: FlowEdge[]): {
       slot.count += 1;
       slot.bytes += f.value;
       ports.set(f.targetPort, slot);
+    } else {
+      portlessBytes += f.value;
     }
     for (const ns of new Set([entityKey(f.a, 'namespace'), entityKey(f.b, 'namespace')])) {
       namespaces.set(ns, (namespaces.get(ns) ?? 0) + f.value);
@@ -182,6 +187,7 @@ export function composition(flows: FlowEdge[]): {
     ports: [...ports.entries()]
       .map(([port, s]) => ({ port, ...s }))
       .sort((x, y) => y.bytes - x.bytes || y.count - x.count || x.port - y.port),
+    portlessBytes,
     namespaces: [...namespaces.entries()]
       .map(([key, bytes]) => ({ key, bytes }))
       .sort((x, y) => y.bytes - x.bytes || x.key.localeCompare(y.key)),
@@ -308,13 +314,14 @@ export function concentration(
 
 /** Spec §6.4 response for /api/analytics/dependencies (sankey/pathTree capped for legibility). */
 export function dependenciesLens(flows: FlowEdge[]): DependenciesLensResult {
-  const { ports, namespaces, categories } = composition(flows);
+  const { ports, portlessBytes, namespaces, categories } = composition(flows);
   const sankey = capSankeyLinks(serviceGraph(flows));
   const pathTree = capPathTreeBreadth(pathFrequencyTree(flows));
   return {
     sankey: sankey.data,
     sankeyTruncated: sankey.truncated,
     ports,
+    portlessBytes,
     namespaces,
     categories,
     hops: hopUsage(flows),

@@ -36,17 +36,12 @@ export function contributorRows(
     .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
 }
 
-/** Readable contributor label: subnet > remote resource > account > '—'. */
-export function contributorLabel(row: WiRow): string {
-  return row.localSubnetId ?? row.remoteIdentifier ?? row.accountId ?? '—';
+/** The other side of a contributor: a resource by the end of its ARN, a region or a name as it is. */
+export function remoteLabel(id?: string): string | null {
+  return id ? (id.startsWith('arn:') ? id.split(/[:/]/).pop()! : id) : null;
 }
 
-/**
- * Region derived from an AZ *name* (ap-northeast-2a → ap-northeast-2,
- * us-gov-west-1a → us-gov-west-1). AZ IDs (apne2-az1) are not derivable
- * without a lookup table → undefined.
- */
-export function regionFromAz(az?: string): string | undefined {
-  const m = az?.match(/^([a-z]{2,4}(?:-[a-z]+)+-\d+)[a-z]$/);
-  return m?.[1];
+/** Readable contributor label: subnet > remote resource > account > '—'. The snapshot has empty texts too. */
+export function contributorLabel(row: WiRow): string {
+  return row.localSubnetId || remoteLabel(row.remoteIdentifier) || row.accountId || '—';
 }

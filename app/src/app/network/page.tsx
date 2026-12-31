@@ -1,12 +1,12 @@
 'use client';
-// Network Analytics (Phase 9 Task 2) — Datadog-CNM-style source→dest view:
+// Network Analytics (Phase 9 Task 2) — pairs of a local and a remote side:
 // scope selects + metric toggle + time range on top, a FacetRail (namespace/
 // category → lensQuery params, shared with the other analytics pages) on the left, and a dense health-colored pair
 // table with inline sparklines. Row click drills down to /flows (namespace
 // source scope) or /topology.
 import { Suspense, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { MoveRight } from 'lucide-react';
+import { ArrowLeftRight } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { MIN_EVENTS } from '@/lib/analytics/aggregate';
@@ -87,6 +87,8 @@ function NetworkPageInner() {
   );
   const firstLoad = loading && !data;
   const pairs = data?.pairs ?? [];
+  // NFM can report an RTT for a pair, but usually has none: then it is no choice and no column.
+  const hasRtt = metric === 'rtt' || pairs.some((p) => p.rtt !== null);
 
   // The metric-value column tracks whichever metric is currently selected —
   // its accessor must stay in sync so sorting always reflects the visible column.
@@ -165,7 +167,7 @@ function NetworkPageInner() {
             onChange={(v) => setSrc(v as Scope)}
             options={scopeOptions}
           />
-          <MoveRight
+          <ArrowLeftRight
             size={16}
             strokeWidth={1.5}
             aria-hidden
@@ -189,7 +191,7 @@ function NetworkPageInner() {
             aria-label={t('filter.metric')}
             className="ml-auto flex flex-wrap gap-1"
           >
-            {NET_METRICS.map((m) => {
+            {NET_METRICS.filter((m) => m !== 'rtt' || hasRtt).map((m) => {
               const active = m === metric;
               return (
                 <button
@@ -252,7 +254,7 @@ function NetworkPageInner() {
                     <SortableHeader label={t('network.col.dest')} columnKey="dest" sort={pairSort} onSort={onPairSort} className="pr-2" />
                     <SortableHeader label={t(`netmetric.${metric}`)} columnKey="metricValue" sort={pairSort} onSort={onPairSort} align="right" className="pr-2" />
                     <SortableHeader label={t('network.col.retrans')} columnKey="retransRate" sort={pairSort} onSort={onPairSort} align="right" className="pr-2" />
-                    <SortableHeader label={t('network.col.rtt')} columnKey="rtt" sort={pairSort} onSort={onPairSort} align="right" className="pr-2" />
+                    {hasRtt ? <SortableHeader label={t('network.col.rtt')} columnKey="rtt" sort={pairSort} onSort={onPairSort} align="right" className="pr-2" /> : null}
                     <th className="py-1.5 pl-2 text-xs font-semibold text-muted">{t('network.col.trend')}</th>
                   </tr>
                 </thead>
@@ -287,9 +289,11 @@ function NetworkPageInner() {
                           {formatNumber(p.retransRate)}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap py-1.5 pr-2 text-right tabular-nums text-secondary">
-                        {p.rtt == null ? '—' : formatMicros(p.rtt)}
-                      </td>
+                      {hasRtt ? (
+                        <td className="whitespace-nowrap py-1.5 pr-2 text-right tabular-nums text-secondary">
+                          {p.rtt == null ? '—' : formatMicros(p.rtt)}
+                        </td>
+                      ) : null}
                       <td className="py-1.5 pl-2">
                         {/* Lens spark is NEWEST-first — reverse for left→right time. */}
                         <div className="w-24">

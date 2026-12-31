@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANALYSIS_KINDS, type Decision } from '../chat/types';
 import type { JudgeStatus } from '../incidents/types';
+import { translate } from '../i18n/translate';
 import en from '../i18n/translations/en.json';
 import ko from '../i18n/translations/ko.json';
 import { EDGES, FLOWS, NODE_IDS, type EdgeId, type NodeId } from './map';
@@ -268,10 +269,10 @@ describe('collectState', () => {
       view({ archive: { errors: 1 } }), view({ archive: { incomingRecords: 0 } }), view({ stats: { throttled: 1 } }),
       done(), done({ flows: { cached: true } }), done({ cloudwatch: { cached: true } }),
       done({ flows: { cached: true }, cloudwatch: { cached: true } })];
-    for (const dict of [ko, en] as Record<string, string>[]) {
+    for (const lang of ['ko', 'en'] as const) {
       for (const t of views.flatMap(texts)) {
-        const filled = dict[t.key]?.replace(/\{(\w+)\}/g, (m, name) => String(t.vars?.[name] ?? m));
-        expect(filled, t.key).toBeTruthy();
+        const filled = translate(lang, t.key, t.vars);
+        expect(filled, t.key).not.toBe(t.key);
         expect(filled, t.key).not.toContain('{');
       }
     }
@@ -876,10 +877,10 @@ describe('askState', () => {
   it('every text is translated and gets all its placeholders', () => {
     const views = [...recorded.map((_, i) => after(i + 1)), askState([sent, status(1, 'connecting'), status(2, 'fallback')]),
       askState([sent, stopped(9)]), askState([...calls(), status(5, `tool:${NFM_TOOL}`), lost(9, NFM_TOOL)])];
-    for (const dict of [ko, en] as Record<string, string>[]) {
+    for (const lang of ['ko', 'en'] as const) {
       for (const t of views.flatMap((v) => [...texts(v), ...v.log.map((r) => r.text)])) {
-        const filled = dict[t.key]?.replace(/\{(\w+)\}/g, (m, name) => String(t.vars?.[name] ?? m));
-        expect(filled, t.key).toBeTruthy();
+        const filled = translate(lang, t.key, t.vars);
+        expect(filled, t.key).not.toBe(t.key);
         expect(filled, t.key).not.toContain('{');
       }
     }

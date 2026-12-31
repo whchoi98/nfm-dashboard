@@ -101,3 +101,27 @@ describe('the retransmission rate of a pair', () => {
     expect((await screen.findByText('알 수 없음')).getAttribute('title')).toBe('알 수 없음');
   });
 });
+
+describe('the two ends of a pair', () => {
+  const pair = (over: Partial<NetPair> = {}): NetPair => ({
+    source: 'shop/web', dest: 'shop/db', bytes: 3e9, throughput: 1, retransmissions: 1, retransRate: 1, rtt: null, health: 'ok', spark: [], ...over,
+  });
+  const show = async (rows: NetPair[]) => {
+    pairs = rows;
+    render(<LanguageProvider><NetworkPage /></LanguageProvider>);
+    return (await screen.findAllByRole('columnheader')).map((h) => h.textContent);
+  };
+
+  it('are the local and the remote side: NFM does not say who opened the connection', async () => {
+    expect(await show([pair()])).toEqual(['로컬', '원격', '전송량', '재전송/GB', '추세']);
+    expect(document.body.textContent).not.toMatch(/출발지|목적지/);
+  });
+
+  it('have an RTT only when NFM reported one', async () => {
+    await show([pair()]);
+    expect(screen.queryByTestId('net-metric-rtt')).toBeNull();
+    cleanup();
+    expect(await show([pair({ rtt: 1200 })])).toContain('RTT');
+    expect(screen.getByTestId('net-metric-rtt')).toBeTruthy();
+  });
+});

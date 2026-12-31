@@ -33,10 +33,25 @@ describe('translations', () => {
   });
 
   it('has the same placeholders in both languages', () => {
-    const params = (text = '') => (text.match(/\{\w+\}/g) ?? []).sort();
+    const params = (text = '') => [...new Set(text.match(/(?<=\{)\w+(?=[}|])/g) ?? [])].sort();
     const english = en as Record<string, string>;
     expect(Object.keys(english).sort()).toEqual(Object.keys(ko).sort());
     expect(Object.entries(ko).filter(([key, text]) => `${params(text)}` !== `${params(english[key])}`)).toEqual([]);
+  });
+});
+
+describe('a number before a word', () => {
+  // "1 retransmissions": the form is {n|retransmission|retransmissions}.
+  it('has the word for one in English', () => {
+    const plural = /\{n\} (?:[a-z-]+ )?(?!times\b|less\b|was\b|as\b|is\b|has\b)[a-z]+s\b/;
+    // A fixed number above 1, or one that counts something else than the word.
+    const fixed = ['topology.healthLegendTitle', 'insights.capFlows', 'insights.capBranches', 'incidents.held.limit', 'incidents.more.body',
+      'report.note.gaps'];
+    expect(Object.entries(en).filter(([key, text]) => plural.test(text) && !fixed.includes(key))).toEqual([]);
+  });
+
+  it('keeps such a form out of Korean, which has none', () => {
+    expect(Object.entries(ko).filter(([, text]) => /\{\w+\|/.test(text))).toEqual([]);
   });
 });
 

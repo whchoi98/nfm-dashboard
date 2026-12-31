@@ -181,7 +181,7 @@ describe('rankings', () => {
     ];
     const r = rankComponents(flows, axisOf(flows));
     expect(r.rows.map((x) => [x.name, x.sub, x.total])).toEqual([
-      ['abc', 'LB', 60], ['nat-1', 'AWS::EC2::NatGateway', 60], ['s3', 'AWS::EC2::VPCEndpoint', 60],
+      ['nat-1', 'AWS::EC2::NatGateway', 60], ['s3 (vpce-1)', 'AWS::EC2::VPCEndpoint', 60], ['web', 'LB', 60],
     ]);
     expect(r.excludedShare).toBeCloseTo(0.4);
   });

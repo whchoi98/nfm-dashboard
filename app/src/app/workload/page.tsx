@@ -10,7 +10,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import type { WiResult } from '@/lib/types';
 import { formatDateTime, formatMetricValue } from '@/lib/format';
-import { contributorLabel, contributorRows, presentCategories, regionFromAz, type WiContributor } from '@/lib/workload';
+import { contributorLabel, contributorRows, presentCategories, remoteLabel, type WiContributor } from '@/lib/workload';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import Widget from '@/components/analytics/Widget';
 import Toplist from '@/components/analytics/Toplist';
@@ -31,16 +31,14 @@ const tdCls = 'py-2 pr-3 text-secondary';
 // The cells use `||` for their dash: the snapshot has empty texts as well as missing ones.
 
 // Sort on the RAW fields (e.g. `r.value`), never the `formatMetricValue` display
-// text or a formatted region string. `region` is derived from `localAz` but is
-// itself a raw identifier, not a display format.
+// text.
 const CONTRIBUTOR_COLUMNS: SortColumn<WiContributor>[] = [
   { key: 'category', type: 'string', accessor: (r) => r.category },
   { key: 'localSubnetId', type: 'string', accessor: (r) => r.localSubnetId },
   { key: 'localAz', type: 'string', accessor: (r) => r.localAz },
   { key: 'localVpcId', type: 'string', accessor: (r) => r.localVpcId },
-  { key: 'region', type: 'string', accessor: (r) => regionFromAz(r.localAz) },
   { key: 'accountId', type: 'string', accessor: (r) => r.accountId },
-  { key: 'remoteIdentifier', type: 'string', accessor: (r) => r.remoteIdentifier },
+  { key: 'remoteIdentifier', type: 'string', accessor: (r) => remoteLabel(r.remoteIdentifier) },
   { key: 'value', type: 'number', accessor: (r) => r.value },
 ];
 
@@ -98,7 +96,8 @@ function MetricSection({
       rows.slice(0, TOPLIST_N).map((r) => ({
         label: contributorLabel(r),
         value: r.value ?? 0,
-        sub: all ? t(`category.${r.category}`) : undefined,
+        // Many rows have the same subnet: the other side and the category tell them apart.
+        sub: [r.localSubnetId ? remoteLabel(r.remoteIdentifier) : null, all ? t(`category.${r.category}`) : null].filter(Boolean).join(', ') || undefined,
       })),
     [rows, all, t],
   );
@@ -111,6 +110,7 @@ function MetricSection({
           rows={top}
           valueFormatter={(v) => formatMetricValue(metric, v)}
           testId={`workload-metric-${metric}`}
+          subFit="below"
         />
       </Widget>
 
@@ -142,7 +142,6 @@ function MetricSection({
                   <SortableHeader label={t('workload.colSubnet')} columnKey="localSubnetId" sort={sort} onSort={onSort} className="pr-3" />
                   <SortableHeader label={t('workload.colAz')} columnKey="localAz" sort={sort} onSort={onSort} className="pr-3" />
                   <SortableHeader label={t('workload.colVpc')} columnKey="localVpcId" sort={sort} onSort={onSort} className="pr-3" />
-                  <SortableHeader label={t('workload.colRegion')} columnKey="region" sort={sort} onSort={onSort} className="pr-3" />
                   <SortableHeader label={t('workload.colAccount')} columnKey="accountId" sort={sort} onSort={onSort} className="pr-3" />
                   <SortableHeader label={t('workload.colRemote')} columnKey="remoteIdentifier" sort={sort} onSort={onSort} className="pr-3" />
                   <SortableHeader label={t('workload.colValue')} columnKey="value" sort={sort} onSort={onSort} align="right" />
@@ -157,9 +156,8 @@ function MetricSection({
                     <td className="py-2 pr-3 font-medium">{r.localSubnetId || '—'}</td>
                     <td className={tdCls}>{r.localAz || '—'}</td>
                     <td className={tdCls}>{r.localVpcId || '—'}</td>
-                    <td className={tdCls}>{regionFromAz(r.localAz) ?? '—'}</td>
                     <td className={`${tdCls} tabular-nums`}>{r.accountId || '—'}</td>
-                    <td className={`${tdCls} max-w-56 truncate`} title={r.remoteIdentifier}>{r.remoteIdentifier || '—'}</td>
+                    <td className={`${tdCls} max-w-56 truncate`} title={r.remoteIdentifier}>{remoteLabel(r.remoteIdentifier) ?? '—'}</td>
                     <td className="py-2 text-right font-semibold tabular-nums">
                       {r.value != null ? formatMetricValue(metric, r.value) : '—'}
                     </td>

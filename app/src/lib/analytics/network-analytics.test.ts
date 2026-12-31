@@ -259,3 +259,9 @@ it('marks no pair for fewer than 5 retransmissions, and still shows its rate', (
   expect(pair(4)).toMatchObject({ health: 'ok', retransRate: 200 });
   expect(pair(5).health).toBe('danger');
 });
+
+it('names an instance as the other pages do, and only where a name is asked for', () => {
+  const f = flow({ metric: 'DATA_TRANSFERRED', value: 1, a: { ip: '10.0.0.7', instanceId: 'i-1', az: 'az1' } });
+  expect(networkAnalyticsLens([f], { sourceScope: 'service', destScope: 'service' }).pairs[0].source).toBe('i-1 (10.0.0.7)');
+  expect(networkAnalyticsLens([f], { sourceScope: 'az', destScope: 'service' }).pairs[0].source).toBe('az1');
+});

@@ -55,6 +55,18 @@ describe('HopPath', () => {
     expect(within(root).getByText('default/web-7f9c4-abc12')).toBeTruthy();
   });
 
+  it('says what a hop is and which one, in the language of the page', () => {
+    const arn = 'arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:loadbalancer/net/web/abc';
+    wrap(<HopPath edge={makeEdge({ traversedConstructs: [
+      { componentType: 'AWS::EC2::NatGateway', componentId: 'nat-1' },
+      { componentType: 'AWS::ElasticLoadBalancingV2::LoadBalancer', componentId: arn, componentArn: arn },
+    ] })} />);
+    const steps = screen.getAllByTestId('hop-step').map((s) => s.textContent);
+    expect(steps[1]).toBe('NAT 게이트웨이nat-1');
+    expect(steps[2]).toBe('로드 밸런서web');
+    expect(screen.getByTitle(arn)).toBeTruthy();
+  });
+
   it('shows title with metric label and SNAT/DNAT/port badges when present', () => {
     wrap(
       <HopPath

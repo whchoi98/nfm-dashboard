@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { recentBuckets, queryPodFlows, queryEdgeSeries, getFlowsWindow, getFlowsWindowPair,
-  flowsCacheSize, ddbSocketAgent, getDns, getCollectionHistory, mapPool,
+  flowsCacheSize, ddbSocketAgent, getTopology, getDns, getCollectionHistory, mapPool,
   cachedLens, lensCacheKey, windowPlan, windowPairPlan, isFlowsWindowCached } from './ddb';
 
 const ddbMock = mockClient(DynamoDBDocumentClient);
@@ -987,5 +987,24 @@ describe('flows that two monitors report', () => {
     vi.setSystemTime(new Date('2026-09-19T04:02:00Z'));
     const flows = await getFlowsWindow(48);
     expect(new Set(flows.map((f) => `${f.bucket}|${f.edgeHash}`)).size).toBe(flows.length);
+  });
+});
+
+describe('port 0', () => {
+  // NFM reports 0 where it does not know the port.
+  const row = (targetPort: number) => ({ edgeHash: `e${targetPort}`, bucket: 'b', monitor: 'm', metric: 'DATA_TRANSFERRED', category: 'INTRA_AZ', value: 1, a: {}, b: {}, targetPort });
+
+  it('is no port in the flows of a window, of a pod and of an edge', async () => {
+    ddbMock.on(GetCommand).resolves({});
+    ddbMock.on(QueryCommand).resolves({ Items: [row(0), row(443)] });
+    for (const read of [() => getFlowsWindow(1), () => queryPodFlows('shop', 'api', 10), () => queryEdgeSeries('e', 10)]) {
+      const ports = new Set((await read()).map((f) => f.targetPort));
+      expect(ports).toEqual(new Set([undefined, 443]));
+    }
+  });
+
+  it('is no port in the topology', async () => {
+    ddbMock.on(GetCommand).resolves({ Item: { topology: { nodes: [], edges: [{ targetPort: 0 }, { targetPort: 53 }] } } });
+    expect((await getTopology())!.edges.map((e) => e.targetPort)).toEqual([undefined, 53]);
   });
 });

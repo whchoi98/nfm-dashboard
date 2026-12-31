@@ -2,6 +2,7 @@
 // Consumed by /api/home; browser code also imports parseHomeView/HOME_VIEWS,
 // so nothing here may import ddb, cw-metrics or cw-alarms at runtime.
 import type { DestCategory, EndpointInfo, FlowEdge, MetricName, TraversedComponent } from '../types';
+import { componentName } from '../component-name';
 import { bucketGrouper, errorRateSeries, type ErrorRatePoint } from '../overview-metrics';
 import { ratePerGb } from './aggregate';
 import { bytesToUsd } from './cost';
@@ -176,8 +177,7 @@ export function rankRetransPaths(flows: FlowEdge[], axis: TrendAxis, limit = DEF
 
 function componentTarget(c: TraversedComponent): Target | null {
   if (c.componentType && UBIQUITOUS_COMPONENTS.has(c.componentType)) return null;
-  const name = c.serviceName || c.componentId || c.componentArn?.split(/[:/]/).pop()
-    || c.componentType || '?';
+  const name = componentName(c);
   const key = c.componentId || c.componentArn || `${c.componentType}|${name}`;
   return { key, name, sub: c.componentType ?? null, namespace: null };
 }

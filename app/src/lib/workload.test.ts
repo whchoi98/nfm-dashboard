@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { WiResult } from './types';
-import { contributorLabel, contributorRows, presentCategories, regionFromAz } from './workload';
+import { contributorLabel, contributorRows, presentCategories, remoteLabel } from './workload';
 
 const wi = (metric: string, category: string, values: number[]): WiResult => ({
   metric,
@@ -59,21 +59,17 @@ describe('contributorLabel', () => {
   it('prefers subnet, then remote resource, then account', () => {
     expect(contributorLabel({ localSubnetId: 's-1', remoteIdentifier: 'r-1', accountId: 'a-1' })).toBe('s-1');
     expect(contributorLabel({ remoteIdentifier: 'r-1', accountId: 'a-1' })).toBe('r-1');
-    expect(contributorLabel({ accountId: 'a-1' })).toBe('a-1');
+    expect(contributorLabel({ remoteIdentifier: 'arn:aws:ec2:r:1:subnet/subnet-2' })).toBe('subnet-2');
+    expect(contributorLabel({ localSubnetId: '', accountId: 'a-1' })).toBe('a-1');
     expect(contributorLabel({})).toBe('—');
   });
 });
 
-describe('regionFromAz', () => {
-  it('derives the region from an AZ name', () => {
-    expect(regionFromAz('ap-northeast-2a')).toBe('ap-northeast-2');
-    expect(regionFromAz('us-east-1b')).toBe('us-east-1');
-    expect(regionFromAz('us-gov-west-1a')).toBe('us-gov-west-1');
-  });
-
-  it('returns undefined for AZ IDs and missing input', () => {
-    expect(regionFromAz('apne2-az1')).toBeUndefined();
-    expect(regionFromAz(undefined)).toBeUndefined();
-    expect(regionFromAz('')).toBeUndefined();
+describe('remoteLabel', () => {
+  it('names a resource by the end of its ARN and leaves a region or a name', () => {
+    expect(remoteLabel('arn:aws:ec2:ap-northeast-2:111122223333:subnet/subnet-1')).toBe('subnet-1');
+    expect(remoteLabel('us-east-1')).toBe('us-east-1');
+    expect(remoteLabel('')).toBeNull();
+    expect(remoteLabel(undefined)).toBeNull();
   });
 });

@@ -155,3 +155,9 @@ it('capPathTreeBreadth passes narrow trees through unchanged (same reference)', 
   expect(out.tree).toBe(narrow);
   expect(PATH_TREE_MAX_CHILDREN).toBe(12);
 });
+
+it('counts the traffic without a port beside the ports', () => {
+  const lens = dependenciesLens([{ ...dt('a', 'b', 70), targetPort: 443 }, dt('c', 'd', 30)]);
+  expect(lens.ports).toEqual([{ port: 443, count: 1, bytes: 70 }]);
+  expect(lens.portlessBytes).toBe(30);
+});

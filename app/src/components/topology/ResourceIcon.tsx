@@ -20,6 +20,8 @@ import {
   Network,
   PlugZap,
   Server,
+  Shuffle,
+  Split,
   type LucideIcon,
 } from 'lucide-react';
 import type { ResourceKind } from '@/lib/topology';
@@ -38,6 +40,8 @@ export const KIND_META: Record<ResourceKind, { icon: LucideIcon; color: string }
   vpc: { icon: Cloud, color: TOKENS.chartViolet },
   vpce: { icon: Link2, color: TOKENS.chartSky },
   tgw: { icon: GitFork, color: TOKENS.chartTeal },
+  nat: { icon: Shuffle, color: TOKENS.chartAmber },
+  lb: { icon: Split, color: TOKENS.chartViolet },
   awsservice: { icon: Database, color: TOKENS.accentBlue },
   region: { icon: Globe, color: TOKENS.chartSky },
   internet: { icon: Globe2, color: TOKENS.chartGrey },

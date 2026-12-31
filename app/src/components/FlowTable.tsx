@@ -5,6 +5,7 @@ import { ArrowDown, ArrowRight, Download, X } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { EndpointInfo, FlowEdge } from '@/lib/types';
 import { CATEGORY_COLORS, type DestCategory } from '@/lib/chart-tokens';
+import { componentName, componentTypeText } from '@/lib/component-name';
 import { formatDateTime, formatMetricValue } from '@/lib/format';
 import { downloadText, toCsv } from '@/lib/csv';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
@@ -125,16 +126,14 @@ export function FlowDrawer({ flow, onClose }: { flow: FlowEdge; onClose: () => v
         <div className="mt-4">
           <p className="mb-2 text-xs font-semibold text-muted">{t('flow.traversed')}</p>
           {flow.traversedConstructs?.length ? (
-            <ol className="flex flex-col gap-1.5">
+            <ol data-testid="flow-traversed" className="flex flex-col gap-1.5">
               {flow.traversedConstructs.map((c, i) => (
                 <li
                   key={`${c.componentId ?? c.componentArn ?? i}`}
                   className="ui-hairline flex items-center gap-2 rounded-lg px-3 py-2 text-xs"
                 >
-                  <span className="shrink-0 text-muted">{c.componentType ?? '?'}</span>
-                  <span className="break-all font-medium">
-                    {c.serviceName ?? c.componentId ?? c.componentArn ?? '—'}
-                  </span>
+                  <span title={c.componentType} className="shrink-0 text-muted">{componentTypeText(c.componentType, t)}</span>
+                  <span title={c.componentArn} className="break-all font-medium">{componentName(c)}</span>
                 </li>
               ))}
             </ol>

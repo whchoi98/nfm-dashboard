@@ -5,6 +5,7 @@ import type { AnalyticsFilters } from '@/lib/analytics/filters';
 import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '@/lib/analytics/reliability';
 import { scoreStatus, type ScorecardResult } from '@/lib/analytics/scorecard';
 import { CATEGORY_COLORS, type DestCategory } from '@/lib/chart-tokens';
+import { componentTypeText } from '@/lib/component-name';
 import { formatBytes, formatCount } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
@@ -81,7 +82,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
         <RankCard
           testId="rank-components"
           title={t('home.rank.components')}
-          rows={data?.components.rows ?? null}
+          rows={data?.components.rows.map((row) => ({ ...row, sub: componentTypeText(row.sub, t) })) ?? null}
           error={error}
           totalHeader={t('home.col.transferred')}
           auxHeader={t('home.col.share')}

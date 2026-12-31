@@ -8,6 +8,7 @@
 import { useMemo } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { FlowEdge } from '@/lib/types';
+import { componentTypeText } from '@/lib/component-name';
 import { buildHops } from '@/lib/topology';
 import ResourceIcon from './topology/ResourceIcon';
 
@@ -54,10 +55,14 @@ export default function HopPath({ edge, metricLabel }: { edge: FlowEdge; metricL
                 ) : null}
               </div>
               <div className="min-w-0 pr-4">
-                <p className="truncate text-xs font-semibold text-ink dark:text-white" title={hop.label}>
+                {hop.type === undefined ? null : (
+                  <p className="truncate text-xs text-muted">{componentTypeText(hop.type, t)}</p>
+                )}
+                <p className="truncate text-xs font-semibold text-ink dark:text-white" title={hop.full ?? hop.label}>
                   {hop.label}
                 </p>
-                {hop.id && hop.id !== hop.label ? (
+                {/* The name of a component has its ID where it needs one. */}
+                {hop.type === undefined && hop.id && hop.id !== hop.label ? (
                   <p className="truncate font-mono text-xs text-muted" title={hop.id}>
                     {hop.id}
                   </p>

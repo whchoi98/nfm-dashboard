@@ -64,7 +64,7 @@ describe('figureView', () => {
     expect(view.notes).toEqual(['모니터의 범위가 겹칠 수 있으므로 값을 더하지 않습니다.', '필터 때문에 표시하지 않은 항목 3건']);
     expect(view.facts[0]).toEqual({ label: '전체 전송량', text: '2 GB' });
     expect(view.tables[0]).toEqual({ title: '전송량이 많은 통신', more: '외 7건',
-      columns: [{ label: '출발지', numeric: false }, { label: '전송량', numeric: true }],
+      columns: [{ label: '로컬', numeric: false }, { label: '전송량', numeric: true }],
       rows: [['shop/a|b_c', '1 GB'], ['shop/c', '500 MB']] });
     expect(view.tables[1]).toMatchObject({ rows: [], more: null });
     expect(figureView({ ...figures, period: 'hourPair', namespace: null, category: null }, en, 'en').caption)
@@ -87,7 +87,7 @@ describe('figuresMarkdown', () => {
     expect(figuresMarkdown(figureView(figures, ko, 'ko'))).toContain('| shop/a\\|b_c | 1 GB |');
     expect(text).toBe([
       '대시보드 수치, 최근 3시간, 네임스페이스 shop, AZ 간', '- 전체 전송량: 2 GB\n- 마지막 수집: 2026. 12. 31. 00:56',
-      '**전송량이 많은 통신**', '| 출발지 | 전송량 |\n| --- | ---: |\n| shop/a\\|b\\_c | 1 GB |\n| shop/c | 500 MB |', '외 7건',
+      '**전송량이 많은 통신**', '| 로컬 | 전송량 |\n| --- | ---: |\n| shop/a\\|b\\_c | 1 GB |\n| shop/c | 500 MB |', '외 7건',
       '**전송량이 많은 대상**', '해당 항목이 없습니다', '모니터의 범위가 겹칠 수 있으므로 값을 더하지 않습니다.',
       '필터 때문에 표시하지 않은 항목 3건',
     ].join('\n\n'));

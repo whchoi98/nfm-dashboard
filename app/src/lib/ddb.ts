@@ -98,10 +98,17 @@ export function windowPairPlan(n: number, now = Date.now()):
     windowSeconds: H * 3600 };
 }
 
+/** NFM reports port 0 where it does not know the port. */
+function withKnownPort<F extends { targetPort?: number }>(rows: F[]): F[] {
+  for (const row of rows) if (row.targetPort === 0) row.targetPort = undefined;
+  return rows;
+}
+
 export async function getTopology(): Promise<TopologySnapshot | null> {
   const res = await ddb().send(new GetCommand({ TableName: TABLE_META,
     Key: { pk: 'TOPO#latest', sk: 'snapshot' } }));
-  return (res.Item?.topology as TopologySnapshot | undefined) ?? null;
+  const topology = res.Item?.topology as TopologySnapshot | undefined;
+  return topology ? { ...topology, edges: withKnownPort(topology.edges) } : null;
 }
 
 export async function getCollectionStatus(): Promise<CollectionStatus | null> {
@@ -468,7 +475,7 @@ async function queryPart(part: WindowPart, monitors: string[],
     ...(read.paths ? {} : PROJECTION_WITHOUT_PATHS) });
   const results = await Promise.all(monitors.map(m =>
     (read.long ? longWindowSlot(() => query(m)) : query(m))));
-  return results.flat();
+  return withKnownPort(results.flat());
 }
 
 /** Flows in one 5-min bucket; all monitors when `monitor` is omitted. */
@@ -485,7 +492,7 @@ export async function queryPodFlows(ns: string, pod: string, limit: number): Pro
     KeyConditionExpression: `${index === 'GSI1' ? 'gsi1pk' : 'gsi2pk'} = :pk`,
     ExpressionAttributeValues: { ':pk': podKey },
     ScanIndexForward: false, Limit: limit });
-  const [a, b] = await Promise.all([query('GSI1'), query('GSI2')]);
+  const [a, b] = (await Promise.all([query('GSI1'), query('GSI2')])).map(withKnownPort);
   const seen = new Map<string, FlowEdge>();
   for (const f of [...a, ...b]) {
     const raw = f as FlowEdge & { pk?: string; sk?: string };
@@ -505,5 +512,5 @@ export async function queryEdgeSeries(edgeHash: string, limit: number): Promise<
     KeyConditionExpression: 'gsi3pk = :pk',
     ExpressionAttributeValues: { ':pk': `EDGE#${edgeHash}` },
     ScanIndexForward: false, Limit: limit }));
-  return (res.Items ?? []) as FlowEdge[];
+  return withKnownPort((res.Items ?? []) as FlowEdge[]);
 }

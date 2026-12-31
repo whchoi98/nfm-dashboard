@@ -49,6 +49,17 @@ it('shows a failure as readable text with an icon', async () => {
   expect(failure.getAttribute('style')).toBeNull();
 });
 
+it.each([
+  ['monitor', '모니터에는'], ['namespace', '네임스페이스에는'], ['date', '날짜'],
+])('explains a refused %s in the language of the page', async (code, words) => {
+  vi.stubGlobal('fetch', async () => Response.json({ error: `invalid ${code}`, code }, { status: 400 }));
+  show();
+  run();
+  const failure = await screen.findByRole('alert');
+  expect(failure.textContent).toContain(words);
+  expect(failure.textContent).not.toContain('invalid');
+});
+
 it('shows a cut value in full on hover', async () => {
   vi.stubGlobal('fetch', async () =>
     Response.json({ columns: ['a_pod'], rows: [[LONG]], scannedBytes: 10, queryId: 'q' }));

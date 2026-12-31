@@ -440,8 +440,8 @@ describe('view contents', () => {
   });
 
   it('cuts a long second line instead of breaking it, with the full text in title', async () => {
-    const kind = 'AWS::ElasticLoadBalancingV2::LoadBalancer';
-    replies['/api/home'] = { ...network(), components: ranking([row('nat-1', { sub: kind })]) };
+    const kind = 'WithAVeryLongResourceName';
+    replies['/api/home'] = { ...network(), components: ranking([row('nat-1', { sub: `AWS::SomethingNew::${kind}` })]) };
     await renderHome('/?view=network');
     expect(within(card('rank-components')).getByTitle(kind).className).toContain('truncate');
   });

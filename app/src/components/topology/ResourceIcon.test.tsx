@@ -12,8 +12,8 @@ afterEach(cleanup);
 const KINDS = Object.keys(KIND_META) as ResourceKind[];
 
 describe('ResourceIcon', () => {
-  it('KIND_META covers all 15 resource kinds', () => {
-    expect(KINDS).toHaveLength(15);
+  it('KIND_META covers all 17 resource kinds', () => {
+    expect(KINDS).toHaveLength(17);
     for (const kind of KINDS) {
       expect(KIND_META[kind].icon).toBeTruthy();
       expect(KIND_META[kind].color).toBeTruthy();

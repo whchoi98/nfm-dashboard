@@ -207,6 +207,19 @@ describe('cost and efficiency', () => {
   });
 });
 
+it('dependencies: names the well-known ports and says how much traffic had no port', () => {
+  show(DependenciesTab, {
+    sankey: { nodes: [], links: [] }, sankeyTruncated: false, namespaces: [], categories: [], pareto: [],
+    ports: [{ port: 443, bytes: 2e9, count: 3 }, { port: 9402, bytes: 1e9, count: 2 }], portlessBytes: 5e8,
+    pathTree: { name: 'all', value: 0, children: [] }, pathTreeTruncated: false,
+    concentration: { n: 3, entropy: 0.6, gini: 0.92, topShare: 0.094 },
+  } as unknown as DependenciesLensResult);
+  const [https, other] = within(screen.getByTestId('toplist-deps-ports')).getAllByRole('listitem');
+  expect(https.textContent).toContain('HTTPS (443)');
+  expect(other.textContent).toContain('9402');
+  expect(text('widget-deps-ports')).toContain('포트를 알 수 없는 500 MB는 제외했습니다');
+});
+
 it('dependencies: the tiles of the concentration share the line of their numbers', () => {
   show(DependenciesTab, {
     sankey: { nodes: [], links: [] }, sankeyTruncated: false, ports: [], namespaces: [], categories: [], pareto: [],

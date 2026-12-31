@@ -4,12 +4,14 @@
 import type {
   DestCategory, EndpointInfo, FlowEdge, MetricName, TopoEdge, TopoNode, TopologySnapshot,
 } from './types';
+import { componentName } from './component-name';
 import { workloadName } from './topology-map/names';
 
 export type ResourceKind = 'pod' | 'namespace' | 'service' | 'cluster' | 'instance' | 'eni' | 'subnet' | 'az'
-  | 'vpc' | 'vpce' | 'tgw' | 'awsservice' | 'region' | 'internet' | 'other';
+  | 'vpc' | 'vpce' | 'tgw' | 'nat' | 'lb' | 'awsservice' | 'region' | 'internet' | 'other';
 
-export interface Hop { kind: ResourceKind; label: string; id?: string; context?: string; }
+/** `type`: what a component is, for the text above its name; `full`: its ARN. */
+export interface Hop { kind: ResourceKind; label: string; id?: string; context?: string; type?: string; full?: string }
 
 export type TierLevel = 'cluster' | 'namespace' | 'service' | 'pod';
 export interface MatrixData { rows: string[]; cols: string[]; cells: { row: string; col: string; value: number }[]; }
@@ -18,6 +20,7 @@ export interface MatrixData { rows: string[]; cols: string[]; cells: { row: stri
 // 'VpcEndpoint' must hit 'endpoint' (vpce) before 'vpc'; 'NetworkInterface' before generic checks.
 const KIND_RULES: [needle: string, kind: ResourceKind][] = [
   ['transitgateway', 'tgw'], ['tgw', 'tgw'],
+  ['natgateway', 'nat'], ['loadbalancer', 'lb'],
   ['networkinterface', 'eni'], ['eni', 'eni'],
   ['vpcendpoint', 'vpce'], ['endpoint', 'vpce'], ['vpce', 'vpce'],
   ['subnet', 'subnet'],
@@ -58,8 +61,10 @@ function endpointHop(e: EndpointInfo): Hop {
 export function buildHops(edge: FlowEdge): Hop[] {
   const traversed: Hop[] = (edge.traversedConstructs ?? []).map((tc) => ({
     kind: resourceKindOf(tc.componentType),
-    label: tc.serviceName || tc.componentType || tc.componentId || '',
+    label: componentName(tc),
     id: tc.componentId,
+    type: tc.componentType ?? '',
+    full: tc.componentArn,
   }));
   return [endpointHop(edge.a), ...traversed, endpointHop(edge.b)];
 }

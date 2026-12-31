@@ -23,11 +23,24 @@ it('shows a cut name in full on hover and lines up all rows', () => {
   render(<LanguageProvider><WorkloadPage /></LanguageProvider>);
   const table = within(screen.getByTestId('workload-contributors-DATA_TRANSFERRED')).getByRole('table');
   expect(table.className).toContain('ui-table-dense');
-  expect(within(table).getByTitle(LONG).textContent).toBe(LONG);
+  expect(within(table).getByTitle(LONG).textContent).toBe('eni-0123456789abcdef0');
   // No cell may wrap, or its row gets higher than the others.
   const cells = [...table.querySelectorAll('tbody td')];
   expect(cells.length).toBeGreaterThan(0);
   for (const cell of cells) expect(cell.closest('.whitespace-nowrap')).not.toBeNull();
+});
+
+it('tells rows of the same subnet apart by their other side', () => {
+  render(<LanguageProvider><WorkloadPage /></LanguageProvider>);
+  const [first, second] = within(screen.getByTestId('workload-metric-DATA_TRANSFERRED')).getAllByRole('listitem');
+  expect(first.textContent).toContain('eni-0123456789abcdef0');
+  expect(second.textContent).toContain('AZ 간');
+  expect(second.textContent).not.toContain(',');
+});
+
+it('has no column that is empty for every row', () => {
+  render(<LanguageProvider><WorkloadPage /></LanguageProvider>);
+  expect(screen.queryByText('리전')).toBeNull();
 });
 
 it('asks the chat about the chosen category', () => {

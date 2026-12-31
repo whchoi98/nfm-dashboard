@@ -2,7 +2,7 @@
 // Pure functions, no I/O, no clock. Consumed by /api/network (the route supplies
 // windowSeconds and the bucket keys for sparklines via recentBuckets()).
 import type { FlowEdge } from '../types';
-import { entityKey, judgedRate, ratePerGb } from './aggregate';
+import { entityKey, instanceNames, judgedRate, ratePerGb } from './aggregate';
 import { portLabel } from './port-mix';
 
 export type Scope = 'service' | 'namespace' | 'subnet' | 'az' | 'vpc' | 'category' | 'monitor' | 'port';
@@ -106,7 +106,8 @@ function rankValue(p: NetPair, metric: NetMetric): number {
 }
 
 /**
- * Aggregate flows into (source scope of `a`) → (dest scope of `b`) pairs with
+ * Aggregate flows into pairs of the local side (`a`, source scope) and the remote side (`b`, dest
+ * scope; not who opened the connection) with
  * volume/throughput/retransmit/RTT metrics, health coloring, and a per-bucket
  * sparkline of the selected metric. Ranked desc by the selected metric, capped at topN.
  * Self-pairs (source === dest) are kept — they represent intra-scope traffic.
@@ -168,12 +169,14 @@ export function networkAnalyticsLens(
     else if (f.metric === 'RETRANSMISSIONS') totalRetrans += f.value;
   }
 
+  const nameOf = instanceNames(opts.reports ?? flows);
+  const name = (scope: Scope, key: string) => (scope === 'service' ? nameOf(key) : key);
   const pairs: NetPair[] = [...acc.values()].map((p) => {
     const retransRate = ratePerGb(p.retransmissions, p.bytes);
     const judged = judgedRate(p.retransmissions, p.bytes);
     return {
-      source: p.source,
-      dest: p.dest,
+      source: name(opts.sourceScope, p.source),
+      dest: name(opts.destScope, p.dest),
       bytes: p.bytes,
       throughput: windowSeconds > 0 ? p.bytes / windowSeconds : 0,
       retransmissions: p.retransmissions,

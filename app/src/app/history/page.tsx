@@ -37,6 +37,9 @@ interface HistoryResult {
   queryId: string;
 }
 
+/** Inputs that /api/history checks; each has its sentence. */
+const REFUSED = ['date', 'monitor', 'namespace', 'metric'] as const;
+
 const METRICS: MetricName[] = ['DATA_TRANSFERRED', 'RETRANSMISSIONS', 'TIMEOUTS', 'ROUND_TRIP_TIME'];
 
 const dateLabelCls = 'flex max-w-full flex-col gap-1 text-xs font-medium text-muted';
@@ -98,11 +101,9 @@ function History() {
       const res = await fetch(`/api/history?${params.toString()}`);
       const body = await res.json().catch(() => null);
       if (!res.ok) {
-        // A 400 means the archive route rejected our own input (bad date/filter) —
-        // show its specific {error} message. Anything else (500, network-level
-        // failure) is opaque server/infra trouble, so fall back to the generic
-        // common.error copy rather than leaking internals.
-        setError(res.status === 400 && typeof body?.error === 'string' ? body.error : t('common.error'));
+        // A 400 says which input was refused; everything else is a failure of the server.
+        const refused = REFUSED.find((code) => res.status === 400 && body?.code === code);
+        setError(t(refused ? `history.invalid.${refused}` : 'common.error'));
         setResult(null);
         setQueriedRange(null);
         setSort(NO_SORT);

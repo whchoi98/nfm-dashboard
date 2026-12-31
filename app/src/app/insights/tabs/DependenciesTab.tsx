@@ -11,7 +11,9 @@ import {
   SANKEY_MAX_LINKS,
   type DependenciesLensResult,
 } from '@/lib/analytics/dependencies';
+import { PORT_LABELS } from '@/lib/analytics/port-mix';
 import { CATEGORY_ORDER, type DestCategory } from '@/lib/chart-tokens';
+import { componentTypeText } from '@/lib/component-name';
 import { entityLabel, formatBytes, formatCount } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
@@ -45,7 +47,7 @@ export default function DependenciesTab({ filters }: TabProps) {
         .sort((a, b) => b.bytes - a.bytes)
         .slice(0, 10)
         .map((r) => ({
-          label: String(r.port),
+          label: PORT_LABELS[r.port] ?? String(r.port),
           value: r.bytes,
           sub: t('insights.deps.flows', { n: formatCount(r.count) }),
         })),
@@ -78,11 +80,11 @@ export default function DependenciesTab({ filters }: TabProps) {
     return rec;
   }, [data]);
 
-  // The lens roots the hop-path tree at literal 'all' — swap in the localized label.
-  const pathTree: IcicleNode = useMemo(
-    () => (data ? { ...data.pathTree, name: t('insights.deps.pathRoot') } : EMPTY_TREE),
-    [data, t],
-  );
+  // The lens names the levels by component type and the root 'all'; here they get words.
+  const pathTree: IcicleNode = useMemo(() => {
+    const named = (n: IcicleNode): IcicleNode => ({ ...n, name: componentTypeText(n.name, t), children: n.children?.map(named) });
+    return data ? { ...named(data.pathTree), name: t('insights.deps.pathRoot') } : EMPTY_TREE;
+  }, [data, t]);
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -110,6 +112,7 @@ export default function DependenciesTab({ filters }: TabProps) {
             labelHeader={t('paths.port')}
             valueHeader={t('metric.DATA_TRANSFERRED')}
           />
+          {data?.portlessBytes ? <CapNote text={t('insights.deps.portless', { bytes: formatBytes(data.portlessBytes) })} /> : null}
         </LensState>
       </Widget>
 

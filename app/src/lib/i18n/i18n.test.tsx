@@ -3,6 +3,7 @@ import { it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { LanguageProvider, useLanguage } from './LanguageContext';
 import type { Lang } from './lang';
+import { translate } from './translate';
 import ko from './translations/ko.json';
 import en from './translations/en.json';
 
@@ -126,4 +127,12 @@ it('ko and en have the same keys and the same {placeholders}', () => {
   for (const [key, value] of Object.entries(ko)) {
     expect(placeholders(enDict[key]), key).toEqual(placeholders(value));
   }
+});
+
+it('t() takes the word for one or for more after a number, as English needs it', () => {
+  expect(translate('en', 'insights.reliability.retrans', { n: 1 })).toBe('1 retransmission');
+  expect(translate('en', 'insights.reliability.retrans', { n: '1' })).toBe('1 retransmission');
+  expect(translate('en', 'insights.reliability.retrans', { n: 1200 })).toBe('1,200 retransmissions');
+  expect(translate('en', 'insights.reliability.retrans', { n: 0 })).toBe('0 retransmissions');
+  expect(translate('en', 'report.sum.timeouts.count', { n: 1 })).toBe('There was 1 timeout.');
 });

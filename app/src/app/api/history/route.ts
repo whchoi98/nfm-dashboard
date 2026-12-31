@@ -27,7 +27,7 @@ export async function GET(req: Request) {
     return Response.json(result);
   } catch (e) {
     if (e instanceof HistoryValidationError) {
-      return Response.json({ error: e.message }, { status: 400 });
+      return Response.json({ error: e.message, code: e.code }, { status: 400 });
     }
     console.error('[api/history]', e);
     return Response.json({ error: 'internal error' }, { status: 500 });

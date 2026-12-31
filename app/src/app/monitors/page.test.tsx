@@ -53,3 +53,9 @@ it('marks no rate made of fewer than 5 events', () => {
     ['monitor-chip-retrans', 'monitor-chip-timeouts'].map((id) => within(card).getByTestId(id).querySelector('svg') !== null));
   expect(marks).toEqual([[false, false], [true, true]]);
 });
+
+it('says what the state of a monitor is about', () => {
+  show({ data: { monitors: [monitor('calm')] } });
+  const nhi = screen.getByTitle(ko['monitors.nhi']);
+  expect(nhi.textContent).toBe('NHI정상');
+});

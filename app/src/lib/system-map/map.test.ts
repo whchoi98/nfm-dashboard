@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { translate } from '../i18n/translate';
 import ko from '../i18n/translations/ko.json';
 import en from '../i18n/translations/en.json';
 import {
@@ -174,7 +175,8 @@ describe('system map', () => {
     expect(keys.filter((k) => k.startsWith('system.v.')).length).toBeGreaterThan(0);
     const narrowest = Math.min(...NODES.map((n) => n.w));
     for (const k of keys) {
-      const value = dicts[lang][k].replace(/\{\w+\}/g, '1234');
+      const names = [...new Set(dicts[lang][k].match(/(?<=\{)\w+/g) ?? [])];
+      const value = translate(lang, k, Object.fromEntries(names.map((name) => [name, '1234'])));
       expect(textWidth(value, VALUE_PX), `${k}: ${value}`).toBeLessThanOrEqual(narrowest - 12);
     }
   });

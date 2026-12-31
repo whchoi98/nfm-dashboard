@@ -80,7 +80,10 @@ export default function MonitorsPage() {
                   <p className="min-w-0 truncate text-sm font-semibold" title={m.name}>
                     {m.name}
                   </p>
-                  <StatusBadge value={m.nhi} />
+                  <span title={t('monitors.nhi')} className="flex shrink-0 items-center gap-1.5 text-xs">
+                    <span className="text-muted">{t('monitors.nhiShort')}</span>
+                    <StatusBadge value={m.nhi} />
+                  </span>
                 </div>
                 {/* Beside other cards the line stays without a cluster, so that their figures line up. */}
                 <p className="mt-1 truncate text-xs text-muted empty:hidden sm:min-h-4 sm:empty:block" title={m.cluster ?? undefined}>{m.cluster}</p>

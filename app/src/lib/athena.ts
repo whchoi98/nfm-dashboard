@@ -19,7 +19,8 @@ const MIN_LIMIT = 1;
 
 /** Thrown when user-supplied query options fail validation (bad date / disallowed filter chars). */
 export class HistoryValidationError extends Error {
-  constructor(message: string) {
+  /** `code`: what is wrong, for a sentence in the language of the page. */
+  constructor(readonly code: string, message = `invalid ${code}`) {
     super(message);
     this.name = 'HistoryValidationError';
   }
@@ -35,12 +36,12 @@ export interface HistoryQueryOpts {
 }
 
 function assertDate(value: string, field: string): void {
-  if (!DATE_RE.test(value)) throw new HistoryValidationError(`invalid date: ${field}`);
+  if (!DATE_RE.test(value)) throw new HistoryValidationError('date', `invalid date: ${field}`);
 }
 
 /** Validates + single-quotes a filter value against the allowlisted charset. Throws on anything else. */
 export function safeLiteral(value: string, field: string): string {
-  if (!SAFE_FILTER_RE.test(value)) throw new HistoryValidationError(`invalid ${field}`);
+  if (!SAFE_FILTER_RE.test(value)) throw new HistoryValidationError(field);
   return `'${value}'`;
 }
 
