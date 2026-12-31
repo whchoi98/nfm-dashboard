@@ -15,10 +15,8 @@ import { formatDateTime } from '@/lib/format';
 import ReportDocument from '@/components/analytics/ReportDocument';
 import Widget from '@/components/analytics/Widget';
 import { LensState } from '@/app/insights/tabs/shared';
-import PageIntro from '@/components/PageIntro';
-
-const btnCls =
-  'inline-flex items-center gap-1 rounded-md bg-ink/[.06] px-2 py-1 text-[11px] font-medium text-ink/60 transition-colors hover:bg-ink/10 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white/10 dark:text-white/60 dark:hover:bg-white/20 dark:hover:text-white';
+import PageHeader from '@/components/PageHeader';
+import { SecondaryButton } from '@/components/ui/Controls';
 
 /** nfm-report-2026-07-11.md style filename stamp (client clock). */
 const dateStamp = () => new Date().toISOString().slice(0, 10);
@@ -50,33 +48,31 @@ export default function ReportsPage() {
 
   return (
     <div data-testid="reports-page" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold">{t('reports.title')}</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={downloadMd} disabled={!data} className={btnCls}>
-            <Download size={12} strokeWidth={1.5} aria-hidden />
-            {t('reports.downloadMd')}
-          </button>
-          <button type="button" onClick={downloadCsv} disabled={!data} className={btnCls}>
-            <Download size={12} strokeWidth={1.5} aria-hidden />
-            {t('reports.downloadCsv')}
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            title={t('reports.pdfHint')}
-            aria-label={t('reports.pdfHint')}
-            className={btnCls}
-          >
-            <Printer size={12} strokeWidth={1.5} aria-hidden />
-            {t('reports.downloadPdf')}
-          </button>
-        </div>
-      </div>
-      <PageIntro page="reports" />
-      <p className="text-[11px] leading-relaxed text-ink/50 dark:text-white/50">
-        {t('reports.hint')}
-      </p>
+      <PageHeader
+        page="reports"
+        title={t('reports.title')}
+        actions={(
+          <>
+            <SecondaryButton onClick={downloadMd} disabled={!data}>
+              <Download size={16} strokeWidth={1.5} aria-hidden />
+              {t('reports.downloadMd')}
+            </SecondaryButton>
+            <SecondaryButton onClick={downloadCsv} disabled={!data}>
+              <Download size={16} strokeWidth={1.5} aria-hidden />
+              {t('reports.downloadCsv')}
+            </SecondaryButton>
+            <SecondaryButton
+              onClick={() => window.print()}
+              title={t('reports.pdfHint')}
+              aria-label={t('reports.pdfHint')}
+            >
+              <Printer size={16} strokeWidth={1.5} aria-hidden />
+              {t('reports.downloadPdf')}
+            </SecondaryButton>
+          </>
+        )}
+      />
+      <p className="text-xs leading-relaxed text-muted">{t('reports.hint')}</p>
 
       <Widget title={t('reports.preview')} testId="report-preview">
         <LensState loading={firstLoad} error={error} empty={!data}>

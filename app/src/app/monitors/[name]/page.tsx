@@ -23,6 +23,7 @@ import FlowTable, { CategoryChip } from '@/components/FlowTable';
 import HopPath from '@/components/HopPath';
 import NhiBand from '@/components/monitors/NhiBand';
 import { Card, Select } from '@/components/ui/Controls';
+import { LensState } from '@/app/insights/tabs/shared';
 
 const METRICS: MetricName[] = [
   'DATA_TRANSFERRED',
@@ -49,7 +50,7 @@ function safeDecode(s: string): string {
 function CloudWatchLinks({ monitorArn, metricName }: { monitorArn?: string; metricName: string }) {
   const { t } = useLanguage();
   const linkCls =
-    'flex items-center gap-1 text-xs font-medium text-ink/60 hover:text-ink dark:text-white/60 dark:hover:text-white';
+    'flex items-center gap-1 whitespace-nowrap text-xs font-medium text-muted hover:text-ink dark:hover:text-white';
   return (
     <div className="flex flex-wrap items-center gap-3">
       <a
@@ -84,7 +85,6 @@ function Overview({ d }: { d: MonitorDetail }) {
           testId="monitor-stat-data"
           label={t('monitors.traffic.dataTransferred')}
           value={formatBytes(traffic.dataTransferredAvg)}
-          spark={d.dataSeries.points.map((p) => p.v)}
         />
         <StatDelta
           testId="monitor-stat-retrans"
@@ -100,18 +100,15 @@ function Overview({ d }: { d: MonitorDetail }) {
           testId="monitor-stat-rtt"
           label={t('monitors.traffic.rtt')}
           value={traffic.rttMin != null ? formatMicros(traffic.rttMin) : '—'}
-        />
-      </div>
-      {traffic.rttP50 != null && traffic.rttP95 != null ? (
-        <p className="text-[11px] text-ink/50 dark:text-white/50">
-          {t('monitors.rttPercentiles', {
+          note={traffic.rttP50 != null && traffic.rttP95 != null ? t('overview.rttPercentiles', {
             p50: formatMicros(traffic.rttP50),
             p95: formatMicros(traffic.rttP95),
-          })}
-        </p>
-      ) : null}
+          }) : undefined}
+        />
+      </div>
 
       <Card
+        wrap
         title={t('monitors.nhi')}
         action={<CloudWatchLinks monitorArn={d.monitorArn} metricName="HealthIndicator" />}
       >
@@ -119,6 +116,7 @@ function Overview({ d }: { d: MonitorDetail }) {
       </Card>
 
       <Card
+        wrap
         title={t('metric.DATA_TRANSFERRED')}
         action={<CloudWatchLinks monitorArn={d.monitorArn} metricName="DataTransferred" />}
       >
@@ -150,9 +148,9 @@ function HopSheet({ flow, onClose }: { flow: FlowEdge; onClose: () => void }) {
       className="fixed inset-x-0 bottom-0 z-[60] max-h-[70vh] overflow-y-auto rounded-t-card border border-black/5 bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-lg md:inset-x-auto md:bottom-4 md:right-4 md:top-4 md:max-h-none md:w-[28rem] md:rounded-card md:pb-5 dark:border-white/10 dark:bg-ink"
     >
       <div className="mb-3 flex items-center justify-between">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           <CategoryChip category={flow.category} />
-          <span className="text-sm font-semibold tabular-nums">
+          <span className="font-semibold tabular-nums">
             {formatMetricValue(flow.metric, flow.value)}
           </span>
         </div>
@@ -160,7 +158,7 @@ function HopSheet({ flow, onClose }: { flow: FlowEdge; onClose: () => void }) {
           type="button"
           onClick={onClose}
           aria-label={t('common.close')}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-card text-ink/60 hover:bg-surface dark:text-white/60 dark:hover:bg-white/10"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-black/5 dark:hover:bg-white/10"
         >
           <X size={16} strokeWidth={1.5} aria-hidden />
         </button>
@@ -187,7 +185,7 @@ function Historical({ name }: { name: string }) {
       <Card
         title={t('flows.tableTitle')}
         action={
-          <span className="text-xs text-ink/50 dark:text-white/50">
+          <span className="whitespace-nowrap text-xs text-muted">
             {loading && !data ? t('common.loading') : t('flows.count', { n: flows.length })}
           </span>
         }
@@ -201,13 +199,9 @@ function Historical({ name }: { name: string }) {
             options={METRICS.map((m) => ({ value: m, label: t(`metric.${m}`) }))}
           />
         </div>
-        {error ? (
-          <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p>
-        ) : loading && !data ? (
-          <p className="text-sm text-ink/40 dark:text-white/40">{t('common.loading')}</p>
-        ) : (
+        <LensState loading={loading && !data} error={error}>
           <FlowTable flows={flows} onSelect={setSelected} />
-        )}
+        </LensState>
       </Card>
       {selected ? <HopSheet flow={selected} onClose={() => setSelected(null)} /> : null}
     </section>
@@ -217,18 +211,18 @@ function Historical({ name }: { name: string }) {
 function NotFound({ name }: { name: string }) {
   const { t } = useLanguage();
   return (
-    <div className="flex flex-col items-start gap-3 rounded-card bg-surface p-6 dark:bg-white/5">
-      <p className="text-sm text-ink/70 dark:text-white/70">
+    <Card>
+      <p className="text-sm text-secondary [overflow-wrap:anywhere]">
         {t('monitors.notFound')}: <span className="font-mono">{name}</span>
       </p>
       <Link
         href="/monitors"
-        className="flex items-center gap-1.5 text-xs font-medium text-ink underline-offset-2 hover:underline dark:text-white"
+        className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium underline-offset-2 hover:underline"
       >
-        <ArrowLeft size={14} strokeWidth={1.5} aria-hidden />
+        <ArrowLeft size={16} strokeWidth={1.5} aria-hidden />
         {t('monitors.backToList')}
       </Link>
-    </div>
+    </Card>
   );
 }
 
@@ -259,11 +253,11 @@ function MonitorDetailContent() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex items-center gap-3">
         <Link
           href="/monitors"
           aria-label={t('monitors.backToList')}
-          className="flex h-8 w-8 items-center justify-center rounded-card text-ink/60 hover:bg-surface dark:text-white/60 dark:hover:bg-white/10"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-black/5 dark:hover:bg-white/10"
         >
           <ArrowLeft size={16} strokeWidth={1.5} aria-hidden />
         </Link>
@@ -277,7 +271,7 @@ function MonitorDetailContent() {
         <NotFound name={name} />
       ) : (
         <>
-          <div className="flex flex-wrap gap-1" role="group" aria-label={t('monitors.title')}>
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('monitors.title')}>
             {VIEWS.map((v) => {
               const isActive = v === view;
               return (
@@ -287,10 +281,10 @@ function MonitorDetailContent() {
                   data-testid={`monitor-tab-${v}`}
                   aria-pressed={isActive}
                   onClick={() => selectView(v)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-9 rounded-lg border px-4 text-sm font-medium ${
                     isActive
-                      ? 'bg-ink text-white dark:bg-white dark:text-ink'
-                      : 'text-ink/60 hover:bg-black/5 dark:text-white/60 dark:hover:bg-white/10'
+                      ? 'border-transparent bg-ink text-white dark:bg-white dark:text-ink'
+                      : 'border-black/10 text-secondary hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10'
                   }`}
                 >
                   {t(`monitors.${v}`)}
@@ -301,13 +295,11 @@ function MonitorDetailContent() {
 
           {view === 'historical' ? (
             <Historical name={name} />
-          ) : error ? (
-            <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p>
-          ) : loading && !data ? (
-            <p className="text-sm text-ink/40 dark:text-white/40">{t('common.loading')}</p>
-          ) : data ? (
+          ) : data && !error ? (
             <Overview d={data} />
-          ) : null}
+          ) : (
+            <Card><LensState loading={loading && !data} error={error}>{null}</LensState></Card>
+          )}
         </>
       )}
     </div>
@@ -325,7 +317,5 @@ export default function MonitorDetailPage() {
 
 function PageFallback() {
   const { t } = useLanguage();
-  return (
-    <p className="py-8 text-center text-sm text-ink/40 dark:text-white/40">{t('common.loading')}</p>
-  );
+  return <p className="py-8 text-center text-sm text-muted">{t('common.loading')}</p>;
 }

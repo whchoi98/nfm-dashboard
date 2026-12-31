@@ -4,25 +4,16 @@
 // signals the dashboard already collects (NHI degradation, reliability
 // breaches, collection gaps, retrans/timeout spikes). Polls /api/alerts.
 import Link from 'next/link';
-import {
-  Activity,
-  AlertTriangle,
-  CircleCheck,
-  CircleHelp,
-  Database,
-  TrendingUp,
-  type LucideIcon,
-} from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import type { AlarmState } from '@/lib/cw-alarms';
-import type { AlertEvent, AlertKind, AlertSeverity } from '@/lib/alerts';
+import type { AlertEvent, AlertSeverity } from '@/lib/alerts';
 import type { CompositeRow } from '@/lib/analytics/composite-conditions';
-import { STATUS, TOKENS } from '@/lib/chart-tokens';
 import { entityLabel, formatNumber, formatRate, timeAgo } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import { LensState } from '@/app/insights/tabs/shared';
-import PageIntro from '@/components/PageIntro';
+import StatusMark, { type MarkStatus } from '@/components/cards/StatusMark';
+import PageHeader from '@/components/PageHeader';
 
 interface AlertsResponse {
   alarms: AlarmState[];
@@ -33,80 +24,38 @@ interface AlertsResponse {
   unavailable?: string[];
 }
 
-// Severity dot colors from chart tokens — ALWAYS dual-encoded with the
-// severity text label below (pastels are not reliable alone).
-const SEVERITY_COLOR: Record<AlertSeverity, string> = {
-  critical: STATUS.danger,
-  warn: STATUS.warn,
-  info: TOKENS.accentBlue,
-};
+const SEVERITY_STATUS: Record<AlertSeverity, MarkStatus> = { critical: 'danger', warn: 'warn', info: 'ok' };
 
-const KIND_ICON: Record<AlertKind, LucideIcon> = {
-  nhi: Activity,
-  breach: AlertTriangle,
-  collection: Database,
-  spike: TrendingUp,
+/** Only an alarm that went off is a problem; no data yet is not. */
+const ALARM_MARK: Record<string, { status: MarkStatus; label: string }> = {
+  ALARM: { status: 'danger', label: 'alerts.state.alarm' },
+  OK: { status: 'ok', label: 'alerts.state.ok' },
 };
+const ALARM_UNKNOWN: { status: MarkStatus; label: string } = { status: 'unknown', label: 'alerts.state.insufficient' };
 
-/** Alarm state chip, dual-encoded (icon + text) — StatusBadge's look for alarm states. */
-function AlarmChip({ state }: { state: AlarmState['stateValue'] }) {
-  const { t } = useLanguage();
-  if (state === 'ALARM') {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ink px-3 py-1 text-xs font-semibold text-white dark:bg-white dark:text-ink">
-        <AlertTriangle size={14} strokeWidth={2} aria-hidden />
-        {t('alerts.state.alarm')}
-      </span>
-    );
-  }
-  if (state === 'OK') {
-    return (
-      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accentMint px-3 py-1 text-xs font-semibold text-ink">
-        <CircleCheck size={14} strokeWidth={2} aria-hidden />
-        {t('alerts.state.ok')}
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-xs font-medium text-ink/60 dark:bg-white/10 dark:text-white/60">
-      <CircleHelp size={14} strokeWidth={1.5} aria-hidden />
-      {t('alerts.state.insufficient')}
-    </span>
-  );
-}
+// The marks of a list share one column, so the names start at the same place.
+const listCls = 'grid gap-x-3 divide-y divide-black/5 dark:divide-white/10';
+const rowCls = 'col-span-full grid grid-cols-subgrid items-center py-2 first:pt-0 last:pb-0';
 
 function EventRow({ event }: { event: AlertEvent }) {
   const { t } = useLanguage();
-  const Icon = KIND_ICON[event.kind];
   const measured = event.measured && t(event.measured.key, event.measured.params);
   return (
-    <li className="flex items-start gap-3 rounded-lg bg-black/5 px-3 py-2 dark:bg-white/5">
-      <span
-        className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-        style={{ backgroundColor: SEVERITY_COLOR[event.severity] }}
-        aria-hidden
-      />
-      <Icon size={16} strokeWidth={1.75} className="mt-0.5 shrink-0 text-ink/60 dark:text-white/60" aria-hidden />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <p className="text-sm font-medium">{t(event.title)}</p>
-          <span className="text-[10px] font-semibold uppercase tracking-wide text-ink/50 dark:text-white/50">
-            {t(`alerts.severity.${event.severity}`)}
-          </span>
-        </div>
+    <li className={rowCls}>
+      <span><StatusMark status={SEVERITY_STATUS[event.severity]} label={t(`alerts.severity.${event.severity}`)} /></span>
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{t(event.title)}</p>
         {event.label ? (
-          <p className="truncate text-xs text-ink/80 dark:text-white/80" title={event.label}>
+          <p className="truncate text-xs text-secondary" title={event.label}>
             {entityLabel(event.label, t)}
           </p>
         ) : null}
-        {measured ? <p className="text-xs tabular-nums text-ink/60 dark:text-white/60">{measured}</p> : null}
+        {measured ? <p className="text-xs tabular-nums text-secondary">{measured}</p> : null}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-0.5">
-        <span className="text-[11px] tabular-nums text-ink/50 dark:text-white/50">
-          {timeAgo(event.ts, t)}
-        </span>
+      <div className="flex flex-col items-end gap-1 text-xs">
+        <span className="tabular-nums text-muted">{timeAgo(event.ts, t)}</span>
         {event.href ? (
-          <Link href={event.href} className="text-[11px] font-medium underline underline-offset-2">
+          <Link href={event.href} className="font-medium underline underline-offset-2">
             {t('alerts.view')}
           </Link>
         ) : null}
@@ -118,9 +67,7 @@ function EventRow({ event }: { event: AlertEvent }) {
 /**
  * G5 — composite-condition view: entities breaching >=2 signals at once
  * (high retransmission rate AND a large window-over-window volume drop).
- * A dashboard signal, NOT a CloudWatch alarm. Severity is dual-encoded — the
- * SEVERITY_COLOR dot is always paired with the always-visible severity text,
- * never color alone (chart-tokens.ts STATUS contract).
+ * A dashboard signal, NOT a CloudWatch alarm.
  */
 export function CompositeConditions({
   rows,
@@ -135,45 +82,30 @@ export function CompositeConditions({
     return (
       <p
         data-testid="alerts-composite-empty"
-        className="ui-empty flex h-32 items-center justify-center text-sm text-ink/45 dark:text-white/45"
+        className="ui-empty flex h-32 items-center justify-center text-sm text-muted"
       >
         {t(compared ? 'alerts.composite.empty' : 'common.insufficientPrior')}
       </p>
     );
   }
   return (
-    <ul data-testid="alerts-composite-list" className="flex flex-col gap-2">
+    <ul data-testid="alerts-composite-list" className={`${listCls} grid-cols-[auto_minmax(0,1fr)]`}>
       {rows.map((r) => (
-        <li
-          key={r.label}
-          className="flex items-start gap-3 rounded-lg bg-black/5 px-3 py-2 dark:bg-white/5"
-        >
-          <span
-            className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
-            style={{ backgroundColor: SEVERITY_COLOR[r.severity] }}
-            aria-hidden
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <p className="truncate text-sm font-medium" title={r.label}>
-                {entityLabel(r.label, t)}
-              </p>
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-ink/50 dark:text-white/50">
-                {t(`alerts.severity.${r.severity}`)}
-              </span>
-            </div>
-            <div className="mt-1 flex flex-wrap gap-1.5">
+        <li key={r.label} className={rowCls}>
+          <span><StatusMark status={SEVERITY_STATUS[r.severity]} label={t(`alerts.severity.${r.severity}`)} /></span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium" title={r.label}>
+              {entityLabel(r.label, t)}
+            </p>
+            <p className="flex flex-wrap gap-x-4 text-xs tabular-nums text-secondary">
               {r.conditions.map((c) => (
-                <span
-                  key={c}
-                  className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-ink/70 dark:bg-white/10 dark:text-white/70"
-                >
+                <span key={c}>
                   {c === 'retrans'
                     ? t('alerts.condition.retrans', { rate: formatRate(r.retransRate) })
                     : t('alerts.condition.volumeDrop', { pct: formatNumber(Math.abs(r.volumeDeltaPct), 0) })}
                 </span>
               ))}
-            </div>
+            </p>
           </div>
         </li>
       ))}
@@ -182,7 +114,7 @@ export function CompositeConditions({
 }
 
 function SourceNote({ text }: { text: string }) {
-  return <p className="mb-2 text-xs text-ink/60 dark:text-white/60">{text}</p>;
+  return <p className="mb-2 text-xs text-muted">{text}</p>;
 }
 
 export default function AlertsPage() {
@@ -197,8 +129,7 @@ export default function AlertsPage() {
 
   return (
     <div data-testid="alerts-page" className="flex flex-col gap-4">
-      <h1 className="text-lg font-semibold">{t('alerts.title')}</h1>
-      <PageIntro page="alerts" />
+      <PageHeader page="alerts" title={t('alerts.title')} />
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Widget title={t('alerts.alarms')} testId="alerts-alarms">
@@ -209,25 +140,25 @@ export default function AlertsPage() {
             empty={alarms.length === 0}
             emptyLabel={alarmsNote ?? t('alerts.noAlarms')}
           >
-            <ul className="flex flex-col gap-2">
-              {alarms.map((a) => (
-                <li
-                  key={a.name}
-                  className="flex items-center justify-between gap-3 rounded-lg bg-black/5 px-3 py-2 dark:bg-white/5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium" title={a.name}>
-                      {a.name}
-                    </p>
-                    <p className="truncate text-[11px] text-ink/50 dark:text-white/50">
-                      {[a.metricName, a.updatedAt ? timeAgo(a.updatedAt, t) : null]
-                        .filter(Boolean)
-                        .join(', ')}
-                    </p>
-                  </div>
-                  <AlarmChip state={a.stateValue} />
-                </li>
-              ))}
+            <ul className={`${listCls} grid-cols-[auto_minmax(0,1fr)]`}>
+              {alarms.map((a) => {
+                const mark = ALARM_MARK[a.stateValue] ?? ALARM_UNKNOWN;
+                return (
+                  <li key={a.name} className={rowCls}>
+                    <span><StatusMark status={mark.status} label={t(mark.label)} /></span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium" title={a.name}>
+                        {a.name}
+                      </p>
+                      <p className="truncate text-xs text-muted">
+                        {[a.metricName, a.updatedAt ? timeAgo(a.updatedAt, t) : null]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </p>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           </LensState>
         </Widget>
@@ -241,7 +172,7 @@ export default function AlertsPage() {
             // Spikes were not looked for, so "no events" would claim too much.
             emptyLabel={data?.compared === false ? t('common.insufficientPrior') : metricsNote ?? t('alerts.noEvents')}
           >
-            <ul className="flex flex-col gap-2">
+            <ul className={`${listCls} grid-cols-[auto_minmax(0,1fr)_auto]`}>
               {events.map((e) => (
                 <EventRow key={e.id} event={e} />
               ))}

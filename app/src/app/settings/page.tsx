@@ -8,10 +8,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, RotateCcw } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { Card, Select, TextInput } from '@/components/ui/Controls';
+import { Card, SecondaryButton, Select, TextInput } from '@/components/ui/Controls';
 import { TIME_RANGES, type TimeRange } from '@/lib/analytics/filters';
 import { DEFAULT_SETTINGS, useSettings } from '@/lib/settings';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
 import InstallCard from '@/components/InstallCard';
 
 const SNS_SUBSCRIBE_CMD =
@@ -20,10 +20,7 @@ const SNS_SUBSCRIBE_CMD =
 /** The four numeric settings rendered as validated number fields. */
 const NUMBER_FIELDS = ['retransThreshold', 'timeoutThreshold', 'costPerGb', 'anomalySigma'] as const;
 
-const btnCls =
-  'inline-flex items-center gap-1 rounded-md bg-ink/[.06] px-2 py-1 text-[11px] font-medium text-ink/60 transition-colors hover:bg-ink/10 hover:text-ink dark:bg-white/10 dark:text-white/60 dark:hover:bg-white/20 dark:hover:text-white';
-
-const noteCls = 'text-[11px] leading-relaxed text-ink/50 dark:text-white/50';
+const noteCls = 'text-xs leading-relaxed text-muted';
 
 /**
  * Free-text number input: valid values commit (and persist) as you type;
@@ -90,8 +87,13 @@ function CopyButton({ text }: { text: string }) {
   };
   const label = copied ? t('settings.copied') : t('settings.copy');
   return (
-    <button type="button" onClick={handleCopy} aria-label={label} className={btnCls}>
-      {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
+    <button
+      type="button"
+      onClick={handleCopy}
+      aria-label={label}
+      className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-ink/[.06] px-2 py-1 text-xs font-medium text-muted hover:bg-ink/10 hover:text-ink dark:bg-white/10 dark:hover:bg-white/20 dark:hover:text-white"
+    >
+      {copied ? <Check size={12} strokeWidth={1.5} aria-hidden /> : <Copy size={12} strokeWidth={1.5} aria-hidden />}
       {label}
     </button>
   );
@@ -113,22 +115,21 @@ export default function SettingsPage() {
 
   return (
     <div data-testid="settings-page" className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold">{t('settings.title')}</h1>
-        <button
-          type="button"
-          onClick={() => {
-            reset();
-            setResetSeq((s) => s + 1);
-          }}
-          className={btnCls}
-        >
-          <RotateCcw size={12} aria-hidden />
-          {t('settings.reset')}
-        </button>
-      </div>
-
-      <PageIntro page="settings" />
+      <PageHeader
+        page="settings"
+        title={t('settings.title')}
+        actions={(
+          <SecondaryButton
+            onClick={() => {
+              reset();
+              setResetSeq((s) => s + 1);
+            }}
+          >
+            <RotateCcw size={16} strokeWidth={1.5} aria-hidden />
+            {t('settings.reset')}
+          </SecondaryButton>
+        )}
+      />
 
       <p className={noteCls}>
         {t('settings.savedHint')} {t('settings.wiredNote')}

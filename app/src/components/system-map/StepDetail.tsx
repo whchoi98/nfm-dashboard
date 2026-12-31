@@ -38,11 +38,11 @@ export function StepDetail({ flow, view, step, at }: {
           {breakable([textOf(t, value), textOf(t, note)].filter(Boolean).join(', '))}
         </p>
       ) : null}
-      <p className="text-sm text-ink/80 dark:text-white/80">{t(bodyKey)}</p>
+      <p className="text-sm text-secondary">{t(bodyKey)}</p>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         {facts.map(([term, text]) => (
           <div key={term} className="contents">
-            <dt className="text-ink/60 dark:text-white/60">{term}</dt>
+            <dt className="text-muted">{term}</dt>
             <dd className="tabular-nums">{breakable(text)}</dd>
           </div>
         ))}

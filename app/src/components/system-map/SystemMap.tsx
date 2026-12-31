@@ -69,7 +69,7 @@ function Node({ node, view, optional, selected, dimmed }: {
       data-state={state}
       data-dimmed={dimmed || undefined}
       // The status colors are pastels in both themes, so what stands on them is ink.
-      className={filled ? 'text-ink' : faint ? 'text-ink/60 dark:text-white/60' : 'text-ink dark:text-white'}
+      className={filled ? 'text-ink' : faint ? 'text-muted' : 'text-ink dark:text-white'}
     >
       <rect
         x={node.x} y={node.y} width={node.w} height={node.h} rx={10}

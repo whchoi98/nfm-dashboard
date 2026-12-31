@@ -10,15 +10,16 @@ import type { ReportData } from '@/lib/report';
 const DASH = '—';
 const fmt = (v: number | null, f: (n: number) => string) => (v == null ? DASH : f(v));
 
-function Tile({ label, value }: { label: string; value: string }) {
+function Kpi({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-black/5 bg-surface p-3 dark:border-white/10 dark:bg-white/5">
-      <div className="text-xs font-medium text-muted">{label}</div>
-      <div className="mt-1 text-lg font-semibold tabular-nums">{value}</div>
+    <div>
+      <dt className="text-xs font-medium text-muted">{label}</dt>
+      <dd className="mt-0.5 text-lg font-semibold tabular-nums">{value}</dd>
     </div>
   );
 }
 
+/** The document on screen, on paper and in the PDF. Lines and grey areas take their color from --ui-border, which printing sets back to light. */
 export default function ReportDocument({
   data,
   generatedAt,
@@ -35,8 +36,8 @@ export default function ReportDocument({
   return (
     <div data-testid="report-doc" className="report-print-root flex flex-col gap-6">
       {/* Cover header */}
-      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-black/10 pb-4 dark:border-white/15">
-        <h2 className="font-serif text-2xl font-semibold tracking-tight">{t('report.title')}</h2>
+      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-(--ui-border) pb-4">
+        <h2 className="text-lg font-semibold">{t('report.title')}</h2>
         <p className="flex flex-wrap gap-x-4 text-xs tabular-nums text-muted">
           <span>{t('report.generatedAt')}: {generatedAt}</span>
           <span>{t('report.cost.window')}: {t('report.cost.lastMinutes', { n: Math.round(cost.windowSeconds / 60) })}</span>
@@ -44,12 +45,9 @@ export default function ReportDocument({
       </header>
 
       {/* Cost estimate basis */}
-      <section
-        data-testid="report-cost-basis"
-        className="rounded-xl border border-chartViolet/20 bg-chartViolet/[.04] p-4 text-xs leading-relaxed dark:border-chartViolet/30"
-      >
-        <div className="mb-2 font-semibold text-secondary">{t('report.basis.title')}</div>
-        <ul className="flex flex-col gap-1 text-muted">
+      <section data-testid="report-cost-basis" className="flex flex-col gap-2">
+        <h3 className="text-sm font-semibold">{t('report.basis.title')}</h3>
+        <ul className="flex flex-col gap-1 text-xs text-muted">
           <li>{t('report.basis.rate', { rate: cost.ratePerGbPerDirection })}</li>
           <li>{t('report.basis.billed')}</li>
           <li>{t('report.basis.estimate')}</li>
@@ -59,24 +57,23 @@ export default function ReportDocument({
         </ul>
       </section>
 
-      {/* KPI tiles */}
       <section data-testid="report-kpis" className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">{t('report.kpis')}</h3>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Tile label={t('report.kpi.dataTransferred')} value={fmt(kpis.dataTransferred, formatBytes)} />
-          <Tile label={t('report.kpi.retransmissions')} value={fmt(kpis.retransmissions, formatCount)} />
-          <Tile label={t('report.kpi.timeouts')} value={fmt(kpis.timeouts, formatCount)} />
-          <Tile label={t('report.kpi.rtt')} value={`${fmt(kpis.rtt, formatMicros)}, p95 ${fmt(kpis.rttP95, formatMicros)}`} />
-          <Tile label={t('report.kpi.nhi')} value={fmt(kpis.nhi, formatCount)} />
-        </div>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
+          <Kpi label={t('report.kpi.dataTransferred')} value={fmt(kpis.dataTransferred, formatBytes)} />
+          <Kpi label={t('report.kpi.retransmissions')} value={fmt(kpis.retransmissions, formatCount)} />
+          <Kpi label={t('report.kpi.timeouts')} value={fmt(kpis.timeouts, formatCount)} />
+          <Kpi label={t('report.kpi.rtt')} value={`${fmt(kpis.rtt, formatMicros)}, p95 ${fmt(kpis.rttP95, formatMicros)}`} />
+          <Kpi label={t('report.kpi.nhi')} value={fmt(kpis.nhi, formatCount)} />
+        </dl>
       </section>
 
       {/* Cost detail */}
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">{t('report.cost')}</h3>
-        <table className="w-full text-xs">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="text-left text-muted">
+            <tr className="text-left text-xs text-muted">
               <th className="py-1 font-medium">{t('report.cost.colCategory')}</th>
               <th className="py-1 text-right font-medium">{t('report.cost.colBytes')}</th>
               <th className="py-1 text-right font-medium">{t('report.cost.colUsd')}</th>
@@ -87,14 +84,14 @@ export default function ReportDocument({
               <tr
                 key={c.category}
                 data-testid={`report-cost-row-${c.category}`}
-                className={`border-t border-black/5 dark:border-white/10 ${c.category === 'INTER_AZ' ? 'font-semibold' : ''}`}
+                className={`border-t border-(--ui-border) ${c.category === 'INTER_AZ' ? 'font-semibold' : ''}`}
               >
                 <td className="py-1">{t(`category.${c.category}`)}</td>
                 <td className="py-1 text-right tabular-nums">{formatBytes(c.bytes)}</td>
                 <td className="py-1 text-right tabular-nums">{usd(c.usd)}</td>
               </tr>
             ))}
-            <tr className="border-t border-black/20 font-semibold dark:border-white/25">
+            <tr className="border-t-2 border-(--ui-border) font-semibold">
               <td className="py-1">{t('report.costTotal')}</td>
               <td className="py-1"></td>
               <td className="py-1 text-right tabular-nums">{usd(cost.totalUsd)}</td>
@@ -111,9 +108,9 @@ export default function ReportDocument({
         ) : (
           <ul className="flex flex-col gap-1.5">
             {topTalkers.map((tk, i) => (
-              <li key={tk.label} className="flex items-center gap-3 text-xs">
+              <li key={tk.label} className="flex items-center gap-3 text-[13px]">
                 <span className="min-w-0 flex-1 truncate sm:w-56 sm:flex-none" title={tk.label}>{entityLabel(tk.label, t)}</span>
-                <span className="relative hidden h-3 flex-1 overflow-hidden rounded bg-black/5 sm:block dark:bg-white/10">
+                <span className="relative hidden h-3 flex-1 overflow-hidden rounded bg-(--ui-border) sm:block">
                   <span
                     data-testid={`report-talker-bar-${i}`}
                     className="absolute inset-y-0 left-0 rounded"
@@ -142,15 +139,17 @@ export default function ReportDocument({
             {t(data.insufficientPrior ? 'common.insufficientPrior' : 'report.none')}
           </p>
         ) : (
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-1.5">
             {anomalies.map((a) => (
-              <li key={`${a.kind}:${a.label}`} className="flex items-baseline gap-2 text-xs">
+              <li key={`${a.kind}:${a.label}`} className="flex items-start gap-2 text-[13px]">
                 <StatusMark
                   status={a.severity === 'critical' ? 'danger' : 'warn'}
                   label={t(`anomalies.severity.${a.severity}`)}
                 />
-                <span className="font-medium">{entityLabel(a.label, t)}</span>
-                <span className="tabular-nums text-muted">{anomalyText(a, t)}</span>
+                <p className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className="mr-2 font-medium">{entityLabel(a.label, t)}</span>
+                  <span className="tabular-nums text-secondary">{anomalyText(a, t)}</span>
+                </p>
               </li>
             ))}
           </ul>

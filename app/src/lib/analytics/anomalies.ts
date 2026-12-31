@@ -63,15 +63,24 @@ export function formatAnomalyValue(a: Pick<Anomaly, 'kind' | 'metric'>, v: numbe
   return a.kind === 'spike' ? formatMetricValue(a.metric, v) : formatRate(v);
 }
 
-/** What was measured, in the reader's language. */
-export function anomalyText(
-  a: Pick<Anomaly, 'kind' | 'metric' | 'value' | 'baseline'>,
-  t: (key: string, params?: Record<string, string | number>) => string,
-): string {
+type Measured = Pick<Anomaly, 'kind' | 'metric' | 'value' | 'baseline'>;
+type T = (key: string, params?: Record<string, string | number>) => string;
+
+/** What was measured, in the reader's language. The threshold is written as it was set, without the unit of the value. */
+export function anomalyText(a: Measured, t: T): string {
   const metric = t(`metric.${a.metric}`);
   return a.kind === 'spike'
     ? t('anomalies.text.spike', { metric, factor: formatNumber(a.value / a.baseline) })
-    : t('anomalies.text.rate', { metric, value: formatAnomalyValue(a, a.value), threshold: formatAnomalyValue(a, a.baseline) });
+    : t('anomalies.text.rate', { metric, value: formatAnomalyValue(a, a.value), threshold: a.baseline });
+}
+
+/** The same with both amounts of a spike, for a list that shows them nowhere else. */
+export function anomalyValuesText(a: Measured, t: T): string {
+  if (a.kind !== 'spike') return anomalyText(a, t);
+  return t('anomalies.text.spikeValues', {
+    metric: t(`metric.${a.metric}`), factor: formatNumber(a.value / a.baseline),
+    value: formatAnomalyValue(a, a.value), baseline: formatAnomalyValue(a, a.baseline),
+  });
 }
 
 export interface AnomalyOpts {

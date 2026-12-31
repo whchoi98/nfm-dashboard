@@ -1,7 +1,7 @@
 'use client';
 // The system map: which services the dashboard consists of and how its data flows are doing now.
 import { useState } from 'react';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
 import { AskLog, AskPanel } from '@/components/system-map/AskPanel';
 import { CycleBars } from '@/components/system-map/CycleBars';
 import { SegmentTable } from '@/components/system-map/SegmentTable';
@@ -51,8 +51,7 @@ export default function SystemPage() {
   // The bottom padding lets the last card scroll clear of the chat button (and the bottom tabs).
   return (
     <div className="flex flex-col gap-4 pb-[calc(3rem+env(safe-area-inset-bottom))] lg:pb-20">
-      <h1 className="text-lg font-semibold">{t('nav.system')}</h1>
-      <PageIntro page="system" />
+      <PageHeader page="system" title={t('nav.system')} />
       <TabList
         items={Object.values(FLOWS).map(({ id, labelKey }) => ({ id, label: t(labelKey) }))}
         selected={flow}
@@ -86,12 +85,15 @@ export default function SystemPage() {
         </div>
         <Card>
           <div className="flex flex-col gap-4">
-            {collecting && !system ? (
-              <p role="status" className="text-sm text-ink/70 dark:text-white/70">
-                {t(polling.error === 'unauthorized' ? 'chat.errAuth' : failed ? 'system.notice.failed' : 'common.loading')}
-              </p>
-            ) : null}
-            <SystemMap flow={flow} view={view} step={picked} />
+            <div className="relative">
+              {/* In a free place of the drawing, so that nothing moves when the first answer comes. */}
+              {collecting && !system ? (
+                <p role="status" className="pointer-events-none absolute left-0 top-[36%] text-sm text-secondary">
+                  {t(polling.error === 'unauthorized' ? 'chat.errAuth' : failed ? 'system.notice.failed' : 'common.loading')}
+                </p>
+              ) : null}
+              <SystemMap flow={flow} view={view} step={picked} />
+            </div>
             <StepStrip key={`${flow} ${sent}`} flow={flow} view={view} step={step} onSelect={setPicked} />
           </div>
         </Card>

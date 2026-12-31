@@ -17,7 +17,7 @@ const wrap = (rows: CompositeRow[], compared?: boolean) =>
   );
 
 describe('CompositeConditions', () => {
-  it('renders a flagged row with its condition chips and dual-encoded severity (text, not color alone)', () => {
+  it('renders a flagged row with its conditions as text and one mark for the severity', () => {
     const rows: CompositeRow[] = [
       {
         label: 'ecommerce/cart-svc',
@@ -33,9 +33,10 @@ describe('CompositeConditions', () => {
     expect(screen.getByText('ecommerce/cart-svc')).toBeTruthy();
     expect(screen.getByText('재전송 25.0/GB')).toBeTruthy();
     expect(screen.getByText('전송량 80% 감소')).toBeTruthy();
-    // Severity is dual-encoded: an always-visible text label accompanies the
-    // color dot (ko default locale — alerts.severity.critical).
-    expect(screen.getByText('위험')).toBeTruthy();
+    // The only pill of the row is the severity, with its word and an icon.
+    const pills = [...list.querySelectorAll('.rounded-full')];
+    expect(pills.map((p) => p.textContent)).toEqual(['위험']);
+    expect(pills[0].querySelector('svg')).not.toBeNull();
   });
 
   it('renders a warn-severity row with its own text label', () => {

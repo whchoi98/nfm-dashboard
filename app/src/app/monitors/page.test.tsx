@@ -1,0 +1,45 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { LanguageProvider } from '@/lib/i18n/LanguageContext';
+import ko from '@/lib/i18n/translations/ko.json';
+import MonitorsPage from './page';
+
+type Reply = { data: unknown; error: string | null; loading: boolean };
+let reply: Reply;
+vi.mock('@/lib/use-polling', () => ({ usePolling: () => reply }));
+
+const monitor = (name: string, over: object = {}) =>
+  ({ name, nhi: 0, dataTransferred: 1e9, retransmissions: 2, timeouts: 0, spark: [], ...over });
+
+afterEach(cleanup);
+const show = (over: Partial<Reply>) => {
+  reply = { data: null, error: null, loading: false, ...over };
+  render(<LanguageProvider><MonitorsPage /></LanguageProvider>);
+};
+
+it('marks a rate only when it is over its threshold', () => {
+  show({ data: { monitors: [monitor('calm'), monitor('busy', { retransmissions: 118 })] } });
+  const [calm, busy] = screen.getAllByTestId('monitor-card');
+  const mark = (card: HTMLElement) => within(card).getByTestId('monitor-chip-retrans');
+  expect(mark(calm).textContent).toBe('재전송 2.0/GB');
+  expect(mark(calm).querySelector('svg')).toBeNull();
+  expect(mark(calm).getAttribute('style')).toBeNull();
+  expect(mark(busy).textContent).toBe('재전송 118.0/GB');
+  expect(mark(busy).querySelector('svg')).not.toBeNull();
+});
+
+it('shows the names of a card in full on hover', () => {
+  const name = 'a-monitor-name-of-more-than-sixty-characters-without-any-space';
+  show({ data: { monitors: [monitor(name, { cluster: `${name}-cluster` })] } });
+  expect(screen.getByTitle(name)).toBeTruthy();
+  expect(screen.getByTitle(`${name}-cluster`)).toBeTruthy();
+});
+
+it.each([
+  ['loading', { loading: true }, 'common.loading'],
+  ['failed', { error: 'boom' }, 'common.error'],
+  ['empty', { data: { monitors: [] } }, 'monitors.noMonitors'],
+] as const)('says %s in its own words', (_, over, key) => {
+  show(over);
+  expect(screen.getByText(ko[key])).toBeTruthy();
+});

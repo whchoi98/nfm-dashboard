@@ -54,7 +54,7 @@ describe('ReportDocument', () => {
     renderDoc();
     expect(screen.getByText('default/api ↔ default/web')).toBeTruthy();
     expect(screen.getByTestId('report-talker-bar-0')).toBeTruthy(); // widest bar
-    expect(screen.getByText('재전송 25.0/GB, 기준 10.0/GB')).toBeTruthy();
+    expect(screen.getByText('재전송 25.0/GB, 기준 10')).toBeTruthy();
   });
 
   it('shows the empty-state when there are no anomalies', () => {
@@ -69,7 +69,17 @@ describe('ReportDocument', () => {
 
   it('keeps the threshold rows and adds that note when the hours were not compared', () => {
     renderDoc({ ...data, insufficientPrior: true });
-    expect(screen.getByText('재전송 25.0/GB, 기준 10.0/GB')).toBeTruthy();
+    expect(screen.getByText('재전송 25.0/GB, 기준 10')).toBeTruthy();
     expect(screen.getByText(ko['common.insufficientPrior'])).toBeTruthy();
+  });
+
+  // It is printed on white from the dark theme too: the print style sets the colors of the text
+  // roles and of the hairlines to their light values, and can do nothing about a `dark:` class.
+  it('has no color of its own for the dark theme, no serif heading and no box in its card', () => {
+    renderDoc();
+    const html = screen.getByTestId('report-doc').outerHTML;
+    expect(html).not.toContain('dark:');
+    expect(html).not.toContain('font-serif');
+    expect(html).not.toMatch(/rounded-(xl|card)/);
   });
 });

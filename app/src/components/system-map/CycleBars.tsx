@@ -8,11 +8,11 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { SystemPayload } from '@/lib/system-map/state';
 
 // At the bottom of its row, so that the bars are in line whether a date is above them or not.
-const itemCls = 'flex flex-col justify-end text-center text-[11px] leading-4 tabular-nums';
+const itemCls = 'flex flex-col justify-end text-center text-xs leading-4 tabular-nums';
 
 export function CycleBars({ history }: { history: SystemPayload['history'] }) {
   const { t, lang } = useLanguage();
-  if (history.length === 0) return <p className="text-sm text-ink/70 dark:text-white/70">{t('chart.empty')}</p>;
+  if (history.length === 0) return <p className="text-sm text-muted">{t('chart.empty')}</p>;
 
   return (
     <>
@@ -38,14 +38,14 @@ export function CycleBars({ history }: { history: SystemPayload['history'] }) {
                   ) : null}
                   {share > 0 ? <span style={{ height: `${share}%`, backgroundColor: TOKENS.chartBlue }} /> : null}
                 </span>
-                <span className="text-ink/70 dark:text-white/70">{clockTime(cycleTs)}</span>{' '}
+                <span className="text-muted">{clockTime(cycleTs)}</span>{' '}
                 <span>{succeeded}/{started}</span>
               </li>
             </Fragment>
           );
         })}
       </ol>
-      <p className="mt-3 text-xs text-ink/60 dark:text-white/60">{t('system.cycles.basis')}</p>
+      <p className="mt-3 text-xs text-muted">{t('system.cycles.basis')}</p>
     </>
   );
 }

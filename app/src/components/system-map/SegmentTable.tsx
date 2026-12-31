@@ -6,7 +6,7 @@ import { FLOWS, NODE_IDS, type FlowId } from '@/lib/system-map/map';
 import type { MapView } from '@/lib/system-map/state';
 import { StateLabel, breakable, nodeName, textOf } from './segment';
 
-const headCls = 'py-1.5 text-left text-[11px] font-semibold text-ink/60 dark:text-white/60';
+const headCls = 'py-1.5 text-left text-xs font-semibold text-muted';
 
 export function SegmentTable({ flow, view }: { flow: FlowId; view: MapView }) {
   const { t } = useLanguage();
@@ -18,7 +18,7 @@ export function SegmentTable({ flow, view }: { flow: FlowId; view: MapView }) {
 
   return (
     <Card testId="segment-table" title={t('system.table.title')}>
-      <table className="ui-table-dense w-full text-sm">
+      <table className="ui-table-dense w-full">
         <thead>
           <tr>
             <th scope="col" className={headCls}>{t('system.table.segment')}</th>
@@ -41,7 +41,7 @@ export function SegmentTable({ flow, view }: { flow: FlowId; view: MapView }) {
           })}
         </tbody>
       </table>
-      <p className="mt-3 text-xs text-ink/70 dark:text-white/70">
+      <p className="mt-3 text-xs text-muted">
         {`${t('system.table.rest')}: ${rest.map((id) => nodeName(t, id)).join(', ')}`}
       </p>
     </Card>

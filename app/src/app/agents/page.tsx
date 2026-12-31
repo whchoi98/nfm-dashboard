@@ -1,22 +1,22 @@
 'use client';
 
-// /agents (Phase 6 Task 4): coverage StatDelta tiles, policy/tagged rate
-// gauges, a collection-cycle history sparkline (STATUS#collect rows), the
-// standalone agent table and the last-cycle status card.
-import { CircleCheck, CircleX } from 'lucide-react';
+// /agents: coverage tiles, one card with both rates and the recent collections,
+// the standalone agents and the last collection.
+import { CircleX } from 'lucide-react';
 import { Line, LineChart, ResponsiveContainer } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import type { CollectionStatus, Coverage } from '@/lib/types';
 import { formatCount } from '@/lib/format';
-import { SERIES_COLORS } from '@/lib/chart-tokens';
+import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
-import Gauge, { type GaugeStatus } from '@/components/charts/Gauge';
-import StatDelta from '@/components/charts/StatDelta';
+import StatDelta, { type StatStatus } from '@/components/charts/StatDelta';
 import CollectionStatusCard from '@/components/cards/CollectionStatusCard';
+import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 import { SortableHeader } from '@/components/SortableHeader';
 import { Card } from '@/components/ui/Controls';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
+import { LensState } from '@/app/insights/tabs/shared';
 
 type StandaloneAgent = Coverage['standalone'][number];
 
@@ -33,28 +33,57 @@ const AGENT_COLUMNS: SortColumn<StandaloneAgent>[] = [
 // and <60% is danger — lab-scale heuristics, revisit with real fleet sizes.
 const RATE_OK = 90;
 const RATE_WARN = 60;
-const rateStatus = (pct: number): GaugeStatus =>
+const rateStatus = (pct: number): StatStatus =>
   pct >= RATE_OK ? 'ok' : pct >= RATE_WARN ? 'warn' : 'danger';
 
-// Boolean cell dual-encoded: icon + text, never color alone.
+/** Only what is missing gets an icon, so it stands out in a column of "yes". */
 function BoolCell({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
+  if (ok) return <>{yes}</>;
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium">
-      {ok ? (
-        <CircleCheck size={14} strokeWidth={2} className="text-ink/70 dark:text-white/70" aria-hidden />
-      ) : (
-        <CircleX size={14} strokeWidth={2} className="text-ink/40 dark:text-white/40" aria-hidden />
-      )}
-      {ok ? yes : no}
+    <span className="inline-flex items-center gap-1.5 font-medium">
+      <CircleX size={14} strokeWidth={1.5} aria-hidden />
+      {no}
     </span>
   );
 }
 
-/** Card-width collection-cycle sparkline (monitors-page Spark pattern). */
+/** One figure of the row of rates; the height of its lines is fixed, so nothing moves when the data comes. */
+function Cell({ label, mark, testId, children }: { label: string; mark?: React.ReactNode; testId: string; children: React.ReactNode }) {
+  return (
+    <div data-testid={testId} className="min-w-0">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xs font-medium text-muted">{label}</h2>
+        {mark}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Share of the agents that have something; how many they are stands in the tiles above. */
+function Rate({ label, count, total, loading, testId }: { label: string; count: number; total: number; loading: boolean; testId: string }) {
+  const { t } = useLanguage();
+  const pct = total ? Math.round((count / total) * 100) : 0;
+  const status = rateStatus(pct);
+  return (
+    <Cell label={label} testId={testId} mark={total ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}>
+      {total || loading ? (
+        <p className="mt-1 text-2xl font-semibold tabular-nums">{loading ? '…' : `${pct}%`}</p>
+      ) : (
+        <p className="mt-1 flex h-8 items-center text-sm text-muted">{t('chart.empty')}</p>
+      )}
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/5 dark:bg-white/10" aria-hidden>
+        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: status === 'ok' ? SERIES_COLORS[0] : STATUS[status] }} />
+      </div>
+    </Cell>
+  );
+}
+
+/** Rows of the recent collections; the number of the last one is in the collection card. */
 function CycleSpark({ values }: { values: number[] }) {
   const rows = values.map((v, i) => ({ i, v }));
   return (
-    <div className="h-16 w-full" aria-hidden>
+    <div className="mt-1 h-8" aria-hidden>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={rows} margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
           <Line
@@ -91,30 +120,26 @@ export default function AgentsPage() {
   const total = standalone.length;
   const taggedCount = standalone.filter((s) => s.tagged).length;
   const policyCount = standalone.filter((s) => s.policyAttached).length;
-  const taggedPct = total ? Math.round((taggedCount / total) * 100) : 0;
-  const policyPct = total ? Math.round((policyCount / total) * 100) : 0;
 
   // getCollectionHistory returns oldest→newest — feed the spark left-to-right.
   const history = data?.history ?? [];
   const cycleRows = history.map((h) => h.stats.rows);
-  const lastCycle = history[history.length - 1];
 
-  const bodyNotice = (text: string) => (
-    <p className="flex h-40 items-center justify-center text-sm text-ink/40 dark:text-white/40">
-      {text}
-    </p>
-  );
+  // Nothing was read, so a zero or "no agents" would be a claim.
+  if (error && !data) {
+    return (
+      <div className="flex flex-col gap-4">
+        <PageHeader page="agents" title={t('nav.agents')} />
+        <Card><LensState loading={false} error={error}>{null}</LensState></Card>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-lg font-semibold">{t('nav.agents')}</h1>
-      <PageIntro page="agents" />
+      <PageHeader page="agents" title={t('nav.agents')} />
 
-      {error ? (
-        <Card>
-          <p className="text-sm text-ink/60 dark:text-white/60">{t('common.error')}</p>
-        </Card>
-      ) : null}
+      {error ? <p className="text-sm text-muted">{t('common.error')}</p> : null}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatDelta
@@ -139,63 +164,30 @@ export default function AgentsPage() {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <Card title={t('agents.policyRate')} testId="agents-gauge-policy">
-          {firstLoad ? (
-            bodyNotice(t('common.loading'))
-          ) : (
-            <Gauge
-              value={policyPct}
-              max={total ? 100 : 0}
-              label={`${policyCount}/${total}`}
-              status={total ? rateStatus(policyPct) : undefined}
-              valueFormatter={(n) => `${n}%`}
-            />
-          )}
-        </Card>
-        <Card title={t('agents.taggedRate')} testId="agents-gauge-tagged">
-          {firstLoad ? (
-            bodyNotice(t('common.loading'))
-          ) : (
-            <Gauge
-              value={taggedPct}
-              max={total ? 100 : 0}
-              label={`${taggedCount}/${total}`}
-              status={total ? rateStatus(taggedPct) : undefined}
-              valueFormatter={(n) => `${n}%`}
-            />
-          )}
-        </Card>
-        <Card
-          title={t('agents.collectionCycles')}
-          testId="agents-cycles"
-          className="sm:col-span-2 xl:col-span-1"
-        >
-          {history.length < 2 ? (
-            bodyNotice(firstLoad ? t('common.loading') : t('chart.empty'))
-          ) : (
-            <>
-              <CycleSpark values={cycleRows} />
-              <p className="mt-3 text-[11px] text-ink/50 dark:text-white/50">
-                {t('agents.cyclesWindow', { count: history.length })}
-                {`, ${t('status.rows')}: ${formatCount(lastCycle.stats.rows)}`}
-              </p>
-            </>
-          )}
-        </Card>
-      </div>
+      <Card>
+        <div className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-3">
+          <Rate label={t('agents.policyRate')} count={policyCount} total={total} loading={firstLoad} testId="agents-gauge-policy" />
+          <Rate label={t('agents.taggedRate')} count={taggedCount} total={total} loading={firstLoad} testId="agents-gauge-tagged" />
+          <Cell label={t('agents.collectionCycles')} testId="agents-cycles">
+            {cycleRows.length < 2 ? (
+              <p className="mt-1 flex h-8 items-center text-sm text-muted">{t(firstLoad ? 'common.loading' : 'chart.empty')}</p>
+            ) : (
+              <>
+                <CycleSpark values={cycleRows} />
+                <p className="text-xs text-muted">{t('agents.cyclesWindow', { count: cycleRows.length })}</p>
+              </>
+            )}
+          </Cell>
+        </div>
+      </Card>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <Card title={t('agents.coverageTitle')} className="xl:col-span-2" testId="agents-table">
-          {standalone.length === 0 ? (
-            <p className="text-sm text-ink/40 dark:text-white/40">
-              {loading && !data ? t('common.loading') : t('agents.noStandalone')}
-            </p>
-          ) : (
+          <LensState loading={firstLoad} error={null} empty={standalone.length === 0} emptyLabel={t('agents.noStandalone')}>
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
+              <table className="ui-table-dense w-full whitespace-nowrap">
                 <thead>
-                  <tr className="border-b border-black/5 text-left dark:border-white/10">
+                  <tr className="text-left">
                     <SortableHeader label={t('agents.instanceId')} columnKey="instanceId" sort={agentSort} onSort={onAgentSort} className="pr-3" />
                     <SortableHeader label={t('agents.role')} columnKey="role" sort={agentSort} onSort={onAgentSort} className="pr-3" />
                     <SortableHeader label={t('agents.tagged')} columnKey="tagged" sort={agentSort} onSort={onAgentSort} className="pr-3" />
@@ -204,13 +196,13 @@ export default function AgentsPage() {
                 </thead>
                 <tbody>
                   {sortedStandalone.map((s) => (
-                    <tr key={s.instanceId} className="border-b border-black/5 dark:border-white/5">
-                      <td className="py-2.5 pr-3 font-medium">{s.instanceId}</td>
-                      <td className="py-2.5 pr-3 text-xs text-ink/70 dark:text-white/70">{s.roleName ?? '—'}</td>
-                      <td className="py-2.5 pr-3">
+                    <tr key={s.instanceId}>
+                      <td className="py-2 pr-3 font-medium">{s.instanceId}</td>
+                      <td className="max-w-72 truncate py-2 pr-3 text-secondary" title={s.roleName}>{s.roleName ?? '—'}</td>
+                      <td className="py-2 pr-3">
                         <BoolCell ok={s.tagged} yes={t('agents.yes')} no={t('agents.no')} />
                       </td>
-                      <td className="py-2.5">
+                      <td className="py-2">
                         <BoolCell ok={s.policyAttached} yes={t('agents.yes')} no={t('agents.no')} />
                       </td>
                     </tr>
@@ -218,7 +210,7 @@ export default function AgentsPage() {
                 </tbody>
               </table>
             </div>
-          )}
+          </LensState>
         </Card>
         <CollectionStatusCard status={data?.status ?? null} />
       </div>

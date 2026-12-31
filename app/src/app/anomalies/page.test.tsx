@@ -141,3 +141,21 @@ describe('AnomaliesPage count tiles', () => {
     expect(tile('spike')).toContain(ko['status.healthy']);
   });
 });
+
+describe('AnomaliesPage rows', () => {
+  const row = (key: string) => screen.getByTestId(`anomaly-row-${key}`);
+
+  it('gives severity, value and threshold once', () => {
+    renderPage();
+    const { textContent, innerHTML } = row('ecommerce/cart-svc');
+    expect(textContent).toBe('위험ecommerce/cart-svc재전송 12.3/GB, 기준 10');
+    expect(innerHTML).not.toContain('uppercase');
+  });
+
+  it('shows what a spike is now and what it was before', () => {
+    pollData = { anomalies: [{ key: 'shop/db', label: 'shop/db', kind: 'spike', metric: 'DATA_TRANSFERRED',
+      value: 120e6, baseline: 24e6, severity: 'warn' }] };
+    renderPage();
+    expect(row('shop/db').textContent).toBe('주의shop/db데이터 전송량 급증: 120 MB, 직전 기간(24 MB)의 5.0배');
+  });
+});

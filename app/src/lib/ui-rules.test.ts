@@ -10,11 +10,7 @@ const OUT_OF_SCOPE = /^(app|components)\/topology\//;
 
 /** Old classes that are still in use, by file. A page that is cleaned up leaves the list; nothing joins it. */
 const LEFT: Record<string, number> = {
-  'app/agents/page.tsx': 10,
-  'app/alerts/page.tsx': 24,
-  'app/anomalies/page.tsx': 16,
   'app/cost/page.tsx': 3,
-  'app/diagnose/page.tsx': 6,
   'app/home/AttentionCard.tsx': 4,
   'app/home/AttentionPanel.tsx': 4,
   'app/home/AttentionRow.tsx': 1,
@@ -37,18 +33,7 @@ const LEFT: Record<string, number> = {
   'app/insights/tabs/MoversTab.tsx': 6,
   'app/insights/tabs/ReliabilityTab.tsx': 6,
   'app/insights/tabs/ScorecardTab.tsx': 12,
-  'app/monitors/[name]/page.tsx': 17,
-  'app/monitors/page.tsx': 12,
   'app/network/page.tsx': 8,
-  'app/reports/page.tsx': 5,
-  'app/search/page.tsx': 6,
-  'app/settings/page.tsx': 5,
-  'components/system-map/AskPanel.tsx': 1,
-  'components/system-map/CycleBars.tsx': 2,
-  'components/system-map/SegmentTable.tsx': 2,
-  'components/system-map/StepDetail.tsx': 1,
-  'components/system-map/StepStrip.tsx': 1,
-  'components/system-map/SystemMap.tsx': 1,
 };
 
 /** Things that float over the page may cast a shadow: drawers, dialogs, the chat, tooltips. */

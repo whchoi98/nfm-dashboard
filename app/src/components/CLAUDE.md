@@ -13,7 +13,7 @@ Presentational React components for the dashboard: chart primitives, topology gr
 - `cards/`, `analytics/`, `monitors/` — page-level widgets; `cards/StatusMark.tsx` is the only way to show a status: a pill with icon for `warn` and `danger`, a plain word for `ok` and `unknown` (`StatusBadge` maps a health indicator to it)
 - `analytics/AnomalyDetailPanel.tsx` — /anomalies row-select right slide-over (`role=dialog`/`aria-modal`, Escape/backdrop close, focus-on-open) with topology (`?focus=`) / network (`?ns=`) deep-link buttons
 - `PageHeader.tsx` — the top of a page: `{ page, title, actions? }`, one `h1` of 18px without an icon, the sentence of `PageIntro` below it, the actions on the right. `PageIntro.tsx` holds `PageKey` and writes `t(\`pageintro.${page}\`)` (`data-testid="page-intro"` + `data-page`)
-- `ui/Controls.tsx` — shared controls (`Card` with the `.ui-card` look, `PrimaryButton`, …); `ui/TabList.tsx` — accessible tabs, arrow keys wrap around
+- `ui/Controls.tsx` — shared controls (`Card` with the `.ui-card` look and `wrap`, `PrimaryButton`, `SecondaryButton`, …); `ui/TabList.tsx` — accessible tabs, arrow keys wrap around
 - Root: `FlowTable.tsx`, `HopPath.tsx`, `Markdown.tsx`, `CodeBlock.tsx`, `SortableHeader.tsx`, `PageHeader.tsx`, `PageIntro.tsx`
 
 ## Rules

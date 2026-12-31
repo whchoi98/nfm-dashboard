@@ -24,7 +24,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | Shared pieces | `app/src/components/{FlowTable,SortableHeader,HopPath,Markdown,CodeBlock}.tsx`, `app/src/components/ui/Controls.tsx` (sortable tables via `SortableHeader` + `lib/use-sortable.ts`) | Tables, hop paths, markdown rendering, controls |
 | Anomaly detail panel | `app/src/components/analytics/AnomalyDetailPanel.tsx` | Right-hand slide-over on `/anomalies` opened by selecting a row; basic detail + topology/network deep-link buttons; `role=dialog`/`aria-modal`, closes on Escape/backdrop |
 | DNS resolver-compare panel | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver side-by-side latency (p50/p95) + fail-rate; resolver latency renders "no data" (not 0 ms) when `latencySampleCount === 0`, since Resolver query logs carry no per-query latency; awaiting-data state when `bySource` is absent |
-| Alerts composite-conditions section | `app/src/app/alerts/page.tsx` (`CompositeConditions`) | Dashboard signal (not a CloudWatch alarm) listing service entities breaching ≥2 signals at once (high retransmission rate + a large window-over-window volume drop); dual-encoded severity chips |
+| Alerts composite-conditions section | `app/src/app/alerts/page.tsx` (`CompositeConditions`) | Dashboard signal (not a CloudWatch alarm) listing service entities breaching ≥2 signals at once (high retransmission rate + a large window-over-window volume drop), each with one severity mark |
 | Page header | `app/src/components/PageHeader.tsx`, `PageIntro.tsx` | Title, one sentence (i18n `pageintro.<page>`, `data-testid="page-intro"`) and actions of a page |
 | Design tokens | `app/src/lib/chart-tokens.ts`, `app/tailwind.config.ts` | SnowUI palette — the two files must stay in sync |
 
@@ -43,10 +43,13 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 - `PageHeader` starts every page: the menu name as title, one sentence, the actions on the right.
 - Card: `Card`, `Widget` and `StatDelta` share `.ui-card` (hairline, no shadow, 20px inside). A `.ui-card` inside another becomes a divider with its content below, not a second box. Only things that float over the page (drawers, dialogs, the chat, tooltips) cast a shadow.
 - Status: `StatusMark` draws a pill with an icon only for `warn` and `danger`. `ok` and `unknown` are plain words without color. A category is a colored dot and its name (`CategoryChip`).
+- A row of a list names its severity once, in front of the name (`StatusMark`), and its value once with the threshold ("재전송 390.4/GB, 기준 10"). Rows are separated by a hairline, not by boxes.
 - A change says what it compares with (`compare` of `StatDelta`).
+- Buttons (`ui/Controls.tsx`): `PrimaryButton` for the one main action, `SecondaryButton` (outlined) for the others.
 - Icons: lucide, 16px, stroke 1.5, and 12 to 14px beside 12px text.
 - Spacing on a 4px grid, 16px between cards.
 - Loading, empty and failed say so in their own words at the same height (`LensState`, 128px), so that a card does not jump.
+- A document that is printed (`ReportDocument`) has no `dark:` class: the print rules at the end of `globals.css` hide everything else and set the page, the text roles and `--ui-border` to their light values, whatever the theme.
 
 **Dates and numbers** are written by `app/src/lib/format.ts` only; `ui-rules.test.ts` fails on `toLocale…` and `Intl` anywhere else (the topology is not checked yet). They follow the language of the app, times are in the browser's time zone, and a missing or broken value is a dash.
 
@@ -101,7 +104,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | 공용 컴포넌트 | `app/src/components/{FlowTable,SortableHeader,HopPath,Markdown,CodeBlock}.tsx`, `app/src/components/ui/Controls.tsx` (sortable tables via `SortableHeader` + `lib/use-sortable.ts`) | 테이블, hop 경로, 마크다운 렌더링, 컨트롤 |
 | 이상 탐지 상세 패널 | `app/src/components/analytics/AnomalyDetailPanel.tsx` | `/anomalies`에서 행 선택 시 열리는 우측 슬라이드 오버; 기본 상세 정보 + 토폴로지/네트워크 딥링크 버튼; `role=dialog`/`aria-modal`, Escape/배경 클릭으로 닫힘 |
 | DNS resolver 비교 패널 | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver 지연(p50/p95) + 실패율 나란히 비교; Resolver 쿼리 로그에는 쿼리별 지연이 없으므로 `latencySampleCount === 0`이면 지연을 0 ms가 아닌 "데이터 없음"으로 표기; `bySource` 부재 시 데이터 대기 상태 |
-| Alerts 복합 조건 섹션 | `app/src/app/alerts/page.tsx` (`CompositeConditions`) | CloudWatch 알람이 아닌 대시보드 신호로, 동시에 2개 이상 신호(높은 재전송률 + 윈도우 대비 큰 트래픽 급감)를 위반한 서비스 엔티티를 나열; 심각도 칩 이중 인코딩 |
+| Alerts 복합 조건 섹션 | `app/src/app/alerts/page.tsx` (`CompositeConditions`) | CloudWatch 알람이 아닌 대시보드 신호로, 동시에 2개 이상 신호(높은 재전송률 + 윈도우 대비 큰 트래픽 급감)를 위반한 서비스 엔티티를 심각도와 함께 나열 |
 | 화면 제목 | `app/src/components/PageHeader.tsx`, `PageIntro.tsx` | 화면의 제목, 한 문장 설명(i18n `pageintro.<page>`, `data-testid="page-intro"`), 버튼 |
 | 디자인 토큰 | `app/src/lib/chart-tokens.ts`, `app/tailwind.config.ts` | SnowUI 팔레트 — 두 파일은 항상 동기화 유지 |
 
@@ -120,10 +123,13 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 - 모든 화면은 `PageHeader`로 시작한다. 메뉴 이름과 같은 제목, 설명 한 문장, 오른쪽의 버튼으로 이루어진다.
 - 카드: `Card`, `Widget`, `StatDelta`는 `.ui-card` 하나를 함께 쓴다(1px 테두리, 그림자 없음, 안쪽 여백 20px). `.ui-card` 안의 `.ui-card`는 상자가 되지 않고 구분선과 내용만 남는다. 화면 위에 겹쳐 나오는 것(드로어, 대화 상자, 채팅, 툴팁)에만 그림자를 쓴다.
 - 상태: `StatusMark`는 `warn`과 `danger`에만 아이콘이 있는 알약 모양을 쓴다. `ok`와 `unknown`은 색 없는 글자다. 분류는 색 점과 이름으로 표시한다(`CategoryChip`).
+- 목록의 한 줄에는 이름 앞에 심각도를 한 번(`StatusMark`), 값을 기준과 함께 한 번만 쓴다("재전송 390.4/GB, 기준 10"). 줄은 상자가 아니라 가는 선으로 나눈다.
 - 증감에는 무엇과 비교한 값인지 쓴다(`StatDelta`의 `compare`).
+- 버튼(`ui/Controls.tsx`): 가장 중요한 동작 하나에 `PrimaryButton`, 나머지에 테두리만 있는 `SecondaryButton`을 쓴다.
 - 아이콘: lucide, 16px, 선 굵기 1.5. 12px 글자 옆에서는 12~14px.
 - 간격은 4px 격자에 맞추고 카드 사이는 16px로 한다.
 - 로딩, 데이터 없음, 실패는 같은 높이(`LensState`, 128px)에서 각자의 문구로 알리므로 카드의 크기가 바뀌지 않는다.
+- 인쇄하는 문서(`ReportDocument`)에는 `dark:` 클래스를 쓰지 않는다. `globals.css` 끝의 인쇄 규칙이 나머지를 숨기고 테마와 관계없이 바탕, 글자색 역할, `--ui-border`를 라이트 값으로 바꾼다.
 
 **날짜와 숫자**는 `app/src/lib/format.ts`에서만 만든다. 다른 곳에서 `toLocale…`이나 `Intl`을 쓰면 `ui-rules.test.ts`가 실패한다(토폴로지는 아직 검사하지 않는다). 언어는 앱에서 선택한 언어를, 시간대는 브라우저를 따르고 값이 없거나 잘못되었으면 대시로 표시한다.
 

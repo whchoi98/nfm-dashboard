@@ -61,3 +61,29 @@ it('says both when the metrics are missing and nothing could be compared', () =>
   expect(events).toContain('CloudWatch 지표를 확인하지 못했습니다');
   expect(events).toContain('비교할 데이터가 부족합니다');
 });
+
+const alarm = (name: string, stateValue: string) => ({ name, stateValue });
+const event = (id: string, severity: string) => ({
+  id, kind: 'breach', severity, title: 'alerts.event.breach', label: id, ts: '2026-12-30T12:00:00Z',
+});
+const rowOf = (text: string) => screen.getByText(text).closest('li')!;
+/** A mark with an icon is a pill (StatusMark), a plain word has none. */
+const pills = (row: HTMLElement) =>
+  [...row.querySelectorAll<HTMLElement>('.rounded-full')].map((e) => [e.textContent, e.querySelectorAll('svg').length]);
+
+it('names the severity of an event once, as a pill only for a problem', () => {
+  renderPage({ events: [event('a', 'critical'), event('b', 'warn'), event('c', 'info')] });
+  expect(pills(rowOf('a'))).toEqual([['위험', 1]]);
+  expect(pills(rowOf('b'))).toEqual([['주의', 1]]);
+  expect(pills(rowOf('c'))).toEqual([]);
+  expect(rowOf('c').textContent).toContain('정보');
+  expect(rowOf('a').textContent!.split('위험')).toHaveLength(2);
+});
+
+it('marks only an alarm that went off', () => {
+  renderPage({ alarms: [alarm('high', 'ALARM'), alarm('calm', 'OK'), alarm('new', 'INSUFFICIENT_DATA')] });
+  expect(pills(rowOf('high'))).toEqual([['경보 발생', 1]]);
+  expect(pills(rowOf('calm'))).toEqual([]);
+  expect(rowOf('calm').textContent).toContain('정상');
+  expect(rowOf('new').textContent).toContain('데이터 부족');
+});

@@ -2,7 +2,7 @@
 // Sends one prepared question to the AI and records what the server reports about it. The page
 // holds the events, so that the drawing can follow them. The answer is not kept anywhere.
 import { useEffect, useRef, useState } from 'react';
-import { Card, PrimaryButton } from '@/components/ui/Controls';
+import { Card, PrimaryButton, SecondaryButton } from '@/components/ui/Controls';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { askState, seconds, toolName, type AskEvent } from '@/lib/system-map/state';
 import { sendSse } from '@/lib/use-sse';
@@ -89,7 +89,7 @@ export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (
   return (
     <Card>
       <fieldset disabled={running} className="mb-3">
-        <legend className="mb-1.5 text-xs font-medium text-ink/70 dark:text-white/70">{t('system.ask.questions')}</legend>
+        <legend className="mb-1.5 text-xs font-medium text-muted">{t('system.ask.questions')}</legend>
         <div className="flex flex-col gap-x-6 gap-y-2 lg:flex-row lg:flex-wrap">
           {QUESTION_KEYS.map((key) => (
             <label key={key} className="flex items-baseline gap-2 text-sm">
@@ -105,14 +105,7 @@ export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <PrimaryButton ref={sendButton} onClick={send} busy={running}>{t('system.ask.send')}</PrimaryButton>
         {running ? (
-          <button
-            ref={stopButton}
-            type="button"
-            onClick={() => request.current?.stop()}
-            className="min-h-9 rounded-lg border border-black/10 px-4 text-sm font-medium text-ink/70 hover:bg-black/5 dark:border-white/15 dark:text-white/70 dark:hover:bg-white/10"
-          >
-            {t('chat.stop')}
-          </button>
+          <SecondaryButton ref={stopButton} onClick={() => request.current?.stop()}>{t('chat.stop')}</SecondaryButton>
         ) : null}
         <p className="text-sm font-medium">{t('system.ask.cost')}</p>
         <p role="status" className="text-sm">{t(message)}</p>
@@ -138,7 +131,7 @@ export function AskLog({ events }: { events: AskEvent[] }) {
         <ol className="flex flex-col gap-1.5 text-sm tabular-nums">
           {askState(events).log.map(({ at, text, ok, ms }, i) => (
             <li key={i} className="flex items-baseline gap-2 sm:gap-3">
-              <span className="w-11 shrink-0 text-right text-ink/70 dark:text-white/70">
+              <span className="w-11 shrink-0 text-right text-muted">
                 {t('system.v.seconds', { s: seconds(at) })}
               </span>
               {/* A long tool name keeps its line and the duration goes below it. */}
@@ -148,7 +141,7 @@ export function AskLog({ events }: { events: AskEvent[] }) {
               </span>
               <span className="w-18 shrink-0">
                 {ok === null && last.type === 'stopped'
-                  ? <span className="text-xs text-ink/70 dark:text-white/70">{t('system.v.stopped')}</span>
+                  ? <span className="text-xs text-muted">{t('system.v.stopped')}</span>
                   : <StateLabel state={ok === null ? 'active' : ok ? 'ok' : 'failed'} />}
               </span>
             </li>
@@ -159,13 +152,13 @@ export function AskLog({ events }: { events: AskEvent[] }) {
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t border-black/10 pt-3 text-sm dark:border-white/15">
           {facts.map(([term, text]) => (
             <div key={term} className="contents">
-              <dt className="text-ink/60 dark:text-white/60">{term}</dt>
+              <dt className="text-muted">{term}</dt>
               <dd className="tabular-nums [overflow-wrap:anywhere]">{breakable(text)}</dd>
             </div>
           ))}
         </dl>
       ) : null}
-      <p className="mt-3 text-xs text-ink/70 dark:text-white/70">{t('system.ask.log.basis')}</p>
+      <p className="mt-3 text-xs text-muted">{t('system.ask.log.basis')}</p>
     </Card>
   );
 }

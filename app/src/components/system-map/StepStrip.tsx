@@ -2,6 +2,7 @@
 // The steps of a flow, to choose one or to play them one after the other.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Pause, Play } from 'lucide-react';
+import { SecondaryButton } from '@/components/ui/Controls';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { FLOWS, type FlowId } from '@/lib/system-map/map';
 import type { MapView } from '@/lib/system-map/state';
@@ -60,32 +61,28 @@ export function StepStrip({ flow, view, step, onSelect }: {
                 aria-current={current ? 'step' : undefined}
                 onClick={() => choose(i)}
                 onKeyDown={(e) => onKeyDown(e, i)}
-                className={`flex h-full w-full flex-col gap-1 rounded-lg border px-3 py-2 text-left ${
+                className={`flex h-full min-h-16 w-full flex-col gap-1 rounded-lg border px-3 py-2 text-left ${
                   current
                     ? 'border-ink bg-white ring-1 ring-ink dark:border-white dark:bg-white/10 dark:ring-white'
                     : 'border-black/10 hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10'
                 }`}
               >
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-                  <span className="text-ink/60 tabular-nums dark:text-white/60">{i + 1}</span>
+                  <span className="tabular-nums text-muted">{i + 1}</span>
                   <span>{t(s.labelKey)}</span>
                   {namesState(view.steps[s.id]) ? <StateLabel state={state} /> : null}
                 </span>
                 {value ? <span className="text-sm tabular-nums [overflow-wrap:anywhere]">{breakable(textOf(t, value))}</span> : null}
-                {note ? <span className="text-xs text-ink/70 dark:text-white/70">{textOf(t, note)}</span> : null}
+                {note ? <span className="text-xs text-muted">{textOf(t, note)}</span> : null}
               </button>
             </li>
           );
         })}
       </ol>
-      <button
-        type="button"
-        onClick={playing ? () => setPlaying(false) : play}
-        className="flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-black/10 px-4 text-sm font-medium text-ink/70 hover:bg-black/5 dark:border-white/15 dark:text-white/70 dark:hover:bg-white/10"
-      >
+      <SecondaryButton onClick={playing ? () => setPlaying(false) : play}>
         <PlayIcon size={16} strokeWidth={1.5} aria-hidden />
         {t(playing ? 'system.pause' : 'system.play')}
-      </button>
+      </SecondaryButton>
     </div>
   );
 }

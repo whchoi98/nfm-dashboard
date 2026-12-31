@@ -28,8 +28,5 @@ export const STATE_STATUS: Partial<Record<SegmentState, 'warn' | 'danger'>> = { 
 
 export function StateLabel({ state }: { state: SegmentState }) {
   const { t } = useLanguage();
-  const status = STATE_STATUS[state];
-  return status
-    ? <StatusMark status={status} label={stateWord(t, state)} />
-    : <span className="text-xs text-ink/70 dark:text-white/70">{stateWord(t, state)}</span>;
+  return <StatusMark status={STATE_STATUS[state] ?? 'unknown'} label={stateWord(t, state)} />;
 }

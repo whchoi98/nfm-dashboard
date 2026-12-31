@@ -10,7 +10,7 @@ import { Box, Boxes, Globe, Hash, Network, Server, type LucideIcon } from 'lucid
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { Card, TextInput } from '@/components/ui/Controls';
 import Widget from '@/components/analytics/Widget';
-import PageIntro from '@/components/PageIntro';
+import PageHeader from '@/components/PageHeader';
 import { LensState } from '@/app/insights/tabs/shared';
 import { MIN_QUERY_LENGTH, type SearchResult, type SearchResultType } from '@/lib/search';
 
@@ -33,15 +33,15 @@ function ResultRow({ result }: { result: SearchResult }) {
     <li>
       <Link
         href={result.href}
-        className="flex items-center gap-3 rounded-lg bg-black/5 px-3 py-2 transition-colors hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+        className="flex items-center gap-3 px-2 py-2 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
       >
-        <Icon size={16} strokeWidth={1.75} className="shrink-0 text-ink/60 dark:text-white/60" aria-hidden />
+        <Icon size={16} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium" title={result.label}>
             {result.label}
           </span>
           {result.sublabel ? (
-            <span className="block truncate text-[11px] text-ink/50 dark:text-white/50" title={result.sublabel}>
+            <span className="block truncate text-xs text-muted" title={result.sublabel}>
               {result.sublabel}
             </span>
           ) : null}
@@ -53,7 +53,7 @@ function ResultRow({ result }: { result: SearchResult }) {
 
 function Heading() {
   const { t } = useLanguage();
-  return <h1 className="text-lg font-semibold">{t('search.title')}</h1>;
+  return <PageHeader page="search" title={t('search.title')} />;
 }
 
 function Search() {
@@ -123,7 +123,6 @@ function Search() {
   return (
     <div data-testid="search-page" className="flex flex-col gap-4">
       <Heading />
-      <PageIntro page="search" />
 
       <Card>
         <TextInput
@@ -134,34 +133,28 @@ function Search() {
         />
       </Card>
 
-      {!active ? (
-        <p className="flex h-32 items-center justify-center px-4 text-center text-sm text-ink/40 dark:text-white/40">
-          {t('search.hint')}
-        </p>
-      ) : (
-        <LensState
-          loading={loading && !results}
-          error={error}
-          empty={(results ?? []).length === 0}
-          emptyLabel={t('search.noResults')}
-        >
-          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            {groups.map(([type, items]) => (
-              <Widget
-                key={type}
-                title={`${t(`search.type.${type}`)} (${items.length})`}
-                testId={`search-group-${type}`}
-              >
-                <ul className="flex flex-col gap-2">
-                  {items.map((r) => (
-                    <ResultRow key={`${r.type}:${r.label}`} result={r} />
-                  ))}
-                </ul>
-              </Widget>
-            ))}
-          </div>
-        </LensState>
-      )}
+      <LensState
+        loading={active && loading && !results}
+        error={active ? error : null}
+        empty={!active || (results ?? []).length === 0}
+        emptyLabel={t(active ? 'search.noResults' : 'search.hint')}
+      >
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          {groups.map(([type, items]) => (
+            <Widget
+              key={type}
+              title={`${t(`search.type.${type}`)} (${items.length})`}
+              testId={`search-group-${type}`}
+            >
+              <ul className="-mx-2 divide-y divide-black/5 dark:divide-white/10">
+                {items.map((r) => (
+                  <ResultRow key={`${r.type}:${r.label}`} result={r} />
+                ))}
+              </ul>
+            </Widget>
+          ))}
+        </div>
+      </LensState>
     </div>
   );
 }
