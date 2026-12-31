@@ -175,11 +175,12 @@ export async function POST(req: NextRequest) {
           if (stopReason !== 'tool_use') break;
           // The text so far is only "let me check", not an answer to save or build on.
           if (turn === MAX_TURNS) throw new Error(`no final answer after ${MAX_TURNS} model turns`);
-          const results: ContentBlock[] = [];
-          for (const [idx, tu] of toolUses) {
+          // The tools of one turn do not depend on each other, so they run at the same time. The
+          // results stay in the order of the calls, which carry a number for the page.
+          const results = await Promise.all(toolUses.map(async ([idx, tu]): Promise<ContentBlock> => {
             stopped.throwIfAborted();
-            usedTools.push(tu.name);
-            send('status', { stage: `tool:${tu.name}` });
+            const call = usedTools.push(tu.name) - 1;
+            send('status', { stage: `tool:${tu.name}`, call });
             const toolStart = Date.now();
             let ok = false;
             let delivered = true;
@@ -206,10 +207,9 @@ export async function POST(req: NextRequest) {
                 out = `tool error: ${(e as Error).message}`;
               }
             }
-            results.push({ toolResult: { toolUseId: tu.toolUseId,
-              content: [{ text: out.slice(0, 40000) }] } });
-            send('tool_end', { name: tu.name, ok, delivered, ms: Date.now() - toolStart });
-          }
+            send('tool_end', { name: tu.name, call, ok, delivered, ms: Date.now() - toolStart });
+            return { toolResult: { toolUseId: tu.toolUseId, content: [{ text: out.slice(0, 40000) }] } };
+          }));
           convo.push({ role: 'assistant', content: [...echoByIndex.entries()]
             .sort(([a], [b]) => a - b)
             .map(([, blk]) => blk) });

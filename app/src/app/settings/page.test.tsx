@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { DEFAULT_SETTINGS } from '@/lib/settings';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import SettingsPage from './page';
@@ -9,6 +9,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -22,4 +23,31 @@ it.each([
   // In the card of the fields that it is about.
   expect(within(screen.getByText(sentence).parentElement!).getByLabelText(field)).toBeTruthy();
   expect([DEFAULT_SETTINGS.retransThreshold, DEFAULT_SETTINGS.timeoutThreshold, DEFAULT_SETTINGS.anomalySigma]).toEqual([10, 5, 3]);
+});
+
+const open = async () => {
+  render(<LanguageProvider initialLang="ko"><SettingsPage /></LanguageProvider>);
+  await act(async () => {});
+};
+
+it('offers only settings that change a page', async () => {
+  await open();
+  const page = screen.getByTestId('settings-page');
+  expect([...page.querySelectorAll('select, input')].map((e) => within(page).getByLabelText(e.closest('label')!.firstChild!.textContent!) === e)).toEqual([true, true, true, true]);
+  expect(page.textContent).not.toMatch(/GB당 비용|모니터 필터|나중에/);
+});
+
+it('goes back to the default for a threshold of 0', async () => {
+  await open();
+  const field = screen.getByLabelText<HTMLInputElement>('재전송 기준 (GB당 횟수)');
+  fireEvent.change(field, { target: { value: '0' } });
+  expect(localStorage.getItem('nfm-settings')).toBeNull();
+  fireEvent.blur(field);
+  expect(field.value).toBe('10');
+});
+
+it('has the commands for the alarms and for the incidents', async () => {
+  await open();
+  const code = screen.getByTestId('settings-page').querySelector('pre')!.textContent!.split('\n');
+  expect(code.map((line) => /ap-northeast-2:<account-id>:(\S+) --protocol email/.exec(line)?.[1])).toEqual(['nfm-dashboard-alarms', 'nfm-incidents']);
 });

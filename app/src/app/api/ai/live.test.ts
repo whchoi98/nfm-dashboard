@@ -88,7 +88,7 @@ it.each([
   const sent = await events(await ask());
   expect(sent.find((e) => e.event === 'tools_ready')!.data.cached).toBe(true);
   expect(sent.filter((e) => e.event === 'tool_end').map((e) => e.data))
-    .toEqual([{ name: TOOL, ok: false, delivered, ms: expect.any(Number) }]);
+    .toEqual([{ name: TOOL, call: 0, ok: false, delivered, ms: expect.any(Number) }]);
   expect(sent.at(-1)).toMatchObject({ event: 'done', data: { content: 'Answer.' } });
 });
 
@@ -138,19 +138,19 @@ describe.each(['the request is aborted', 'the stream is cancelled'])('a question
     expectSilence();
   });
 
-  it('while a tool runs: no other tool and no model call follows', async () => {
+  it('while two tools run: both end, and no model call follows', async () => {
     turns([callsTool[0], { contentBlockStart: { contentBlockIndex: 1, start: { toolUse: { toolUseId: 't2', name: TOOL } } } },
       callsTool[1]], answers);
-    let finish!: (r: Response) => void;
-    gateway.call = () => new Promise((resolve) => { finish = resolve; });
+    const finish: ((r: Response) => void)[] = [];
+    gateway.call = () => new Promise((resolve) => { finish.push(resolve); });
     await start();
     await until('status');
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(fetchMock, 'the tool list and both tools').toHaveBeenCalledTimes(3));
     await stop();
     expect(vi.getTimerCount(), 'keepalive timers').toBe(0);
-    finish(working.call() as Response);
+    for (const answer of finish) answer(working.call() as Response);
     await settle();
-    expect(fetchMock, 'the tool list and one tool').toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(bedrock.stream).toHaveBeenCalledTimes(1);
     expectSilence();
   });

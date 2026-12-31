@@ -678,6 +678,38 @@ describe('askState', () => {
     expect(inState(v, 'active')).toEqual(THINKING);
   });
 
+  describe('two tools at the same time', () => {
+    const begun = (at: number, name: string, call: number): AskEvent => ({ type: 'status', stage: `tool:${name}`, call, at });
+    const ended = (at: number, name: string, call: number, ok = true): AskEvent => ({ ...end(at, name, ok, at - 10), call } as AskEvent);
+    const both = [...calls(), begun(10, NFM_TOOL, 0), begun(11, DDB_TOOL, 1)];
+    const tools = (v: ReturnType<typeof askState>) => v.log.filter((r) => r.text.key === 'system.v.tool').map((r) => [r.ok, r.ms]);
+
+    it('are both under way, and one that ends leaves the other so', () => {
+      expect(inState(askState(both), 'active')).toEqual(
+        ['app-gateway', 'gateway', 'gateway-toolDdb', 'gateway-toolNfm', 'step:tool', 'toolDdb', 'toolNfm']);
+      const v = askState([...both, ended(30, DDB_TOOL, 1, false)]);
+      expect(inState(v, 'active')).toEqual(['app-gateway', 'gateway', 'gateway-toolNfm', 'step:tool', 'toolNfm']);
+      expect(v.nodes.toolDdb).toEqual({ state: 'failed', value: text('system.v.ms', { ms: 20 }) });
+      expect(v.steps.tool.value).toEqual(text('system.v.tool', { name: 'list_monitors' }));
+      expect(tools(v)).toEqual([[null, null], [false, 20]]);
+    });
+
+    it('have their own result and time in the end, also when it is the same tool twice', () => {
+      const v = askState([...both, ended(30, DDB_TOOL, 1, false), ended(50, NFM_TOOL, 0), status(51, 'analyzing')]);
+      expect(tools(v)).toEqual([[true, 40], [false, 20]]);
+      expect([v.nodes.toolNfm.state, v.nodes.toolDdb.state, v.nodes.gateway.state, v.steps.tool.state]).toEqual(['ok', 'failed', 'ok', 'failed']);
+      const twice = [...calls(), begun(10, NFM_TOOL, 0), begun(11, NFM_TOOL, 1), ended(30, NFM_TOOL, 1)];
+      expect(tools(askState(twice))).toEqual([[null, null], [true, 20]]);
+      expect(askState(twice).nodes.toolNfm.state).toBe('active');
+      expect(askState([...twice, ended(50, NFM_TOOL, 0)]).nodes.toolNfm.state).toBe('ok');
+    });
+
+    it('all fail with an error of the answer, and none has a result when it is stopped', () => {
+      expect(tools(askState([...both, { type: 'error', reason: 'server', at: 20 }]))).toEqual([[false, null], [false, null]]);
+      expect(tools(askState([...both, stopped(20)]))).toEqual([[null, null], [null, null]]);
+    });
+  });
+
   it('the gateway keeps the time of the tool list through the tool calls', () => {
     const value = text('system.v.ms', { ms: 400 });
     const events = calls([NFM_TOOL, true]);

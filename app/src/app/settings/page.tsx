@@ -1,30 +1,29 @@
 'use client';
 
 // /settings — user-tunable client-side preferences persisted in localStorage
-// (`nfm-settings`) via useSettings: default time range, monitor filter, and
-// alert/anomaly thresholds, plus an SNS alarm-subscribe helper. No backend;
-// changes save immediately. Anomaly σ + thresholds feed the Anomalies page,
-// the rest are display preferences for now.
+// (`nfm-settings`) via useSettings: default time range and the thresholds of the
+// operations home and the anomalies page, plus the commands that subscribe to the
+// messages. No backend; changes save immediately.
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, RotateCcw } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { Card, SecondaryButton, Select, TextInput } from '@/components/ui/Controls';
 import { TIME_RANGES, type TimeRange } from '@/lib/analytics/filters';
-import { DEFAULT_SETTINGS, useSettings } from '@/lib/settings';
+import { DEFAULT_SETTINGS, isThreshold, useSettings } from '@/lib/settings';
 import PageHeader from '@/components/PageHeader';
 import InstallCard from '@/components/InstallCard';
 
-const SNS_SUBSCRIBE_CMD =
-  'aws sns subscribe --topic-arn arn:aws:sns:ap-northeast-2:<account-id>:nfm-dashboard-alarms --protocol email --notification-endpoint you@example.com';
+const SUBSCRIBE_COMMANDS = ['nfm-dashboard-alarms', 'nfm-incidents'].map((topic) =>
+  `aws sns subscribe --topic-arn arn:aws:sns:ap-northeast-2:<account-id>:${topic} --protocol email --notification-endpoint you@example.com`).join('\n');
 
-/** The four numeric settings rendered as validated number fields. */
-const NUMBER_FIELDS = ['retransThreshold', 'timeoutThreshold', 'costPerGb', 'anomalySigma'] as const;
+/** The numeric settings rendered as validated number fields. */
+const NUMBER_FIELDS = ['retransThreshold', 'timeoutThreshold', 'anomalySigma'] as const;
 
 const noteCls = 'text-xs leading-relaxed text-muted';
 
 /**
  * Free-text number input: valid values commit (and persist) as you type;
- * on blur a value that is not a finite number falls back to the default.
+ * on blur a value that is no threshold falls back to the default.
  */
 function NumberField({
   label,
@@ -40,7 +39,7 @@ function NumberField({
   const [draft, setDraft] = useState<string | null>(null);
   const parse = (raw: string) => {
     const n = Number(raw);
-    return raw.trim() !== '' && Number.isFinite(n) ? n : null;
+    return raw.trim() !== '' && isThreshold(n) ? n : null;
   };
   return (
     <div
@@ -105,14 +104,6 @@ export default function SettingsPage() {
   // Bumped on reset to remount NumberFields, discarding any in-flight drafts.
   const [resetSeq, setResetSeq] = useState(0);
 
-  // Only 'all' is offered today; keep a persisted custom value selectable.
-  const monitorOptions = [
-    { value: 'all', label: t('settings.monitorAll') },
-    ...(settings.monitorFilter !== 'all'
-      ? [{ value: settings.monitorFilter, label: settings.monitorFilter }]
-      : []),
-  ];
-
   return (
     <div data-testid="settings-page" className="flex flex-col gap-4">
       <PageHeader
@@ -137,21 +128,12 @@ export default function SettingsPage() {
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Card title={t('settings.general')}>
-          <div className="flex flex-col gap-3">
-            <Select
-              label={t('settings.defaultRange')}
-              value={settings.defaultRange}
-              onChange={(v) => setSetting('defaultRange', v as TimeRange)}
-              options={TIME_RANGES.map((r) => ({ value: r, label: t(`filter.range.${r}`) }))}
-            />
-            <Select
-              label={t('settings.monitorFilter')}
-              value={settings.monitorFilter}
-              onChange={(v) => setSetting('monitorFilter', v)}
-              options={monitorOptions}
-            />
-            <p className={noteCls}>{t('settings.monitorNote')}</p>
-          </div>
+          <Select
+            label={t('settings.defaultRange')}
+            value={settings.defaultRange}
+            onChange={(v) => setSetting('defaultRange', v as TimeRange)}
+            options={TIME_RANGES.map((r) => ({ value: r, label: t(`filter.range.${r}`) }))}
+          />
         </Card>
 
         <Card title={t('settings.thresholds')}>
@@ -177,10 +159,10 @@ export default function SettingsPage() {
         </Card>
       </div>
 
-      <Card title={t('settings.subscribe')} action={<CopyButton text={SNS_SUBSCRIBE_CMD} />}>
+      <Card title={t('settings.subscribe')} action={<CopyButton text={SUBSCRIBE_COMMANDS} />}>
         <p className={`mb-3 ${noteCls}`}>{t('settings.subscribeHint')}</p>
         <pre className="overflow-x-auto rounded-lg bg-black/5 p-3 text-xs leading-relaxed dark:bg-white/10">
-          <code>{SNS_SUBSCRIBE_CMD}</code>
+          <code>{SUBSCRIBE_COMMANDS}</code>
         </pre>
       </Card>
 

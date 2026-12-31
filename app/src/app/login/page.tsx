@@ -4,6 +4,7 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { LogIn, TriangleAlert } from 'lucide-react';
+import DisplayButtons from '@/components/layout/DisplayButtons';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { returnPath, withNext } from '@/lib/return-path';
 
@@ -39,7 +40,10 @@ function LoginLinkWithTarget() {
 export default function LoginPage() {
   const { t } = useLanguage();
   return (
-    <main className="flex min-h-dvh items-center justify-center p-4">
+    <main className="relative flex min-h-dvh items-center justify-center p-4">
+      <div className="absolute right-4 top-4 flex gap-1">
+        <DisplayButtons />
+      </div>
       <div className="ui-card w-full max-w-sm text-center">
         <h1 className="text-lg font-semibold">NFM Dashboard</h1>
         <p className="mt-1 text-sm text-muted">{t('auth.intro')}</p>

@@ -118,12 +118,14 @@ describe('readFigures', () => {
     expect(await read('attention')).toMatchObject({ state: 'none', figures: null });
   });
 
-  it('latency: by path where there are values, otherwise by monitor for the last hour', async () => {
+  it('latency: by path where there are values, otherwise by monitor', async () => {
     const monitors = await shown('latency', '느린 경로', { view: { range: '3h', namespace: 'shop' } });
-    expect(monitors).toMatchObject({ period: '1h', namespace: null, href: '/monitors', sources: ['cloudwatch'],
+    expect(monitors).toMatchObject({ period: '3h', namespace: null, href: '/insights?tab=latency&range=3h', sources: ['cloudwatch'],
       notes: [{ key: 'chat.figures.noPathRtt' }] });
     expect(monitors.tables[0].rows).toEqual([['nfm-eks-one', 300, 900, 1500]]);
-    expect((await read('latency', '최근 24시간 느린 경로')).state).toBe('none');
+    expect(vi.mocked(cw.getNfmMetrics).mock.calls).toEqual([[180, { periodSeconds: 300 }]]);
+    expect(await shown('latency', '최근 24시간 느린 경로')).toMatchObject({ period: '24h', href: '/insights?tab=latency&range=24h' });
+    expect(vi.mocked(cw.getNfmMetrics)).toHaveBeenLastCalledWith(1440, { periodSeconds: 3600 });
     vi.mocked(ddb.getFlowsWindow).mockResolvedValue([flow(web, api, 'ROUND_TRIP_TIME', 800)]);
     const paths = await shown('latency', '최근 24시간 느린 경로');
     expect(paths).toMatchObject({ period: '24h', href: '/insights?tab=latency&range=24h', notes: [] });
@@ -237,7 +239,7 @@ describe('readFigures', () => {
     const view = { range: '24h', namespace: 'shop', category: 'INTER_AZ' };
     expect((await shown('reliability', '최근 7일 obs 네임스페이스의 재전송', { view })).filters).toEqual({ range: '7d', namespace: 'obs', category: 'INTER_AZ' });
     expect((await shown('reliability', '모든 네임스페이스의 재전송', { view })).filters).toEqual({ ...view, namespace: 'all' });
-    expect((await shown('latency', 'RTT', { view: { range: '24h' } }))).toMatchObject({ period: '1h', filters: { range: '24h', namespace: 'all', category: 'all' } });
+    expect((await shown('latency', 'RTT', { view: { range: '24h' } }))).toMatchObject({ period: '24h', filters: { range: '24h', namespace: 'all', category: 'all' } });
     expect((await shown('dns', 'DNS 실패', { view }))).toMatchObject({ period: 'latest', namespace: null, filters: view });
     expect((await shown('workload', 'obs/loki의 상태', { view })).filters).toEqual(view);
   });

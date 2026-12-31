@@ -21,9 +21,7 @@ describe('parseSettings', () => {
       defaultRange: '24h',
       retransThreshold: 20,
       timeoutThreshold: 2,
-      costPerGb: 0.05,
       anomalySigma: 2.5,
-      monitorFilter: 'monitor-a',
     };
     expect(parseSettings(JSON.stringify(stored))).toEqual(stored);
   });
@@ -40,18 +38,18 @@ describe('parseSettings', () => {
       defaultRange: '2h', // not a TimeRange
       retransThreshold: 'high', // not a number
       timeoutThreshold: null,
-      costPerGb: 0.02, // valid — kept
-      anomalySigma: {}, // not a number
-      monitorFilter: 7, // not a string
+      anomalySigma: 2, // valid — kept
     };
-    expect(parseSettings(JSON.stringify(stored))).toEqual({
-      ...DEFAULT_SETTINGS,
-      costPerGb: 0.02,
-    });
+    expect(parseSettings(JSON.stringify(stored))).toEqual({ ...DEFAULT_SETTINGS, anomalySigma: 2 });
   });
 
-  it('ignores empty-string monitorFilter', () => {
-    expect(parseSettings(JSON.stringify({ monitorFilter: '' }))).toEqual(DEFAULT_SETTINGS);
+  it('takes no threshold of 0 or below, which everything would exceed', () => {
+    expect(parseSettings(JSON.stringify({ retransThreshold: 0, timeoutThreshold: -1, anomalySigma: 0.5 })))
+      .toEqual({ ...DEFAULT_SETTINGS, anomalySigma: 0.5 });
+  });
+
+  it('drops what an older version stored', () => {
+    expect(parseSettings(JSON.stringify({ costPerGb: 0.05, monitorFilter: 'monitor-a' }))).toEqual(DEFAULT_SETTINGS);
   });
 
   it('has the documented defaults', () => {
@@ -59,9 +57,7 @@ describe('parseSettings', () => {
       defaultRange: '1h',
       retransThreshold: 10,
       timeoutThreshold: 5,
-      costPerGb: 0.01,
       anomalySigma: 3,
-      monitorFilter: 'all',
     });
   });
 });

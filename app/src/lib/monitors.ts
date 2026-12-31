@@ -99,6 +99,32 @@ export function trafficSummary(metrics: Record<string, NfmSeries>, name: string)
   };
 }
 
+/** RTT of one monitor over a range: CloudWatch averages per period, and what they spread between. */
+export interface MonitorRtt {
+  name: string;
+  min: number;
+  p50: number;
+  p95: number;
+  points: { t: string; v: number }[];
+}
+
+/** /api/analytics/latency/monitors: `hourly` when a point is the average of an hour, else of 5 minutes. */
+export interface MonitorRttPayload {
+  hourly: boolean;
+  monitors: MonitorRtt[];
+}
+
+/** The monitors that have a measured RTT, the slowest first. */
+export function rttByMonitor(metrics: Record<string, NfmSeries>): MonitorRtt[] {
+  return Object.values(metrics)
+    .filter((s) => s.metric === 'RoundTripTime' && s.values.length > 0)
+    .map((s) => {
+      const { rttMin, rttP50, rttP95 } = trafficSummary(metrics, s.monitor);
+      return { name: s.monitor, min: rttMin!, p50: rttP50!, p95: rttP95!, points: toPoints(s) };
+    })
+    .sort((a, b) => b.p95 - a.p95);
+}
+
 /** /api/monitors/[name] payload; null when the monitor has no metrics at all. */
 export function buildMonitorDetail(
   metrics: Record<string, NfmSeries>,

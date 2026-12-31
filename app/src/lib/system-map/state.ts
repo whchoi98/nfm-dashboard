@@ -33,10 +33,10 @@ export type TraceInput = { status: 'idle' | 'running' }
 
 /** What the page heard about one question; `at` is milliseconds since it was sent. */
 export type AskEvent = { at: number } & (
-  | { type: 'sent' } | { type: 'status'; stage: string } | { type: 'decision'; decision: Decision }
+  | { type: 'sent' } | { type: 'status'; stage: string; call?: number } | { type: 'decision'; decision: Decision }
   | { type: 'figures'; state: FiguresState; sources: Figures['sources']; ms: number }
   | { type: 'tools_ready'; count: number; ms: number; cached: boolean }
-  | { type: 'tool_end'; name: string; ok: boolean; delivered: boolean; ms: number } | { type: 'chunk' }
+  | { type: 'tool_end'; name: string; call?: number; ok: boolean; delivered: boolean; ms: number } | { type: 'chunk' }
   | { type: 'done'; model: string; usedTools: string[] }
   | { type: 'error'; reason: 'auth' | 'cut' | 'server' } | { type: 'stopped' });
 /** One part of the answer, in the order they began; `ok` is null while it is under way, and if the question was stopped then. */
@@ -251,6 +251,8 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
   const view = blankView('ask', 'idle');
   const log: AskLogRow[] = [];
   let open = null as AskLogRow | null; // the row of what is under way
+  // The tool calls under way, by their number: the tools of one turn run at the same time.
+  const running = new Map<number | string, { row: AskLogRow; node: NodeId | undefined }>();
   let firstText: SegmentText | null = null;
   let toolList: SegmentText | null = null; // what the gateway shows of it
   // The latest result of each tool, by its full name: of all calls, and of those that reached the tool.
@@ -267,18 +269,26 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
   const close = (ok: boolean) => {
     if (open) open.ok = ok;
     open = null;
+    for (const { row } of running.values()) row.ok = ok;
+    running.clear();
+  };
+  const light = ({ nodes, edges }: { nodes: NodeId[]; edges: EdgeId[] }) => {
+    for (const id of nodes) view.nodes[id] = { state: 'active', value: view.nodes[id].value };
+    for (const id of edges) view.edges[id] = 'active';
+  };
+  const addRow = (at: number, label: SegmentText) => {
+    const row: AskLogRow = { at, text: label, ok: null, ms: null };
+    log.push(row);
+    return row;
   };
   /** Ends what was under way and starts the next part, by default with all of its step. */
   const begin = (at: number, stepId: string, label: SegmentText,
     part?: { nodes: NodeId[]; edges: EdgeId[] }) => {
-    const { nodes, edges } = part ?? FLOWS.ask.steps.find((s) => s.id === stepId)!;
     close(true);
     replace('active', 'ok');
-    for (const id of nodes) view.nodes[id] = { state: 'active', value: view.nodes[id].value };
-    for (const id of edges) view.edges[id] = 'active';
+    light(part ?? FLOWS.ask.steps.find((s) => s.id === stepId)!);
     view.steps[stepId] = { state: 'active', value: null, note: null };
-    open = { at, text: label, ok: null, ms: null };
-    log.push(open);
+    open = addRow(at, label);
   };
   const think = (at: number) => {
     if (view.steps.think.state !== 'active') begin(at, 'think', text('system.step.ask.think'));
@@ -354,11 +364,16 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
     } else if (e.type === 'status' && e.stage === 'analyzing') {
       think(e.at);
     } else if (e.type === 'status' && e.stage.startsWith('tool:')) {
-      const { node, name } = toolName(e.stage.slice('tool:'.length));
+      const full = e.stage.slice('tool:'.length);
+      const { node, name } = toolName(full);
       const value = text('system.v.tool', { name });
-      begin(e.at, 'tool', value, node
+      const part: { nodes: NodeId[]; edges: EdgeId[] } = node
         ? { nodes: ['gateway', node], edges: ['app-gateway', `gateway-${node}`] }
-        : { nodes: ['gateway'], edges: ['app-gateway'] });
+        : { nodes: ['gateway'], edges: ['app-gateway'] };
+      if (running.size === 0) begin(e.at, 'tool', value, part);
+      else light(part);
+      running.set(e.call ?? full, { row: open ?? addRow(e.at, value), node });
+      open = null;
       view.steps.tool.value = value;
       if (node) view.nodes[node].value = value;
     } else if (e.type === 'tool_end') {
@@ -366,18 +381,24 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
       results.set(e.name, e);
       if (e.delivered) delivered.set(e.name, e);
       const value = text('system.v.ms', { ms: e.ms });
-      if (open) open.ms = e.ms;
-      close(e.ok);
-      replace('active', 'ok'); // the model starts again with `analyzing`, after all tools of the turn
-      // A failure stays on the step and the tool until the same tool is called again and works.
-      const latest = [...results.values()];
-      const lost = latest.some((r) => !r.delivered);
-      view.steps.tool = { state: latest.every((r) => r.ok) ? 'ok' : 'failed', value,
-        note: lost ? text('system.note.notDelivered') : null };
-      // The gateway is as the latest call found it, whichever tool that was for.
-      view.nodes.gateway = e.delivered ? { state: 'ok', value: toolList } : { state: 'failed', value: null };
-      view.edges['app-gateway'] = view.nodes.gateway.state;
-      if (node) {
+      const call = running.get(e.call ?? e.name);
+      if (call) Object.assign(call.row, { ok: e.ok, ms: e.ms });
+      running.delete(e.call ?? e.name);
+      const others = [...running.values()];
+      if (others.length > 0) {
+        view.steps.tool.value = others.at(-1)!.row.text;
+      } else {
+        replace('active', 'ok'); // the model starts again with `analyzing`, after all tools of the turn
+        // A failure stays on the step and the tool until the same tool is called again and works.
+        const latest = [...results.values()];
+        const lost = latest.some((r) => !r.delivered);
+        view.steps.tool = { state: latest.every((r) => r.ok) ? 'ok' : 'failed', value,
+          note: lost ? text('system.note.notDelivered') : null };
+        // The gateway is as the latest call found it, whichever tool that was for.
+        view.nodes.gateway = e.delivered ? { state: 'ok', value: toolList } : { state: 'failed', value: null };
+        view.edges['app-gateway'] = view.nodes.gateway.state;
+      }
+      if (node && !others.some((o) => o.node === node)) {
         // A call that the gateway did not deliver says nothing about the tool.
         const own = [...delivered.values()].filter((r) => toolName(r.name).node === node);
         const state = own.length === 0 ? 'unknown' : own.every((r) => r.ok) ? 'ok' : 'failed';

@@ -2,8 +2,9 @@
 // already in the HTML of the server: anything that goes away later would flash.
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import AppShell from '@/components/layout/AppShell';
+import en from '@/lib/i18n/translations/en.json';
 import ko from '@/lib/i18n/translations/ko.json';
 import LoginPage from './page';
 
@@ -28,12 +29,15 @@ const shown = (where: 'server' | 'browser') => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  localStorage.clear();
+  document.cookie = 'nfm-lang=; max-age=0; path=/';
+  document.documentElement.classList.remove('dark');
   pathname = '/login';
   search = '';
 });
 
 describe.each(['server', 'browser'] as const)('/login from the %s', (where) => {
-  it('is a name, one sentence and the login link', () => {
+  it('is a name, one sentence, the login link and the choice of language and theme', () => {
     const fetched = vi.fn();
     vi.stubGlobal('fetch', fetched);
     const page = shown(where);
@@ -41,8 +45,10 @@ describe.each(['server', 'browser'] as const)('/login from the %s', (where) => {
     expect(page.querySelectorAll('main')).toHaveLength(1);
     expect(page.querySelector('h1')!.textContent).toBe('NFM Dashboard');
     expect([...page.querySelectorAll('p')].map((p) => p.textContent)).toEqual([ko['auth.intro']]);
-    expect([...page.querySelectorAll('a, button')].map((e) => [e.textContent, e.getAttribute('href')]))
+    expect([...page.querySelectorAll('a')].map((e) => [e.textContent, e.getAttribute('href')]))
       .toEqual([[ko['auth.login'], '/api/auth/login']]);
+    expect([...page.querySelectorAll('button')].map((e) => e.getAttribute('aria-label')))
+      .toEqual([ko['common.switchLang'], ko['common.toggleTheme']]);
     // Every API needs a session.
     expect(fetched).not.toHaveBeenCalled();
   });
@@ -62,6 +68,15 @@ it('hands over where to go after the login, but no other site', () => {
   search = 'next=//evil.example';
   render(app);
   expect(screen.getByRole('link').getAttribute('href')).toBe('/api/auth/login');
+});
+
+it('changes the language and the theme before the login', () => {
+  render(app);
+  const dark = document.documentElement.classList.contains('dark');
+  fireEvent.click(screen.getByRole('button', { name: ko['common.switchLang'] }));
+  expect(screen.getByRole('link').textContent).toBe(en['auth.login']);
+  fireEvent.click(screen.getByRole('button', { name: en['common.toggleTheme'] }));
+  expect(document.documentElement.classList.contains('dark')).toBe(!dark);
 });
 
 it('says that a login failed, with an icon', () => {

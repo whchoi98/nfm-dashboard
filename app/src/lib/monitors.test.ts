@@ -4,6 +4,7 @@ import {
   buildMonitorDetail,
   buildMonitorList,
   parseMonitorsEnv,
+  rttByMonitor,
   trafficSummary,
 } from './monitors';
 
@@ -119,5 +120,15 @@ describe('parseMonitorsEnv', () => {
   it('ignores malformed entries and handles undefined', () => {
     expect(parseMonitorsEnv(undefined)).toEqual({});
     expect(parseMonitorsEnv('plainname,=x,y=')).toEqual({});
+  });
+});
+
+describe('rttByMonitor', () => {
+  it('has the monitors with a measured RTT, the slowest first, with every point', () => {
+    const rows = rttByMonitor({ ...METRICS,
+      'RoundTripTime:m3': series('RoundTripTime', 'm3', [900]), 'RoundTripTime:m4': series('RoundTripTime', 'm4', []) });
+    expect(rows.map(({ points, ...row }) => ({ ...row, n: points.length }))).toEqual([
+      { name: 'm3', min: 900, p50: 900, p95: 900, n: 1 }, { name: 'm1', min: 100, p50: 200, p95: 400, n: 4 }]);
+    expect(rows[1].points[0]).toEqual({ t: new Date(1700000000000).toISOString(), v: 400 });
   });
 });

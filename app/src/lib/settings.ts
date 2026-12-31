@@ -13,28 +13,25 @@ export interface AppSettings {
   retransThreshold: number;
   /** Timeout alert threshold, events per GB (Anomalies page). */
   timeoutThreshold: number;
-  /** Display cost rate, USD per GB transferred. */
-  costPerGb: number;
   /** Anomaly detection sensitivity, standard deviations from baseline. */
   anomalySigma: number;
-  /** Default monitor scope; 'all' is the no-filter sentinel. */
-  monitorFilter: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   defaultRange: '1h',
   retransThreshold: 10,
   timeoutThreshold: 5,
-  costPerGb: 0.01,
   anomalySigma: 3,
-  monitorFilter: 'all',
 };
 
 export const SETTINGS_KEY = 'nfm-settings';
 
+/** A threshold: everything would be over one of 0. */
+export const isThreshold = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
+
 /**
  * Coerce raw localStorage JSON into AppSettings: valid fields are merged over
- * DEFAULT_SETTINGS; missing, mistyped, or non-finite values fall back per
+ * DEFAULT_SETTINGS; missing, mistyped, or impossible values fall back per
  * field. Corrupt / non-object JSON yields the defaults.
  */
 export function parseSettings(raw: string | null): AppSettings {
@@ -47,19 +44,14 @@ export function parseSettings(raw: string | null): AppSettings {
   } catch {
     // Corrupt JSON — fall through to defaults.
   }
-  const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  const num = (v: unknown, d: number) => (isThreshold(v) ? v : d);
   return {
     defaultRange: TIME_RANGES.includes(rec.defaultRange as TimeRange)
       ? (rec.defaultRange as TimeRange)
       : DEFAULT_SETTINGS.defaultRange,
     retransThreshold: num(rec.retransThreshold, DEFAULT_SETTINGS.retransThreshold),
     timeoutThreshold: num(rec.timeoutThreshold, DEFAULT_SETTINGS.timeoutThreshold),
-    costPerGb: num(rec.costPerGb, DEFAULT_SETTINGS.costPerGb),
     anomalySigma: num(rec.anomalySigma, DEFAULT_SETTINGS.anomalySigma),
-    monitorFilter:
-      typeof rec.monitorFilter === 'string' && rec.monitorFilter.length > 0
-        ? rec.monitorFilter
-        : DEFAULT_SETTINGS.monitorFilter,
   };
 }
 

@@ -218,20 +218,33 @@ describe('POST /api/ai', () => {
     expect(sent.slice(0, 4).map((e) => e.data.stage ?? e.event)).toEqual(['decision', 'connecting', 'tools_ready', 'tool:nfm']);
   });
 
-  it('sends tool_end after each tool with ok and ms, in call order', async () => {
+  it('runs the tools of one turn at the same time, and gives the model the results in the order it asked for them', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.mocked(callTool).mockImplementation(async (_url, name) => {
-      vi.advanceTimersByTime(name === 'first' ? 1200 : 300);
-      return { text: 'ok', isError: false };
-    });
-    mockTurns(toolsTurn(['first', '{}'], ['second', '{}']), answer);
+    const release: Record<string, () => void> = {};
+    vi.mocked(callTool).mockImplementation((_url, name) => new Promise((resolve) => {
+      release[name] = () => resolve({ text: `${name} output`, isError: false });
+      if (name !== 'second') return;
+      // Both are under way: the second ends first.
+      vi.advanceTimersByTime(300);
+      release.second();
+      setTimeout(() => { vi.advanceTimersByTime(900); release.first(); }, 5);
+    }));
+    const requests = mockTurns(toolsTurn(['first', '{}'], ['second', '{}']), answer);
     const sent = events(await ask());
 
-    expect(sent.filter((e) => e.event === 'tool_end' || String(e.data.stage).startsWith('tool:'))
-      .map((e) => e.data.stage ?? e.data)).toEqual([
-      'tool:first', { name: 'first', ok: true, delivered: true, ms: 1200 },
-      'tool:second', { name: 'second', ok: true, delivered: true, ms: 300 },
+    expect(sent.filter((e) => e.event === 'tool_end' || String(e.data.stage).startsWith('tool:')).map((e) => e.data)).toEqual([
+      { stage: 'tool:first', call: 0 }, { stage: 'tool:second', call: 1 },
+      { name: 'second', call: 1, ok: true, delivered: true, ms: 300 },
+      { name: 'first', call: 0, ok: true, delivered: true, ms: 1200 },
     ]);
+    expect(requests[1].messages![2].content!.map((c) => [c.toolResult!.toolUseId, c.toolResult!.content![0].text]))
+      .toEqual([['t0', 'first output'], ['t1', 'second output']]);
+    expect(sent.at(-1)!.data.usedTools).toEqual(['first', 'second']);
+  });
+
+  it('counts the calls through all turns', async () => {
+    mockTurns(toolTurn('t1'), toolTurn('t2'), answer);
+    expect(events(await ask()).filter((e) => e.event === 'tool_end').map((e) => e.data.call)).toEqual([0, 1]);
   });
 
   it('ok is false when the call throws, when the MCP result has isError and when the tool input is not JSON; the answer continues', async () => {
@@ -242,8 +255,8 @@ describe('POST /api/ai', () => {
     const sent = events(await ask());
 
     // Only the call that threw did not get through the gateway. Input that is not JSON is never sent.
-    expect(sent.filter((e) => e.event === 'tool_end').map((e) => [e.data.name, e.data.ok, e.data.delivered]))
-      .toEqual([['throws', false, false], ['iserror', false, true], ['badjson', false, true]]);
+    expect(sent.filter((e) => e.event === 'tool_end').map((e) => `${e.data.name} ${e.data.ok} ${e.data.delivered}`).sort())
+      .toEqual(['badjson false true', 'iserror false true', 'throws false false']);
     expect(callTool).toHaveBeenCalledTimes(2);
     expect(sent.at(-1)).toMatchObject({ event: 'done', data: { content: 'Answer.' } });
     // The event carries no error text.

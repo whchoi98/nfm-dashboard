@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Moon, RotateCw, Search, Sun, TriangleAlert } from 'lucide-react';
+import { RotateCw, Search, TriangleAlert } from 'lucide-react';
 import { STATUS } from '@/lib/chart-tokens';
 import { isStale, useCollectionStatus } from '@/lib/collection-status';
 import { clockTime } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { requestRefresh, usePendingRequests } from '@/lib/refresh-bus';
-import { useTheme } from '@/lib/theme/ThemeContext';
 import { APP_VERSION } from '@/lib/version';
+import DisplayButtons from './DisplayButtons';
 
 function CollectionStatusLabel() {
   const { t } = useLanguage();
@@ -85,8 +85,7 @@ function QuickJumpButton({ onClick }: { onClick: () => void }) {
 
 export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump: () => void }) {
   const pending = usePendingRequests() > 0;
-  const { lang, setLang, t } = useLanguage();
-  const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
 
   return (
     <header
@@ -114,24 +113,7 @@ export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump: () => voi
             className={pending ? 'animate-spin motion-reduce:animate-none' : undefined}
           />
         </button>
-        <button
-          type="button"
-          onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')}
-          title={t('common.switchLang')}
-          aria-label={t('common.switchLang')}
-          className="flex h-11 min-w-11 items-center justify-center rounded-card px-2 text-xs font-semibold text-muted hover:bg-surface hover:text-ink lg:h-9 lg:min-w-9 dark:hover:bg-white/10 dark:hover:text-white"
-        >
-          {lang === 'ko' ? 'ko' : 'EN'}
-        </button>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          title={t('common.toggleTheme')}
-          aria-label={t('common.toggleTheme')}
-          className="flex h-11 w-11 items-center justify-center rounded-card text-muted hover:bg-surface hover:text-ink lg:h-9 lg:w-9 dark:hover:bg-white/10 dark:hover:text-white"
-        >
-          {theme === 'dark' ? <Sun size={16} strokeWidth={1.5} aria-hidden /> : <Moon size={16} strokeWidth={1.5} aria-hidden />}
-        </button>
+        <DisplayButtons />
       </div>
     </header>
   );

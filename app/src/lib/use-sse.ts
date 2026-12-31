@@ -6,12 +6,13 @@
  */
 import type { AnswerForm, Decision, FiguresEvent } from './chat/types';
 
-export interface SseStatus { stage: string; message?: string }
+/** `call` numbers the tool calls of an answer: several can be under way at the same time. */
+export interface SseStatus { stage: string; call?: number; message?: string }
 export interface SseChunk { delta: string }
 /** `cached`: the list was kept from an earlier question, the gateway was not asked. */
 export interface SseToolsReady { count: number; ms: number; cached: boolean }
 /** `delivered` is false when the call did not get through the gateway, so nothing is known about the tool. */
-export interface SseToolEnd { name: string; ok: boolean; delivered: boolean; ms: number }
+export interface SseToolEnd { name: string; call: number; ok: boolean; delivered: boolean; ms: number }
 export interface SseDone {
   content: string;
   usedTools?: string[];

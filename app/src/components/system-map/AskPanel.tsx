@@ -59,12 +59,12 @@ export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (
     };
     add({ type: 'sent', at: 0 });
     const sse = sendSse('/api/ai', { messages: [{ role: 'user', content: t(question) }], lang, view: currentView() }, {
-      onStatus: ({ stage }) => add({ type: 'status', stage, at: at() }),
+      onStatus: ({ stage, call }) => add({ type: 'status', stage, call, at: at() }),
       onDecision: (decision) => add({ type: 'decision', decision, at: at() }),
       onFigures: ({ state, figures, ms }) =>
         add({ type: 'figures', state, sources: figures?.sources ?? [], ms, at: at() }),
       onToolsReady: (e) => add({ type: 'tools_ready', count: e.count, ms: e.ms, cached: e.cached, at: at() }),
-      onToolEnd: (e) => add({ type: 'tool_end', name: e.name, ok: e.ok, delivered: e.delivered, ms: e.ms, at: at() }),
+      onToolEnd: (e) => add({ type: 'tool_end', name: e.name, call: e.call, ok: e.ok, delivered: e.delivered, ms: e.ms, at: at() }),
       onChunk: () => add(heard.at(-1)?.type === 'chunk' ? null : { type: 'chunk', at: at() }),
       onFollowups: () => add(null),
       onDone: ({ model, usedTools = [] }) => add({ type: 'done', model, usedTools, at: at() }),

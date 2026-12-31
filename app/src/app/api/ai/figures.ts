@@ -10,10 +10,9 @@ import type { NetworkAnalyticsResult } from '@/lib/analytics/network-analytics';
 import type { ReliabilityLensResult, ReliabilityRow } from '@/lib/analytics/reliability';
 import { ratePerGb } from '@/lib/analytics/aggregate';
 import { isStale, type StatusPayload } from '@/lib/collection-age';
-import { getNfmMetrics } from '@/lib/cw-metrics';
 import { MAX_QUESTION, mentionsCategories, mentionsNamespace, namesUnknownNamespace, readScope, type Scope } from '@/lib/chat/scope';
 import type { ChatView, FigureKind, Figures, FiguresEvent, FigureTable, FigureUnit } from '@/lib/chat/types';
-import { trafficSummary, type MonitorListItem } from '@/lib/monitors';
+import type { MonitorListItem, MonitorRttPayload } from '@/lib/monitors';
 import type { MapCard, MapMetrics, TopologyMap } from '@/lib/topology-map/build';
 import { isOtherVpc } from '@/lib/topology-map/card-text';
 import { workloadName } from '@/lib/topology-map/names';
@@ -24,6 +23,7 @@ import { withQuery } from '@/app/home/links';
 import { GET as alerts } from '../alerts/route';
 import { GET as dns } from '../analytics/dns/route';
 import { GET as latency } from '../analytics/latency/route';
+import { GET as latencyMonitors } from '../analytics/latency/monitors/route';
 import { GET as movers } from '../analytics/movers/route';
 import { GET as reliability } from '../analytics/reliability/route';
 import { GET as attention } from '../attention/route';
@@ -124,19 +124,17 @@ async function latencyFigures(ctx: Context): Promise<Part | null> {
       href: page('/insights', ctx, { tab: 'latency' }),
     };
   }
-  // The metrics of the monitors are those of the last hour, and no monitor is one namespace.
-  if ((ctx.scope.rangeNamed && ctx.filters.range !== '1h') || ctx.scope.namespaceNamed) return null;
-  const { monitors: names } = await ctx.read<{ monitors: MonitorListItem[] }>(monitors);
-  const metrics = await getNfmMetrics(); // the list has just read the same ones, so these are kept
-  const rows = names.map(({ name }) => ({ name, ...trafficSummary(metrics, name) })).filter((r) => r.rttMin !== null);
+  if (ctx.scope.namespaceNamed) return null; // no monitor is one namespace
+  const everything = { ...ctx.filters, namespace: 'all', category: 'all' };
+  const { monitors: rows } = await ctx.read<MonitorRttPayload>(latencyMonitors, lensQuery(everything));
   if (rows.length === 0) return null;
   return {
-    period: '1h', namespace: null, category: null, sources: ['cloudwatch'], notes: [{ key: 'chat.figures.noPathRtt' }],
+    namespace: null, category: null, sources: ['cloudwatch'], notes: [{ key: 'chat.figures.noPathRtt' }],
     tables: [table('rttMonitors', rows, [
       [column('chat.figures.c.monitor', 'text'), (r) => r.name],
-      [column('chat.figures.c.rttMin', 'micros'), (r) => r.rttMin],
-      [column('chat.figures.c.p50', 'micros'), (r) => r.rttP50], [column('chat.figures.c.p95', 'micros'), (r) => r.rttP95]])],
-    href: '/monitors',
+      [column('chat.figures.c.rttMin', 'micros'), (r) => r.min],
+      [column('chat.figures.c.p50', 'micros'), (r) => r.p50], [column('chat.figures.c.p95', 'micros'), (r) => r.p95]])],
+    href: page('/insights', { ...ctx, filters: everything }, { tab: 'latency' }),
   };
 }
 
