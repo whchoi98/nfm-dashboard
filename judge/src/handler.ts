@@ -6,21 +6,22 @@ import { analyze } from '../../app/src/lib/incidents/analysis';
 import * as store from '../../app/src/lib/incidents/store';
 import { snsPayload } from '../../app/src/lib/incidents/text';
 import { parseMonitorsEnv } from '../../app/src/lib/monitors';
-import { run } from './run';
+import { look, run } from './run';
 
 const clusters = parseMonitorsEnv(process.env.MONITORS);
 // A topic that does not answer must not use up the time of the run: the message waits for the next one.
 const sns = new SNSClient({ maxAttempts: 2, requestHandler: { connectionTimeout: 2_000, requestTimeout: 5_000 } });
 
 export const handler = async (): Promise<void> => {
+  const clusterOf = (monitor: string) => clusters[monitor] ?? null;
   await run({
     now: Date.now,
     sending: process.env.SENDING === 'on',
     appUrl: process.env.APP_URL ?? '',
-    clusterOf: (monitor) => clusters[monitor] ?? null,
+    clusterOf,
     store,
     history: getCollectionHistory,
-    flows: queryFlowsByBucket,
+    look: (cycleTs) => look(cycleTs, queryFlowsByBucket, clusterOf),
     health: () => getHealthIndicators(),
     analyze,
     publish: async (message) => {

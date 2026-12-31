@@ -5,7 +5,7 @@ import { countOnce } from '../../app/src/lib/count-once';
 import { mapPool, recentBuckets } from '../../app/src/lib/ddb';
 import { translator } from '../../app/src/lib/i18n/translate';
 import { deliver, summaryDue } from '../../app/src/lib/incidents/delivery';
-import { HOUR_BUCKETS, observe } from '../../app/src/lib/incidents/observe';
+import { HOUR_BUCKETS, observe, type Seen } from '../../app/src/lib/incidents/observe';
 import { judgeFlows, judgeHealth, type Step } from '../../app/src/lib/incidents/rules';
 import * as table from '../../app/src/lib/incidents/store';
 import { eventsMessage, moreMessage, summaryMessage, type Message } from '../../app/src/lib/incidents/text';
@@ -39,13 +39,23 @@ export interface Deps {
   store: Store;
   /** The last collections, the newest last. */
   history: (n: number) => Promise<CollectionStatus[]>;
-  flows: (bucket: string) => Promise<FlowEdge[]>;
+  /** What a collection shows: `look` over the table of the flows. */
+  look: (cycleTs: string) => Promise<Look>;
   /** The health indicator per monitor, 0 is healthy. */
   health: () => Promise<Record<string, number>>;
   analyze: (incident: Incident, signal: AbortSignal) => Promise<{ ko: string; en: string } | null>;
   publish: (message: Message) => Promise<void>;
   /** Writes a line to the log as it is, without the prefix of `console.log`. */
   write: (line: string) => void;
+}
+
+export type Look = Seen & { at: string };
+
+/** Reads the two hours that end with a collection, by its own buckets and not by those of the clock. */
+export async function look(cycleTs: string, read: (bucket: string) => Promise<FlowEdge[]>, clusterOf: Deps['clusterOf']): Promise<Look> {
+  const buckets = recentBuckets(2 * HOUR_BUCKETS, Date.parse(cycleTs));
+  const flows = await mapPool(buckets, READ_AT_ONCE, async (bucket) => countOnce(await read(bucket)));
+  return { at: buckets[0], ...observe({ current: flows.slice(0, HOUR_BUCKETS).flat(), prior: flows.slice(HOUR_BUCKETS).flat() }, buckets[0], clusterOf) };
 }
 
 const isComplete = ({ stats }: CollectionStatus) => stats.failed === 0 && stats.succeeded > 0;
@@ -90,10 +100,8 @@ async function judgeAndSend(deps: Deps): Promise<void> {
   const history = await deps.history(HISTORY);
   const newest = history.at(-1);
   if (newest && newest.cycleTs > (state.cycleTs ?? '')) {
-    const buckets = recentBuckets(2 * HOUR_BUCKETS, Date.parse(newest.cycleTs));
-    const flows = await mapPool(buckets, READ_AT_ONCE, async (bucket) => countOnce(await deps.flows(bucket)));
-    const seen = observe({ current: flows.slice(0, HOUR_BUCKETS).flat(), prior: flows.slice(HOUR_BUCKETS).flat() }, buckets[0], deps.clusterOf);
-    await keep(judgeFlows(state, open(), { at: buckets[0], cycleTs: newest.cycleTs, complete: isComplete(newest), ...seen }));
+    const seen = await deps.look(newest.cycleTs);
+    await keep(judgeFlows(state, open(), { ...seen, cycleTs: newest.cycleTs, complete: isComplete(newest) }));
   }
 
   if (deps.now() - Date.parse(state.healthAt ?? '1970-01-01') >= HEALTH_EVERY) {

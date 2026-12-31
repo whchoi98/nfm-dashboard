@@ -6,6 +6,7 @@ The Lambda `nfm-incidents-judge` (stack `NfmDash-Incidents`, ADR-021), started e
 ## Key Files
 - `src/run.ts` — `run(deps)`: what waits is sent first; then a new collection is judged, the health of the monitors every five minutes, the summary at 09:00 Korean time; every change is stored before anybody hears of it; the last line has the two metrics. A message waits at most 25 s for the first analysis of the model
 - `src/handler.ts` — the Lambda entry with the real clients (env: `TOPIC_ARN`, `SENDING` = `on`, `APP_URL`, `MONITORS`, `TABLE_FLOWS`, `TABLE_META`, `TABLE_INCIDENTS`)
+- `src/replay.ts` — `npm -w judge run replay -- --days 6.75 --out <file>`: runs `run` over the past days without writing anything and counts the messages. Do this before a rule changes: more than 5 messages a day, or 10 on one day, is too many. Names go only to `--out`, which stays out of the repository
 - `src/memory-store.ts` — the table in memory, for the tests and the replay
 
 ## Rules

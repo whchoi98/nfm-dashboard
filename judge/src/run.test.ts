@@ -3,7 +3,7 @@ import type { Message } from '../../app/src/lib/incidents/text';
 import type { Incident } from '../../app/src/lib/incidents/types';
 import type { EndpointInfo, FlowEdge } from '../../app/src/lib/types';
 import { MemoryStore } from './memory-store';
-import { run, type Deps } from './run';
+import { look, run, type Deps } from './run';
 
 const MIN = 60_000;
 /** 14:00 in Korea. */
@@ -39,17 +39,17 @@ class World {
   deps(): Deps {
     const step = <A extends unknown[], R>(name: string, fn: (...args: A) => R) => (...args: A): R => { this.steps.push(name); return fn(...args); };
     const store = this.store;
+    const clusterOf = (m: string) => (m === 'nfm-eks-one' ? 'one' : null);
     return {
-      now: () => this.time, sending: this.sending, appUrl: 'https://nfm.example.com', clusterOf: (m) => (m === 'nfm-eks-one' ? 'one' : null),
+      now: () => this.time, sending: this.sending, appUrl: 'https://nfm.example.com', clusterOf,
       history: step('history', async () => this.cycles.map(({ cycleTs, failed }) => ({ cycleTs, stats: { started: 9, succeeded: 9 - failed, failed, throttled: 0, rows: 1 } }))),
-      flows: async (bucket) => {
-        if (!this.buckets.length) this.steps.push('flows');
+      look: step('look', (cycleTs: string) => look(cycleTs, async (bucket) => {
         this.buckets.push(bucket);
         this.beforeFlows();
         const once = this.pairs.flatMap(([a, b]) => [
           flow('DATA_TRANSFERRED', a, b, bucket, 1e9 / 12), ...(this.bad.has(bucket) ? [flow('RETRANSMISSIONS', a, b, bucket, 20)] : [])]);
         return Array.from({ length: this.copies }, (_, i) => once.map((f) => ({ ...f, monitor: i ? 'nfm-vpc-all' : f.monitor }))).flat();
-      },
+      }, clusterOf)),
       health: step('health', () => this.health()),
       analyze: step('analyze', (incident: Incident, signal: AbortSignal) => { this.signals.push(signal); return this.analyze(incident, signal); }),
       publish: step('publish', (message: Message) => this.publish(message)),
@@ -123,7 +123,7 @@ describe('a new collection', () => {
   it('is stored before anybody hears of it, and the metrics come last', async () => {
     await w.cycle();
     // The second commit is that of the health.
-    expect(w.steps).toEqual(['read', 'history', 'flows', 'commit', 'health', 'commit', 'analyze', 'publish', 'delivered', 'metrics']);
+    expect(w.steps).toEqual(['read', 'history', 'look', 'commit', 'health', 'commit', 'analyze', 'publish', 'delivered', 'metrics']);
   });
 
   it('is judged by its own buckets, not by those of the clock', async () => {
@@ -185,7 +185,7 @@ describe('a message', () => {
     w.time += 5 * MIN;
     w.collect();
     await expect(w.run()).rejects.toThrow('no flows');
-    expect(w.steps).toEqual(['read', 'publish', 'delivered', 'history', 'flows']);
+    expect(w.steps).toEqual(['read', 'publish', 'delivered', 'history', 'look']);
     expect(w.sent).toHaveLength(1);
   });
 
