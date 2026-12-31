@@ -17,6 +17,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The latency tab of the insights shows the round trip time of every monitor for the chosen range, with minimum, median and 95th percentile. Before, the tab stayed empty, because the flows carry no round trip time. The AI assistant answers with the same values.
+- You can log out from the menu. This also clears the chat and the filters of your visit from the browser.
+- Language and theme can be chosen on the login page.
+
+### Changed
+- The insights, the anomalies and the alarms page now decide like the operations home whether a rate is a warning or critical. A target is critical from twice the threshold and 10 MB of traffic on, and rankings leave out rates of fewer than 5 events.
+- A server without a Kubernetes name has the same name on every page: its instance ID with its address.
+- Load balancers and gateways on a path show their name instead of a long identifier, and the kind of a component is a word.
+- The AI assistant uses several tools at the same time when a question needs them. The system map shows each of them.
+- The menu stays on the screen while a long page scrolls.
+- Names in the flow diagram, the area chart and the ranking of the largest connections no longer overlap. The ranking is a list with the share of each connection.
+- The settings no longer have the two entries that changed nothing, and they show how to subscribe to both kinds of alarms.
+
+### Fixed
+- A message that the mail service refuses no longer holds back all messages after it. The incident says that it was not sent, and an alarm goes off.
+- The incident of a monitor that was deleted ends after a day. Before, it stayed active for ever.
+- When a connection disappears, both of its ends are one incident and one message.
+- Flows without a reported port no longer appear as port 0. The dependencies tab says how much traffic they have.
+- The history page explains in your language which entry is wrong.
+- The alarms page lists the alarms of the incident detection as well.
+
+### Security
+- Five packages with known weaknesses are updated. None of the weaknesses could be reached in the running dashboard.
+
 ## [0.18.0] - 2026-12-31
 
 ### Added
@@ -408,6 +433,31 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다. 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+### Added
+- 인사이트의 지연 탭에서 선택한 기간의 왕복 시간(RTT)을 모니터별로 최소, 중앙값, 95백분위와 함께 볼 수 있습니다. 전에는 흐름 데이터에 왕복 시간이 없어 탭이 비어 있었습니다. AI 어시스턴트도 같은 값으로 답합니다.
+- 메뉴에서 로그아웃할 수 있습니다. 로그아웃하면 채팅과 필터도 브라우저에서 지웁니다.
+- 로그인 화면에서 언어와 테마를 선택할 수 있습니다.
+
+### Changed
+- 인사이트, 이상 징후, 알림 화면이 비율의 주의와 위험을 운영 홈과 같은 규칙으로 판정합니다. 기준의 두 배를 넘고 전송량이 10MB 이상일 때 위험이며, 이벤트가 5건 미만인 비율은 순위에서 뺍니다.
+- 쿠버네티스 이름이 없는 서버는 모든 화면에서 인스턴스 ID와 주소로 표시합니다.
+- 경로에 있는 로드 밸런서와 게이트웨이는 긴 식별자 대신 이름으로, 구성 요소의 종류는 단어로 표시합니다.
+- 질문에 여러 도구가 필요하면 AI 어시스턴트가 동시에 사용합니다. 시스템 구조 화면에서 도구마다 진행 상태를 볼 수 있습니다.
+- 긴 화면을 스크롤해도 메뉴가 화면에 남아 있습니다.
+- 흐름도, 면적 차트, 큰 연결 순위에서 이름이 서로 겹치지 않습니다. 순위는 연결마다 비중을 표시하는 목록으로 바꿨습니다.
+- 설정에서 아무 효과가 없던 항목 두 개를 뺐고, 알람 두 종류를 모두 구독하는 방법을 표시합니다.
+
+### Fixed
+- 메일 서비스가 메시지 하나를 거절해도 뒤의 메시지는 나갑니다. 거절된 메시지는 이상 이력에 보내지 못했다고 표시하고 알람을 울립니다.
+- 삭제한 모니터의 이상은 하루 뒤에 종료됩니다. 전에는 계속 진행 중으로 남았습니다.
+- 연결이 사라지면 양쪽 끝을 이상 한 건과 메시지 한 건으로 묶습니다.
+- 포트가 보고되지 않은 흐름을 포트 0으로 표시하지 않습니다. 그 전송량은 의존성 탭에서 볼 수 있습니다.
+- 히스토리 화면이 잘못된 입력을 화면 언어로 설명합니다.
+- 알림 화면에서 이상 감지의 알람도 볼 수 있습니다.
+
+### Security
+- 알려진 취약점이 있는 패키지 다섯 개를 갱신했습니다. 운영 중인 대시보드에서 악용할 수 있는 것은 없었습니다.
 
 ## [0.18.0] - 2026-12-31
 

@@ -18,7 +18,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 |---|---|---|
 | Auth middleware | `app/src/middleware.ts` | Session-cookie gate on all non-public routes; constant-time `x-origin-verify` check (always enforced, runs before the bypass); `AUTH_DISABLED=1` skips ONLY the session gate — in production it is set exclusively by the `authDisabled` CDK context (ADR-005) |
 | Auth library | `app/src/lib/auth.ts` | Cognito ID-token verification, `SESSION_COOKIE_NAME`, `safeEqual` |
-| Auth routes | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Hosted UI + PKCE login/callback/logout |
+| Auth routes | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Hosted UI + PKCE login/callback/logout; the link to the logout is at the end of the menu and also clears what the page keeps in `sessionStorage` |
 | SigV4 MCP client | `app/src/lib/mcp-client.ts` | Signs AgentCore gateway requests (service `bedrock-agentcore`); unsigned requests get 401 |
 | Network perimeter | `infra/lib/eks-app-stack.ts` | Internal ALB; its SG allows port 80 only from the CloudFront VPC origin SG |
 | Decider of the chat | `k8s/decider.yaml` | No login of its own: no address outside the cluster, and a NetworkPolicy lets only the dashboard pods connect to port 8080. It gets the text of typed questions and stores none (ADR-018) |
@@ -69,7 +69,7 @@ Defense in depth: CloudFront is the only entry (an internal ALB behind a VPC ori
 |---|---|---|
 | 인증 미들웨어 | `app/src/middleware.ts` | 비공개 전 경로 세션 쿠키 게이트; 상수 시간 `x-origin-verify` 검증(항상 강제, 바이패스보다 먼저 실행); `AUTH_DISABLED=1`은 세션 게이트만 스킵 — 프로덕션에서는 `authDisabled` CDK 컨텍스트로만 설정(ADR-005) |
 | 인증 라이브러리 | `app/src/lib/auth.ts` | Cognito ID 토큰 검증, `SESSION_COOKIE_NAME`, `safeEqual` |
-| 인증 라우트 | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Hosted UI + PKCE 로그인/콜백/로그아웃 |
+| 인증 라우트 | `app/src/app/api/auth/{login,callback,logout}/route.ts` | Hosted UI + PKCE 로그인/콜백/로그아웃. 로그아웃 링크는 메뉴 아래에 있고 화면이 `sessionStorage`에 저장한 내용도 지운다 |
 | SigV4 MCP 클라이언트 | `app/src/lib/mcp-client.ts` | AgentCore 게이트웨이 요청 서명(서비스 `bedrock-agentcore`); 미서명 요청은 401 |
 | 네트워크 경계 | `infra/lib/eks-app-stack.ts` | 내부 ALB. 보안 그룹은 CloudFront VPC Origin 보안 그룹에서 오는 80번만 허용 |
 | 채팅의 Decider | `k8s/decider.yaml` | 자체 로그인이 없음. 클러스터 밖의 주소가 없고 NetworkPolicy가 대시보드 Pod의 8080 포트 연결만 허용함. 직접 입력한 질문의 텍스트를 받으며 저장하지 않음(ADR-018) |
