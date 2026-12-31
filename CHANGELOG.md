@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-31
+
 ### Added
 - The system map introduces every part at the end of the page: what it does in the access to the dashboard, the data collection, the storage, the judging of problems and the AI analysis.
 
@@ -406,7 +408,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.1...v0.17.0
@@ -446,6 +449,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다. 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.20.0] - 2026-12-31
 
 ### Added
 - 시스템 구조 화면의 하단에서 모든 구성 요소의 역할을 소개합니다. 화면 접속, 데이터 수집, 저장과 장기 보관, 이상 판정과 메시지, AI 분석으로 나누어 설명합니다.
@@ -836,7 +841,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.16.1...v0.17.0

@@ -11,7 +11,7 @@
 
 ## System Overview
 
-NFM Dashboard (v0.19.0) is an AWS-native, serverless network-observability system built on CloudWatch Network Flow Monitor (NFM). A collector Lambda runs every 5 minutes to pull NFM top-contributor flows, Workload Insights (11 flow categories), CloudWatch metrics, and DNS logs into a DynamoDB single-table store; a Next.js application (EKS pods behind CloudFront, a VPC origin and an internal ALB, Cognito-gated) reads that store, computes analytics in-app, and renders a full-width, grouped-sidebar dashboard (an operations home with a view per operator role plus 17 more pages) alongside a Bedrock AgentCore AI chatbot. A second data path archives every flow record out of DynamoDB before its 7-day TTL — via DynamoDB Streams → transform Lambda → Kinesis Firehose (Parquet) → S3 → Glue/Athena — so the History page can run arbitrary-date-range queries beyond the hot window. All infrastructure is defined as seven AWS CDK stacks, plus the Kubernetes manifest in `k8s/`.
+NFM Dashboard (v0.20.0) is an AWS-native, serverless network-observability system built on CloudWatch Network Flow Monitor (NFM). A collector Lambda runs every 5 minutes to pull NFM top-contributor flows, Workload Insights (11 flow categories), CloudWatch metrics, and DNS logs into a DynamoDB single-table store; a Next.js application (EKS pods behind CloudFront, a VPC origin and an internal ALB, Cognito-gated) reads that store, computes analytics in-app, and renders a full-width, grouped-sidebar dashboard (an operations home with a view per operator role plus 17 more pages) alongside a Bedrock AgentCore AI chatbot. A second data path archives every flow record out of DynamoDB before its 7-day TTL — via DynamoDB Streams → transform Lambda → Kinesis Firehose (Parquet) → S3 → Glue/Athena — so the History page can run arbitrary-date-range queries beyond the hot window. All infrastructure is defined as seven AWS CDK stacks, plus the Kubernetes manifest in `k8s/`.
 
 ## Components by Layer
 
@@ -127,7 +127,7 @@ See `docs/runbooks/` for operational procedures (deploy, redeploy, incident resp
 
 ## 시스템 개요
 
-NFM Dashboard(v0.19.0)는 CloudWatch Network Flow Monitor(NFM) 기반의 AWS 네이티브 서버리스 네트워크 관측 시스템입니다. Collector Lambda가 5분마다 NFM 상위 기여자 플로우, Workload Insights(흐름 범주 11종), CloudWatch 지표, DNS 로그를 DynamoDB 단일 테이블 스토어로 수집합니다. Next.js 애플리케이션(CloudFront, VPC Origin, 내부 ALB 뒤의 EKS Pod, Cognito 게이트)이 이 스토어를 읽어 앱 내부에서 분석을 계산하고, 전체 너비(full-width)·그룹형 사이드바 대시보드(담당자 관점별 운영 홈 + 나머지 17개 페이지)와 Bedrock AgentCore AI 챗봇을 렌더링합니다. 두 번째 데이터 경로는 DynamoDB의 7일 TTL이 삭제하기 전에 모든 플로우 레코드를 아카이브합니다 — DynamoDB Streams → 변환 Lambda → Kinesis Firehose(Parquet) → S3 → Glue/Athena — 그래서 History 페이지가 핫 윈도우를 넘어 임의 날짜 범위 쿼리를 실행할 수 있습니다. 모든 인프라는 7개 AWS CDK 스택과 `k8s/`의 Kubernetes 매니페스트로 정의됩니다.
+NFM Dashboard(v0.20.0)는 CloudWatch Network Flow Monitor(NFM) 기반의 AWS 네이티브 서버리스 네트워크 관측 시스템입니다. Collector Lambda가 5분마다 NFM 상위 기여자 플로우, Workload Insights(흐름 범주 11종), CloudWatch 지표, DNS 로그를 DynamoDB 단일 테이블 스토어로 수집합니다. Next.js 애플리케이션(CloudFront, VPC Origin, 내부 ALB 뒤의 EKS Pod, Cognito 게이트)이 이 스토어를 읽어 앱 내부에서 분석을 계산하고, 전체 너비(full-width)·그룹형 사이드바 대시보드(담당자 관점별 운영 홈 + 나머지 17개 페이지)와 Bedrock AgentCore AI 챗봇을 렌더링합니다. 두 번째 데이터 경로는 DynamoDB의 7일 TTL이 삭제하기 전에 모든 플로우 레코드를 아카이브합니다 — DynamoDB Streams → 변환 Lambda → Kinesis Firehose(Parquet) → S3 → Glue/Athena — 그래서 History 페이지가 핫 윈도우를 넘어 임의 날짜 범위 쿼리를 실행할 수 있습니다. 모든 인프라는 7개 AWS CDK 스택과 `k8s/`의 Kubernetes 매니페스트로 정의됩니다.
 
 ## 계층별 구성 요소
 
