@@ -5,6 +5,7 @@ import {
   buildMonitorList,
   clusterNamer,
   clusterNames,
+  metricsOf,
   parseMonitorConfig,
   parseMonitorsEnv,
   rttByMonitor,
@@ -148,6 +149,19 @@ describe('the monitors of the configuration', () => {
     ]);
     expect(parseMonitorConfig(undefined)).toEqual([]);
     expect(parseMonitorsEnv(ENV)).toEqual({ 'nfm-eks-b': 'b', 'nfm-eks-a': 'a' });
+  });
+
+  it('metricsOf has the monitors of the configuration, or of one cluster', () => {
+    const series = (monitor: string) => ({ [`Timeouts:${monitor}`]: { metric: 'Timeouts', monitor, timestamps: [], values: [] } });
+    const metrics = { ...series('nfm-vpc-all'), ...series('nfm-eks-one'), ...series('nfm-eks-two'), ...series('somebody-elses') };
+    const config = parseMonitorConfig('nfm-vpc-all=,nfm-eks-one=one,nfm-eks-two=two');
+    const names = (cluster?: string | null, c = config) => Object.values(metricsOf(metrics, c, cluster)).map((s) => s.monitor);
+    expect(names()).toEqual(['nfm-vpc-all', 'nfm-eks-one', 'nfm-eks-two']);
+    expect(names('all')).toEqual(names());
+    expect(names('two')).toEqual(['nfm-eks-two']);
+    expect(names('gone')).toEqual([]);
+    // Nothing configured: the monitors are discovered, so all of them count.
+    expect(names(null, [])).toHaveLength(4);
   });
 
   it('lists each cluster once, by name', () => {

@@ -14,6 +14,7 @@ import {
   dnsFleetFailRate,
   trafficByMonitor,
 } from './overview-metrics';
+import { parseMonitorConfig } from './monitors';
 
 const T = ['2026-07-10T00:00:00.000Z', '2026-07-10T00:05:00.000Z', '2026-07-10T00:10:00.000Z',
   '2026-07-10T00:15:00.000Z'];
@@ -48,6 +49,28 @@ describe('combineAcrossMonitors', () => {
       'Timeouts:nfm-vpc-all': series('Timeouts', 'nfm-vpc-all', [T[0]], [7]),
     };
     expect(combineAcrossMonitors(metrics, 'Timeouts', 'sum')).toEqual([57]);
+  });
+
+  describe('with the containing monitors of the configuration', () => {
+    const config = parseMonitorConfig('nfm-vpc-all=,nfm-eks-in=in=nfm-vpc-all,nfm-eks-out=out');
+    const of = (monitor: string, values: number[], at = T.slice(0, values.length)) =>
+      ({ [`Timeouts:${monitor}`]: series('Timeouts', monitor, at, values) });
+
+    it('leaves out a cluster that the VPC monitor contains, also when it counts more, and adds one outside, also when it counts less', () => {
+      const metrics = { ...of('nfm-vpc-all', [100, 100]), ...of('nfm-eks-in', [101, 5]), ...of('nfm-eks-out', [7, 200]) };
+      expect(combineAcrossMonitors(metrics, 'Timeouts', 'sum', config)).toEqual([107, 300]);
+    });
+
+    it('counts a contained cluster where the VPC monitor has no value', () => {
+      const metrics = { ...of('nfm-vpc-all', [100]), ...of('nfm-eks-in', [5, 6]) };
+      expect(combineAcrossMonitors(metrics, 'Timeouts', 'sum', config)).toEqual([100, 6]);
+      expect(combineAcrossMonitors(of('nfm-eks-in', [5, 6]), 'Timeouts', 'sum', config)).toEqual([5, 6]);
+    });
+
+    it('decides by the size as before while no monitor says what contains it', () => {
+      const metrics = { ...of('nfm-vpc-all', [100]), ...of('nfm-eks-out', [7]) };
+      expect(combineAcrossMonitors(metrics, 'Timeouts', 'sum', parseMonitorConfig('nfm-vpc-all=,nfm-eks-out=out'))).toEqual([100]);
+    });
   });
 
   it('takes the per-bucket minimum when asked (RTT)', () => {

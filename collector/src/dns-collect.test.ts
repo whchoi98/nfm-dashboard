@@ -21,6 +21,18 @@ it('runs insights, parses coredns messages, aggregates', async () => {
   expect(agg.topDomains[0].name).toBe('api.shop.svc.cluster.local');
 });
 
+it('says which clusters have a log of DNS queries', async () => {
+  cw.on(StartQueryCommand).callsFake(({ logGroupName }) => {
+    if (logGroupName === '/aws/containerinsights/missing/application') throw new Error('ResourceNotFoundException');
+    return { queryId: logGroupName };
+  });
+  cw.on(GetQueryResultsCommand).callsFake(({ queryId }) => ({ status: 'Complete',
+    results: queryId === '/aws/containerinsights/silent/application' ? [] : [[{ field: '@message', value: CORE_LINE }]] }));
+  const agg = await collectDns(new CloudWatchLogsClient({}), { ...baseOpts,
+    coreDnsGroups: ['two', 'silent', 'missing', 'one'].map((c) => `/aws/containerinsights/${c}/application`) });
+  expect(agg.clusters).toEqual(['one', 'two']);
+});
+
 it('unwraps Container Insights JSON-wrapped coredns lines via the log field', async () => {
   cw.on(StartQueryCommand).resolves({ queryId: 'q1' });
   cw.on(GetQueryResultsCommand).resolves({ status: 'Complete', results: [] });

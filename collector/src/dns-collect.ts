@@ -55,7 +55,11 @@ function parseResolverMsg(msg: string): DnsRecord | null {
   try { return parseResolver(JSON.parse(msg)); } catch { return null; }
 }
 
-export async function collectDns(logs: CloudWatchLogsClient, opts: CollectDnsOpts): Promise<DnsAggregate> {
+/** The cluster of a Container Insights log group, `/aws/containerinsights/<cluster>/application`. */
+const clusterOfGroup = (group: string) => /^\/aws\/containerinsights\/([^/]+)\//.exec(group)?.[1];
+
+/** `clusters`: those whose CoreDNS log had queries in this time. */
+export async function collectDns(logs: CloudWatchLogsClient, opts: CollectDnsOpts): Promise<DnsAggregate & { clusters: string[] }> {
   const o = { startTime: opts.startTime, endTime: opts.endTime,
     pollDelayMs: opts.pollDelayMs ?? 2000, maxPolls: opts.maxPolls ?? 30 };
   const recordCap = opts.recordCap ?? 20000;
@@ -84,5 +88,6 @@ export async function collectDns(logs: CloudWatchLogsClient, opts: CollectDnsOpt
     msg: 'dns records truncated', cap: recordCap }));
   console.log(JSON.stringify({ level: 'info', msg: 'dns collected', records: records.length,
     groups: perGroup.map(g => ({ group: g.group, messages: g.messages.length })) }));
-  return aggregateDns(records, opts.flows ?? []);
+  const clusters = perGroup.flatMap(g => (g.messages.length ? clusterOfGroup(g.group) ?? [] : [])).sort();
+  return { ...aggregateDns(records, opts.flows ?? []), clusters };
 }

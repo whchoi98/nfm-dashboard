@@ -82,6 +82,17 @@ export function clusterNamer(env?: string): (monitor: string) => string | undefi
   return (monitor) => clusters.get(monitor);
 }
 
+/**
+ * The metrics of the monitors that count: those of the configuration, or of one cluster. CloudWatch also
+ * has the ones that somebody else made, whose flows nobody collects. Without a configuration all count.
+ */
+export function metricsOf(metrics: Record<string, NfmSeries>, config: MonitorConfig[], cluster?: string | null): Record<string, NfmSeries> {
+  const one = cluster && cluster !== 'all';
+  if (!one && !config.length) return metrics;
+  const names = new Set(config.filter((m) => !one || m.cluster === cluster).map((m) => m.name));
+  return Object.fromEntries(Object.entries(metrics).filter(([, s]) => names.has(s.monitor)));
+}
+
 /** /api/monitors payload: one row per monitor, sorted by dataTransferred desc. */
 export function buildMonitorList(
   metrics: Record<string, NfmSeries>,

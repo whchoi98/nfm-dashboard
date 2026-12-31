@@ -2,6 +2,7 @@ import { getFlowsWindow } from '@/lib/ddb';
 import { applyFlowFilters, parseLensParams } from '@/lib/analytics/filters';
 import { reliabilityLens, type ReliabilityCw } from '@/lib/analytics/reliability';
 import { getNfmMetrics, type NfmSeries } from '@/lib/cw-metrics';
+import { metricsOf, parseMonitorConfig } from '@/lib/monitors';
 import type { Series } from '@/lib/analytics/aggregate';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +41,7 @@ export async function GET(req: Request) {
     const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false, cluster }), { namespace, category });
     let cw: ReliabilityCw | undefined;
     try {
-      cw = buildReliabilityCw(await getNfmMetrics());
+      cw = buildReliabilityCw(metricsOf(await getNfmMetrics(), parseMonitorConfig(process.env.MONITORS), cluster));
     } catch (e) {
       // CW being down must not 500 the whole lens — fall back to flows-only (empty nhi).
       console.error('[api/analytics/reliability] CloudWatch fetch failed; nhi omitted', e);

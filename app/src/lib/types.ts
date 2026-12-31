@@ -36,6 +36,8 @@ export interface WiResult { metric: string; category: string; rows: WiRow[]; }
 export interface Coverage {
   standalone: { instanceId: string; tagged: boolean; roleName?: string; policyAttached: boolean }[];
   eksNodeCount: number;
+  /** The same per cluster, by the tag of the instances. Missing in what an older collector wrote. */
+  eksClusters?: Record<string, number>;
 }
 
 export interface CycleStats { started: number; succeeded: number; failed: number;
@@ -54,6 +56,8 @@ export interface DnsAggregate { enabled: boolean;
   queryTypes: { type: string; count: number }[];
   resolution: { nodes: { name: string }[]; links: { source: number; target: number; value: number }[] };
   nameFlow: { ip: string; name: string }[];
+  /** The clusters whose DNS queries are logged. Missing in what an older collector wrote. */
+  clusters?: string[];
   /** The collection cycle that stored this aggregate; null when there is none. */
   cycleTs?: string | null;
   // Optional: older DNS#latest items (written before this field existed) won't have it —

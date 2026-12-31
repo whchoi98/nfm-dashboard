@@ -9,6 +9,7 @@ import type { CollectionStatus, Coverage, DnsAggregate, FlowEdge } from './types
 import { MIN_EVENTS, percentile, ratePerGb, type Series } from './analytics/aggregate';
 import { GRAIN_SWITCH_BUCKETS } from './analytics/filters';
 import { isClusterMonitor, isVpcMonitor } from './count-once';
+import type { MonitorConfig } from './monitors';
 
 export type OverviewKpiKey = 'dataTransferred' | 'retransmissions' | 'timeouts' | 'rtt';
 export interface OverviewKpi {
@@ -96,27 +97,31 @@ const mean = (xs: number[]) => (xs.length === 0 ? 0 : sum(xs) / xs.length);
  * One value per time bucket for `metric`, combined across ALL monitors and
  * sorted by timestamp asc. Counters (bytes/retrans/timeouts) combine with
  * 'sum' (fleet total per bucket); RTT combines with 'min' (§15.4 best-case).
- * A sum leaves out a cluster monitor where the VPC monitor has a value: it
- * contains the cluster's traffic. A cluster monitor that counts more is outside
- * of it (its VPC is newer than the VPC monitor) and is added. The names and the
- * values are all there is to decide by: a cluster outside of the VPC monitor
- * that counts less than it is left out.
+ * A sum counts the traffic of a cluster once: its monitor is left out where the
+ * monitor that contains it (`within` in the configuration) has a value.
+ * While no monitor says what contains it, the names and the values are all there
+ * is to decide by: a cluster monitor is left out where the VPC monitor has at
+ * least its value, so a small cluster outside of the VPC monitor is missing.
  */
 export function combineAcrossMonitors(
   metrics: Record<string, NfmSeries>,
   metric: string,
   combine: 'sum' | 'min',
+  config: MonitorConfig[] = [],
 ): number[] {
   const byBucket = new Map<string, number>();
   const all = Object.values(metrics).filter((s) => s.metric === metric);
+  const within = new Map(config.flatMap((m) => (m.within ? [[m.name, m.within] as const] : [])));
+  const times = new Map(all.map((s) => [s.monitor, new Set(s.timestamps)]));
   const wide = new Map<string, number>();
-  if (combine === 'sum') {
-    for (const s of all) if (isVpcMonitor(s.monitor)) s.timestamps.forEach((t, i) => wide.set(t, s.values[i]));
-  }
+  for (const s of all) if (isVpcMonitor(s.monitor)) s.timestamps.forEach((t, i) => wide.set(t, s.values[i]));
+  const isContained = (monitor: string, t: string, v: number) => (within.size
+    ? times.get(within.get(monitor) ?? '')?.has(t) ?? false
+    : isClusterMonitor(monitor) && v <= (wide.get(t) ?? -1));
   for (const s of all) {
     s.timestamps.forEach((t, i) => {
       const v = s.values[i];
-      if (isClusterMonitor(s.monitor) && v <= (wide.get(t) ?? -1)) return;
+      if (combine === 'sum' && isContained(s.monitor, t, v)) return;
       const prev = byBucket.get(t);
       byBucket.set(t, prev == null ? v : combine === 'sum' ? prev + v : Math.min(prev, v));
     });
@@ -203,11 +208,11 @@ export function errorRateSeries(
  * KPI block: 4 KPIs + pooled RTT percentiles + worst-latest NHI. With `hourly`
  * the points are hours and the one in progress is left out of the trends and
  * the DataTransferred mean. It stays in the event sums, and in RTT, where part
- * of an hour is still a valid sample.
+ * of an hour is still a valid sample. `monitors` says which monitors overlap.
  */
 export function buildOverviewKpis(
   metrics: Record<string, NfmSeries>,
-  opts: { hourly?: boolean; now?: number } = {},
+  opts: { hourly?: boolean; now?: number; monitors?: MonitorConfig[] } = {},
 ): OverviewKpis {
   const closed = opts.hourly ? closedHours(metrics, opts.now ?? Date.now()) : metrics;
   const kpi = (
@@ -216,8 +221,8 @@ export function buildOverviewKpis(
     reduce: (xs: number[]) => number,
     source = metrics,
   ) => kpiOf(
-    combineAcrossMonitors(source, metric, combine),
-    combineAcrossMonitors(closed, metric, combine),
+    combineAcrossMonitors(source, metric, combine, opts.monitors),
+    combineAcrossMonitors(closed, metric, combine, opts.monitors),
     reduce,
   );
   // Percentiles pool every raw RTT sample (per monitor+bucket), matching the

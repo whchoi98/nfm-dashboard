@@ -2,10 +2,12 @@ import { EC2Client, DescribeInstancesCommand, CreateTagsCommand } from '@aws-sdk
 import { IAMClient, ListAttachedRolePoliciesCommand, AttachRolePolicyCommand,
   GetInstanceProfileCommand } from '@aws-sdk/client-iam';
 
+const CLUSTER_TAG = 'kubernetes.io/cluster/';
 const PUBLISH_POLICY = 'arn:aws:iam::aws:policy/CloudWatchNetworkFlowMonitorAgentPublishPolicy';
 export interface Coverage {
   standalone: { instanceId: string; tagged: boolean; roleName?: string; policyAttached: boolean }[];
   eksNodeCount: number;
+  eksClusters: Record<string, number>;
 }
 
 // Resolves the IAM role name backing an instance profile. Instance profile name and role name
@@ -29,7 +31,7 @@ async function resolveRoleName(iam: IAMClient, profileName: string, instanceId: 
 }
 
 export async function discoverOnboarding(ec2: EC2Client, iam: IAMClient): Promise<Coverage> {
-  const out: Coverage = { standalone: [], eksNodeCount: 0 };
+  const out: Coverage = { standalone: [], eksNodeCount: 0, eksClusters: {} };
   const roleNameCache = new Map<string, string | undefined>();
   let nextToken: string | undefined;
   do {
@@ -38,7 +40,12 @@ export async function discoverOnboarding(ec2: EC2Client, iam: IAMClient): Promis
     nextToken = res.NextToken;
     for (const inst of (res.Reservations ?? []).flatMap(r => r.Instances ?? [])) {
       const tags = Object.fromEntries((inst.Tags ?? []).map(t => [t.Key, t.Value]));
-      if (Object.keys(tags).some(k => k.startsWith('kubernetes.io/cluster/'))) { out.eksNodeCount++; continue; }
+      const clusters = Object.keys(tags).filter(k => k.startsWith(CLUSTER_TAG)).map(k => k.slice(CLUSTER_TAG.length));
+      if (clusters.length) {
+        out.eksNodeCount++;
+        for (const c of clusters) out.eksClusters[c] = (out.eksClusters[c] ?? 0) + 1;
+        continue;
+      }
       const id = inst.InstanceId!;
       let tagged = tags.NfmAgent === 'managed';
       if (!tagged) {

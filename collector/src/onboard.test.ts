@@ -73,3 +73,10 @@ it('caches instance profile lookups for repeated profile ARNs', async () => {
   expect(cov.standalone[1]).toMatchObject({ instanceId: 'i-solo2', roleName: 'solorole-actual-role' });
   expect(iam.commandCalls(GetInstanceProfileCommand)).toHaveLength(1);
 });
+
+it('counts the nodes per cluster', async () => {
+  const node = (id: string, cluster: string) => ({ InstanceId: id, Tags: [{ Key: `kubernetes.io/cluster/${cluster}`, Value: 'owned' }, { Key: 'Name', Value: id }] });
+  ec2.on(DescribeInstancesCommand).resolves({ Reservations: [{ Instances: [node('i-1', 'one'), node('i-2', 'two')] }, { Instances: [node('i-3', 'one')] }] });
+  const { eksNodeCount, eksClusters } = await discoverOnboarding(new EC2Client({}), new IAMClient({}));
+  expect({ eksNodeCount, eksClusters }).toEqual({ eksNodeCount: 3, eksClusters: { one: 2, two: 1 } });
+});
