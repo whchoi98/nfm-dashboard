@@ -1,0 +1,232 @@
+# Strands Decider of the chat on icn-eks-01, on a GPU node of its own. Apply through
+# scripts/deploy-decider.sh only: it fills the placeholders with envsubst.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nfm-decider
+  labels:
+    app.kubernetes.io/name: decider
+    app.kubernetes.io/part-of: nfm-dashboard
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: nfm-decider
+  labels:
+    app.kubernetes.io/name: decider
+    app.kubernetes.io/part-of: nfm-dashboard
+spec:
+  limits:
+    nvidia.com/gpu: 1
+  disruption:
+    consolidationPolicy: WhenEmpty # zero replicas end the node, and its cost, after 10 minutes
+    consolidateAfter: 10m
+    budgets:
+      - nodes: "1"
+  template:
+    metadata:
+      labels:
+        node-pool: gpu # the device plugin of the cluster runs on nodes with this label
+    spec:
+      expireAfter: 720h
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: accelerator # shared: AMI and a 200 GiB gp3 disk
+      requirements:
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["g6e.xlarge"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]
+      taints:
+        # A value of its own, so that GPU work of others does not take this node.
+        - key: nvidia.com/gpu
+          value: nfm-decider
+          effect: NoSchedule
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: decider # bound to the pod role by the NfmDash-Decider stack
+  namespace: nfm-decider
+  labels:
+    app.kubernetes.io/name: decider
+    app.kubernetes.io/part-of: nfm-dashboard
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: decider
+  namespace: nfm-decider
+  labels:
+    app.kubernetes.io/name: decider
+    app.kubernetes.io/part-of: nfm-dashboard
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: decider
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: decider
+  namespace: nfm-decider
+  labels:
+    app.kubernetes.io/name: decider
+    app.kubernetes.io/part-of: nfm-dashboard
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: decider
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: nfm-dashboard
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nfm-dashboard
+      ports:
+        - port: 8080
+          protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: decider
+  namespace: nfm-decider
+  labels:
+    app.kubernetes.io/name: decider
+    app.kubernetes.io/part-of: nfm-dashboard
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # One GPU and one pod: the old one has to go first.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: decider
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: decider
+        app.kubernetes.io/part-of: nfm-dashboard
+      annotations:
+        instrumentation.opentelemetry.io/inject-nodejs: "false"
+        instrumentation.opentelemetry.io/inject-java: "false"
+        instrumentation.opentelemetry.io/inject-python: "false"
+        instrumentation.opentelemetry.io/inject-dotnet: "false"
+        sidecar.istio.io/inject: "false"
+    spec:
+      serviceAccountName: decider
+      automountServiceAccountToken: false
+      nodeSelector:
+        karpenter.sh/nodepool: nfm-decider
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Equal
+          value: nfm-decider
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: model-fetch
+          image: public.ecr.aws/aws-cli/aws-cli:2.40.3
+          command: ["aws", "s3", "sync", "s3://${MODEL_BUCKET}/models/strands-decider-12B-gemma4-v2-2611/", "/opt/ml/model/strands-decider-12B-gemma4-v2-2611/", "--only-show-errors"]
+          env:
+            - name: AWS_REGION
+              value: ap-northeast-2
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1Gi
+            limits:
+              memory: 4Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: model
+              mountPath: /opt/ml/model
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: decider
+          image: ${DECIDER_IMAGE}
+          env:
+            - name: DECIDER_CHECKPOINT
+              value: /opt/ml/model/strands-decider-12B-gemma4-v2-2611
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            # 13.4 GiB at most was measured in ow-on-gpu, most of it the page cache of the weights.
+            requests:
+              cpu: "2"
+              memory: 16Gi
+            limits:
+              memory: 26Gi
+              nvidia.com/gpu: 1
+          # /health answers only after the warm-up.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 450
+          # One request at a time, so a probe may wait behind a question.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: model
+              mountPath: /opt/ml/model
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: model
+          emptyDir:
+            sizeLimit: 40Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 4Gi
