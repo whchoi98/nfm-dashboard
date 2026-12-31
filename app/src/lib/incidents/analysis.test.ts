@@ -89,6 +89,15 @@ describe('analyze', () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain('i-0aaa');
   });
 
+  it('gives the model the words of the Korean pages for what the figures say in English', async () => {
+    answers('<ko>하나</ko><en>one</en>');
+    await analyze(incident(), signal());
+    const [{ text }] = bedrock.commandCalls(ConverseCommand)[0].args[0].input.system as { text: string }[];
+    for (const words of ['Retransmissions = 재전송', 'Timeouts = 타임아웃', 'Spike = 급증', 'Missing service = 사라진 서비스', 'Unclassified = 미분류', 'Between AZs = AZ 간', 'node = 노드', 'port = 포트']) {
+      expect(text).toContain(words);
+    }
+  });
+
   it.each([
     ['no marks', 'The retransmissions are on one node.'], ['one language', '<ko>하나</ko>'], ['cut off', '<ko>하나</ko><en>one'],
     ['empty', '<ko> </ko><en>one</en>'], ['nothing', ''],

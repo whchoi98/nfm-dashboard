@@ -56,18 +56,18 @@ function Row({ row, onOpen }: { row: IncidentRow; onOpen: (id: string) => void }
   const { t, lang } = useLanguage();
   return (
     <tr data-testid="incident-row" onClick={() => onOpen(row.id)} className="cursor-pointer hover:bg-black/5 dark:hover:bg-white/5">
-      <td className="pr-4"><StateMark incident={row} /></td>
-      <td className="max-w-80 truncate pr-4" title={row.targets.map((x) => x.name).join(', ')}>
+      <td className="py-2 pr-4"><StateMark incident={row} /></td>
+      <td className="max-w-80 truncate py-2 pr-4" title={row.targets.map((x) => x.name).join(', ')}>
         {/* The click of the button is the click of the row. */}
         <button id={buttonId(row.id)} type="button" className="max-w-full truncate text-left font-medium underline-offset-2 hover:underline">
           {targetsText(t, row)}
         </button>
       </td>
-      <td className="pr-4">{kindsText(t, row.kinds)}</td>
-      <td className="pr-4 tabular-nums">{koreanMinute(row.start)}</td>
-      <td className="pr-4 tabular-nums">{koreanMinute(row.last)}</td>
-      <td className="pr-4 text-right tabular-nums">{formatInteger(row.restarts, lang)}</td>
-      <td className={row.owner ? '' : 'text-muted'}>{row.owner ?? t('incidents.noOwner')}</td>
+      <td className="py-2 pr-4">{kindsText(t, row.kinds)}</td>
+      <td className="py-2 pr-4 tabular-nums">{koreanMinute(row.start)}</td>
+      <td className="py-2 pr-4 tabular-nums">{koreanMinute(row.last)}</td>
+      <td className="py-2 pr-4 text-right tabular-nums">{formatInteger(row.restarts, lang)}</td>
+      <td className={`py-2 ${row.owner ? '' : 'text-muted'}`}>{row.owner ?? t('incidents.noOwner')}</td>
     </tr>
   );
 }
@@ -110,7 +110,7 @@ export default function IncidentsPage() {
   }, []);
 
   const header = (key: string, label: string, align?: 'right') =>
-    <SortableHeader label={t(label)} columnKey={key} sort={sort} onSort={onSort} align={align} className="pr-4" />;
+    <SortableHeader label={t(label)} columnKey={key} sort={sort} onSort={onSort} align={align} className="py-2 pr-4" />;
   const count = (id: IncidentState | 'all') => (data ? ` ${matching.filter((row) => id === 'all' || row.state === id).length}` : '');
 
   return (
