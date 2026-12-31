@@ -21,8 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - The top bar shows the running version on every page and at every width. It opens the release notes: choose a version to read what was added, changed, fixed or removed in it, in Korean or English. A version has an address of its own (`/releases?v=0.16.0`).
+- An "AI analysis" button beside the title of the pages in every menu: overview, network, analytics, operations and business. A click asks about this page with the filters chosen on it. The figures come first, then causes and what to check, usually within 10 to 15 seconds (ADR-019).
+- The assistant can explain the topology map, anomalies, agents, top contributors, the scorecard and a report from their own figures. Before, it needed all its tools for these, which took about half a minute.
 
 ### Changed
+- The system map shows the AWS services with their official icons. A part with a problem keeps its icon and gets the warning mark on its corner.
+- The Decider is called "Decider - Strands v2 (Gemma 4)" on the system map and has the icon of an AI model.
 - The version moved from the end of the left menu, where it came into view only at the bottom of a page and never on a phone.
 
 ### Fixed
@@ -386,8 +390,12 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 
 ### Added
 - 모든 화면의 상단 바에 사용 중인 버전이 나옵니다. 좁은 화면에서도 보입니다. 버전을 누르면 릴리스 정보가 열리고, 버전을 고르면 그 버전에서 추가, 변경, 수정, 제거된 내용을 한국어나 영어로 볼 수 있습니다. 버전마다 주소가 있습니다(`/releases?v=0.16.0`).
+- 개요, 네트워크, 분석, 운영, 비즈니스 메뉴의 화면 제목 옆에 "AI 분석" 버튼이 있습니다. 누르면 화면에서 고른 필터로 그 화면의 내용을 질문합니다. 수치가 먼저 나오고 원인과 확인할 내용이 보통 10초에서 15초 안에 이어집니다(ADR-019).
+- AI 어시스턴트가 토폴로지, 이상 징후, 에이전트, 상위 기여자, 스코어카드, 리포트를 그 화면의 수치로 설명합니다. 전에는 모든 도구를 써야 해서 30초쯤 걸렸습니다.
 
 ### Changed
+- 시스템 구조 화면의 AWS 서비스를 공식 아이콘으로 표시합니다. 문제가 있는 서비스도 아이콘을 유지하고 모서리에 경고 표시가 붙습니다.
+- 시스템 구조 화면에서 Decider를 "Decider - Strands v2 (Gemma 4)"로 표시하고 AI 모델 아이콘을 붙였습니다.
 - 왼쪽 메뉴 맨 아래에 있던 버전 표기를 옮겼습니다. 전에는 페이지 끝까지 내려야 보였고 휴대폰에서는 나오지 않았습니다.
 
 ### Fixed

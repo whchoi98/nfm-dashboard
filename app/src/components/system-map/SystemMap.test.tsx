@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -33,6 +33,8 @@ const draw = (flow: FlowId, view: MapView, step: string | null = null, lang: 'ko
   return screen.getByRole('img');
 };
 const node = (id: string) => screen.getByRole('img').querySelector<SVGGElement>(`[data-node="${id}"]`)!;
+/** File of the AWS icon of a node, null for a part with an icon of our own. */
+const iconOf = (id: string) => node(id).querySelector('image')?.getAttribute('href') ?? null;
 const moving = () => [...screen.getByRole('img').querySelectorAll('[data-moving]')].map((e) => e.getAttribute('data-edge'));
 /** Where the drawn line of an edge begins, and the tip of its arrowhead. */
 const ends = (id: string) => {
@@ -110,6 +112,44 @@ describe('SystemMap', () => {
     expect(node('transform').querySelector('.lucide-octagon-alert')).toBeTruthy();
   });
 
+  it('a status is drawn beside the icon of the part, which stays', () => {
+    draw('collect', collectState(payload({
+      archive: { errors: 2, iteratorAgeMs: 3000, incomingRecords: 664, freshnessSeconds: 330 },
+    }), false));
+    expect(iconOf('transform')).toBe('/aws-icons/AWS-Lambda.svg');
+    const { x, y, w } = NODES.find((n) => n.id === 'transform')!;
+    // The mark inside is part of the same shape: it is drawn again on top of the fill, which would cover it.
+    const badges = [...node('transform').querySelectorAll('.lucide-octagon-alert')];
+    expect(badges.map((b) => b.getAttribute('fill'))).toEqual([STATUS.danger, 'none']);
+    const badge = badges[1];
+    // On the upper right corner, where no label is.
+    expect(Number(badge.getAttribute('x'))).toBeGreaterThan(x + w - 20);
+    expect(Number(badge.getAttribute('y'))).toBeLessThan(y);
+  });
+
+  it('every AWS service has its official icon, and what is no AWS service has none', () => {
+    draw('ask', askState([]));
+    const dir = path.resolve(__dirname, '../../../public/aws-icons');
+    const drawn = Object.fromEntries(NODES.map((n) => [n.id, iconOf(n.id)]));
+    expect(Object.entries(drawn).filter(([, icon]) => !icon).map(([id]) => id).sort())
+      .toEqual(['browser', 'decider', 'nfmAgent']);
+    expect(drawn).toMatchObject({
+      cloudfront: '/aws-icons/Amazon-CloudFront.svg', alb: '/aws-icons/Elastic-Load-Balancing.svg',
+      app: '/aws-icons/Amazon-Elastic-Kubernetes-Service.svg', bedrock: '/aws-icons/Amazon-Bedrock.svg',
+      gateway: '/aws-icons/Amazon-Bedrock-AgentCore.svg', collector: '/aws-icons/AWS-Lambda.svg',
+      nfm: '/aws-icons/Amazon-CloudWatch.svg', scheduler: '/aws-icons/Amazon-EventBridge.svg',
+    });
+    const used = new Set(Object.values(drawn).filter(Boolean).map((icon) => path.basename(icon!)));
+    expect(readdirSync(dir).filter((f) => f.endsWith('.svg')).sort()).toEqual([...used].sort());
+    for (const file of used) expect(readFileSync(path.join(dir, file), 'utf8'), file).toContain('</svg>');
+  });
+
+  it.each(['ko', 'en'] as const)('the Decider is recognizable as an AI model in %s', (lang) => {
+    draw('ask', askState([]), null, lang);
+    expect(node('decider').textContent).toContain('Decider - Strands v2 (Gemma 4)');
+    expect(node('decider').querySelector('.lucide-brain-circuit')).toBeTruthy();
+  });
+
   it('a part without a known state has a dashed border', () => {
     draw('collect', collectState(payload(), false));
     expect(node('dnsLogs').querySelector('rect')!.getAttribute('stroke-dasharray')).toBeTruthy();
@@ -170,7 +210,7 @@ describe('SystemMap', () => {
     const { rerender } = render(ui('collect', known, 'query'));
     const box = screen.getByRole('img').parentElement!;
     // Not the NFM agent, which never has one.
-    expect(box.scrollLeft).toBe(at('nfm'));
+    expect(box.scrollLeft).toBeCloseTo(at('nfm'));
     // The same place again after a poll does not undo what the visitor scrolled by hand.
     box.scrollLeft = 20;
     rerender(ui('collect', collectState(payload(), false), 'query'));

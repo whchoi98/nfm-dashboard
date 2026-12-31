@@ -1,7 +1,7 @@
 # app/src/components/system-map — System map (`/system`)
 
 ## Role
-Draws the system map and says the same in words. Structure and state are not decided here: `lib/system-map/map.ts` has the nodes, lines, flows and steps with their coordinates, and `lib/system-map/state.ts` turns answers and events into a `MapView`. A new service or step is a change to these two files and the translations; a service also needs its icon in `SystemMap.tsx`.
+Draws the system map and says the same in words. Structure and state are not decided here: `lib/system-map/map.ts` has the nodes, lines, flows and steps with their coordinates, and `lib/system-map/state.ts` turns answers and events into a `MapView`. A new service or step is a change to these two files and the translations; a service also needs its icon in `SystemMap.tsx`: the name of its file in `public/aws-icons/` for an AWS service, a lucide icon for anything else (browser, NFM agent, Decider).
 
 ## Key Files
 - `SystemMap.tsx` — the SVG (`role="img"` with a summary sentence). `step` brings out one step and dims the rest; `null` shows the whole flow alike.
@@ -14,7 +14,8 @@ Draws the system map and says the same in words. Structure and state are not dec
 - `segment.tsx` — words and labels shared by the files above. `breakable` lets a long tool name break after its underscores.
 
 ## Rules
-- A state is never color alone: `delayed` and `failed` have a `STATUS` fill and an icon, `unknown` has a dashed border and its word, `active` a thick border. Text on a `STATUS` color is ink in both themes.
+- The AWS icons are the official files, unchanged: no recoloring, no inlining (their gradient ids would clash). `NOTICE.txt` beside them has the terms. A dimmed part gets a lower opacity.
+- A state is never color alone: `delayed` and `failed` have a `STATUS` fill and a warning icon on the upper right corner, beside the icon of the part, which stays; `unknown` has a dashed border and its word, `active` a thick border. Text on a `STATUS` color is ink in both themes.
 - Only the lines of the selected step or of what is under way move. The movement is `.system-line-moving` in `app/globals.css` and is off with `prefers-reduced-motion`; add no other animation.
 - Lines point in request direction. The steps with `backwards` in `map.ts` (`respond` and `answer`) run the other way.
 - A failed read and a cache are told apart: the record, the flows and CloudWatch are timed one by one, "cache used" is said only of what was cached, and DynamoDB shows the slowest of its reads. A tool call that the gateway did not deliver fails the gateway and leaves the tool "Not available".

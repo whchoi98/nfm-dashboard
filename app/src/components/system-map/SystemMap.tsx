@@ -1,10 +1,7 @@
 'use client';
 // The system map as an SVG. map.ts says where everything is and state.ts what state it is in.
 import { useEffect, useRef } from 'react';
-import {
-  AppWindow, Archive, Brain, ChartLine, Clock, Cloud, Cpu, Database, Download, FileSearch, Globe, KeyRound, ListChecks,
-  OctagonAlert, Plug, Radar, ScrollText, Send, Split, SquareFunction, TriangleAlert, Wrench, type LucideIcon,
-} from 'lucide-react';
+import { BrainCircuit, Cpu, Globe, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { STATUS } from '@/lib/chart-tokens';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import {
@@ -14,13 +11,18 @@ import {
 import type { MapView, SegmentState, SegmentView } from '@/lib/system-map/state';
 import { STATE_STATUS, stateWord, stepSummary, textOf } from './segment';
 
-const ICONS: Record<NodeId, LucideIcon> = {
-  browser: Globe, cloudfront: Cloud, alb: Split, app: AppWindow, cognito: KeyRound, bedrock: Brain, gateway: Plug,
-  toolNetwork: Wrench, toolNfm: Wrench, toolDdb: Wrench, cloudwatch: ChartLine, dynamodb: Database,
-  athena: FileSearch, s3: Archive, firehose: Send, transform: SquareFunction, collector: Download, scheduler: Clock,
-  nfm: Radar, nfmAgent: Cpu, dnsLogs: ScrollText, decider: ListChecks,
+/** An AWS service: the name of its file in public/aws-icons. Anything else: an icon of the app's own set. */
+const ICONS: Record<NodeId, string | LucideIcon> = {
+  browser: Globe, nfmAgent: Cpu, decider: BrainCircuit,
+  cloudfront: 'Amazon-CloudFront', alb: 'Elastic-Load-Balancing', app: 'Amazon-Elastic-Kubernetes-Service',
+  cognito: 'Amazon-Cognito', bedrock: 'Amazon-Bedrock', gateway: 'Amazon-Bedrock-AgentCore',
+  toolNetwork: 'AWS-Lambda', toolNfm: 'AWS-Lambda', toolDdb: 'AWS-Lambda', collector: 'AWS-Lambda', transform: 'AWS-Lambda',
+  cloudwatch: 'Amazon-CloudWatch', nfm: 'Amazon-CloudWatch', dnsLogs: 'Amazon-CloudWatch',
+  dynamodb: 'Amazon-DynamoDB', athena: 'Amazon-Athena', s3: 'Amazon-Simple-Storage-Service',
+  firehose: 'Amazon-Data-Firehose', scheduler: 'Amazon-EventBridge',
 };
 const STATUS_ICONS = { warn: TriangleAlert, danger: OctagonAlert };
+const BADGE_PX = 18;
 
 const PAD = 10;
 const ARROW = 8;
@@ -55,10 +57,14 @@ function Node({ node, view, optional, selected, dimmed }: {
   const faint = dimmed || state === 'unused';
   const strong = selected || state === 'active';
   const filled = status !== undefined && !faint;
-  const Icon = status ? STATUS_ICONS[status] : ICONS[node.id];
+  const Icon = ICONS[node.id];
+  const Badge = status && STATUS_ICONS[status];
   const value = textOf(t, view.value)
     ?? (optional ? t('system.optional') : state === 'ok' || state === 'unused' ? null : stateWord(t, state));
-  const labelY = value ? node.y + 22 : node.y + node.h / 2 + 5;
+  const labelY = value ? node.y + 23 : node.y + node.h / 2 + 5;
+  const icon = {
+    x: node.x + PAD, y: labelY - 5 - ICON_PX / 2, width: ICON_PX, height: ICON_PX, opacity: faint ? 0.45 : undefined,
+  };
   // Without a status color the classes below decide.
   const fill = status && (filled ? STATUS[status] : 'none');
   const stroke = status && !strong ? STATUS[status] : undefined;
@@ -86,17 +92,23 @@ function Node({ node, view, optional, selected, dimmed }: {
           : 'stroke-ink/30 dark:stroke-white/40',
         ].join(' ')}
       />
-      <Icon
-        x={node.x + PAD} y={labelY - ICON_PX + 3} width={ICON_PX} height={ICON_PX}
-        strokeWidth={status ? 2 : 1.5} aria-hidden
-      />
+      {typeof Icon === 'string'
+        ? <image href={`/aws-icons/${Icon}.svg`} {...icon} aria-hidden />
+        : <Icon {...icon} strokeWidth={1.5} aria-hidden />}
+      {/* On the corner that no label and no line reaches. Twice, because a fill can cover the mark inside. */}
+      {status && Badge ? [STATUS[status], 'none'].map((badgeFill) => (
+        <Badge
+          key={badgeFill} x={node.x + node.w - BADGE_PX + 3} y={node.y - 3} width={BADGE_PX} height={BADGE_PX}
+          fill={badgeFill} strokeWidth={2} opacity={faint ? 0.5 : undefined} className="text-ink" aria-hidden
+        />
+      )) : null}
       <text
         x={node.x + PAD + ICON_SPACE} y={labelY} fontSize={LABEL_PX} fontWeight={strong ? 600 : 500} fill="currentColor"
       >
         {t(node.labelKey)}
       </text>
       {value ? (
-        <text x={node.x + PAD} y={node.y + 41} fontSize={VALUE_PX} fill="currentColor" className="tabular-nums">
+        <text x={node.x + PAD} y={node.y + 46} fontSize={VALUE_PX} fill="currentColor" className="tabular-nums">
           {value}
         </text>
       ) : null}

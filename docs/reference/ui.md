@@ -15,8 +15,8 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | Chart primitives | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, … + `ChartTooltip.tsx` |
 | Topology map | `app/src/components/topology/map/` | Namespace map: cards at fixed places, lines whose width is the traffic, the list of connections to check, card and connection detail (ADR-014) |
 | Topology matrix | `app/src/components/topology/{AdjacencyMatrix,TopEdgesPanel}.tsx` | Who talks to whom at the latest collection, as traffic or as state |
-| System map | `app/src/components/system-map/` | Custom SVG of the services behind the dashboard (`SystemMap`), step strip with playback, step detail, segment list as the text version, page load and AI question panels, last collections (ADR-013) |
-| Chat UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle` (size kept per browser), `save-chat` (answer or whole chat as MD or HTML) |
+| System map | `app/src/components/system-map/` | Custom SVG of the services behind the dashboard (`SystemMap`, AWS icons from `app/public/aws-icons/`), step strip with playback, step detail, segment list as the text version, page load and AI question panels, last collections (ADR-013) |
+| Chat UI | `app/src/components/chat/` | `AnalyzeButton` ("AI analysis" beside the title of a page, ADR-019), `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle` (size kept per browser), `save-chat` (answer or whole chat as MD or HTML) |
 | App shell | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar` (running version as the link to `/releases`, collection time and delay warning, quick jump, refresh, language, theme), `MobileTabs`, `QuickJump` (Ctrl/Cmd+K), `nav.ts` |
 | ztd-charts wrappers | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeBars` (one bar per row for the change itself, because a small change of a large value is invisible between the two values); the only importer of the library (ADR-011) |
 | Status mark | `app/src/components/cards/StatusMark.tsx` | The one way to show a status: a pill with icon and word for `warn` and `danger`, a plain word for `ok` and `unknown` |
@@ -51,7 +51,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 - A row of a list names its severity once, in front of the name (`StatusMark`), and its value once with the threshold ("재전송 390.4/GB, 기준 10"). Rows are separated by a hairline, not by boxes.
 - A change says what it compares with (`compare` of `StatDelta`).
 - Buttons (`ui/Controls.tsx`): `PrimaryButton` for the one main action, `SecondaryButton` (outlined) for the others.
-- Icons: lucide, 16px, stroke 1.5, and 12 to 14px beside 12px text.
+- Icons: lucide, 16px, stroke 1.5, and 12 to 14px beside 12px text. The AWS services of the system map are the one exception: official AWS Architecture Icons, unchanged, 24px, as files (`app/public/aws-icons/`, terms in its `NOTICE.txt`).
 - Spacing on a 4px grid, 16px between cards.
 - The chat button stands at `--chat-button-bottom` (`globals.css`), on a phone above the tab bar. `AppShell` ends every page 16px above it, so a page needs no bottom padding of its own.
 - Loading, empty and failed say so in their own words at the same height (`LensState`, 128px), so that a card does not jump.
@@ -102,8 +102,8 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | 차트 프리미티브 | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap 등 + `ChartTooltip.tsx` |
 | 토폴로지 지도 | `app/src/components/topology/map/` | 네임스페이스 지도. 자리가 정해진 카드, 굵기가 전송량인 연결선, 확인할 연결 목록, 카드와 연결의 상세(ADR-014) |
 | 토폴로지 매트릭스 | `app/src/components/topology/{AdjacencyMatrix,TopEdgesPanel}.tsx` | 최근 수집에서 누가 누구와 통신했는지 전송량이나 상태로 표시 |
-| 시스템 구조 | `app/src/components/system-map/` | 대시보드를 이루는 서비스를 그린 커스텀 SVG(`SystemMap`), 재생할 수 있는 단계 띠, 단계 설명, 그림과 같은 내용을 글자로 적은 구간 목록, 화면 조회와 AI 질문 패널, 최근 수집(ADR-013) |
-| 채팅 UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle`(크기를 브라우저에 기억), `save-chat`(답변 하나 또는 대화 전체를 MD나 HTML로 저장) |
+| 시스템 구조 | `app/src/components/system-map/` | 대시보드를 이루는 서비스를 그린 커스텀 SVG(`SystemMap`, AWS 아이콘은 `app/public/aws-icons/`), 재생할 수 있는 단계 띠, 단계 설명, 그림과 같은 내용을 글자로 적은 구간 목록, 화면 조회와 AI 질문 패널, 최근 수집(ADR-013) |
+| 채팅 UI | `app/src/components/chat/` | `AnalyzeButton`(화면 제목 옆의 "AI 분석", ADR-019), `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle`(크기를 브라우저에 기억), `save-chat`(답변 하나 또는 대화 전체를 MD나 HTML로 저장) |
 | 앱 셸 | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar`(사용 중인 버전과 `/releases` 링크, 수집 시각과 지연 알림, 빠른 이동, 새로고침, 언어, 테마), `MobileTabs`, `QuickJump`(Ctrl/Cmd+K), `nav.ts` |
 | ztd-charts 래퍼 | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeBars`(줄마다 변화량을 막대 하나로 표시. 이전 값과 현재 값을 그리면 큰 값의 작은 변화가 보이지 않음). 라이브러리를 import하는 유일한 위치(ADR-011) |
 | 상태 표시 | `app/src/components/cards/StatusMark.tsx` | 상태를 표시하는 유일한 부품. `warn`과 `danger`는 아이콘과 글자가 있는 알약 모양, `ok`와 `unknown`은 글자만 표시 |
@@ -138,7 +138,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 - 목록의 한 줄에는 이름 앞에 심각도를 한 번(`StatusMark`), 값을 기준과 함께 한 번만 쓴다("재전송 390.4/GB, 기준 10"). 줄은 상자가 아니라 가는 선으로 나눈다.
 - 증감에는 무엇과 비교한 값인지 쓴다(`StatDelta`의 `compare`).
 - 버튼(`ui/Controls.tsx`): 가장 중요한 동작 하나에 `PrimaryButton`, 나머지에 테두리만 있는 `SecondaryButton`을 쓴다.
-- 아이콘: lucide, 16px, 선 굵기 1.5. 12px 글자 옆에서는 12~14px.
+- 아이콘: lucide, 16px, 선 굵기 1.5. 12px 글자 옆에서는 12~14px. 시스템 구조 화면의 AWS 서비스만 예외로 공식 AWS Architecture Icons 파일을 바꾸지 않고 24px로 쓴다(`app/public/aws-icons/`, 조건은 그 폴더의 `NOTICE.txt`).
 - 간격은 4px 격자에 맞추고 카드 사이는 16px로 한다.
 - 채팅 버튼의 위치는 `--chat-button-bottom`(`globals.css`)이고 휴대폰에서는 하단 탭 위에 있다. `AppShell`이 모든 화면의 끝을 버튼보다 16px 위에서 끝내므로 화면마다 아래 여백을 따로 두지 않는다.
 - 로딩, 데이터 없음, 실패는 같은 높이(`LensState`, 128px)에서 각자의 문구로 알리므로 카드의 크기가 바뀌지 않는다.

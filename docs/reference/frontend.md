@@ -22,6 +22,7 @@ Next.js 16 App Router frontend (React 19): one page per dashboard view under `ap
 ### 3. Key Decisions
 - The operations home has a view per role; only summaries and rankings change with the role (ADR-010).
 - The system map draws structure that is defined as data (`app/src/lib/system-map/`), and a value that could not be read never looks normal (ADR-013).
+- Every page of the menu except search, settings and AI diagnosis has an "AI analysis" button beside its title that asks the chat about this page with its filters (ADR-019).
 - The topology is a map with fixed places: outside and AWS on the left, a box for each namespace in the middle, EC2 nodes by AZ on the right (ADR-014).
 - Range, namespace and category are shared by the home, insights, network, cost, anomalies and the topology map (`useAnalyticsFilters`: URL, then `sessionStorage`, then the default range from settings). Other pages keep their own controls.
 - The home view is `?view=infra|network|kubernetes`, then `localStorage` `nfm-view`, then `network`.
@@ -66,6 +67,7 @@ Next.js 16 App Router 프론트엔드(React 19): `app/src/app/` 아래 대시보
 ### 3. 주요 결정
 - 운영 홈은 관점별 화면을 두며 관점에 따라 바뀌는 것은 요약과 순위뿐이다(ADR-010).
 - 시스템 구조 화면은 데이터로 정의한 구조(`app/src/lib/system-map/`)를 그리며 읽지 못한 값을 정상으로 표시하지 않는다(ADR-013).
+- 검색, 설정, AI 진단을 뺀 메뉴의 모든 화면은 제목 옆에 "AI 분석" 버튼이 있고 그 화면의 필터로 채팅에 질문한다(ADR-019).
 - 토폴로지는 자리가 정해진 지도다. 왼쪽은 외부와 AWS, 가운데는 네임스페이스마다 상자 하나, 오른쪽은 AZ별 EC2 노드다(ADR-014).
 - 기간, 네임스페이스, 범주는 운영 홈, insights, network, cost, anomalies, 토폴로지 지도가 함께 쓴다(`useAnalyticsFilters`: URL, `sessionStorage`, 설정의 기본 기간 순서). 나머지 화면은 자체 컨트롤을 유지한다.
 - 홈의 관점은 `?view=infra|network|kubernetes`, `localStorage`의 `nfm-view`, `network` 순서로 정한다.

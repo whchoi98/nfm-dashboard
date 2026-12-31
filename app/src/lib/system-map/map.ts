@@ -25,7 +25,7 @@ export interface MapFlow { id: FlowId; labelKey: string; steps: MapStep[]; optio
 export const LABEL_PX = 14;
 export const VALUE_PX = 12;
 /** Size of the icon drawn before a node label, and the gap between the two. */
-export const ICON_PX = 16;
+export const ICON_PX = 24;
 export const ICON_GAP = 6;
 export const ICON_SPACE = ICON_PX + ICON_GAP;
 
@@ -37,14 +37,14 @@ export function textWidth(s: string, px: number): number {
 }
 
 // Sized for a 1440 px page beside the 240 px sidebar, where it is drawn at about 0.96 scale.
-export const VIEW_BOX = { width: 1188, height: 420 };
+export const VIEW_BOX = { width: 1188, height: 424 };
 
 // Columns from left to right: [x, width]. A to C hold the request path and the collection
 // sources, D the app and the collector, E the services the app calls, F tools and archive.
 const COL = {
-  a: [4, 164], b: [184, 164], c: [364, 164], d: [552, 176], e: [760, 184], f: [976, 208],
+  a: [4, 164], b: [184, 164], c: [364, 164], d: [546, 182], e: [758, 190], f: [976, 208],
 } as const;
-const NODE_H = 52;
+const NODE_H = 56;
 const rowY = (row: number) => 4 + row * 72;
 
 const at = (id: NodeId, col: keyof typeof COL, row: number): MapNode =>
@@ -52,12 +52,14 @@ const at = (id: NodeId, col: keyof typeof COL, row: number): MapNode =>
 
 export const NODES: readonly MapNode[] = [
   at('browser', 'a', 0), at('cloudfront', 'b', 0), at('alb', 'c', 0), at('app', 'd', 0), at('bedrock', 'e', 0),
-  at('cognito', 'a', 1), at('decider', 'd', 1), at('gateway', 'e', 1),
+  at('cognito', 'a', 1), at('gateway', 'e', 1),
+  // Wider than its column, to the left, for its name with version and base model.
+  { ...at('decider', 'd', 1), x: 424, w: 304 },
   at('toolNetwork', 'f', 0), at('toolNfm', 'f', 1), at('toolDdb', 'f', 2),
   at('cloudwatch', 'e', 2),
   at('nfmAgent', 'a', 3),
   // Wider than its column, to the left, for "Network Flow Monitor".
-  { ...at('nfm', 'c', 3), x: 320, w: 208 },
+  { ...at('nfm', 'c', 3), x: 312, w: 216 },
   at('dnsLogs', 'c', 4), at('collector', 'd', 4),
   at('scheduler', 'c', 5),
   // Athena sits above DynamoDB so that the app's calls end above the collector's arrow and nothing crosses.
@@ -72,34 +74,34 @@ const mid = (row: number) => rowY(row) + NODE_H / 2;
 /** The vertical line in the D-E gap that the app's calls run down. */
 const APP_BUS = 744;
 /** The same for the gateway's tools, in the E-F gap. */
-const TOOL_BUS = 960;
+const TOOL_BUS = 962;
 const appCall = (to: NodeId, y: number): MapEdge =>
-  edge('app', to, [728, mid(0)], [APP_BUS, mid(0)], [APP_BUS, y], [760, y]);
+  edge('app', to, [728, mid(0)], [APP_BUS, mid(0)], [APP_BUS, y], [758, y]);
 
 export const EDGES: readonly MapEdge[] = [
   edge('browser', 'cloudfront', [168, mid(0)], [184, mid(0)]),
   edge('cloudfront', 'alb', [348, mid(0)], [364, mid(0)]),
-  edge('alb', 'app', [528, mid(0)], [552, mid(0)]),
+  edge('alb', 'app', [528, mid(0)], [546, mid(0)]),
   edge('browser', 'cognito', [86, rowY(0) + NODE_H], [86, rowY(1)]),
-  edge('app', 'bedrock', [728, mid(0)], [760, mid(0)]),
+  edge('app', 'bedrock', [728, mid(0)], [758, mid(0)]),
   edge('app', 'decider', [640, rowY(0) + NODE_H], [640, rowY(1)]),
   appCall('gateway', mid(1)),
   appCall('cloudwatch', mid(2)),
   // Above the collector's arrow into the same node.
   appCall('dynamodb', mid(4) - 10),
   appCall('athena', mid(3)),
-  edge('gateway', 'toolNetwork', [944, mid(1)], [TOOL_BUS, mid(1)], [TOOL_BUS, mid(0)], [976, mid(0)]),
-  edge('gateway', 'toolNfm', [944, mid(1)], [976, mid(1)]),
-  edge('gateway', 'toolDdb', [944, mid(1)], [TOOL_BUS, mid(1)], [TOOL_BUS, mid(2)], [976, mid(2)]),
-  edge('athena', 's3', [944, mid(3)], [976, mid(3)]),
+  edge('gateway', 'toolNetwork', [948, mid(1)], [TOOL_BUS, mid(1)], [TOOL_BUS, mid(0)], [976, mid(0)]),
+  edge('gateway', 'toolNfm', [948, mid(1)], [976, mid(1)]),
+  edge('gateway', 'toolDdb', [948, mid(1)], [TOOL_BUS, mid(1)], [TOOL_BUS, mid(2)], [976, mid(2)]),
+  edge('athena', 's3', [948, mid(3)], [976, mid(3)]),
   edge('dynamodb', 'transform', [852, rowY(4) + NODE_H], [852, mid(5)], [976, mid(5)]),
   edge('transform', 'firehose', [1080, rowY(5)], [1080, rowY(4) + NODE_H]),
   edge('firehose', 's3', [1080, rowY(4)], [1080, rowY(3) + NODE_H]),
   edge('scheduler', 'collector', [528, mid(5)], [640, mid(5)], [640, rowY(4) + NODE_H]),
-  edge('nfmAgent', 'nfm', [168, mid(3)], [320, mid(3)]),
+  edge('nfmAgent', 'nfm', [168, mid(3)], [312, mid(3)]),
   edge('nfm', 'collector', [528, mid(3)], [640, mid(3)], [640, rowY(4)]),
-  edge('dnsLogs', 'collector', [528, mid(4)], [552, mid(4)]),
-  edge('collector', 'dynamodb', [728, mid(4) + 10], [760, mid(4) + 10]),
+  edge('dnsLogs', 'collector', [528, mid(4)], [546, mid(4)]),
+  edge('collector', 'dynamodb', [728, mid(4) + 10], [758, mid(4) + 10]),
 ];
 
 const step = (flow: FlowId, id: string, nodes: NodeId[], edges: EdgeId[], backwards = false): MapStep =>

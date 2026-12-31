@@ -36,7 +36,7 @@ Approach 1.
 
 ## Consequences
 
-- A new service or step is a change to `map.ts`, `state.ts` and both translation files. A service also needs its icon in `SystemMap.tsx`.
+- A new service or step is a change to `map.ts`, `state.ts` and both translation files. A service also needs its icon in `SystemMap.tsx`; since v0.17.0 AWS services have the official AWS Architecture Icons.
 - Coordinates are set by hand, and tests guard them: every label and value fits its node in both languages, no line crosses a node or another line.
 - The map shows the structure that is written in `map.ts`. It does not read it from AWS, so a change of the infrastructure has to be entered there.
 - There is no zoom. In windows below about 1400 px the drawing scrolls inside its box. The segment list has the same information as text.
@@ -76,7 +76,7 @@ Approach 1.
 
 ## Consequences
 
-- 서비스나 단계를 추가하려면 `map.ts`, `state.ts`, 번역 파일 두 개를 고칩니다. 서비스는 `SystemMap.tsx`에 아이콘도 추가합니다.
+- 서비스나 단계를 추가하려면 `map.ts`, `state.ts`, 번역 파일 두 개를 고칩니다. 서비스는 `SystemMap.tsx`에 아이콘도 추가합니다. v0.17.0부터 AWS 서비스에는 공식 AWS Architecture Icons를 씁니다.
 - 좌표는 직접 정하고 테스트로 확인합니다. 두 언어의 이름과 값이 모두 노드 안에 들어가는지, 선이 노드나 다른 선을 지나지 않는지 검사합니다.
 - 그림은 `map.ts`에 적힌 구조를 보여 줍니다. AWS에서 구조를 읽지 않으므로 인프라가 바뀌면 이 파일도 고쳐야 합니다.
 - 확대 기능은 없습니다. 창 너비가 약 1400px보다 작으면 그림만 가로로 스크롤합니다. 구간 목록이 같은 정보를 글자로 제공합니다.

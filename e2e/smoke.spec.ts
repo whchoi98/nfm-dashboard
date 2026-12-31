@@ -220,6 +220,26 @@ test.describe.serial('NFM Dashboard smoke', () => {
       await expect(title).toHaveText('v0.1.0');
     });
 
+    test('the AI analysis button of a page shows its figures and explains them', async ({ page }) => {
+      await page.goto('/network');
+      await page.getByTestId('page-analyze').click();
+      await expect(page.getByTestId('chat-figures')).toBeVisible({ timeout: 30_000 });
+      const answer = page.getByTestId('chat-assistant-msg').last();
+      await expect(page.getByTestId('chat-stop')).toBeHidden({ timeout: 90_000 });
+      await expect(answer).toContainText(/\w{3}/);
+      await expect(answer).not.toContainText(/error|오류/i);
+    });
+
+    test('the system map has an icon for every AWS service and names the model of the Decider', async ({ page }) => {
+      const missing: string[] = [];
+      page.on('response', (r) => { if (r.url().includes('/aws-icons/') && !r.ok()) missing.push(r.url()); });
+      await page.goto('/system');
+      await expect(page.locator('[data-node="decider"]')).toContainText('Decider - Strands v2 (Gemma 4)');
+      await expect(page.locator('[data-node] image')).toHaveCount(19);
+      await page.waitForLoadState('load');
+      expect(missing).toEqual([]);
+    });
+
     test('chat SSE streams tokens', async ({ page }) => {
       await page.goto('/');
       await expect(kpi(page)).toBeVisible({ timeout: 30_000 });

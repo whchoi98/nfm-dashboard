@@ -1,0 +1,8 @@
+AWS Architecture Icons
+
+The icons of the AWS services on the system map (/system), unchanged. They come from the AWS Architecture
+Icons package 07312026, Amazon-Bedrock-AgentCore.svg from the icon set of Amazon Bedrock AgentCore.
+(c) Amazon Web Services, Inc. or its affiliates. Terms: https://aws.amazon.com/architecture/icons/
+
+They stand for AWS services in an architecture diagram and are not covered by the license of this repository.
+Do not alter or recolor them, and do not use them for anything that is not the AWS service.
