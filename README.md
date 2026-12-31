@@ -1,7 +1,7 @@
 # NFM Dashboard
 
 [![License](https://img.shields.io/badge/License-Proprietary-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.16.1-green.svg)]()
+[![Version](https://img.shields.io/badge/Version-0.17.0-green.svg)]()
 <a href="#english"><img src="https://img.shields.io/badge/lang-English-blue.svg" alt="English"></a>
 <a href="#korean"><img src="https://img.shields.io/badge/lang-한국어-red.svg" alt="Korean"></a>
 
@@ -78,7 +78,8 @@ NFM onboarding (NfmDash-Onboarding):
 - **Flow archive + Athena-backed history** — A DynamoDB Stream (NEW_IMAGE) on `nfm-dashboard-flows` feeds a transform Lambda → Kinesis Firehose (Parquet conversion via a Glue schema, dynamic `dt` partitioning) → an S3 archive bucket, catalogued in Glue (partition projection, no crawler) and queried through a dedicated Athena workgroup. This archives flows before the 7-day DynamoDB TTL deletes them, so the History page (`/history`) runs on-demand queries over arbitrary date ranges beyond 7 days. DynamoDB stays the hot operational store (bursty writes, key-based recent-window reads, 7-day TTL); S3 + Parquet + Athena is the cold long-term analytics tier.
 - **Anomaly detail panel** — Selecting a row on `/anomalies` opens a right-hand slide-over with entity detail (metric, current-vs-baseline, overshoot, severity) and deep-links to `/topology?focus=<ns/name>` (focuses the node) and `/network?ns=<namespace>` (presets the namespace facet); the panel live-updates via polling and auto-closes when the anomaly resolves.
 - **Network-observability parity** — A `port` destination scope on the Network Analytics matrix (G1); a DNS resolver-comparison panel on the Insights DNS tab (CoreDNS vs Route53 Resolver p50/p95 latency + fail-rate from per-source collector aggregation `bySource`, with resolver latency shown as "no data" rather than a fabricated 0 ms since Route53 Resolver logs carry no per-query latency) (G3); and a composite-condition highlight on `/alerts` flagging service entities that breach two or more signals at once — a high retransmission rate and a large window-over-window volume drop (G5, an app-side signal, not a CloudWatch alarm).
-- **One sentence per page** — Each of the 18 sidebar pages says under its title what it is for, in Korean and English (`PageIntro`, `pageintro.<page>`).
+- **Release notes** — The version in the top bar opens `/releases`: what was added, changed, fixed or removed in each version, from `CHANGELOG.md` in Korean and English.
+- **One sentence per page** — Every page says under its title what it is for, in Korean and English (`PageIntro`, `pageintro.<page>`).
 - **Operations report** — `/reports` makes the document for a weekly meeting or a monthly summary from the flow archive: a closed week, month or up to 31 chosen days (Korean time), for everything or one namespace, compared with the period before it. It has a summary in sentences, action items found by rules (with first and last time and a link to the page to check), traffic, reliability, cost, and an appendix on how far the data can be trusted. The link opens the same document again; it can be saved as PDF, Markdown and CSV (ADR-017).
 - **Bilingual, themed, responsive** — ko/en i18n rendered by the server from the `nfm-lang` cookie (including SSE status messages), light/dark themes that follow the OS until you choose one, with SnowUI design tokens, and iPhone (Safari) responsive layout.
 
@@ -394,7 +395,8 @@ NFM onboarding (NfmDash-Onboarding):
 - **플로우 아카이브 + Athena 기반 History** — `nfm-dashboard-flows`의 DynamoDB Stream(NEW_IMAGE)이 transform Lambda → Kinesis Firehose(Glue 스키마 기반 Parquet 변환, 동적 `dt` 파티셔닝) → S3 아카이브 버킷으로 이어지며, Glue에 카탈로그(파티션 프로젝션, 크롤러 없음)되고 전용 Athena 워크그룹으로 조회됩니다. 이는 7일 DynamoDB TTL이 플로우를 삭제하기 전에 아카이브하여, History 페이지(`/history`)가 7일을 넘는 임의 기간을 온디맨드로 조회할 수 있게 합니다. DynamoDB는 핫 운영 저장소(버스트 쓰기, 키 기반 최근 구간 읽기, 7일 TTL)로 유지되고, S3 + Parquet + Athena는 콜드 장기 분석 계층입니다.
 - **이상 징후 상세 패널** — `/anomalies`에서 행을 선택하면 엔티티 상세(지표, 현재값 대비 베이스라인, 초과분, 심각도)를 보여주는 우측 슬라이드오버가 열리고, `/topology?focus=<ns/name>`(해당 노드에 포커스) 및 `/network?ns=<namespace>`(네임스페이스 facet 프리셋)로 딥링크됩니다. 패널은 폴링으로 실시간 갱신되며, 이상 징후가 해소되면 자동으로 닫힙니다.
 - **네트워크 관측 패리티** — 네트워크 분석 매트릭스의 `port` 목적지 스코프(G1); Insights DNS 탭의 DNS resolver 비교 패널(수집기 소스별 집계 `bySource` 기반 CoreDNS vs Route53 Resolver p50/p95 지연 + 실패율, Route53 Resolver 로그에는 쿼리별 지연이 없어 resolver 지연은 조작된 0 ms 대신 "데이터 없음"으로 표시)(G3); `/alerts`의 복합 조건 하이라이트로 동시에 2개 이상 신호(높은 재전송률 및 윈도우 대비 큰 트래픽 급감)를 위반한 서비스 엔티티 표시(G5, CloudWatch 알람이 아닌 앱 측 신호).
-- **페이지별 한 문장 소개** — 18개 사이드바 페이지마다 제목 아래에서 무엇을 하는 화면인지 한 문장으로 설명합니다(`PageIntro`, `pageintro.<page>`, 한국어와 영어).
+- **릴리스 정보** — 상단 바의 버전을 누르면 `/releases`에서 버전마다 추가, 변경, 수정, 제거된 내용을 봅니다. 내용은 `CHANGELOG.md`의 한국어와 영어 기록입니다.
+- **페이지별 한 문장 소개** — 페이지마다 제목 아래에서 무엇을 하는 화면인지 한 문장으로 설명합니다(`PageIntro`, `pageintro.<page>`, 한국어와 영어).
 - **운영 리포트** — `/reports`가 플로우 아카이브로 주간 회의와 월간 보고에 쓰는 문서를 만듭니다. 끝난 한 주, 한 달 또는 최대 31일의 기간(한국 시간)을 전체나 네임스페이스 하나의 범위로 집계하고 바로 앞 기간과 비교합니다. 문장으로 쓴 요약, 규칙으로 찾은 조치 항목(시작과 마지막 시각, 확인할 화면 링크), 전송량, 신뢰성, 비용, 데이터를 어디까지 믿을 수 있는지 적은 부록이 있습니다. 링크를 열면 같은 문서가 다시 나오며 PDF, Markdown, CSV로 저장합니다(ADR-017).
 - **이중 언어·테마·반응형** — 서버가 `nfm-lang` 쿠키로 첫 화면부터 그리는 ko/en i18n(SSE 상태 메시지 포함), 고르기 전에는 OS를 따르는 SnowUI 디자인 토큰의 라이트/다크 테마, iPhone(Safari) 반응형 레이아웃.
 

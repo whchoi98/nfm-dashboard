@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Moon, RotateCw, Search, Sun, TriangleAlert } from 'lucide-react';
 import { STATUS } from '@/lib/chart-tokens';
 import { isStale, useCollectionStatus } from '@/lib/collection-status';
@@ -8,6 +9,7 @@ import { clockTime } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { requestRefresh, usePendingRequests } from '@/lib/refresh-bus';
 import { useTheme } from '@/lib/theme/ThemeContext';
+import { APP_VERSION } from '@/lib/version';
 
 function CollectionStatusLabel() {
   const { t } = useLanguage();
@@ -43,6 +45,24 @@ function CollectionStatusLabel() {
   );
 }
 
+/** The running version. The bar stays in view on every page and width, so this is the one place that shows it. */
+function ReleaseLink() {
+  const { t } = useLanguage();
+  const label = t('releases.open', { version: APP_VERSION });
+  return (
+    <Link
+      href="/releases"
+      data-testid="app-version"
+      title={label}
+      aria-label={label}
+      className="-ml-2 flex h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-card px-2 text-xs font-medium text-muted tabular-nums hover:bg-surface hover:text-ink lg:h-9 dark:hover:bg-white/10 dark:hover:text-white"
+    >
+      <span className="hidden sm:inline">{t('releases.release')}</span>
+      <span>v{APP_VERSION}</span>
+    </Link>
+  );
+}
+
 function QuickJumpButton({ onClick }: { onClick: () => void }) {
   const { t } = useLanguage();
   // The platform is unknown on the server, so the Mac hint appears after mount.
@@ -73,7 +93,8 @@ export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump: () => voi
       data-testid="topbar"
       className="sticky top-0 z-40 flex h-14 shrink-0 items-center border-b border-black/5 bg-white px-4 dark:border-white/10 dark:bg-ink"
     >
-      <div className="ml-auto flex min-w-0 items-center">
+      <ReleaseLink />
+      <div className="ml-auto flex min-w-0 items-center pl-2">
         <CollectionStatusLabel />
       </div>
       <div className="ml-2 flex shrink-0 items-center gap-1">

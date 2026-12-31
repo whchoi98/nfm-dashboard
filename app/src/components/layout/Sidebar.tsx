@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { APP_VERSION } from '@/lib/version';
 import { NAV_GROUPS, isActive } from './nav';
 
 export default function Sidebar() {
@@ -53,13 +52,6 @@ export default function Sidebar() {
           </div>
         ))}
       </nav>
-
-      <div className="mt-auto shrink-0 border-t border-black/5 px-4 py-3 dark:border-white/10">
-        {/* Version label — synced to CHANGELOG.md via APP_VERSION (lib/version.ts). */}
-        <span data-testid="app-version" className="text-xs text-muted">
-          NFM Dashboard v{APP_VERSION}
-        </span>
-      </div>
     </aside>
   );
 }

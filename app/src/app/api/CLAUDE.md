@@ -22,6 +22,7 @@ Next.js route handlers — the dashboard's entire API surface. All routes are pr
 - `nfm/refresh/route.ts` — manual collection refresh trigger
 - `health/route.ts` — unauthenticated ALB healthcheck
 - `status/route.ts` — last collection cycle for the Topbar: `{ cycleTs, stats, ageSeconds }` (all null before the first cycle); age is computed on the server, never cached
+- `releases/route.ts` — the releases of `CHANGELOG.md` in both languages (`Releases` of `lib/releases.ts`); `force-static`, answered once during the build, so the text is always that of the running version
 - `system/route.ts` — `SystemPayload` for the system map: last collection with its age (`null` when the record is dated more than 60 s ahead), the last 24 collections (oldest first), four archive metrics (`null` when CloudWatch could not be read); 500 when DynamoDB could not be read
 - `system/trace/route.ts` — runs the collection status, `getFlowsWindow(12)` and `getNfmMetrics(60)` once, side by side, and returns `{ serverMs, record, flows, cloudwatch }`, each with `ok` and `ms` of its own, so that a slow record is not hidden by cached flows; `flows` and `cloudwatch` also say `cached`. `flows.ms` includes the check for a new collection; a failed read is `ok: false`, not an error status; `no-store`
 - `history/route.ts` — Athena-backed query over the S3/Parquet flow archive (`nfm_dashboard.flows_archive`) via `app/src/lib/athena.ts`; `?from=&to=&monitor=&namespace=&metric=&limit=`, defaults to the last 7 days

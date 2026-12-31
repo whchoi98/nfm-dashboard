@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Lang } from '@/lib/i18n/lang';
@@ -15,6 +15,27 @@ import FloatingChat from '@/components/chat/FloatingChat';
 /** Nothing can be opened before the login, and the chat window would hold a chat button of its own. */
 const WITHOUT_SHELL = ['/login', '/chat-popup'];
 
+/**
+ * Starts a new page at its top. While a page loads it is short, so Next takes its top for visible and
+ * does not scroll, and once the data makes it long the browser returns to the offset of the page before.
+ */
+function useTopOfNewPage(pathname: string) {
+  const last = useRef(pathname);
+  const wentBackTo = useRef<string | null>(null);
+  useEffect(() => {
+    const onPopState = () => { wentBackTo.current = window.location.pathname; };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+  useLayoutEffect(() => {
+    if (last.current === pathname) return;
+    last.current = pathname;
+    // Back and forward keep the place where the reader was.
+    if (wentBackTo.current !== pathname) window.scrollTo(0, 0);
+    wentBackTo.current = null;
+  }, [pathname]);
+}
+
 export default function AppShell({ children, initialLang }: {
   children: React.ReactNode;
   initialLang: Lang;
@@ -23,6 +44,7 @@ export default function AppShell({ children, initialLang }: {
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
   const openQuickJump = useCallback(() => setQuickJumpOpen(true), []);
   const closeQuickJump = useCallback(() => setQuickJumpOpen(false), []);
+  useTopOfNewPage(pathname);
 
   // The path is known on the server too, so the menu does not appear and go away again.
   if (WITHOUT_SHELL.includes(pathname)) {

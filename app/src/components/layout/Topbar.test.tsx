@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import { usePolling } from '@/lib/use-polling';
+import { APP_VERSION } from '@/lib/version';
 import Topbar from './Topbar';
 
 const CYCLE = new Date('2026-12-30T11:56:00.000Z');
@@ -38,6 +39,16 @@ const renderTopbar = (extra?: React.ReactNode) =>
       {extra}
     </LanguageProvider>,
   );
+
+it('names the running release in the bar that stays in view and leads to its changes', () => {
+  renderTopbar();
+  const link = screen.getByRole('link', { name: `릴리스 v${APP_VERSION} 변경 내용 보기` });
+  expect(link.getAttribute('href')).toBe('/releases');
+  expect(link.textContent).toBe(`릴리스v${APP_VERSION}`);
+  // Narrow screens show the number alone.
+  expect(screen.getByText('릴리스').className).toBe('hidden sm:inline');
+  expect(screen.getByTestId('topbar').className).toContain('sticky');
+});
 
 it('does not show the delay label when the browser clock is 1 h fast but ageSeconds is 60', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });

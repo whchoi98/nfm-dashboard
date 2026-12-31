@@ -39,7 +39,7 @@ Next.js 16 App Router frontend (React 19): one page per dashboard view under `ap
 - `app/src/app/home/links.ts` — links from the operations home; path rankings open `/paths?edge=` and DNS client IPs open `/insights?tab=dns`
 - `app/src/lib/analytics/network-analytics.ts` (`Scope`/`SCOPES`) + `app/src/app/network/page.tsx` — the source→dest matrix adds a `port` dest-scope (G1 port/service traffic mix) alongside service/namespace/subnet/az/vpc/category/monitor; well-known port labels come from `app/src/lib/analytics/port-mix.ts`
 - `app/src/app/manifest.ts`, `app/public/sw.js`, `app/public/offline.html`, `app/src/lib/install-prompt.ts` — the installed app; a change to `offline.html` needs the new cache name in `sw.js` (`app/src/sw.test.ts` prints it)
-- `app/src/components/PageIntro.tsx` — one sentence under the `<h1>` of all 18 pages; i18n `pageintro.<page>` (ko and en)
+- `app/src/components/PageIntro.tsx` — one sentence under the `<h1>` of every page; i18n `pageintro.<page>` (ko and en)
 
 ### 5. Cross-references
 <!-- TODO -->
@@ -83,7 +83,7 @@ Next.js 16 App Router 프론트엔드(React 19): `app/src/app/` 아래 대시보
 - `app/src/app/home/links.ts` — 운영 홈의 링크. 경로 순위는 `/paths?edge=`로, DNS 클라이언트 IP는 `/insights?tab=dns`로 연결
 - `app/src/lib/analytics/network-analytics.ts` (`Scope`/`SCOPES`) + `app/src/app/network/page.tsx` — source→dest 매트릭스에 `port` 목적지 스코프 추가(G1 포트/서비스 트래픽 믹스); service/namespace/subnet/az/vpc/category/monitor와 함께 제공되며 잘 알려진 포트 라벨은 `app/src/lib/analytics/port-mix.ts`에서 나옴
 - `app/src/app/manifest.ts`, `app/public/sw.js`, `app/public/offline.html`, `app/src/lib/install-prompt.ts` — 설치한 앱. `offline.html`을 고치면 `sw.js`의 캐시 이름도 바꿔야 한다(`app/src/sw.test.ts`가 새 이름을 알려 줌)
-- `app/src/components/PageIntro.tsx` — 18개 페이지의 `<h1>` 아래에 표시하는 한 문장 소개; i18n `pageintro.<page>`(ko, en)
+- `app/src/components/PageIntro.tsx` — 모든 페이지의 `<h1>` 아래에 표시하는 한 문장 소개; i18n `pageintro.<page>`(ko, en)
 
 ### 5. 상호 참조
 <!-- TODO -->

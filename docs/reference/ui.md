@@ -17,7 +17,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | Topology matrix | `app/src/components/topology/{AdjacencyMatrix,TopEdgesPanel}.tsx` | Who talks to whom at the latest collection, as traffic or as state |
 | System map | `app/src/components/system-map/` | Custom SVG of the services behind the dashboard (`SystemMap`), step strip with playback, step detail, segment list as the text version, page load and AI question panels, last collections (ADR-013) |
 | Chat UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle` (size kept per browser), `save-chat` (answer or whole chat as MD or HTML) |
-| App shell | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar` (collection time and delay warning, quick jump, refresh, language, theme), `MobileTabs`, `QuickJump` (Ctrl/Cmd+K), `nav.ts` |
+| App shell | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar` (running version as the link to `/releases`, collection time and delay warning, quick jump, refresh, language, theme), `MobileTabs`, `QuickJump` (Ctrl/Cmd+K), `nav.ts` |
 | ztd-charts wrappers | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeBars` (one bar per row for the change itself, because a small change of a large value is invisible between the two values); the only importer of the library (ADR-011) |
 | Status mark | `app/src/components/cards/StatusMark.tsx` | The one way to show a status: a pill with icon and word for `warn` and `danger`, a plain word for `ok` and `unknown` |
 | Operations home parts | `app/src/app/home/` | Attention list and panel, KPI row, role tabs, summary cards, ranking tables, service changes, bottom cards |
@@ -104,7 +104,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | 토폴로지 매트릭스 | `app/src/components/topology/{AdjacencyMatrix,TopEdgesPanel}.tsx` | 최근 수집에서 누가 누구와 통신했는지 전송량이나 상태로 표시 |
 | 시스템 구조 | `app/src/components/system-map/` | 대시보드를 이루는 서비스를 그린 커스텀 SVG(`SystemMap`), 재생할 수 있는 단계 띠, 단계 설명, 그림과 같은 내용을 글자로 적은 구간 목록, 화면 조회와 AI 질문 패널, 최근 수집(ADR-013) |
 | 채팅 UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle`(크기를 브라우저에 기억), `save-chat`(답변 하나 또는 대화 전체를 MD나 HTML로 저장) |
-| 앱 셸 | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar`(수집 시각과 지연 알림, 빠른 이동, 새로고침, 언어, 테마), `MobileTabs`, `QuickJump`(Ctrl/Cmd+K), `nav.ts` |
+| 앱 셸 | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar`(사용 중인 버전과 `/releases` 링크, 수집 시각과 지연 알림, 빠른 이동, 새로고침, 언어, 테마), `MobileTabs`, `QuickJump`(Ctrl/Cmd+K), `nav.ts` |
 | ztd-charts 래퍼 | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeBars`(줄마다 변화량을 막대 하나로 표시. 이전 값과 현재 값을 그리면 큰 값의 작은 변화가 보이지 않음). 라이브러리를 import하는 유일한 위치(ADR-011) |
 | 상태 표시 | `app/src/components/cards/StatusMark.tsx` | 상태를 표시하는 유일한 부품. `warn`과 `danger`는 아이콘과 글자가 있는 알약 모양, `ok`와 `unknown`은 글자만 표시 |
 | 운영 홈 구성 요소 | `app/src/app/home/` | 확인할 것 목록과 패널, 핵심 지표 줄, 관점 탭, 요약 카드, 순위 표, 서비스별 증감, 하단 카드 |

@@ -205,6 +205,21 @@ test.describe.serial('NFM Dashboard smoke', () => {
       expect((await download).suggestedFilename()).toBe(`nfm-report-week-${report.period.from}-categories.csv`);
     });
 
+    test('the version in the top bar opens its changes, and another version can be chosen', async ({ page }) => {
+      await page.goto('/');
+      const version = page.getByTestId('app-version');
+      await expect(version).toContainText(/v\d+\.\d+\.\d+/);
+      const running = (await version.innerText()).match(/v\d+\.\d+\.\d+/)![0];
+      await version.click();
+      await expect(page).toHaveURL(/\/releases$/);
+      const title = inMain(page, 'release').getByRole('heading', { level: 2 });
+      await expect(title).toHaveText(running);
+      await expect(inMain(page, 'release').getByRole('listitem').first()).toBeVisible();
+      await page.getByRole('main').getByRole('link', { name: 'v0.1.0' }).click();
+      await expect(page).toHaveURL(/\/releases\?v=0\.1\.0$/);
+      await expect(title).toHaveText('v0.1.0');
+    });
+
     test('chat SSE streams tokens', async ({ page }) => {
       await page.goto('/');
       await expect(kpi(page)).toBeVisible({ timeout: 30_000 });

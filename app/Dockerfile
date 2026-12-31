@@ -14,6 +14,8 @@ COPY --from=deps /repo/node_modules ./node_modules
 # package-lock.json lets Next infer the workspace root for standalone tracing.
 COPY tsconfig.base.json package.json package-lock.json ./
 COPY app ./app
+# /api/releases reads it during the build.
+COPY CHANGELOG.md ./
 # Workspace-nested deps (version conflicts get placed under app/node_modules).
 COPY --from=deps /repo/app/node_modules ./app/node_modules
 COPY collector/src/types.ts ./collector/src/types.ts

@@ -18,8 +18,8 @@ describe('PageIntro', () => {
     expect(intro.textContent).toBe(ko['pageintro.network']);
   });
 
-  it('knows every page of the menu', () => {
-    expect([...PAGE_KEYS].sort()).toEqual(NAV_ITEMS.map((item) => item.key.replace('nav.', '')).sort());
+  it('knows every page of the menu, and the releases, which open from the version', () => {
+    expect([...PAGE_KEYS].sort()).toEqual([...NAV_ITEMS.map((item) => item.key.replace('nav.', '')), 'releases'].sort());
   });
 
   it.each([['ko', ko], ['en', en]] as const)('has a sentence for every page in %s', (_, texts) => {
