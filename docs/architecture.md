@@ -91,6 +91,7 @@ Archive branch (cold): DynamoDB Stream (NEW_IMAGE) ▶ archive-transform Lambda 
 | `NfmDash-AgentCore` | AI tool backend | 3 MCP tool Lambdas (network/nfm/ddb), AgentCore Gateway `nfm-gateway` (AWS_IAM/SigV4, ~27 tools; created out-of-band by `setup-gateway.sh`) |
 | `NfmDash-App` | Entry point and login | CloudFront distribution (alias `nfm.whchoi.net`), Cognito user pool, ECR (immutable tags). Also the former runtime, ECS Fargate behind a public ALB: it still runs without user traffic, as the way back, until step 6 of the [cutover](runbooks/eks-cutover.md) deletes it |
 | `NfmDash-Eks` | Web application runtime | Internal ALB and target group in `icn-vpc-01`, CloudFront VPC origin, Pod Identity role (DynamoDB, CloudWatch, Bedrock, Athena/Glue/S3). The pods come from `k8s/nfm-dashboard.yaml` and register through a `TargetGroupBinding` |
+| `NfmDash-Decider` | Question routing of the chat | S3 copy of the model, ECR repository `nfm-decider`, pod role, 1 CloudWatch alarm. The pod and its `g6e.xlarge` node come from `k8s/decider.yaml` ([ADR-018](decisions/ADR-018-decider-on-its-own-gpu-node.md)) |
 | `NfmDash-Ops` | Alarms | 3 CloudWatch alarms + SNS `nfm-dashboard-alarms` |
 | `NfmDash-Dns` | DNS visibility | Route53 Resolver query logging + CoreDNS log plugin (reversible) |
 
@@ -201,6 +202,7 @@ NFM/CW/DNS 소스 ▶ Collector Lambda(5분) ▶ DynamoDB 단일 테이블(핫) 
 | `NfmDash-AgentCore` | AI 도구 백엔드 | MCP 도구 Lambda 3개(network/nfm/ddb), AgentCore Gateway `nfm-gateway`(AWS_IAM/SigV4, 약 27개 도구; `setup-gateway.sh`가 별도 생성) |
 | `NfmDash-App` | 진입점과 로그인 | CloudFront 배포판(별칭 `nfm.whchoi.net`), Cognito 사용자 풀, ECR(불변 태그). 이전 런타임인 공개 ALB 뒤의 ECS Fargate도 이 스택에 있으며, [전환 런북](runbooks/eks-cutover.md) 6단계에서 삭제할 때까지 되돌릴 때 쓰려고 사용자 요청 없이 계속 동작합니다 |
 | `NfmDash-Eks` | 웹 애플리케이션 런타임 | `icn-vpc-01`의 내부 ALB와 대상 그룹, CloudFront VPC Origin, Pod Identity 역할(DynamoDB, CloudWatch, Bedrock, Athena/Glue/S3). Pod는 `k8s/nfm-dashboard.yaml`로 만들고 `TargetGroupBinding`으로 등록합니다 |
+| `NfmDash-Decider` | 챗봇의 질문 분류 | 모델의 S3 복사본, ECR 저장소 `nfm-decider`, Pod 역할, CloudWatch 알람 1개. Pod와 `g6e.xlarge` 노드는 `k8s/decider.yaml`로 만듭니다([ADR-018](decisions/ADR-018-decider-on-its-own-gpu-node.md)) |
 | `NfmDash-Ops` | 알람 | CloudWatch 알람 3종 + SNS `nfm-dashboard-alarms` |
 | `NfmDash-Dns` | DNS 가시성 | Route53 Resolver 쿼리 로깅 + CoreDNS log 플러그인(가역적) |
 

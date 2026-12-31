@@ -19,8 +19,8 @@ Live: https://dv4r4bnlhlpcx.cloudfront.net (Cognito login). AWS account `<ACCOUN
 ```
 app/          - Next.js 16 dashboard (src/app pages incl. / operations home (+ home/ parts) & /system map & /history (+ history-sort.ts col sniffing) & /topology namespace map and matrix (+ focus-param.ts ?focus= deep-link) & /network (?ns= deep-link), src/app/api incl. history/, src/lib incl. athena.ts + use-sortable.ts (sortable tables) + topology-map/ (cards, links, places and states of the namespace map) + analytics/composite-conditions.ts (G5 multi-signal breaches) + analytics/port-mix.ts (G1 port labels for the network `port` scope), src/components incl. layout/ left Sidebar+Topbar nav, SortableHeader.tsx, PageIntro.tsx (one sentence under the title of all 18 pages), analytics/AnomalyDetailPanel.tsx (row-select slide-over) & topology/map/; insights/tabs/DnsTab.tsx ResolverCompare (G3 CoreDNS vs Route53 Resolver))
 collector/    - NFM data-collector Lambda (5-min cycle → dist/handler.mjs) + archive-transform.ts (DDB Stream → Firehose, → dist/archive-transform.mjs)
-infra/        - CDK stacks: NfmDash-Data (incl. flow-archive pipeline: DDB Stream → Firehose → S3 Parquet → Glue/Athena) / Onboarding / AgentCore / App / Ops / Dns / Eks (production pods: internal ALB, VPC origin, pod role)
-k8s/          - dashboard manifests for icn-eks-01 (production since 2026-12-30; ECS still runs without user traffic, remaining steps: docs/runbooks/eks-cutover.md)
+infra/        - CDK stacks: NfmDash-Data (incl. flow-archive pipeline: DDB Stream → Firehose → S3 Parquet → Glue/Athena) / Onboarding / AgentCore / App / Ops / Dns / Eks (production pods: internal ALB, VPC origin, pod role) / Decider (model bucket, image repository, pod role and alarm of the chat's Decider)
+k8s/          - manifests for icn-eks-01: the Strands Decider on its own GPU node (`decider.yaml`, ADR-018, docs/runbooks/decider.md) and the dashboard (production since 2026-12-30; ECS still runs without user traffic, remaining steps: docs/runbooks/eks-cutover.md)
 scripts/      - build-push.sh (ECR image), smoke.sh (e2e), setup-gateway.sh
 tools/        - AgentCore MCP tool Lambdas (Python: nfm_mcp, ddb_mcp, network_mcp) + create_gateway.py
 onboarding/   - NFM / CoreDNS onboarding scripts (Python)
@@ -53,6 +53,7 @@ bash scripts/build-push.sh <sha>   # build + push container image to ECR
 cd infra && npx cdk deploy <Stack> --require-approval never -c imageTag=<sha>
 #   ALL cdk commands need -c imageTag; non-App stacks may use -c imageTag=unused
 bash scripts/deploy-eks.sh <sha>   # roll the image out to the production pods (--dry-run first)
+bash scripts/deploy-decider.sh     # GPU node and Decider of the chat (--dry-run first; costs 2.3 USD an hour)
 bash scripts/smoke.sh              # e2e smoke test
 ```
 

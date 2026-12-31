@@ -20,6 +20,7 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 | Image build script | `scripts/build-push.sh` | Builds and pushes the app image to ECR (tag = git sha) |
 | Smoke test | `scripts/smoke.sh`, `e2e/smoke.spec.ts` | Playwright e2e smoke against the live CloudFront URL |
 | EKS stack (production) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: internal ALB in `icn-vpc-01`, CloudFront VPC origin, pod role |
+| Decider (GPU node) | `k8s/decider.yaml`, `scripts/deploy-decider.sh`, `infra/lib/decider-stack.ts` | One `g6e.xlarge` with the Strands Decider for the chat, reachable only by the dashboard pods; [runbook](../runbooks/decider.md) |
 | Kubernetes manifest (production) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding and PodDisruptionBudget; see `k8s/CLAUDE.md` |
 | EKS scripts | `scripts/deploy-eks.sh`, `scripts/verify-origin.sh` | Apply the manifest; check a dashboard address |
 
@@ -56,6 +57,7 @@ Production runs on EKS since 2026-12-30: CloudFront, VPC origin, internal ALB, t
 | 이미지 빌드 스크립트 | `scripts/build-push.sh` | 앱 이미지를 ECR에 빌드/푸시 (태그 = git sha) |
 | 스모크 테스트 | `scripts/smoke.sh`, `e2e/smoke.spec.ts` | 라이브 CloudFront URL 대상 Playwright e2e 스모크 |
 | EKS 스택(운영) | `infra/lib/eks-app-stack.ts` | `NfmDash-Eks`: `icn-vpc-01`의 내부 ALB, CloudFront VPC Origin, Pod 역할 |
+| Decider(GPU 노드) | `k8s/decider.yaml`, `scripts/deploy-decider.sh`, `infra/lib/decider-stack.ts` | 챗봇용 Strands Decider를 실행하는 `g6e.xlarge` 1대. 대시보드 Pod만 연결할 수 있다. [런북](../runbooks/decider.md) |
 | Kubernetes 매니페스트(운영) | `k8s/nfm-dashboard.yaml` | Deployment, Service, TargetGroupBinding, PodDisruptionBudget. `k8s/CLAUDE.md` 참조 |
 | EKS 스크립트 | `scripts/deploy-eks.sh`, `scripts/verify-origin.sh` | 매니페스트 적용, 대시보드 주소 확인 |
 
