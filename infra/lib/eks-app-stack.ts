@@ -5,7 +5,7 @@ import * as eks from 'aws-cdk-lib/aws-eks';
 import * as elbv2 from 'aws-cdk-lib/aws-elasticloadbalancingv2';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as iam from 'aws-cdk-lib/aws-iam';
-import { appRuntimeStatements } from './app-permissions';
+import { appRuntimeStatements, incidentTableStatement } from './app-permissions';
 
 // Existing icn-vpc-01 and its cluster, owned outside this app.
 const VPC_ID = 'vpc-02639535ebfce45b3';
@@ -82,6 +82,7 @@ export class EksAppStack extends cdk.Stack {
     for (const statement of appRuntimeStatements(this, { dynamoWrite: false })) {
       podRole.addToPolicy(statement);
     }
+    podRole.addToPolicy(incidentTableStatement(this));
     new eks.CfnPodIdentityAssociation(this, 'PodIdentity', {
       clusterName: CLUSTER_NAME, namespace: NAMESPACE, serviceAccount: SERVICE_ACCOUNT,
       roleArn: podRole.roleArn });

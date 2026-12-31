@@ -4,6 +4,17 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 const DYNAMO_WRITE_ACTIONS = [
   'dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem', 'dynamodb:BatchWriteItem'];
 
+/**
+ * The table of the incidents (NfmDash-Incidents), for the judge and the pods. Without a delete:
+ * rows expire. Not part of `appRuntimeStatements`, so the ECS task role stays as it is.
+ */
+export function incidentTableStatement(stack: cdk.Stack): iam.PolicyStatement {
+  const table = `arn:aws:dynamodb:${stack.region}:${stack.account}:table/nfm-incidents`;
+  return new iam.PolicyStatement({
+    actions: ['dynamodb:GetItem', 'dynamodb:BatchGetItem', 'dynamodb:Query', 'dynamodb:PutItem', 'dynamodb:UpdateItem'],
+    resources: [table, `${table}/index/byMonth`] });
+}
+
 /** Runtime permissions of the dashboard app, shared by the ECS task role and the EKS pod role. */
 export function appRuntimeStatements(
   stack: cdk.Stack, { dynamoWrite }: { dynamoWrite: boolean },

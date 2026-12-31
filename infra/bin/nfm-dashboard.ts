@@ -5,6 +5,7 @@ import { AgentCoreStack } from '../lib/agentcore-stack';
 import { buildAppStacks } from '../lib/app-stacks';
 import { DnsStack } from '../lib/dns-stack';
 import { DeciderStack } from '../lib/decider-stack';
+import { IncidentsStack } from '../lib/incidents-stack';
 
 const app = new cdk.App();
 const env = {
@@ -17,3 +18,4 @@ new AgentCoreStack(app, 'NfmDash-AgentCore', { env });
 buildAppStacks(app, env); // App, Ops, Eks and the optional EksTest
 new DnsStack(app, 'NfmDash-Dns', { env });
 new DeciderStack(app, 'NfmDash-Decider', { env });
+new IncidentsStack(app, 'NfmDash-Incidents', { env });

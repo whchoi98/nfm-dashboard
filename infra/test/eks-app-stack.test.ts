@@ -23,7 +23,7 @@ const only = (t: Template, type: string) => {
 const statementsOf = (t: Template, roleId: string) =>
   Object.values(t.findResources('AWS::IAM::Policy'))
     .filter((p) => p.Properties.Roles.some((r: { Ref?: string }) => r.Ref === roleId))
-    .flatMap((p) => p.Properties.PolicyDocument.Statement as Array<{ Action: string | string[] }>);
+    .flatMap((p) => p.Properties.PolicyDocument.Statement as Array<{ Action: string | string[]; Resource?: unknown }>);
 
 const podStatements = () => {
   const t = template();
@@ -113,10 +113,19 @@ it('pod identity binds nfm-dashboard/nfm-dashboard on icn-eks-01', () => {
   expect(role.props.ManagedPolicyArns).toBeUndefined();
 });
 
-it('the pod role cannot write to DynamoDB', () => {
-  const actions = podStatements().flatMap((s) => s.Action);
-  expect(actions).toContain('dynamodb:Query');
-  expect(actions.filter((a) => /^dynamodb:(\*|Put|Update|Delete|BatchWrite)/.test(a))).toEqual([]);
+/** The table of the incidents, which people write to from the page (ADR-021). */
+const forIncidents = (s: { Resource?: unknown }) => JSON.stringify(s.Resource).includes('table/nfm-incidents');
+
+it('the pod role reads and writes the incidents, deletes none and cannot write to another table', () => {
+  const statements = podStatements();
+  expect(statements.filter(forIncidents)).toEqual([{
+    Effect: 'Allow',
+    Action: ['dynamodb:GetItem', 'dynamodb:BatchGetItem', 'dynamodb:Query', 'dynamodb:PutItem', 'dynamodb:UpdateItem'],
+    Resource: ['table/nfm-incidents', 'table/nfm-incidents/index/byMonth'].map((r) => `arn:aws:dynamodb:ap-northeast-2:123456789012:${r}`),
+  }]);
+  const others = statements.filter((s) => !forIncidents(s)).flatMap((s) => s.Action);
+  expect(others).toContain('dynamodb:Query');
+  expect(others.filter((a) => /^dynamodb:(\*|Put|Update|Delete|BatchWrite)/.test(a))).toEqual([]);
 });
 
 it('the pod role has every other statement of the ECS task role', () => {
@@ -124,7 +133,9 @@ it('the pod role has every other statement of the ECS task role', () => {
   const taskRoleId = only(app, 'AWS::ECS::TaskDefinition').props.TaskRoleArn['Fn::GetAtt'][0];
   const task = statementsOf(app, taskRoleId);
   expect(task.flatMap((s) => s.Action)).toEqual(expect.arrayContaining(DYNAMO_WRITE));
-  expect(podStatements()).toEqual(task.map((s) => Array.isArray(s.Action)
+  // The task role is the way back without the incidents: it has no statement for their table.
+  expect(task.filter(forIncidents)).toEqual([]);
+  expect(podStatements().filter((s) => !forIncidents(s))).toEqual(task.map((s) => Array.isArray(s.Action)
     ? { ...s, Action: s.Action.filter((a) => !DYNAMO_WRITE.includes(a)) }
     : s));
 });
