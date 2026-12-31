@@ -9,6 +9,7 @@ import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import type { SseHandlers, SseRequest } from '@/lib/use-sse';
 import type { Decision, Figures } from '@/lib/chat/types';
+import { forgetChat } from '@/lib/chat-launcher';
 import ChatPanel from './ChatPanel';
 
 // Partial mock: stub the network (sendSse) but keep the real sseErrorKey so
@@ -140,6 +141,21 @@ describe('ChatPanel', () => {
     // Stop ran the finish path itself: the partial answer is persisted
     const stored = JSON.parse(sessionStorage.getItem('nfm-chat') ?? '[]');
     expect(stored[stored.length - 1]).toMatchObject({ role: 'assistant', content: 'partial answer' });
+  });
+
+  it.each([
+    ['the logout of this page', () => forgetChat()],
+    ['the logout of the page around the frame', () => window.dispatchEvent(new StorageEvent('storage', { key: null }))],
+  ])('%s ends an answer that is still coming and writes nothing back', (_name, logOut) => {
+    renderPanel();
+    typeAndSend('question');
+    act(() => handlers.onChunk?.({ delta: 'partial answer' }));
+    act(() => { logOut(); sessionStorage.clear(); });
+    expect(abortMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('partial answer')).toBeNull();
+    expect(screen.queryByText('question')).toBeNull();
+    expect(screen.queryByTestId('chat-stop')).toBeNull();
+    expect(sessionStorage.getItem('nfm-chat')).toBeNull();
   });
 
   it('localizes stable error tokens and Retry re-sends the last user message', () => {

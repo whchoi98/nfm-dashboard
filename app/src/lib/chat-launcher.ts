@@ -2,6 +2,7 @@
 import type { ChatHint } from './chat/types';
 
 export const CHAT_ASK_EVENT = 'nfm:chat-question';
+export const CHAT_FORGET_EVENT = 'nfm:chat-forget';
 
 /** `hint`: what the page knows about its question, so that nobody has to find it out from the text. */
 export interface ChatAsk { question: string; hint?: ChatHint; send?: boolean }
@@ -16,4 +17,9 @@ export function askInChat(question: string, hint?: ChatHint): void {
 /** Sends the question at once: the button says that this is what it does. */
 export function analyzeInChat(question: string, hint: ChatHint): void {
   launch({ question, hint, send: true });
+}
+
+/** Before a logout: ends the answer that is still coming, which would otherwise be stored after it. */
+export function forgetChat(): void {
+  window.dispatchEvent(new Event(CHAT_FORGET_EVENT));
 }

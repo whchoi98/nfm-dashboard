@@ -127,20 +127,21 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Ano
   const own = (e: EndpointInfo) => refs.get(entityKey(e, 'service'))?.key;
   const moved = bytesByRef(current, (e) => [own(e)]);
   const before = bytesByRef(prior, (e) => [own(e)]);
-  /** The larger of the two hours, so that a collapse of traffic does not hide the entity. */
-  const busy = (label: string) => {
-    const ref = refs.get(label);
-    return ref && Math.max(moved.get(ref.key) ?? 0, before.get(ref.key) ?? 0) >= ATTENTION_MIN_BYTES ? ref : undefined;
+  /** The larger of the two hours, so that a collapse of traffic does not hide the entity; of all addresses of an instance. */
+  const volumeOf = (label: string) => {
+    const key = refs.get(label)?.key ?? label;
+    return Math.max(moved.get(key) ?? 0, before.get(key) ?? 0);
   };
+  const busy = (label: string) => (volumeOf(label) >= ATTENTION_MIN_BYTES ? refs.get(label) : undefined);
 
-  for (const a of detectAnomalies(current, prior, opts)) {
+  for (const a of detectAnomalies(current, prior, opts, volumeOf)) {
     add(busy(a.key), {
       kind: a.kind, metric: a.metric, severity: a.severity, value: a.value, baseline: a.baseline,
       // A spike requires a prior above 0.
       changePct: a.kind === 'spike' ? ((a.value - a.baseline) / a.baseline) * 100 : null,
     });
   }
-  for (const row of compositeConditions(current, prior)) {
+  for (const row of compositeConditions(current, prior, volumeOf)) {
     add(busy(row.key), {
       kind: 'composite', metric: null, severity: row.severity,
       value: row.retransRate, baseline: RETRANS_RATE_DANGER, changePct: row.volumeDeltaPct,

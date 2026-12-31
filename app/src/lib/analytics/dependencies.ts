@@ -1,7 +1,7 @@
 // Dependencies analytics lens (spec §6.4). Pure functions, no I/O.
 // Consumed by /api/analytics/dependencies — the route exposes these shapes as JSON verbatim.
 import type { DestCategory, FlowEdge, MetricName } from '../types';
-import { entityKey, groupBy, type EntityKind } from './aggregate';
+import { entityKey, groupBy, instanceNames, type EntityKind } from './aggregate';
 
 // Sankey shape shared with the collector's DNS resolution map (collector/src/dns.ts):
 // links reference nodes by NUMERIC index (name-collision-safe), index = first-insertion order.
@@ -126,7 +126,7 @@ function pairOf(f: FlowEdge, kind: EntityKind): [string, string] {
 }
 
 /**
- * service↔service Sankey from DATA_TRANSFERRED flows: nodes are service entity keys
+ * service↔service Sankey from DATA_TRANSFERRED flows: one node per service entity key
  * (entityKey 'service' — falls back pod→ip, ns-prefixed), ONE link per UNORDERED
  * service pair with bytes of both directions summed. Mutual a→b/b→a traffic would
  * otherwise form a 2-node cycle whose losing direction the Sankey cycle-guard drops
@@ -137,6 +137,7 @@ function pairOf(f: FlowEdge, kind: EntityKind): [string, string] {
  * reject circular links and a self-loop carries no dependency information.
  */
 export function serviceGraph(flows: FlowEdge[]): SankeyData {
+  const nameOf = instanceNames(flows);
   const nodeIndex = new Map<string, number>();
   // "lo\x1fhi" (sorted keys, unit-separator escape avoids label collisions) -> bytes.
   const pairs = new Map<string, number>();
@@ -148,7 +149,7 @@ export function serviceGraph(flows: FlowEdge[]): SankeyData {
     pairs.set(pk, (pairs.get(pk) ?? 0) + f.value);
   }
   return {
-    nodes: [...nodeIndex.keys()].map((name) => ({ name })),
+    nodes: [...nodeIndex.keys()].map((key) => ({ name: nameOf(key) })),
     links: [...pairs].map(([pk, value]) => {
       const [lo, hi] = pk.split('\x1f');
       return { source: nodeIndex.get(lo)!, target: nodeIndex.get(hi)!, value };
@@ -250,12 +251,13 @@ function pairTotals(
   metric: MetricName,
 ): { key: string; label: string; value: number }[] {
   const groups = groupBy(flows.filter((f) => f.metric === metric), (f) => pairOf(f, kind).join('|'));
+  const nameOf = instanceNames(flows);
   const rows: { key: string; label: string; value: number }[] = [];
   for (const [key, group] of groups) {
     const [a, b] = pairOf(group[0], kind);
     let value = 0;
     for (const f of group) value += f.value;
-    rows.push({ key, label: a === b ? a : `${a} ↔ ${b}`, value });
+    rows.push({ key, label: a === b ? nameOf(a) : `${nameOf(a)} ↔ ${nameOf(b)}`, value });
   }
   return rows;
 }

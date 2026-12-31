@@ -161,3 +161,12 @@ it('counts the traffic without a port beside the ports', () => {
   expect(lens.ports).toEqual([{ port: 443, count: 1, bytes: 70 }]);
   expect(lens.portlessBytes).toBe(30);
 });
+
+it('names a server without a Kubernetes name like the other pages: its ID with its address', () => {
+  const flow = { ...dt('a', 'b', 70), a: { ip: '10.0.9.9', instanceId: 'i-0abc' } };
+  const lens = dependenciesLens([flow]);
+  expect(lens.pareto.map((r) => r.label)).toEqual([expect.stringContaining('i-0abc (10.0.9.9)')]);
+  expect(lens.sankey.nodes.map((n) => n.name)).toContain('i-0abc (10.0.9.9)');
+  // The key stays the address, so that the row is the same one after the ID is known.
+  expect(lens.pareto[0].key).not.toContain('i-0abc');
+});

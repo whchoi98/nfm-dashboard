@@ -76,16 +76,16 @@ interface Judgement extends Pick<Seen, 'observations' | 'bytes'> {
   figures: Seen['figures'] | null;
 }
 
-type Live = { incident: Incident; absent: number; gone: Record<string, string> };
+type Live = { incident: Incident; absent: number; gone: Record<string, string>; read?: string };
 
 function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
   const { at, scope, whole, bytes } = input;
   const events: IncidentEvent[] = [];
   const before = new Map(open.map((i) => [i.id, JSON.stringify(i)]));
   const byId = new Map(open.map((i) => [i.id, structuredClone(i)]));
-  const live: Live[] = state.open.flatMap(({ id, absent, gone }) => {
+  const live: Live[] = state.open.flatMap(({ id, absent, gone, read }) => {
     const incident = byId.get(id);
-    return incident ? [{ incident, absent, gone: { ...gone } }] : [];
+    return incident ? [{ incident, absent, gone: { ...gone }, read }] : [];
   });
   const targets = structuredClone(state.targets);
   const say = (incident: Incident, kind: EventKind, more: Partial<IncidentEvent> = {}, time = at) => {
@@ -230,9 +230,10 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
     if (incident.scope !== scope) continue;
     if (!incident.targets.some((t) => input.read(t.key))) {
       // A monitor that was deleted has no value ever again.
-      if (minutesBetween(incident.last, at) >= ENDED_AFTER_MIN) end(incident, 'unread');
+      if (minutesBetween(l.read ?? incident.last, at) >= ENDED_AFTER_MIN) end(incident, 'unread');
       continue;
     }
+    if (scope === 'health') l.read = at;
     const own = listed.filter((o) => incident.targets.some((t) => t.key === o.key));
     // The list may hold a target for its traffic alone; the times are those of the problem.
     for (const o of own) if ((o.buckets > 0 || o.kinds.length) && o.last > incident.last) incident.last = o.last;
@@ -268,7 +269,8 @@ function judge(state: JudgeState, open: Incident[], input: Judgement): Step {
   return {
     state: {
       ...state,
-      open: live.filter((l) => l.incident.state !== 'ended').map(({ incident, absent, gone }) => ({ id: incident.id, absent, gone })),
+      open: live.filter((l) => l.incident.state !== 'ended')
+        .map(({ incident, absent, gone, read }) => ({ id: incident.id, absent, gone, ...(read ? { read } : {}) })),
       targets: recent(targets, at),
     },
     incidents: live.map((l) => l.incident).filter((i) => JSON.stringify(i) !== before.get(i.id)),

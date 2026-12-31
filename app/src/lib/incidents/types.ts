@@ -87,8 +87,8 @@ export interface JudgeState {
   /** Counts the writes: a write is refused when somebody else wrote in between. */
   rev: number;
   cycleTs: string | null; healthAt: string | null;
-  /** Incidents that have not ended: minutes without the problem, and since when a missing service is missing. */
-  open: { id: string; absent: number; gone: Record<string, string> }[];
+  /** Incidents that have not ended: minutes without the problem, since when a missing service is missing, and when a monitor last had a value. */
+  open: { id: string; absent: number; gone: Record<string, string>; read?: string }[];
   /** Targets of the last 7 days: their incidents, each with the time when it last had a problem of the target. */
   targets: Record<string, Record<string, string>>;
   sendingSince: string | null; day: { date: string; messages: number; more: boolean }; summaryDay: string | null;

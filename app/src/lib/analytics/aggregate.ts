@@ -76,6 +76,9 @@ export const MIN_JUDGED_BYTES = 10e6;
 /** Events per GB for a comparison with a threshold: 0 for fewer than MIN_EVENTS. Tables show ratePerGb. */
 export const judgedRate = (events: number, bytes: number) => (events < MIN_EVENTS ? 0 : ratePerGb(events, bytes));
 
+/** Bytes by which an entity is judged, where the traffic of its key alone is not all of it. */
+export type VolumeOf = (key: string) => number;
+
 /**
  * Severity of a value that broke its bar: critical beyond twice the bar, and only for an entity
  * that moved MIN_JUDGED_BYTES. A comparison of two windows passes the larger of both volumes, so

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, Loader2, RotateCcw, Send, Square, TriangleAlert } from 'lucide-react';
 import ChatMessages, { SaveButtons, type ChatMessage } from './ChatMessages';
 import { saveChat } from './save-chat';
+import { CHAT_FORGET_EVENT } from '@/lib/chat-launcher';
 import type { ChatExportFormat } from '@/lib/chat-export';
 import { currentView, followingView, type Asked } from '@/lib/chat/current-view';
 import { figuresMarkdown, figureView } from '@/lib/chat/figure-text';
@@ -123,12 +124,26 @@ export default function ChatPanel({
   // (iframe ↔ parent share sessionStorage, so `storage` events sync them).
   useEffect(() => {
     setHistory(loadHistory());
+    const forget = () => {
+      reqRef.current?.abort();
+      streamingRef.current = false;
+      setStreaming(false);
+      setStage(null);
+      setStreamText(null);
+      setStreamFigures(null);
+      setFollowups([]);
+      setHistory([]);
+    };
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) setHistory(loadHistory());
+      // Everything was cleared: the page around this frame logs out.
+      else if (e.key === null) forget();
     };
     window.addEventListener('storage', onStorage);
+    window.addEventListener(CHAT_FORGET_EVENT, forget);
     return () => {
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener(CHAT_FORGET_EVENT, forget);
       reqRef.current?.abort();
     };
   }, []);

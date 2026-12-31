@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { CHAT_FORGET_EVENT } from '@/lib/chat-launcher';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import en from '@/lib/i18n/translations/en.json';
 import Sidebar from './Sidebar';
@@ -30,4 +31,18 @@ it('keeps the menu on the screen and the logout below the part that scrolls', ()
   render(sidebar());
   expect(screen.getByTestId('sidebar').className).toContain('lg:sticky lg:top-0 lg:h-dvh');
   expect(screen.getByRole('link', { name: en['auth.logout'] }).closest('nav')).toBeNull();
+});
+
+it('the logout ends a running answer before it clears what the browser keeps', () => {
+  const seen: (string | null)[] = [];
+  const onForget = () => seen.push(sessionStorage.getItem('nfm-chat'));
+  window.addEventListener(CHAT_FORGET_EVENT, onForget);
+  sessionStorage.setItem('nfm-chat', '[]');
+  render(sidebar());
+  const link = screen.getByRole('link', { name: en['auth.logout'] });
+  link.addEventListener('click', (e) => e.preventDefault()); // jsdom has no navigation
+  fireEvent.click(link);
+  window.removeEventListener(CHAT_FORGET_EVENT, onForget);
+  expect(seen).toEqual(['[]']);
+  expect(sessionStorage.length).toBe(0);
 });

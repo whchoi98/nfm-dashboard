@@ -174,6 +174,18 @@ describe('attentionItems', () => {
     )).toEqual([]);
   });
 
+  it('an instance is as critical with its traffic on two addresses as on one', () => {
+    const at = (ip: string) => ({ instanceId: 'i-1', ip });
+    const severities = (second: string) => {
+      const current = [bytes(at('10.0.0.1'), 8e6), bytes(at(second), 8e6), retrans(at('10.0.0.1'), 20)];
+      // The hour before was busy as well, so that the traffic fell and both conditions are met.
+      const prior = [bytes(at('10.0.0.1'), 9.9e6), bytes(at(second), 9.9e6)];
+      return attentionItems(current, prior, OPTS).map((i) => i.severity);
+    };
+    expect(severities('10.0.0.1')).toEqual(['critical']);
+    expect(severities('10.0.0.2')).toEqual(['critical']);
+  });
+
   it('an instance with two IPs is one item and keeps the larger of two retrans signals', () => {
     const at = (ip: string) => ({ instanceId: 'i-1', ip });
     const items = attentionItems([

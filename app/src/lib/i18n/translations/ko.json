@@ -382,6 +382,7 @@
   "insights.deps.namespaces": "네임스페이스별 트래픽",
   "insights.deps.categories": "범주별 트래픽",
   "insights.deps.pareto": "상위 통신과 누적 비중",
+  "chart.cumulativeShare": "누적 비중",
   "chart.pareto80": "위에서 {n}개가 전체의 80%를 넘습니다",
   "insights.deps.pathTree": "네트워크 경로 구성",
   "insights.deps.pathRoot": "전체 흐름",

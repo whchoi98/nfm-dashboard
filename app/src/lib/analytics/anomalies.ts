@@ -24,7 +24,7 @@
 // Ranked by severity, then magnitude (value/baseline) desc, then key/kind.
 // Consumed by /api/anomalies — the route exposes {anomalies} as JSON verbatim.
 import type { FlowEdge, MetricName } from '../types';
-import { entityKey, instanceNames, judgedRate, severityOver } from './aggregate';
+import { entityKey, instanceNames, judgedRate, severityOver, type VolumeOf } from './aggregate';
 import { formatMetricValue, formatNumber, formatRate } from '../format';
 import { ratePer } from './reliability';
 
@@ -122,12 +122,13 @@ export function detectAnomalies(
   current: FlowEdge[],
   prior: FlowEdge[],
   opts: AnomalyOpts,
+  volumeOf?: VolumeOf,
 ): Anomaly[] {
   const anomalies: Anomaly[] = [];
   const nameOf = instanceNames(current, prior);
   const [moved, before] = [current, prior].map((flows) => sumsByEntity(flows, 'DATA_TRANSFERRED'));
   const severity = (key: string, value: number, bar: number) =>
-    severityOver(value, bar, Math.max(moved.get(key) ?? 0, before.get(key) ?? 0));
+    severityOver(value, bar, volumeOf?.(key) ?? Math.max(moved.get(key) ?? 0, before.get(key) ?? 0));
 
   // (a) THRESHOLD — events/GB on the current window (reliability normalization).
   for (const row of ratePer(current, 'service', nameOf)) {

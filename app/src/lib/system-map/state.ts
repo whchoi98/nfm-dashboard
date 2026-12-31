@@ -256,8 +256,9 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
   let firstText: SegmentText | null = null;
   let toolList: SegmentText | null = null; // what the gateway shows of it
   // The latest result of each tool, by its full name: of all calls, and of those that reached the tool.
-  const results = new Map<string, Extract<AskEvent, { type: 'tool_end' }>>();
+  const results = new Map<string, Extract<AskEvent, { type: 'tool_end' }> & { turn: number }>();
   const delivered = new Map(results);
+  let turn = 0; // of the model, which learns only after a turn that a call failed
 
   /** Replaces one state on every node, edge and step. */
   const replace = (from: SegmentState, to: SegmentState) => {
@@ -362,6 +363,7 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
       view.steps.prepare = { state: 'failed', value, note: null };
       think(e.at);
     } else if (e.type === 'status' && e.stage === 'analyzing') {
+      turn += 1;
       think(e.at);
     } else if (e.type === 'status' && e.stage.startsWith('tool:')) {
       const full = e.stage.slice('tool:'.length);
@@ -378,8 +380,11 @@ export function askState(events: AskEvent[]): MapView & { log: AskLogRow[] } {
       if (node) view.nodes[node].value = value;
     } else if (e.type === 'tool_end') {
       const { node } = toolName(e.name);
-      results.set(e.name, e);
-      if (e.delivered) delivered.set(e.name, e);
+      for (const kept of e.delivered ? [results, delivered] : [results]) {
+        // A call that works does not mend one that failed beside it, only a later one does.
+        const before = kept.get(e.name);
+        if (!(e.ok && before?.turn === turn && !before.ok)) kept.set(e.name, { ...e, turn });
+      }
       const value = text('system.v.ms', { ms: e.ms });
       const call = running.get(e.call ?? e.name);
       if (call) Object.assign(call.row, { ok: e.ok, ms: e.ms });

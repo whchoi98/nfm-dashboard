@@ -208,6 +208,8 @@ interface Target {
 }
 
 const lower = (text: string) => text.toLowerCase();
+/** How the pages name a server without a Kubernetes name (`instanceNames`). */
+const SERVER = /^(i-[0-9a-f]+) \((.+)\)$/;
 const afterSlash = (name: string) => name.slice(name.indexOf('/') + 1);
 
 /** The targets that the button or the question names; null when a name can mean different things. */
@@ -219,7 +221,9 @@ function namedTargets(map: TopologyMap, { question, focus, scope }: Context): Ta
   const names = focus.length ? focus
     : [...new Set(question.match(/[a-z0-9][a-z0-9./:-]*[a-z0-9]/gi) ?? [])].filter(isKnown);
   const found = new Map<string, Target>();
-  for (const name of names) {
+  for (const shown of names) {
+    const [, id, address] = shown.match(SERVER) ?? [];
+    const name = id && !findCards(map, id).length ? address : id ?? shown;
     // A name alone means the one in the selected namespace, if there is one.
     const inNamespace = scope.namespace !== 'all' && !name.includes('/') ? findCards(map, `${scope.namespace}/${name}`) : [];
     // "cart" of a namespace that the question names and that has none is not the one of another namespace.

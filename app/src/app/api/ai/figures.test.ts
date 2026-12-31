@@ -6,6 +6,7 @@ import { MAX_QUESTION } from '@/lib/chat/scope';
 import { parseView, type AnalysisKind, type FigureKind, type Figures, type ReportQuery } from '@/lib/chat/types';
 import { loadReport } from '@/lib/report/load';
 import { parsePeriod } from '@/lib/report/period';
+import { remoteLabel } from '@/lib/workload';
 import type { Action, Pair, PeriodReport } from '@/lib/report/types';
 import type { DestCategory, DnsAggregate, EndpointInfo, FlowEdge, MetricName } from '@/lib/types';
 import en from '@/lib/i18n/translations/en.json';
@@ -212,6 +213,16 @@ describe('readFigures', () => {
       { labelKey: 'chat.figures.f.groupRate', unit: 'rate', value: fact(alone, 'rate') },
     ]);
     expect(figures.notes).toEqual([{ key: 'chat.figures.groupPeers' }]);
+  });
+
+  it('workload: a server is found by the name that the pages show, its ID with its address', async () => {
+    const node: EndpointInfo = { ip: '10.0.9.9', instanceId: 'i-0abc', az: 'a', vpcId: 'vpc-1' };
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...FLOWS, flow(node, web, 'DATA_TRANSFERRED', GB)]);
+    const byId = await shown('workload', '문제', { focus: ['i-0abc'], deep: true });
+    expect((await shown('workload', '문제', { focus: ['i-0abc (10.0.9.9)'], deep: true })).tables).toEqual(byId.tables);
+    // Only the address may be left of it, for example after the flows lost the ID.
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...FLOWS, flow({ ...node, instanceId: undefined }, web, 'DATA_TRANSFERRED', GB)]);
+    expect((await read('workload', '문제', { focus: ['i-0abc (10.0.9.9)'], deep: true })).state).toBe('shown');
   });
 
   it('workload: its pod means the pod, two of its pods have no figures', async () => {
@@ -554,13 +565,14 @@ describe('figures that only the button of a page asks for', () => {
 
   it('contributors: the first rows of each metric in the chosen category', async () => {
     vi.mocked(ddb.getWorkloadInsights).mockResolvedValue({ cycleTs: '2026-12-31T00:00:00Z', rows: [
-      { metric: 'DATA_TRANSFERRED', category: 'INTER_AZ', rows: [{ localSubnetId: 'subnet-a', localAz: 'a', value: 5 }, { localSubnetId: 'subnet-b', value: 9 }] },
+      { metric: 'DATA_TRANSFERRED', category: 'INTER_AZ', rows: [{ localSubnetId: 'subnet-a', localAz: 'a', value: 5 }, { localSubnetId: 'subnet-b', value: 9,
+        remoteIdentifier: 'arn:aws:elasticloadbalancing:ap-northeast-2:1:loadbalancer/app/shop-alb/50dc' }] },
       { metric: 'DATA_TRANSFERRED', category: 'INTRA_AZ', rows: [{ localSubnetId: 'subnet-c', value: 99 }] },
       { metric: 'TIMEOUTS', category: 'INTER_AZ', rows: [] }] });
     const figures = await shown('contributors', '기여자', { view: { category: 'INTER_AZ', namespace: 'shop' } });
     expect(figures).toMatchObject({ period: 'latest', namespace: null, category: 'INTER_AZ', href: '/workload' });
     expect(figures.tables).toHaveLength(1);
-    expect(figures.tables[0].rows).toEqual([['INTER_AZ', 'subnet-b', null, null, 9], ['INTER_AZ', 'subnet-a', 'a', null, 5]]);
+    expect(figures.tables[0].rows).toEqual([['INTER_AZ', 'subnet-b', null, remoteLabel('arn:aws:elasticloadbalancing:ap-northeast-2:1:loadbalancer/app/shop-alb/50dc'), 9], ['INTER_AZ', 'subnet-a', 'a', null, 5]]);
     expect((await shown('contributors')).tables[0].rows[0][1]).toBe('subnet-c');
     vi.mocked(ddb.getWorkloadInsights).mockResolvedValue(null);
     expect((await read('contributors')).state).toBe('none');

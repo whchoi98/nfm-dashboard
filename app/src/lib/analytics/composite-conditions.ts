@@ -4,7 +4,7 @@
 // window-over-window volume drop.
 import type { FlowEdge } from '../types';
 import { ratePer } from './reliability';
-import { judgedRate, RETRANS_RATE_DANGER, severityOver } from './aggregate';
+import { judgedRate, RETRANS_RATE_DANGER, severityOver, type VolumeOf } from './aggregate';
 import { moversLens, type Mover } from './movers';
 
 /** A rate over the danger threshold, or half of the traffic gone. The page words them. */
@@ -36,7 +36,7 @@ export const VOLUME_DROP_PCT = -50;
  * entities), so a single noisy edge can flag both sides — expected, mirrors
  * ratePer/moversLens themselves. Rows sorted by label.
  */
-export function compositeConditions(current: FlowEdge[], prior: FlowEdge[]): CompositeRow[] {
+export function compositeConditions(current: FlowEdge[], prior: FlowEdge[], volumeOf?: VolumeOf): CompositeRow[] {
   // Condition 1: high retransmission rate per service entity.
   const retrans = new Map<string, number>();
   for (const r of ratePer(current, 'service')) retrans.set(r.key, judgedRate(r.retransmissions, r.bytes));
@@ -59,7 +59,7 @@ export function compositeConditions(current: FlowEdge[], prior: FlowEdge[]): Com
   for (const [key, { label, deltaPct, prior: before }] of drop) {
     const rr = retrans.get(key) ?? 0;
     if (rr <= RETRANS_RATE_DANGER) continue;
-    rows.push({ key, label, conditions: ['retrans', 'volumeDrop'], severity: severityOver(rr, RETRANS_RATE_DANGER, before),
+    rows.push({ key, label, conditions: ['retrans', 'volumeDrop'], severity: severityOver(rr, RETRANS_RATE_DANGER, volumeOf?.(key) ?? before),
       retransRate: rr, volumeDeltaPct: deltaPct ?? 0 });
   }
   return rows.sort((x, y) => x.label.localeCompare(y.label));

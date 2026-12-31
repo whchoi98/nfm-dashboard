@@ -98,7 +98,10 @@ function sleep(ms: number): Promise<void> {
 
 /** Starts a history query, polls to completion, and returns the tabular result. */
 export async function runHistoryQuery(opts: HistoryQueryOpts): Promise<HistoryQueryResult> {
-  return runSql(buildHistorySql(opts));
+  const result = await runSql(buildHistorySql(opts));
+  // The archive has no empty numbers: a flow without a port is stored with 0.
+  const port = result.columns.indexOf('target_port');
+  return { ...result, rows: result.rows.map((row) => row.map((cell, i) => (i === port && cell === '0' ? '' : cell))) };
 }
 
 /**

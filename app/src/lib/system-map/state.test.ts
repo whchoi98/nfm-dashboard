@@ -657,11 +657,13 @@ describe('askState', () => {
   });
 
   it('a retry of the same tool that works clears its failure, and only its own', () => {
-    const v = askState(calls([NFM_TOOL, false], [NFM_TOOL, true]));
+    // The model only knows of a failure in its next turn.
+    const again = [status(40, 'analyzing'), status(41, `tool:${NFM_TOOL}`), end(50, NFM_TOOL, true, 9)];
+    const v = askState([...calls([NFM_TOOL, false]), ...again]);
     expect(v.nodes.toolNfm.state).toBe('ok');
     expect(v.edges['gateway-toolNfm']).toBe('ok');
     expect(v.steps.tool.state).toBe('ok');
-    const other = askState(calls([NFM_TOOL, false], [NET_TOOL, false], [NFM_TOOL, true]));
+    const other = askState([...calls([NFM_TOOL, false], [NET_TOOL, false]), ...again]);
     expect(other.nodes.toolNfm.state).toBe('ok');
     expect(other.nodes.toolNetwork.state).toBe('failed');
     expect(other.steps.tool.state).toBe('failed');
@@ -692,6 +694,24 @@ describe('askState', () => {
       expect(v.nodes.toolDdb).toEqual({ state: 'failed', value: text('system.v.ms', { ms: 20 }) });
       expect(v.steps.tool.value).toEqual(text('system.v.tool', { name: 'list_monitors' }));
       expect(tools(v)).toEqual([[null, null], [false, 20]]);
+    });
+
+    it('show a failure of one tool that was called twice, whichever call ends last, until it is called again', () => {
+      const twice = [...calls(), begun(10, NFM_TOOL, 0), begun(11, NFM_TOOL, 1)];
+      const states = (events: AskEvent[]) => { const v = askState(events); return [v.nodes.toolNfm.state, v.edges['gateway-toolNfm'], v.steps.tool.state]; };
+      const failed = [...twice, ended(30, NFM_TOOL, 0, false), ended(50, NFM_TOOL, 1)];
+      expect(states(failed)).toEqual(['failed', 'failed', 'failed']);
+      expect(states([...twice, ended(30, NFM_TOOL, 1), ended(50, NFM_TOOL, 0, false)])).toEqual(['failed', 'failed', 'failed']);
+      // A call whose input is no JSON ends before the next one of its turn begins.
+      expect(states([...calls(), begun(10, NFM_TOOL, 0), ended(10, NFM_TOOL, 0, false), begun(11, NFM_TOOL, 1), ended(50, NFM_TOOL, 1)])).toEqual(['failed', 'failed', 'failed']);
+      expect(states([...failed, status(51, 'analyzing'), begun(60, NFM_TOOL, 2), ended(70, NFM_TOOL, 2)])).toEqual(['ok', 'ok', 'ok']);
+    });
+
+    it('a call that was not delivered says nothing about the tool, which the other call reached', () => {
+      const v = askState([...calls(), begun(10, NFM_TOOL, 0), begun(11, NFM_TOOL, 1),
+        { ...lost(30, NFM_TOOL), call: 0 } as AskEvent, ended(50, NFM_TOOL, 1)]);
+      expect(v.nodes.toolNfm.state).toBe('ok');
+      expect(v.steps.tool).toMatchObject({ state: 'failed', note: text('system.note.notDelivered') });
     });
 
     it('have their own result and time in the end, also when it is the same tool twice', () => {
@@ -749,7 +769,7 @@ describe('askState', () => {
 
   it('the next call that the gateway delivers shows that it works again, also one of another tool', () => {
     const start = [...calls(), status(5, `tool:${NFM_TOOL}`), lost(9, NFM_TOOL)];
-    const retried = askState([...start, status(10, `tool:${NFM_TOOL}`), end(20, NFM_TOOL, true, 8)]);
+    const retried = askState([...start, status(9, 'analyzing'), status(10, `tool:${NFM_TOOL}`), end(20, NFM_TOOL, true, 8)]);
     expect(inState(retried, 'failed')).toEqual([]);
     expect(retried.nodes.gateway).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 400 }) });
     expect(retried.nodes.toolNfm).toEqual({ state: 'ok', value: text('system.v.ms', { ms: 8 }) });

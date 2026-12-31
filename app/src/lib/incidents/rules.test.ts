@@ -418,6 +418,16 @@ describe('monitors that AWS marks as degraded', () => {
     expect(j.state.open.map((o) => o.id)).toEqual([j.all[1].id]);
   });
 
+  it('end as any other when the last value was good, however long the gaps are', () => {
+    const j = new Judge();
+    j.health(0, { m1: true, m2: true });
+    // m1 is healthy again, but has a value only now and then.
+    for (let m = 5; m < 48 * 60; m += 5) j.health(m, m === 600 || m === 1440 ? { m1: false, m2: true } : { m2: true });
+    expect(j.all[0]).toMatchObject({ state: 'active', last: at(0) });
+    for (let m = 0; m < 24 * 60; m += 5) j.health(48 * 60 + m, { m1: false, m2: true });
+    expect(j.all[0]).toMatchObject({ state: 'ended', outcome: 'quiet' });
+  });
+
   it('and flows leave each other alone', () => {
     const j = new Judge();
     j.health(0, { m1: true });

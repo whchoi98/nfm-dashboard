@@ -10,7 +10,7 @@ import type { Compared, Ends, PeriodReport } from '@/lib/report/types';
 import { DEFAULT_RATES, minBytesFor, judged, problemLinks, type JudgedLink } from '@/lib/topology-map/view';
 import type { TopologyMap } from '@/lib/topology-map/build';
 import type { CollectionStatus, Coverage, WiResult } from '@/lib/types';
-import { contributorLabel, contributorRows, type WiContributor } from '@/lib/workload';
+import { contributorLabel, contributorRows, remoteLabel, type WiContributor } from '@/lib/workload';
 import { withQuery } from '@/app/home/links';
 import { GET as agents } from '../agents/route';
 import { GET as scorecard } from '../analytics/scorecard/route';
@@ -101,7 +101,7 @@ async function contributorFigures({ filters, read }: Context): Promise<Part | nu
     return list.length === 0 ? [] : [table<WiContributor>(title, list, [
       [CATEGORY, (r) => r.category], [column('chat.figures.c.contributor', 'text'), contributorLabel],
       [column('workload.colAz', 'text'), (r) => r.localAz ?? null],
-      [column('workload.colRemote', 'text'), (r) => r.remoteIdentifier ?? null], [value, (r) => r.value ?? null]])];
+      [column('workload.colRemote', 'text'), (r) => remoteLabel(r.remoteIdentifier)], [value, (r) => r.value ?? null]])];
   });
   if (tables.length === 0) return null;
   return {

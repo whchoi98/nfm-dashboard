@@ -84,6 +84,14 @@ describe('Pareto', () => {
     expect(within(items[0]).getByTitle(`${LONG}a`)).toBeTruthy();
   });
 
+  it('says that the last column is the share of all rows up to there', () => {
+    wrap(<Pareto rows={rows} />);
+    const chart = screen.getByTestId('chart-pareto');
+    expect(within(chart).getByTestId('pareto-head').textContent).toContain('누적 비중');
+    // A screen reader reads the rows alone.
+    expect(within(chart).getAllByRole('listitem')[1].textContent).toContain('누적 비중 81.0%');
+  });
+
   it('says how many rows make 80 percent, and nothing when the listed rows do not', () => {
     const { unmount } = wrap(<Pareto rows={rows} />);
     expect(screen.getByTestId('pareto-share').textContent).toBe('위에서 2개가 전체의 80%를 넘습니다');

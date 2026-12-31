@@ -21,3 +21,14 @@ it.each([
   expect((await res.json()).code).toBe(code);
   expect(send).not.toHaveBeenCalled();
 });
+
+it('leaves the port empty where the archive has 0 for "no port", and only there', async () => {
+  const row = (...values: string[]) => ({ Data: values.map((VarCharValue) => ({ VarCharValue })) });
+  const names = ['value', 'target_port'];
+  send.mockResolvedValueOnce({ QueryExecutionId: 'q' })
+    .mockResolvedValueOnce({ QueryExecution: { Status: { State: 'SUCCEEDED' } } })
+    .mockResolvedValueOnce({ ResultSet: { ResultSetMetadata: { ColumnInfo: names.map((Name) => ({ Name })) },
+      Rows: [row(...names), row('0', '0'), row('5', '443')] } });
+  const res = await ask('from=2026-01-01&to=2026-01-02');
+  expect((await res.json()).rows).toEqual([['0', ''], ['5', '443']]);
+});
