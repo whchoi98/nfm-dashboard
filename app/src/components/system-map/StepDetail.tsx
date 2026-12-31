@@ -7,8 +7,10 @@ import { FLOWS, type FlowId, type NodeId } from '@/lib/system-map/map';
 import type { MapView } from '@/lib/system-map/state';
 import { StateLabel, breakable, nodeName, textOf } from './segment';
 
+/** The steps of the collection that do not come from its record. */
+const OTHER_SOURCES: Record<string, string> = { archive: 'metrics', judge: 'incidents', notify: 'incidents' };
 const sourceKey = (flow: FlowId, step: string) =>
-  `system.source.${flow !== 'collect' ? flow : step === 'archive' ? 'metrics' : 'record'}`;
+  `system.source.${flow === 'collect' ? OTHER_SOURCES[step] ?? 'record' : flow}`;
 
 /** `at`: when the collection was read or the request was sent; null while there is no answer or request. */
 export function StepDetail({ flow, view, step, at }: {

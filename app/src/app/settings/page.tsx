@@ -167,6 +167,13 @@ export default function SettingsPage() {
             ))}
           </div>
           <p className={`mt-3 ${noteCls}`}>{t('settings.thresholdsNote')}</p>
+          <p className={`mt-1 ${noteCls}`}>
+            {t('settings.incidentsNote', {
+              retrans: DEFAULT_SETTINGS.retransThreshold,
+              timeout: DEFAULT_SETTINGS.timeoutThreshold,
+              times: DEFAULT_SETTINGS.anomalySigma,
+            })}
+          </p>
         </Card>
       </div>
 

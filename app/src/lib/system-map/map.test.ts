@@ -34,17 +34,18 @@ describe('textWidth', () => {
 });
 
 describe('system map', () => {
-  it('defines each of the 22 nodes and 22 edges once and every edge id is <from>-<to>', () => {
-    expect(NODE_IDS).toHaveLength(22);
+  it('defines each of the 24 nodes and 25 edges once and every edge id is <from>-<to>', () => {
+    expect(NODE_IDS).toHaveLength(24);
     expect(NODES.map((n) => n.id).sort()).toEqual([...NODE_IDS].sort());
-    expect(EDGES).toHaveLength(22);
-    expect(new Set(EDGES.map((e) => e.id)).size).toBe(22);
+    expect(EDGES).toHaveLength(25);
+    expect(new Set(EDGES.map((e) => e.id)).size).toBe(25);
     for (const e of EDGES) expect(e.id).toBe(`${e.from}-${e.to}`);
     expect(EDGES.map((e) => e.id).sort()).toEqual([
       'browser-cloudfront', 'cloudfront-alb', 'alb-app', 'browser-cognito', 'app-bedrock', 'app-gateway', 'app-decider',
       'gateway-toolNetwork', 'gateway-toolNfm', 'gateway-toolDdb', 'app-cloudwatch', 'app-dynamodb', 'app-athena',
       'athena-s3', 'dynamodb-transform', 'transform-firehose', 'firehose-s3', 'scheduler-collector',
       'nfmAgent-nfm', 'nfm-collector', 'dnsLogs-collector', 'collector-dynamodb',
+      'scheduler-judge', 'dynamodb-judge', 'judge-sns',
     ].sort());
   });
 
@@ -106,7 +107,7 @@ describe('system map', () => {
   it('every step uses existing nodes and edges, and both ends of its edges are in the step', () => {
     const edges = new Map(EDGES.map((e) => [e.id, e]));
     expect(Object.values(FLOWS).map((f) => f.steps.map((s) => s.id))).toEqual([
-      ['start', 'query', 'store', 'archive'],
+      ['start', 'query', 'store', 'archive', 'judge', 'notify'],
       ['connect', 'cache', 'read', 'respond'],
       ['send', 'decide', 'figures', 'prepare', 'think', 'tool', 'answer'],
     ]);
@@ -138,7 +139,7 @@ describe('system map', () => {
       ...NODES.map((n) => n.labelKey),
       ...Object.values(FLOWS).flatMap((f) => [f.labelKey, ...f.steps.flatMap((s) => [s.labelKey, s.bodyKey])]),
       'nav.system', 'system.ask.cost',
-      ...['stopped', 'lastCycle', 'onePod', 'flowsCached', 'metricsCached', 'bothCached', 'notDelivered',
+      ...['stopped', 'lastCycle', 'judgeBehind', 'lastJudged', 'onePod', 'flowsCached', 'metricsCached', 'bothCached', 'notDelivered',
         'unsure', 'noFigures', 'noDecider']
         .map((k) => `system.note.${k}`),
       ...['active', 'delayed', 'failed', 'unknown', 'unused', 'idle'].map((k) => `system.state.${k}`),

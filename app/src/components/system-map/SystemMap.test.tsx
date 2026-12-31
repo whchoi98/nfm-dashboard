@@ -16,6 +16,7 @@ const payload = (over: Partial<SystemPayload> = {}): SystemPayload => ({
   },
   history: [],
   archive: { errors: 0, iteratorAgeMs: 3000, incomingRecords: 664, freshnessSeconds: 330 },
+  judge: { cycleTs: '2026-12-30T03:05:00Z', sending: true, waitingSince: null, lastMessageAt: '2026-12-30T01:00:00Z' },
   ...over,
 });
 const traceDone = traceState({
@@ -48,7 +49,7 @@ describe('SystemMap', () => {
   it('the drawing has role img and a summary sentence', () => {
     const name = draw('collect', collectState(payload(), false)).getAttribute('aria-label')!;
     expect(name).toBe('수집 흐름의 시스템 구조 그림입니다. '
-      + '시작: 3분 전; 조회: 60/60, 332행; 저장: 완료; 보관: 최대 330초 대기.');
+      + '시작: 3분 전; 조회: 60/60, 332행; 저장: 완료; 보관: 최대 330초 대기; 판정: 3분 전; 메시지: 2시간 전 발송.');
   });
 
   it('the summary names the state of every step that is not in order', () => {
@@ -65,13 +66,13 @@ describe('SystemMap', () => {
     expect(name).toContain('답변: 진행 중, 첫 글자 0.9초.');
   });
 
-  it('draws all 22 nodes and 22 edges in every flow', () => {
+  it('draws all 24 nodes and 25 edges in every flow', () => {
     for (const [flow, view] of [
       ['collect', collectState(payload(), false)], ['trace', traceDone], ['ask', askState([])],
     ] as const) {
       const map = draw(flow, view);
-      expect(map.querySelectorAll('[data-node]')).toHaveLength(22);
-      expect(map.querySelectorAll('[data-edge]')).toHaveLength(22);
+      expect(map.querySelectorAll('[data-node]')).toHaveLength(24);
+      expect(map.querySelectorAll('[data-edge]')).toHaveLength(25);
       cleanup();
     }
   });
@@ -138,6 +139,7 @@ describe('SystemMap', () => {
       app: '/aws-icons/Amazon-Elastic-Kubernetes-Service.svg', bedrock: '/aws-icons/Amazon-Bedrock.svg',
       gateway: '/aws-icons/Amazon-Bedrock-AgentCore.svg', collector: '/aws-icons/AWS-Lambda.svg',
       nfm: '/aws-icons/Amazon-CloudWatch.svg', scheduler: '/aws-icons/Amazon-EventBridge.svg',
+      judge: '/aws-icons/AWS-Lambda.svg', sns: '/aws-icons/Amazon-Simple-Notification-Service.svg',
     });
     const used = new Set(Object.values(drawn).filter(Boolean).map((icon) => path.basename(icon!)));
     expect(readdirSync(dir).filter((f) => f.endsWith('.svg')).sort()).toEqual([...used].sort());

@@ -16,6 +16,7 @@ const payload = (collect: Partial<SystemPayload['collect']> = {}): SystemPayload
   collect: { cycleTs: CYCLE, ageSeconds: 200, stats, ...collect },
   history: [{ cycleTs: CYCLE, stats }],
   archive: { errors: 0, iteratorAgeMs: 3000, incomingRecords: 664, freshnessSeconds: 330 },
+  judge: { cycleTs: CYCLE, sending: true, waitingSince: null, lastMessageAt: null },
 });
 
 const trace: TracePayload = {
@@ -201,16 +202,17 @@ describe('/system', () => {
     expect(current()).toEqual([expect.stringContaining('저장')]);
     expect(dimmed()).not.toContain('collector');
     expect(dimmed()).not.toContain('dynamodb');
-    expect(dimmed()).toHaveLength(20);
+    expect(dimmed()).toHaveLength(22);
 
     fireEvent.keyDown(steps()[2], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(steps()[3]);
     expect(current()).toEqual([expect.stringContaining('보관')]);
     expect(dimmed()).toContain('collector');
-    fireEvent.keyDown(steps()[3], { key: 'ArrowRight' });
-    expect(current()).toEqual([expect.stringContaining('보관')]);
+    fireEvent.click(steps()[5]);
+    fireEvent.keyDown(steps()[5], { key: 'ArrowRight' });
+    expect(current()).toEqual([expect.stringContaining('메시지')]);
 
-    for (let i = 3; i > 0; i--) fireEvent.keyDown(steps()[i], { key: 'ArrowLeft' });
+    for (let i = 5; i > 0; i--) fireEvent.keyDown(steps()[i], { key: 'ArrowLeft' });
     expect(current()).toEqual([expect.stringContaining('시작')]);
     fireEvent.keyDown(steps()[0], { key: 'ArrowLeft' });
     expect(current()).toEqual([expect.stringContaining('시작')]);

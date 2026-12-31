@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { AttentionItem, AttentionSignal } from '@/lib/analytics/attention';
+import { formatDateTime } from '@/lib/format';
 import { requestRefresh } from '@/lib/refresh-bus';
 import { CHAT_ASK_EVENT, type ChatAsk } from '@/lib/chat-launcher';
 import HomePage from '../page';
@@ -228,6 +229,35 @@ describe('attention list', () => {
     expect(row('shop/both').textContent).toContain('복합 조건 (재전송) 4.0/GB, 기준 1.0/GB, 직전 1시간 대비 전송량 -60%');
     const shape = (r: HTMLElement) => r.querySelector('svg')!.innerHTML;
     expect(shape(critical)).not.toBe(shape(row('shop/gone')));
+  });
+
+  it('says since when a problem is an incident and who has it, with a link to it', async () => {
+    replies['/api/attention'] = attention([cart, item('shop/pay'), item('shop/other')]);
+    const incident = (id: string, owner: string | null, key: string) =>
+      ({ id, owner, state: 'active', start: CYCLE, last: CYCLE, targets: [{ key }] });
+    replies['/api/incidents'] = {
+      items: [incident('i-1', 'kim@example.com', 'service:shop/cart'), incident('i-2', null, 'service:shop/pay')], judge: {},
+    };
+    await renderHome();
+    expect(requested('/api/incidents')).toEqual(['/api/incidents?state=open']);
+    const link = (name: string) => within(row(name)).queryByRole('link', { name: '이상 이력' });
+    expect(link('shop/cart')!.getAttribute('href')).toBe('/incidents?id=i-1');
+    expect(document.getElementById(link('shop/cart')!.getAttribute('aria-describedby')!)!.textContent).toBe('shop/cart');
+    expect(row('shop/cart').textContent).toContain(`${formatDateTime(CYCLE, 'ko')}부터, 담당 kim@example.com`);
+    expect(row('shop/pay').textContent).toContain(`${formatDateTime(CYCLE, 'ko')}부터, 담당 없음`);
+    expect(link('shop/other')).toBeNull();
+    expect(row('shop/other').textContent).not.toContain('담당');
+  });
+
+  it('is the same list without the incidents when they cannot be read', async () => {
+    replies['/api/incidents'] = { items: [{ id: 'i-1', owner: null, state: 'active', start: CYCLE, last: CYCLE, targets: [{ key: cart.key }] }], judge: {} };
+    await renderHome();
+    expect(row('shop/cart').textContent).toContain('담당 없음');
+    delete replies['/api/incidents'];
+    await act(async () => requestRefresh());
+    expect(row('shop/cart').textContent).not.toContain('담당');
+    expect(within(row('shop/cart')).queryByRole('link', { name: '이상 이력' })).toBeNull();
+    expect(card().textContent).not.toContain('못했습니다');
   });
 
   it('writes a change of a million percent with separators', async () => {

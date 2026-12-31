@@ -3,8 +3,10 @@ import { useId } from 'react';
 import Link from 'next/link';
 import type { AttentionItem } from '@/lib/analytics/attention';
 import { askInChat } from '@/lib/chat-launcher';
+import { formatDateTime } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { attentionHref } from './links';
+import type { IncidentRow } from '@/lib/incidents/types';
+import { attentionHref, withQuery } from './links';
 import { Severity, signalText } from './signals';
 
 const actionCls =
@@ -12,12 +14,15 @@ const actionCls =
 
 export default function AttentionRow({
   item,
+  incident,
   onOpen,
 }: {
   item: AttentionItem;
+  /** The recorded incident that it belongs to, where there is one. */
+  incident: IncidentRow | undefined;
   onOpen: (opener: HTMLElement) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const nameId = useId();
   const href = attentionHref(item);
   const signals = item.signals.map((s) => signalText(t, s));
@@ -47,6 +52,20 @@ export default function AttentionRow({
           {item.signals.map((s, i) => (
             <li key={`${s.kind}:${s.metric}`} className="break-words">{signals[i]}</li>
           ))}
+          {incident ? (
+            <li className="break-words">
+              <Link
+                href={withQuery('/incidents', { id: incident.id })}
+                aria-describedby={nameId}
+                className="mr-2 font-medium underline"
+              >
+                {t('nav.incidents')}
+              </Link>
+              {t('home.attention.since', {
+                time: formatDateTime(incident.start, lang), owner: incident.owner ?? t('incidents.noOwner'),
+              })}
+            </li>
+          ) : null}
         </ul>
       </div>
       <div className="flex flex-wrap gap-2">

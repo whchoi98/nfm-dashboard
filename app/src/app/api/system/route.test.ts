@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getCollectionHistory, getCollectionStatus } from '@/lib/ddb';
+import { judgeStatus } from '@/lib/incidents/store';
 import { GET } from './route';
 
 vi.mock('@/lib/ddb', () => ({ getCollectionStatus: vi.fn(), getCollectionHistory: vi.fn() }));
+vi.mock('@/lib/incidents/store', () => ({ judgeStatus: vi.fn() }));
 const send = vi.hoisted(() => vi.fn());
 vi.mock('@aws-sdk/client-cloudwatch', () => ({
   CloudWatchClient: class { send = send; },
@@ -12,6 +14,8 @@ vi.mock('@aws-sdk/client-cloudwatch', () => ({
 
 const status = vi.mocked(getCollectionStatus);
 const history = vi.mocked(getCollectionHistory);
+const judging = vi.mocked(judgeStatus);
+const judge = { cycleTs: '2026-12-30T11:50:00.000Z', sending: true, waitingSince: null, lastMessageAt: null };
 const stats = { started: 60, succeeded: 60, failed: 0, throttled: 0, rows: 332 };
 const rows = [{ cycleTs: '2026-12-30T11:45:00.000Z', stats }, { cycleTs: '2026-12-30T11:50:00.000Z', stats }];
 // What AWS could put next to the numbers. Made up, and none of it may reach the body.
@@ -29,6 +33,7 @@ beforeEach(() => {
   vi.setSystemTime(now);
   status.mockResolvedValue({ cycleTs: '2026-12-30T11:50:00.000Z', stats });
   history.mockResolvedValue(rows);
+  judging.mockResolvedValue(judge);
   send.mockImplementation(answer);
 });
 afterEach(() => {
@@ -46,6 +51,7 @@ it('returns collection, history and archive values', async () => {
     collect: { cycleTs: '2026-12-30T11:50:00.000Z', ageSeconds: 600, stats },
     history: rows,
     archive: { errors: 5, iteratorAgeMs: 5, incomingRecords: 5, freshnessSeconds: 5 },
+    judge,
   });
   expect(history).toHaveBeenCalledWith(24);
 });
@@ -73,6 +79,17 @@ it('CloudWatch failure: 200 with null archive values', async () => {
   const body = await res.json();
   expect(body.archive).toEqual({ errors: null, iteratorAgeMs: null, incomingRecords: null, freshnessSeconds: null });
   expect(body.collect.ageSeconds).toEqual(expect.any(Number));
+});
+
+it('the state of the judge is null when its table cannot be read, and the rest is answered', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  judging.mockRejectedValue(new Error(`no such table ${ARN}`));
+  const res = await GET();
+  expect(res.status).toBe(200);
+  const body = await res.json();
+  expect(body.judge).toBeNull();
+  expect(body.collect.ageSeconds).toEqual(expect.any(Number));
+  expect(log).toHaveBeenCalledTimes(1);
 });
 
 it('DynamoDB failure: 500 without the error text', async () => {

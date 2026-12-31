@@ -16,6 +16,7 @@ const payload: SystemPayload = {
   collect: { cycleTs: '2026-12-30T03:05:00Z', ageSeconds: 200, stats },
   history: [],
   archive: { errors: 2, iteratorAgeMs: 3000, incomingRecords: 0, freshnessSeconds: 330 },
+  judge: { cycleTs: '2026-12-30T03:05:00Z', sending: false, waitingSince: null, lastMessageAt: null },
 };
 
 afterEach(cleanup);
@@ -40,6 +41,15 @@ describe('StepDetail', () => {
     // Its value belongs to the step before and does not come from CloudWatch.
     expect(within(detail).queryByText('DynamoDB', { selector: 'dt' })).toBeNull();
   });
+
+  it.each([['judge', '5. 판정', '판정 Lambda', '3분 전'], ['notify', '6. 메시지', 'SNS', '꺼짐']])(
+    'the step %s names the record of the incidents as its source', (step, title, part, value) => {
+      show(<StepDetail flow="collect" view={collectState(payload, false)} step={step} at={CHECKED} />);
+      const detail = screen.getByTestId('step-detail');
+      expect(within(detail).getByRole('heading').textContent).toBe(title);
+      const facts = [...detail.querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling!.textContent]);
+      expect(facts.slice(0, 2)).toEqual([[part, value], ['값의 출처', 'DynamoDB의 이상 이력 기록']]);
+    });
 
   it('shows the note of a step, and no time when nothing was read', () => {
     const late = { ...payload, collect: { ...payload.collect, ageSeconds: 1500 } };
@@ -89,6 +99,8 @@ describe('SegmentTable', () => {
       ['변환 Lambda', '실패', '오류 2건'],
       ['Firehose', '지연', '0건 수신'],
       ['S3 보관소', '정상', '최대 330초 대기'],
+      ['판정 Lambda', '정상', '3분 전'],
+      ['SNS', '쓰지 않음', '꺼짐'],
     ]);
     expect(screen.getByTestId('segment-table').textContent).toContain('이 흐름에서 상태를 표시하지 않음: 브라우저, CloudFront, '
       + 'ALB, 앱 (EKS Pod), Cognito, Bedrock, AgentCore Gateway, 네트워크 도구, NFM 도구, 흐름 조회 도구, CloudWatch, Athena');

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ANALYSIS_KINDS, type Decision } from '../chat/types';
+import type { JudgeStatus } from '../incidents/types';
 import en from '../i18n/translations/en.json';
 import ko from '../i18n/translations/ko.json';
 import { EDGES, FLOWS, NODE_IDS, type EdgeId, type NodeId } from './map';
@@ -7,9 +8,12 @@ import { askState, collectState, traceState, type AskEvent, type MapView, type S
 
 const stats = { started: 60, succeeded: 60, failed: 0, throttled: 0, rows: 332 };
 const archive = { errors: 0, iteratorAgeMs: 2400, incomingRecords: 332, freshnessSeconds: 330 };
+const judge: JudgeStatus = {
+  cycleTs: '2026-12-30T11:57:00.000Z', sending: true, waitingSince: null, lastMessageAt: '2026-12-30T10:00:00.000Z',
+};
 
 const payload = (over: {
-  age?: number | null; stats?: Partial<typeof stats>; archive?: Partial<SystemPayload['archive']>;
+  age?: number | null; stats?: Partial<typeof stats>; archive?: Partial<SystemPayload['archive']>; judge?: Partial<JudgeStatus> | null;
 } = {}): SystemPayload => {
   const age = over.age === undefined ? 180 : over.age;
   return {
@@ -19,14 +23,16 @@ const payload = (over: {
       : { cycleTs: '2026-12-30T11:57:00.000Z', ageSeconds: age, stats: { ...stats, ...over.stats } },
     history: [],
     archive: { ...archive, ...over.archive },
+    judge: over.judge === null ? null : { ...judge, ...over.judge },
   };
 };
 const view = (over?: Parameters<typeof payload>[0]) => collectState(payload(over), false);
 
 const COLLECT_NODES: NodeId[] = ['scheduler', 'collector', 'nfmAgent', 'nfm', 'dnsLogs', 'dynamodb',
-  'transform', 'firehose', 's3'];
+  'transform', 'firehose', 's3', 'judge', 'sns'];
 const COLLECT_EDGES: EdgeId[] = ['scheduler-collector', 'nfmAgent-nfm', 'nfm-collector', 'dnsLogs-collector',
-  'collector-dynamodb', 'dynamodb-transform', 'transform-firehose', 'firehose-s3'];
+  'collector-dynamodb', 'dynamodb-transform', 'transform-firehose', 'firehose-s3',
+  'scheduler-judge', 'dynamodb-judge', 'judge-sns'];
 const text = (key: string, vars?: SegmentText['vars']): SegmentText => (vars ? { key, vars } : { key });
 const texts = (v: MapView): SegmentText[] => [
   ...Object.values(v.nodes).map((n) => n.value),
@@ -41,6 +47,8 @@ describe('collectState', () => {
       query: { state: 'ok', value: text('system.v.queries', { ok: 60, total: 60, rows: 332 }), note: null },
       store: { state: 'ok', value: text('system.v.stored'), note: null },
       archive: { state: 'ok', value: text('system.v.freshness', { s: 330 }), note: null },
+      judge: { state: 'ok', value: text('system.v.sinceCollect', { min: 3 }), note: null },
+      notify: { state: 'ok', value: text('system.v.sentHours', { n: 2 }), note: null },
     });
     expect(v.nodes.collector).toEqual({ state: 'ok', value: text('system.v.sinceCollect', { min: 3 }) });
     expect(v.nodes.scheduler).toEqual({ state: 'ok', value: null });
@@ -181,8 +189,82 @@ describe('collectState', () => {
     expect(v.steps.archive.state).toBe('ok');
   });
 
+  it('the judge is late when it is more than 15 minutes behind the collection', () => {
+    const at = (cycleTs: string | null) => view({ judge: { cycleTs } });
+    // The collection of 11:57.
+    expect(at('2026-12-30T11:42:00.000Z').steps.judge)
+      .toEqual({ state: 'ok', value: text('system.v.sinceCollect', { min: 18 }), note: null });
+    const late = at('2026-12-30T11:41:59.000Z');
+    const value = text('system.v.sinceCollect', { min: 18 });
+    expect(late.steps.judge).toEqual({ state: 'delayed', value, note: text('system.note.judgeBehind') });
+    expect(late.nodes.judge).toEqual({ state: 'delayed', value });
+    expect([late.edges['scheduler-judge'], late.edges['dynamodb-judge']]).toEqual(['delayed', 'delayed']);
+    // What the late judge would send is not known. The collection itself is in order.
+    expect(late.steps.notify)
+      .toEqual({ state: 'unknown', value: text('system.v.sentHours', { n: 2 }), note: text('system.note.lastJudged') });
+    expect(late.nodes.sns).toEqual({ state: 'unknown', value: null });
+    expect(late.edges['judge-sns']).toBe('unknown');
+    expect(late.nodes.scheduler.state).toBe('ok');
+    expect(late.nodes.dynamodb.state).toBe('ok');
+  });
+
+  it('a judge that keeps up with a late collection says nothing about now', () => {
+    const v = view({ age: 3600 });
+    expect(v.steps.judge).toEqual({ state: 'unknown', value: text('system.v.sinceCollect', { min: 3 }), note: text('system.note.lastCycle') });
+    expect(v.nodes.judge).toEqual({ state: 'unknown', value: null });
+    expect(v.steps.notify.state).toBe('unknown');
+    expect(view({ age: 3600, judge: { cycleTs: '2026-12-30T11:00:00.000Z' } }).steps.judge.state).toBe('delayed');
+  });
+
+  it('a judge that never ran or could not be read is unknown, and so are its messages', () => {
+    const nothing = { state: 'unknown', value: null, note: null };
+    for (const v of [view({ judge: null }), view({ judge: { cycleTs: null, sending: false, lastMessageAt: null } }), view({ age: null })]) {
+      expect([v.steps.judge, v.steps.notify]).toEqual([nothing, nothing]);
+      expect([v.nodes.judge, v.nodes.sns]).toEqual([{ state: 'unknown', value: null }, { state: 'unknown', value: null }]);
+    }
+    // The rest of the flow is read on its own.
+    expect(view({ judge: null }).steps.store.state).toBe('ok');
+    // A server of the version before does not send it at all.
+    const { judge: _, ...before } = payload();
+    expect(collectState(before as SystemPayload, false).steps.judge).toEqual(nothing);
+  });
+
+  it('switched off, the messages are not used, whatever waited before', () => {
+    const v = view({ judge: { sending: false, waitingSince: '2026-12-30T11:00:00.000Z' } });
+    const off = text('system.v.sendingOff');
+    expect(v.steps.notify).toEqual({ state: 'unused', value: off, note: null });
+    expect(v.nodes.sns).toEqual({ state: 'unused', value: off });
+    expect(v.edges['judge-sns']).toBe('unused');
+    expect(v.steps.judge.state).toBe('ok');
+  });
+
+  it('a message that waits for more than 10 minutes is late, also with a late judge', () => {
+    const waiting = (waitingSince: string, cycleTs = judge.cycleTs) => view({ judge: { waitingSince, cycleTs } }).steps.notify;
+    const value = text('system.v.messageWaits', { min: 10 });
+    expect(waiting('2026-12-30T11:50:00.000Z')).toEqual({ state: 'ok', value, note: null });
+    expect(waiting('2026-12-30T11:49:59.000Z')).toEqual({ state: 'delayed', value, note: null });
+    expect(waiting('2026-12-30T11:49:59.000Z', '2026-12-30T11:00:00.000Z').state).toBe('delayed');
+    expect(view({ judge: { waitingSince: '2026-12-30T11:49:59.000Z' } }).nodes.sns).toEqual({ state: 'delayed', value });
+  });
+
+  it.each([
+    ['2026-12-30T12:00:10.000Z', 'sentMinutes', 0], ['2026-12-30T11:00:01.000Z', 'sentMinutes', 59],
+    ['2026-12-30T11:00:00.000Z', 'sentHours', 1], ['2026-12-28T12:00:01.000Z', 'sentHours', 47],
+    ['2026-12-28T12:00:00.000Z', 'sentDays', 2],
+  ])('a message sent at %s reads %s %s', (lastMessageAt, key, n) => {
+    expect(view({ judge: { lastMessageAt } }).steps.notify.value).toEqual(text(`system.v.${key}`, { n }));
+  });
+
+  it('says so when no message was sent yet', () => {
+    expect(view({ judge: { lastMessageAt: null } }).steps.notify)
+      .toEqual({ state: 'ok', value: text('system.v.neverSent'), note: null });
+  });
+
   it('every text is translated and gets all its placeholders', () => {
-    const views = [view({ age: 901, stats: { throttled: 1 } }), view({ stats: { failed: 1, succeeded: 59 } }),
+    const views = [view({ judge: { sending: false } }), view({ judge: { waitingSince: '2026-12-30T11:50:00.000Z' } }),
+      view({ judge: { lastMessageAt: null } }), view({ judge: { cycleTs: '2026-12-30T11:00:00.000Z', lastMessageAt: '2026-12-01T00:00:00.000Z' } }),
+      view({ judge: { lastMessageAt: '2026-12-30T11:50:00.000Z' } }),
+      view({ age: 901, stats: { throttled: 1 } }), view({ stats: { failed: 1, succeeded: 59 } }),
       view({ archive: { errors: 1 } }), view({ archive: { incomingRecords: 0 } }), view({ stats: { throttled: 1 } }),
       done(), done({ flows: { cached: true } }), done({ cloudwatch: { cached: true } }),
       done({ flows: { cached: true }, cloudwatch: { cached: true } })];

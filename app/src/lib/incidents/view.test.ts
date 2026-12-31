@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Incident, IncidentEvent, IncidentRow, JudgeStatus } from './types';
-import { inPeriod, judgeIsLate, orderRows, questionAbout, timeline } from './view';
+import { incidentByTarget, inPeriod, judgeIsLate, orderRows, questionAbout, timeline } from './view';
 
 const NOW = Date.parse('2026-12-31T06:10:00Z');
 const row = (id: string, over: Partial<IncidentRow>) => ({ id, state: 'active', start: '2026-12-31T00:00:00.000Z', last: '2026-12-31T06:00:00.000Z', endedAt: null, ...over }) as IncidentRow;
@@ -22,6 +22,25 @@ describe('inPeriod', () => {
     expect(inPeriod(ended('2026-12-30T06:11:00.000Z'), 1, NOW)).toBe(true);
     expect(inPeriod(ended('2026-12-30T06:09:00.000Z'), 1, NOW)).toBe(false);
     expect(inPeriod(row('x', { start: '2026-11-01T00:00:00.000Z', state: 'stopped' }), 1, NOW)).toBe(true);
+  });
+});
+
+describe('incidentByTarget', () => {
+  const about = (id: string, keys: string[], over: Partial<IncidentRow> = {}) =>
+    row(id, { targets: keys.map((key) => ({ key }) as IncidentRow['targets'][number]), ...over });
+
+  it('finds the incident of each of its targets', () => {
+    const found = incidentByTarget([about('a', ['service:x/a', 'service:x/b']), about('m', ['monitor:m'])]);
+    expect(Object.fromEntries([...found].map(([key, r]) => [key, r.id]))).toEqual({ 'service:x/a': 'a', 'service:x/b': 'a', 'monitor:m': 'm' });
+  });
+
+  it('of two incidents with the same target takes the one that goes on, then the newer one', () => {
+    const stopped = about('stopped', ['k'], { state: 'stopped' });
+    const older = about('older', ['k'], { last: '2026-12-31T04:00:00.000Z' });
+    for (const rows of [[stopped, older, about('newer', ['k'])], [about('newer', ['k']), older, stopped]]) {
+      expect(incidentByTarget(rows).get('k')!.id).toBe('newer');
+    }
+    expect(incidentByTarget([stopped, older]).get('k')!.id).toBe('older');
   });
 });
 

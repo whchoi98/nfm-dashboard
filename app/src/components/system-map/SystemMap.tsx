@@ -20,6 +20,7 @@ const ICONS: Record<NodeId, string | LucideIcon> = {
   cloudwatch: 'Amazon-CloudWatch', nfm: 'Amazon-CloudWatch', dnsLogs: 'Amazon-CloudWatch',
   dynamodb: 'Amazon-DynamoDB', athena: 'Amazon-Athena', s3: 'Amazon-Simple-Storage-Service',
   firehose: 'Amazon-Data-Firehose', scheduler: 'Amazon-EventBridge',
+  judge: 'AWS-Lambda', sns: 'Amazon-Simple-Notification-Service',
 };
 const STATUS_ICONS = { warn: TriangleAlert, danger: OctagonAlert };
 const BADGE_PX = 18;

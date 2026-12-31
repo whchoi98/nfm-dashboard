@@ -88,7 +88,7 @@ export default function SystemPage() {
             <div className="relative">
               {/* In a free place of the drawing, so that nothing moves when the first answer comes. */}
               {collecting && !system ? (
-                <p role="status" className="pointer-events-none absolute left-0 top-[36%] text-sm text-secondary">
+                <p role="status" className="pointer-events-none absolute left-0 top-[31%] text-sm text-secondary">
                   {t(polling.error === 'unauthorized' ? 'chat.errAuth' : failed ? 'system.notice.failed' : 'common.loading')}
                 </p>
               ) : null}

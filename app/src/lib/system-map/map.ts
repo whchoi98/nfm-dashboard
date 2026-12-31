@@ -3,14 +3,15 @@
 
 export const NODE_IDS = ['browser', 'cloudfront', 'alb', 'app', 'cognito', 'bedrock', 'gateway', 'toolNetwork', 'toolNfm',
   'toolDdb', 'cloudwatch', 'dynamodb', 'athena', 's3', 'firehose', 'transform', 'collector', 'scheduler', 'nfm',
-  'nfmAgent', 'dnsLogs', 'decider'] as const;
+  'nfmAgent', 'dnsLogs', 'decider', 'judge', 'sns'] as const;
 export type NodeId = (typeof NODE_IDS)[number];
 export type FlowId = 'collect' | 'trace' | 'ask';
 export type EdgeId =
   | 'browser-cloudfront' | 'cloudfront-alb' | 'alb-app' | 'browser-cognito' | 'app-bedrock' | 'app-gateway' | 'app-decider'
   | 'gateway-toolNetwork' | 'gateway-toolNfm' | 'gateway-toolDdb' | 'app-cloudwatch' | 'app-dynamodb' | 'app-athena'
   | 'athena-s3' | 'dynamodb-transform' | 'transform-firehose' | 'firehose-s3' | 'scheduler-collector'
-  | 'nfmAgent-nfm' | 'nfm-collector' | 'dnsLogs-collector' | 'collector-dynamodb';
+  | 'nfmAgent-nfm' | 'nfm-collector' | 'dnsLogs-collector' | 'collector-dynamodb'
+  | 'scheduler-judge' | 'dynamodb-judge' | 'judge-sns';
 
 export interface MapNode { id: NodeId; labelKey: string; x: number; y: number; w: number; h: number }
 /** points: the polyline from the border of `from` to the border of `to`. */
@@ -37,7 +38,7 @@ export function textWidth(s: string, px: number): number {
 }
 
 // Sized for a 1440 px page beside the 240 px sidebar, where it is drawn at about 0.96 scale.
-export const VIEW_BOX = { width: 1188, height: 424 };
+export const VIEW_BOX = { width: 1188, height: 496 };
 
 // Columns from left to right: [x, width]. A to C hold the request path and the collection
 // sources, D the app and the collector, E the services the app calls, F tools and archive.
@@ -65,6 +66,7 @@ export const NODES: readonly MapNode[] = [
   // Athena sits above DynamoDB so that the app's calls end above the collector's arrow and nothing crosses.
   at('athena', 'e', 3), at('dynamodb', 'e', 4),
   at('s3', 'f', 3), at('firehose', 'f', 4), at('transform', 'f', 5),
+  at('judge', 'd', 6), at('sns', 'e', 6),
 ];
 
 const edge = (from: NodeId, to: NodeId, ...points: [number, number][]): MapEdge =>
@@ -102,6 +104,10 @@ export const EDGES: readonly MapEdge[] = [
   edge('nfm', 'collector', [528, mid(3)], [640, mid(3)], [640, rowY(4)]),
   edge('dnsLogs', 'collector', [528, mid(4)], [546, mid(4)]),
   edge('collector', 'dynamodb', [728, mid(4) + 10], [758, mid(4) + 10]),
+  edge('scheduler', 'judge', [446, rowY(5) + NODE_H], [446, mid(6)], [546, mid(6)]),
+  // Left of the line to the archive, and it turns above the row of the judge.
+  edge('dynamodb', 'judge', [800, rowY(4) + NODE_H], [800, mid(5) + 14], [690, mid(5) + 14], [690, rowY(6)]),
+  edge('judge', 'sns', [728, mid(6)], [758, mid(6)]),
 ];
 
 const step = (flow: FlowId, id: string, nodes: NodeId[], edges: EdgeId[], backwards = false): MapStep =>
@@ -120,6 +126,8 @@ export const FLOWS: Record<FlowId, MapFlow> = {
     step('collect', 'store', ['collector', 'dynamodb'], ['collector-dynamodb']),
     step('collect', 'archive', ['dynamodb', 'transform', 'firehose', 's3'],
       ['dynamodb-transform', 'transform-firehose', 'firehose-s3']),
+    step('collect', 'judge', ['scheduler', 'dynamodb', 'judge'], ['scheduler-judge', 'dynamodb-judge']),
+    step('collect', 'notify', ['judge', 'sns'], ['judge-sns']),
   ]),
   trace: flow('trace', [
     step('trace', 'connect', REQUEST_NODES, REQUEST_EDGES),

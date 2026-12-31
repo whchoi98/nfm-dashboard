@@ -3,6 +3,7 @@
 import type { ArchiveMetrics } from '../archive-metrics';
 import type { DeciderState, Decision, Figures, FiguresState } from '../chat/types';
 import { STALE_SECONDS } from '../collection-status';
+import type { JudgeStatus } from '../incidents/types';
 import type { CycleStats } from '../types';
 import { EDGES, FLOWS, NODE_IDS, type EdgeId, type FlowId, type NodeId } from './map';
 
@@ -18,6 +19,7 @@ export interface SystemPayload {
   collect: { cycleTs: string | null; ageSeconds: number | null; stats: CycleStats | null };
   history: { cycleTs: string; stats: CycleStats }[]; // up to 24, oldest first
   archive: ArchiveMetrics;
+  judge: JudgeStatus | null; // null when its table could not be read
 }
 export interface TracePayload {
   serverMs: number; // from the start of the reads to the end of the last one
@@ -122,6 +124,44 @@ function applyArchive(view: MapView, archive: ArchiveMetrics): void {
   view.steps.archive = { state: worst.state, value: worst.state === 'unknown' ? null : worst.value, note: null };
 }
 
+const MINUTE = 60_000;
+/** A message goes out with the judgement, so it waits only when SNS refused it. */
+const MESSAGE_LATE_MS = 10 * MINUTE;
+
+function sentText(lastMessageAt: string | null, now: number): SegmentText {
+  if (lastMessageAt === null) return text('system.v.neverSent');
+  const minutes = Math.max(0, Math.floor((now - Date.parse(lastMessageAt)) / MINUTE));
+  if (minutes < 60) return text('system.v.sentMinutes', { n: minutes });
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? text('system.v.sentHours', { n: hours }) : text('system.v.sentDays', { n: Math.floor(hours / 24) });
+}
+
+function applyJudge(view: MapView, { checkedAt, collect, judge }: SystemPayload): void {
+  // A server of the version before does not send it: undefined.
+  if (!judge?.cycleTs || collect.cycleTs === null || collect.ageSeconds === null) return;
+  const now = Date.parse(checkedAt);
+  const behind = Date.parse(collect.cycleTs) - Date.parse(judge.cycleTs) > STALE_SECONDS * 1000;
+  // Without a new collection there is nothing to judge, and nothing shows that the judge still runs.
+  const state: SegmentState = behind ? 'delayed' : collect.ageSeconds > STALE_SECONDS ? 'unknown' : 'ok';
+  const since = text('system.v.sinceCollect', { min: Math.floor((now - Date.parse(judge.cycleTs)) / MINUTE) });
+  view.steps.judge = { state, value: since,
+    note: behind ? text('system.note.judgeBehind') : state === 'unknown' ? text('system.note.lastCycle') : null };
+  view.nodes.judge = { state, value: state === 'unknown' ? null : since };
+  view.edges['scheduler-judge'] = state;
+  view.edges['dynamodb-judge'] = state;
+
+  const waited = judge.waitingSince === null ? null : now - Date.parse(judge.waitingSince);
+  const notify: StepView = !judge.sending ? { state: 'unused', value: text('system.v.sendingOff'), note: null }
+    : waited !== null && waited > MESSAGE_LATE_MS
+      ? { state: 'delayed', value: text('system.v.messageWaits', { min: Math.floor(waited / MINUTE) }), note: null }
+      : { state: state === 'ok' ? 'ok' : 'unknown',
+        value: waited === null ? sentText(judge.lastMessageAt, now) : text('system.v.messageWaits', { min: Math.floor(waited / MINUTE) }),
+        note: state === 'ok' ? null : text('system.note.lastJudged') };
+  view.steps.notify = notify;
+  view.nodes.sns = { state: notify.state, value: notify.state === 'unknown' ? null : notify.value };
+  view.edges['judge-sns'] = notify.state;
+}
+
 /**
  * The collection flow. `failed`: the last request failed, so an earlier payload says nothing about now.
  * The NFM agent and the DNS logs stay unknown: nothing about them is recorded.
@@ -131,6 +171,7 @@ export function collectState(payload: SystemPayload | null, failed: boolean): Ma
   if (failed || payload === null) return view;
   applyCycle(view, payload.collect);
   applyArchive(view, payload.archive);
+  applyJudge(view, payload);
   return view;
 }
 

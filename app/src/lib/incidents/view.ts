@@ -18,6 +18,10 @@ export const PERIOD_DAYS = [1, 7, 30, 90] as const;
 export const orderRows = (rows: IncidentRow[]): IncidentRow[] =>
   [...rows].sort((a, b) => Number(b.state === 'active') - Number(a.state === 'active') || b.last.localeCompare(a.last));
 
+/** The incident of a target; of several the one that goes on, then the one that was there last. */
+export const incidentByTarget = (rows: IncidentRow[]): Map<string, IncidentRow> =>
+  new Map(orderRows(rows).reverse().flatMap((row) => row.targets.map(({ key }) => [key, row])));
+
 /** The page may stay open for days, and the start of its request with it. */
 export const inPeriod = (row: IncidentRow, days: number, now: number): boolean =>
   row.endedAt === null || Date.parse(row.endedAt) >= now - days * DAY;

@@ -13,6 +13,8 @@ import {
 import { isStale, neverCollected, type StatusPayload } from '@/lib/collection-status';
 import { clockTime, formatBytes } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import type { IncidentRow } from '@/lib/incidents/types';
+import { incidentByTarget } from '@/lib/incidents/view';
 import { useSettings } from '@/lib/settings';
 import { usePolling, type Polling } from '@/lib/use-polling';
 import AttentionPanel from './AttentionPanel';
@@ -51,6 +53,9 @@ export default function AttentionCard({
       : null,
   );
   const alerts = usePolling<AlertsPayload>('/api/alerts');
+  // Only an addition to the rows: without an answer they are complete and say nothing about it.
+  const incidents = usePolling<{ items: IncidentRow[] }>('/api/incidents?state=open');
+  const incidentOf = incidentByTarget(incidents.error ? [] : incidents.data?.items ?? []);
   const view = buildAttentionView({
     flow: {
       state: stateOf(flow),
@@ -150,6 +155,7 @@ export default function AttentionCard({
               <AttentionRow
                 key={item.key}
                 item={item}
+                incident={incidentOf.get(item.key)}
                 onOpen={(opener) => {
                   openerRef.current = opener;
                   setOpenKey(item.key);

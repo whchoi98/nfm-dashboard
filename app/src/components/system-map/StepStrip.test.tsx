@@ -13,6 +13,7 @@ const view = collectState({
   },
   history: [],
   archive: { errors: 0, iteratorAgeMs: 3000, incomingRecords: 664, freshnessSeconds: 330 },
+  judge: null,
 }, false);
 const selected = vi.fn();
 
@@ -41,7 +42,7 @@ const picks = () => selected.mock.calls.map(([id]) => id);
 it('shows number, name, state in words, value and note of each step', () => {
   show();
   const buttons = screen.getAllByRole('listitem').map((li) => li.textContent);
-  expect(buttons).toHaveLength(4);
+  expect(buttons).toHaveLength(6);
   // In order: the value alone.
   expect(buttons[0]).toBe('1시작3분 전');
   expect(buttons[1]).toContain('지연');
@@ -76,16 +77,15 @@ it('play advances every 2.6 s, stops on the last step and never starts by itself
   expect(picks()).toEqual(['start']);
   await wait(1);
   expect(picks()).toEqual(['start', 'query']);
-  await wait(2600);
-  await wait(2600);
-  expect(picks()).toEqual(['start', 'query', 'store', 'archive']);
+  for (let i = 0; i < 4; i++) await wait(2600);
+  expect(picks()).toEqual(['start', 'query', 'store', 'archive', 'judge', 'notify']);
   expect(screen.getByRole('button', { name: '재생' })).toBeTruthy();
   await wait(20_000);
-  expect(picks()).toHaveLength(4);
+  expect(picks()).toHaveLength(6);
 });
 
 it('play on the last step starts again from the first', async () => {
-  show('archive');
+  show('notify');
   press('재생');
   await wait(2600);
   expect(picks()).toEqual(['start', 'query']);
