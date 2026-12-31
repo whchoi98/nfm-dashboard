@@ -34,7 +34,7 @@ it('t() resolves ko/en with params and falls back to key', () => {
   expect(result.current.t('nav.overview')).toBe('Operations home');
   act(() => result.current.setLang('ko'));
   expect(result.current.t('nav.overview')).toBe('운영 홈');
-  expect(result.current.t('common.updatedAgo', { min: 5 })).toContain('5');
+  expect(result.current.t('paths.timeMinAgo', { min: 5 })).toContain('5');
   expect(result.current.t('no.such.key')).toBe('no.such.key');
 });
 

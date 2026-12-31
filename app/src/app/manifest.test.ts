@@ -47,4 +47,13 @@ describe('icons', () => {
     expect(png(join(APP, 'icon.png')).size).toBe('64x64');
     expect(existsSync(join(APP, 'favicon.ico'))).toBe(false);
   });
+
+  it('answers a request for /favicon.ico with the same picture', () => {
+    const ico = readFileSync(join(PUBLIC, 'favicon.ico'));
+    const image = readFileSync(join(APP, 'icon.png'));
+    // One picture of 64 x 64, in the file as it is.
+    expect([...ico.subarray(0, 8)]).toEqual([0, 0, 1, 0, 1, 0, 64, 64]);
+    expect(ico.subarray(ico.readUInt32LE(18))).toEqual(image);
+    expect(ico.readUInt32LE(14)).toBe(image.length);
+  });
 });

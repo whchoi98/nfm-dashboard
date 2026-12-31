@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { MoreHorizontal } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import LogoutLink from './LogoutLink';
 import { NAV_ITEMS, isActive } from './nav';
 
 const PRIMARY_HREFS = ['/', '/topology', '/flows', '/diagnose'];
@@ -21,7 +22,7 @@ export default function MobileTabs() {
   return (
     <nav className="lg:hidden fixed bottom-0 inset-x-0 z-50 border-t border-black/5 bg-white pb-[env(safe-area-inset-bottom)] dark:border-white/10 dark:bg-ink">
       {moreOpen && (
-        <div className="absolute bottom-full inset-x-0 border-t border-black/5 bg-white p-2 dark:border-white/10 dark:bg-ink">
+        <div className="absolute bottom-full inset-x-0 max-h-[calc(100dvh-8rem)] overflow-y-auto border-t border-black/5 bg-white p-2 dark:border-white/10 dark:bg-ink">
           {more.map(({ href, key, icon: Icon }) => (
             <Link
               key={href}
@@ -37,6 +38,7 @@ export default function MobileTabs() {
               {t(key)}
             </Link>
           ))}
+          <LogoutLink className="min-h-11 gap-3" />
         </div>
       )}
       <div className="flex">

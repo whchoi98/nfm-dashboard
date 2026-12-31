@@ -1,0 +1,20 @@
+'use client';
+
+// A plain link: Next would fetch a <Link> in advance, and that alone would log out.
+import { LogOut } from 'lucide-react';
+import { useLanguage } from '@/lib/i18n/LanguageContext';
+
+export default function LogoutLink({ className }: { className: string }) {
+  const { t } = useLanguage();
+  return (
+    <a
+      href="/api/auth/logout"
+      // The chat, the last paths and the filters belong to the person who leaves.
+      onClick={() => sessionStorage.clear()}
+      className={`flex items-center rounded-card px-3 text-sm text-muted ${className}`}
+    >
+      <LogOut size={16} strokeWidth={1.5} aria-hidden />
+      {t('auth.logout')}
+    </a>
+  );
+}

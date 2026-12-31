@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import LogoutLink from './LogoutLink';
 import { NAV_GROUPS, isActive } from './nav';
 
 export default function Sidebar() {
@@ -52,6 +53,10 @@ export default function Sidebar() {
           </div>
         ))}
       </nav>
+
+      <div className="border-t border-black/5 p-3 dark:border-white/10">
+        <LogoutLink className="gap-2.5 py-2 hover:bg-surface/60 hover:text-ink dark:hover:bg-white/5 dark:hover:text-white" />
+      </div>
     </aside>
   );
 }
