@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { LAST_HOUR } from '@/lib/chat/page-analysis';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import type { FlowEdge } from '@/lib/types';
@@ -10,6 +11,7 @@ import { flowAggregates } from '@/lib/flow-aggregates';
 import { CATEGORY_ORDER } from '@/lib/chart-tokens';
 import { clockTime, formatBytes } from '@/lib/format';
 import FlowTable from '@/components/FlowTable';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import Widget from '@/components/analytics/Widget';
 import Toplist from '@/components/analytics/Toplist';
@@ -145,7 +147,13 @@ function FlowsContent() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader page="flows" title={t('nav.flows')} />
+      <PageHeader
+        page="flows"
+        title={t('nav.flows')}
+        actions={podMode
+          ? <AnalyzeButton topic="flowsPod" params={{ name: `${applied.ns}/${applied.pod}` }} focus={[`${applied.ns}/${applied.pod}`]} view={LAST_HOUR} />
+          : <AnalyzeButton topic="flows" view={LAST_HOUR} />}
+      />
 
       <Card>
         <form

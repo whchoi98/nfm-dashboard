@@ -11,6 +11,7 @@ import { askInChat } from '@/lib/chat-launcher';
 import { downloadText } from '@/lib/csv';
 import { formatBytes, formatNumber, formatUsd } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { reportQuery } from '@/lib/report/period';
 import { reportTables, tableCsv, type Table, type TableId } from '@/lib/report/tables';
 import {
   actionDays, actionFacts, actionState, appendix, askText, carefulNote, changeText, costOf, daySpan, fileName, headerFacts,
@@ -257,7 +258,8 @@ function ActionList({ table, actions, w, now }: { table: Table; actions: Action[
                   <Link href={link.href} className={toolCls} aria-label={`${t('report.action.open', { page: t(`nav.${link.page}`) })}: ${target}`}>
                     {t('report.action.open', { page: t(`nav.${link.page}`) })}
                   </Link>
-                  <button type="button" className={toolCls} aria-label={`${t('report.action.ask')}: ${target}`} onClick={() => askInChat(askText(a, w))}>
+                  <button type="button" className={toolCls} aria-label={`${t('report.action.ask')}: ${target}`} onClick={() => askInChat(askText(a, w),
+                    { kind: 'report', deep: true, exact: true, report: reportQuery(report) })}>
                     {t('report.action.ask')}
                   </button>
                 </p>

@@ -1,6 +1,7 @@
 'use client';
 // The system map: which services the dashboard consists of and how its data flows are doing now.
 import { useState } from 'react';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { AskLog, AskPanel } from '@/components/system-map/AskPanel';
 import { CycleBars } from '@/components/system-map/CycleBars';
@@ -50,7 +51,7 @@ export default function SystemPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader page="system" title={t('nav.system')} />
+      <PageHeader page="system" title={t('nav.system')} actions={<AnalyzeButton topic="system" />} />
       <TabList
         items={Object.values(FLOWS).map(({ id, labelKey }) => ({ id, label: t(labelKey) }))}
         selected={flow}

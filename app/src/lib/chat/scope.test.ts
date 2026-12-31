@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_QUESTION, mentionsNamespace, namesUnknownNamespace, readScope } from './scope';
-import { parseHint, parseView } from './types';
+import { ANALYSIS_KINDS, PAGE_KINDS, parseHint, parseView } from './types';
 
 const view = parseView({ range: '3h', namespace: 'shop', category: 'INTER_AZ' });
 const names = ['default', 'kube-system', 'monitoring', 'shop', 'team-a'];
@@ -136,6 +136,15 @@ describe('what the page sends', () => {
     expect(parseHint({ kind: 'cost' })).toEqual({ kind: 'cost', deep: false });
     expect(parseHint({ kind: 'workload', deep: true, focus: ['a/b', 3, '', 'c', 'd', 'e', 'f'] }))
       .toEqual({ kind: 'workload', deep: true, focus: ['a/b', 'c', 'd', 'e'] });
+  });
+
+  it('the button of a page can name a kind that the Decider does not know, and a report', () => {
+    for (const kind of PAGE_KINDS) expect(parseHint({ kind, deep: true })).toEqual({ kind, deep: true });
+    expect(parseHint({ kind: 'cost', exact: true })).toEqual({ kind: 'cost', deep: false, exact: true });
+    expect(PAGE_KINDS.filter((kind) => (ANALYSIS_KINDS as readonly string[]).includes(kind))).toEqual([]);
+    expect(parseHint({ kind: 'report', report: { type: 'week', from: '2026-12-21', ns: 7, to: 'x'.repeat(100), more: 'y' } }))
+      .toEqual({ kind: 'report', deep: false, report: { type: 'week', from: '2026-12-21' } });
+    expect(parseHint({ kind: 'cost', report: { type: 'week' } })).toEqual({ kind: 'cost', deep: false });
   });
 });
 

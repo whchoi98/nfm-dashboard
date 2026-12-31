@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { CHAT_ASK_EVENT, type ChatAsk } from '@/lib/chat-launcher';
 import { downloadText } from '@/lib/csv';
 import type { Lang } from '@/lib/i18n/lang';
+import { clickAnalyze } from '@/components/chat/test-click';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import { NOW, report } from '@/lib/report/fixture';
 import { parsePeriod } from '@/lib/report/period';
@@ -186,7 +187,12 @@ describe('the document', () => {
 
   it('leads from an action item to its data and to the assistant', async () => {
     const questions: string[] = [];
-    const listen = (e: Event) => questions.push((e as CustomEvent<ChatAsk>).detail.question);
+    const hints: unknown[] = [];
+    const listen = (e: Event) => {
+      const { question, hint, send } = (e as CustomEvent<ChatAsk>).detail;
+      questions.push(question);
+      hints.push({ ...hint, send });
+    };
     window.addEventListener(CHAT_ASK_EVENT, listen);
     await open();
     const item = within(screen.getByTestId('report-problems')).getByRole('listitem');
@@ -196,6 +202,8 @@ describe('the document', () => {
     fireEvent.click(within(item).getByRole('button', { name: /AI에 질문/ }));
     window.removeEventListener(CHAT_ASK_EVENT, listen);
     expect(questions).toEqual([expect.stringContaining('default/kubernetes ↔ shop/agent')]);
+    // The report as figures, and the question is left to the user to send.
+    expect(hints).toEqual([expect.objectContaining({ kind: 'report', exact: true, report: expect.objectContaining({ type: 'week', from: '2026-12-21' }), send: undefined })]);
   });
 
   it('keeps the other parts when one could not be read', async () => {
@@ -227,5 +235,16 @@ describe('the document', () => {
       expect(document.body.textContent).not.toMatch(/\breports?\.[a-z]|undefined|NaN|\{\w+\}|\[object/);
       cleanup();
     }
+  });
+});
+
+describe('the chat', () => {
+  it('is asked about the report on the screen, once it is there', async () => {
+    await open('?type=week&from=2026-12-21&ns=shop');
+    expect(clickAnalyze()).toMatchObject({ send: true, hint: { kind: 'report', report: { type: 'week', from: '2026-12-21', ns: 'shop' } } });
+    cleanup();
+    answers = () => ({ status: 500, body: {} });
+    await open('?type=week&from=2026-12-21');
+    expect(clickAnalyze()).toBeUndefined();
   });
 });

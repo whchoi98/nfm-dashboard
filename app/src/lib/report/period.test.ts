@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDays, closedMonths, closedWeeks, lastClosedDay, parsePeriod, PeriodError, startMs, type Period,
+  addDays, closedDays, closedMonths, closedWeeks, lastClosedDay, parsePeriod, PeriodError, startMs, type Period,
 } from './period';
 
 const NOW = Date.parse('2026-12-31T03:00:00Z'); // Thursday noon in Korea
@@ -96,5 +96,22 @@ describe('the periods to choose from', () => {
   it('are all accepted', () => {
     for (const w of closedWeeks(NOW)) expect(span(parse('week', w.from))).toBe(span(w));
     for (const m of closedMonths(NOW)) expect(span(parse('month', m.from))).toBe(span(m));
+  });
+});
+
+describe('chosen days cut to what a report can show', () => {
+  it.each([
+    ['closed days stay', '2026-12-01', '2026-12-07', '2026-12-01 2026-12-07'],
+    ['today is not closed', '2026-12-24', '2026-12-31', '2026-12-24 2026-12-30'],
+    ['the last 31 days of a longer range', '2026-09-01', '2026-12-31', '2026-11-30 2026-12-30'],
+    ['from the first day of the archive', '2026-07-01', '2026-07-20', '2026-07-12 2026-07-20'],
+    ['only today', '2026-12-31', '2026-12-31', null],
+    ['before the archive', '2026-06-01', '2026-07-01', null],
+    ['turned around', '2026-12-07', '2026-12-01', null],
+    ['not filled in', '', '', null],
+  ])('%s', (_, from, to, want) => {
+    const days = closedDays(from, to, NOW);
+    expect(span(days)).toBe(want);
+    if (days) expect(span(parse('custom', days.from, days.to))).toBe(want);
   });
 });

@@ -2,7 +2,7 @@
 // needs tools. A button knows the kind of its question, otherwise the Decider is asked.
 import { askDecider, deciderConfigured } from '@/lib/chat/decider';
 import { MAX_QUESTION } from '@/lib/chat/scope';
-import type { AnalysisKind, AnswerForm, ChatHint, ChatView, Decision, Figures } from '@/lib/chat/types';
+import type { AnswerForm, ChatHint, ChatView, Decision, Figures } from '@/lib/chat/types';
 import { readFigures } from './figures';
 
 export interface Plan { form: AnswerForm; tools: boolean; figures: Figures | null }
@@ -31,10 +31,10 @@ export async function planAnswer({ question, view, hint, detail, send, signal }:
   }
   send('decision', decision);
 
-  const kind: AnalysisKind | null = decision.kind;
+  const { kind } = decision;
   if (!kind || kind === 'none') return LOOK_UP_ALL;
   send('status', { stage: 'figures' });
-  const result = await readFigures({ kind, question, view, focus: hint?.focus ?? [], deep: decision.deep, signal });
+  const result = await readFigures({ kind, question, view, focus: hint?.focus ?? [], report: hint?.report, exact: hint?.exact, deep: decision.deep, signal });
   signal.throwIfAborted();
   send('figures', result);
   const { figures } = result;

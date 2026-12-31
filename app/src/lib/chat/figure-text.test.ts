@@ -31,6 +31,12 @@ describe('figureText', () => {
     ['usd', 4.87, '$4.87', '$4.87'], ['usd', 0.005, '0.01달러 미만', ''], ['share', 0.256, '25.6%', '25.6%'],
     ['change', 66.94, '66.9% 증가', ''], ['change', -12, '12.0% 감소', ''], ['change', 0, '변화 없음', ''], ['change', null, '신규', 'New'],
     ['age', 104, '1분 전', ''], ['time', '2026-12-31T00:56:19.078Z', '2026. 12. 31. 00:56', ''],
+    ['ends', { a: 'w:shop/web', b: 'x:AMAZON_S3', addresses: 2 }, 'shop/web ↔ Amazon S3', 'shop/web ↔ Amazon S3'],
+    ['ends', { a: 'w:data/kafka', b: 'w:data/kafka', addresses: 0 }, 'data/kafka', 'data/kafka'],
+    ['anomaly', { kind: 'retrans', metric: 'RETRANSMISSIONS', value: 13, baseline: 10 }, '재전송 13.0/GB, 기준 10', ''],
+    ['flag', 1, '예', 'Yes'], ['flag', 0, '아니요', 'No'],
+    // Not comparable, which is not the same as new.
+    ['change', '', '—', '—'],
     ['bytes', null, '—', '—'], ['bytes', 'x', '—', '—'], ['label', 3, '—', '—'],
   ])('%s %j', (unit, value, korean, english) => {
     expect(figureText(unit, value, ko, 'ko')).toBe(korean);
@@ -90,4 +96,9 @@ describe('figuresMarkdown', () => {
   it('can leave out the times, which the server does not know in the zone of the reader', () => {
     expect(figuresMarkdown(figureView(figures, ko, 'ko', { times: false }))).not.toContain('마지막 수집');
   });
+});
+
+it('names the days of a report', () => {
+  const days = { ...figures, period: { from: '2026-12-21', to: '2026-12-27' }, category: null };
+  expect(figureView(days, ko, 'ko').caption).toBe('대시보드 수치, 2026. 12. 21.부터 2026. 12. 27.까지, 네임스페이스 shop');
 });

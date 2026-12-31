@@ -38,12 +38,14 @@ interface Ask {
   asked?: Asked;
 }
 
-/** A question to put into the input without sending it; a new `id` applies it again. */
+/** A question from a page for the input; a new `id` applies it again. */
 export interface ChatDraft {
   id: number;
   text: string;
   /** Holds only for this very text. */
   hint?: ChatHint;
+  /** Sent at once, unless another text is in the input. */
+  send?: boolean;
 }
 
 /** Seconds since it was mounted, shown from the third on. */
@@ -145,12 +147,20 @@ export default function ChatPanel({
 
   useEffect(() => {
     if (!draft || appliedDraftRef.current === draft.id) return;
+    const el = inputRef.current;
+    const written = el?.value.trim() ?? '';
+    const keep = written !== '' && written !== draft.text.trim();
+    if (draft.send && el && !streamingRef.current && !keep) {
+      // After the effects: under StrictMode they run twice, and what runs in between stops a request.
+      const timer = setTimeout(() => {
+        appliedDraftRef.current = draft.id;
+        send({ text: draft.text, hint: draft.hint });
+      });
+      return () => clearTimeout(timer);
+    }
     // Marked even when skipped, so it is not filled in later.
     appliedDraftRef.current = draft.id;
-    const el = inputRef.current;
     if (!el || streamingRef.current) return;
-    const written = el.value.trim();
-    const keep = written !== '' && written !== draft.text.trim();
     setDraftKept(keep);
     if (!keep) {
       // Set on the element as well: the height is measured before the re-render.

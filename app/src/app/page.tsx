@@ -2,6 +2,7 @@
 // Operations home: role tabs, "needs attention now" and the range-aware KPI row,
 // the same for every role, above the per-view content.
 import { Suspense } from 'react';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import FilterBar from '@/components/analytics/FilterBar';
 import { rangeToBuckets } from '@/lib/analytics/filters';
@@ -20,7 +21,7 @@ import ViewTabs from './home/ViewTabs';
 
 function Heading() {
   const { t } = useLanguage();
-  return <PageHeader page="overview" title={t('nav.overview')} />;
+  return <PageHeader page="overview" title={t('nav.overview')} actions={<AnalyzeButton topic="home" />} />;
 }
 
 function Home() {

@@ -21,6 +21,7 @@ import StatusMark from '@/components/cards/StatusMark';
 import StatDelta from '@/components/charts/StatDelta';
 import Widget from '@/components/analytics/Widget';
 import AnomalyDetailPanel from '@/components/analytics/AnomalyDetailPanel';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { LensState } from '@/app/insights/tabs/shared';
 
@@ -103,9 +104,12 @@ function AnomaliesPageInner() {
         page="anomalies"
         title={t('anomalies.title')}
         actions={(
-          <Link href="/settings" className="text-sm font-medium underline underline-offset-2">
-            {t('nav.settings')}
-          </Link>
+          <>
+            <Link href="/settings" className="text-sm font-medium underline underline-offset-2">
+              {t('nav.settings')}
+            </Link>
+            <AnalyzeButton topic="anomalies" />
+          </>
         )}
       />
       <FilterBar

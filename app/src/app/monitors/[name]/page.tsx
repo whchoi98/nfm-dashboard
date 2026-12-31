@@ -10,6 +10,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ExternalLink, X } from 'lucide-react';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { cloudWatchCreateAlarmUrl, cloudWatchMetricsUrl } from '@/lib/cloudwatch-url';
@@ -253,7 +254,7 @@ function MonitorDetailContent() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Link
           href="/monitors"
           aria-label={t('monitors.backToList')}
@@ -265,6 +266,11 @@ function MonitorDetailContent() {
           {name}
         </h1>
         <StatusBadge value={data?.nhi ?? null} testId="monitor-nhi-badge" />
+        {notFound ? null : (
+          <div className="ml-auto">
+            <AnalyzeButton topic="monitor" params={{ name }} focus={[name]} />
+          </div>
+        )}
       </div>
 
       {notFound ? (

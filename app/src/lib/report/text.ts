@@ -30,13 +30,18 @@ const DASH = '—';
 
 export const receivedShare = (r: Received) => r.received / r.expected;
 
+/** Too much data is missing in one of the periods to trust a comparison. */
+export const isIncomplete = (coverage: PeriodReport['coverage']): boolean =>
+  coverage !== null && [coverage.buckets.current, coverage.buckets.prior].some((r) => r !== null && receivedShare(r) < ENOUGH_RECEIVED);
+
+/** Days of the period per day of the prior one: only months differ. */
+export const scaleOf = ({ days, prior }: Period) => (prior ? days / prior.days : 1);
+
 export function words(report: PeriodReport, t: Translate, lang: Lang): Words {
-  const { period, coverage } = report;
-  const low = (r: Received | null | undefined) => r != null && receivedShare(r) < ENOUGH_RECEIVED;
   return {
     report, t, lang,
-    scale: period.prior ? period.days / period.prior.days : 1,
-    careful: low(coverage?.buckets.current) || low(coverage?.buckets.prior),
+    scale: scaleOf(report.period),
+    careful: isIncomplete(report.coverage),
   };
 }
 

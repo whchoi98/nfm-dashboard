@@ -6,17 +6,18 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Download, Printer } from 'lucide-react';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { SecondaryButton } from '@/components/ui/Controls';
 import { downloadText } from '@/lib/csv';
 import { calendarDay } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { reportMarkdown } from '@/lib/report/markdown';
-import { ARCHIVE_START, parsePeriod, PeriodError, type Period } from '@/lib/report/period';
+import { ARCHIVE_START, parsePeriod, PeriodError, reportQuery, type Period, type ReportQuery } from '@/lib/report/period';
 import { fileName, words } from '@/lib/report/text';
 import type { PeriodReport } from '@/lib/report/types';
 import { usePolling } from '@/lib/use-polling';
-import PeriodPicker, { type ReportQuery } from './PeriodPicker';
+import PeriodPicker from './PeriodPicker';
 import ReportDocument from './ReportDocument';
 
 const DAY_MS = 86_400_000;
@@ -60,9 +61,8 @@ function Reports() {
   });
 
   // A closed period does not change, so it is asked for once; the refresh button asks again.
-  const { data, error } = usePolling<PeriodReport>(period && `/api/reports/period?${queryText({
-    type: period.type, from: period.from, to: period.type === 'custom' ? period.to : undefined, ns: query.ns,
-  })}`, DAY_MS);
+  const { data, error } = usePolling<PeriodReport>(
+    period && `/api/reports/period?${queryText(reportQuery({ period, namespace: query.ns ?? null }))}`, DAY_MS);
   const w = useMemo(() => data && words(data, t, lang), [data, t, lang]);
 
   // The list stays while the next report is made.
@@ -95,6 +95,8 @@ function Reports() {
         title={t('reports.title')}
         actions={(
           <>
+            <AnalyzeButton topic="reports" report={w ? reportQuery(w.report) : undefined}
+              unavailable={w ? undefined : t('analyze.unavailable.reports')} />
             <SecondaryButton disabled={!w} onClick={() => w && downloadText(`${fileName(w.report)}.md`, reportMarkdown(w), 'text/markdown')}>
               <Download size={16} strokeWidth={1.5} aria-hidden />
               {t('reports.downloadMd')}

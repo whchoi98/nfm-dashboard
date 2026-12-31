@@ -4,11 +4,10 @@ import { useState } from 'react';
 import { PrimaryButton, Select } from '@/components/ui/Controls';
 import { calendarMonth } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { ARCHIVE_START, closedMonths, closedWeeks, lastClosedDay, type Days, type PeriodType } from '@/lib/report/period';
+import { ARCHIVE_START, closedMonths, closedWeeks, lastClosedDay, type Days, type PeriodType, type ReportQuery } from '@/lib/report/period';
 import { daySpan } from '@/lib/report/text';
 
 /** What the link of a report says; everything is optional there. */
-export interface ReportQuery { type?: string; from?: string; to?: string; ns?: string }
 
 const TYPES: PeriodType[] = ['week', 'month', 'custom'];
 const dateLabelCls = 'flex max-w-full flex-col gap-1 text-xs font-medium text-muted';

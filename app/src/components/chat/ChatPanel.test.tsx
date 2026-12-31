@@ -205,6 +205,47 @@ describe('ChatPanel', () => {
     expect(withNew).toBe(without);
   });
 
+  describe('the question of a page button', () => {
+    const hint = { kind: 'map' as const, deep: true, view: { namespace: 'all' } };
+    const panel = (id: number, text = 'why?') => (
+      <StrictMode><LanguageProvider><ChatPanel draft={{ id, text, hint, send: true }} /></LanguageProvider></StrictMode>
+    );
+    const settled = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 5); }); });
+
+    it('is sent at once, one time, after the earlier messages', async () => {
+      sessionStorage.setItem('nfm-chat', JSON.stringify([{ role: 'user', content: 'a' }, { role: 'assistant', content: 'b' }]));
+      const { rerender } = render(panel(1));
+      await settled();
+      rerender(panel(1));
+      await settled();
+      expect(sendSseMock).toHaveBeenCalledTimes(1);
+      expect(abortMock).not.toHaveBeenCalled();
+      expect(lastRequestMessages().map((m) => m.content)).toEqual(['a', 'b', 'why?']);
+      expect(sendSseMock.mock.calls[0][1]).toMatchObject({ hint, view: { namespace: 'all' } });
+      expect((screen.getByTestId('chat-input') as HTMLTextAreaElement).value).toBe('');
+    });
+
+    it('waits in front of a text that somebody is writing', async () => {
+      const { rerender } = render(<StrictMode><LanguageProvider><ChatPanel /></LanguageProvider></StrictMode>);
+      fireEvent.change(screen.getByTestId('chat-input'), { target: { value: 'my own' } });
+      rerender(panel(1));
+      await settled();
+      expect(sendSseMock).not.toHaveBeenCalled();
+      expect((screen.getByTestId('chat-input') as HTMLTextAreaElement).value).toBe('my own');
+      expect(screen.getByText(ko['chat.draftKept'])).toBeTruthy();
+    });
+
+    it('is not sent into an answer that still comes, and not after it either', async () => {
+      const { rerender } = render(<LanguageProvider><ChatPanel /></LanguageProvider>);
+      typeAndSend('first');
+      rerender(<LanguageProvider><ChatPanel draft={{ id: 1, text: 'why?', hint, send: true }} /></LanguageProvider>);
+      await settled();
+      act(() => handlers.onDone?.({ content: 'done', elapsedMs: 1, model: 'm' }));
+      await settled();
+      expect(sendSseMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('applies each draft id once, under StrictMode effects and re-renders', () => {
     const panel = (id: number) => (
       <StrictMode>

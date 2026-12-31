@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { clickAnalyze } from '@/components/chat/test-click';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import FlowsPage from './page';
@@ -137,4 +138,14 @@ it.each([
   expect(screen.getByRole('table').textContent).toContain('shop/cart');
   fireEvent.change(screen.getByLabelText(ko[label]), { target: { value } });
   expect(screen.queryByRole('table')).toBeNull();
+});
+
+it('asks the chat about the last hour of all flows, or about the pod on the screen', () => {
+  const { rerender } = render(view());
+  const lastHour = { range: '1h', namespace: 'all', category: 'all' };
+  expect(clickAnalyze()).toMatchObject({ send: true, hint: { kind: 'traffic', view: lastHour } });
+  query = 'ns=shop&pod=cart-1';
+  rerender(view());
+  expect(clickAnalyze()).toMatchObject({ question: expect.stringContaining('shop/cart-1'),
+    hint: { kind: 'workload', focus: ['shop/cart-1'], view: lastHour } });
 });

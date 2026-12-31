@@ -3,10 +3,11 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Clock, Repeat, TrendingUp, X, type LucideIcon } from 'lucide-react';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import StatusMark from '@/components/cards/StatusMark';
 import { entityLabel, formatNumber } from '@/lib/format';
-import { formatAnomalyValue, type Anomaly, type AnomalyKind } from '@/lib/analytics/anomalies';
+import { anomalyValuesText, formatAnomalyValue, type Anomaly, type AnomalyKind } from '@/lib/analytics/anomalies';
 
 const KIND_ICON: Record<AnomalyKind, LucideIcon> = {
   retrans: Repeat,
@@ -31,7 +32,8 @@ export default function AnomalyDetailPanel({
   // Escape closes the panel (dialog convention).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      // Another layer, such as the chat, may have taken this Escape.
+      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -111,6 +113,8 @@ export default function AnomalyDetailPanel({
           >
             {t('anomalies.detail.openNetwork')}
           </Link>
+          <AnalyzeButton topic="anomaly" focus={[anomaly.label]}
+            params={{ name: entityLabel(anomaly.label, t), values: anomalyValuesText(anomaly, t) }} />
         </div>
       </aside>
     </>

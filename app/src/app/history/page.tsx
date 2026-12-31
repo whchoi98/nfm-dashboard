@@ -10,6 +10,8 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { TriangleAlert } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
+import { closedDays } from '@/lib/report/period';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { Card, PrimaryButton, Select, TextInput } from '@/components/ui/Controls';
 import Widget from '@/components/analytics/Widget';
@@ -129,9 +131,22 @@ function History() {
 
   const handleSort = (key: string) => setSort((prev) => toggleColumnSort(prev, key));
 
+  // The chat adds up whole days, like a report. Until the dates are filled in there are none.
+  const closed = closedDays(from, to, Date.now());
+
   return (
     <div data-testid="history-page" className="flex flex-col gap-4">
-      <PageHeader page="history" title={t('history.title')} />
+      <PageHeader
+        page="history"
+        title={t('history.title')}
+        actions={(
+          <AnalyzeButton
+            topic="history"
+            report={closed ? { type: 'custom', ...closed, ns: namespace.trim() || undefined } : undefined}
+            unavailable={closed ? undefined : t('analyze.unavailable.history')}
+          />
+        )}
+      />
 
       <Card>
         <div className="flex flex-wrap items-end gap-3">

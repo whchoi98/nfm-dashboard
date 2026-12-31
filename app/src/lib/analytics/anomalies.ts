@@ -63,7 +63,7 @@ export function formatAnomalyValue(a: Pick<Anomaly, 'kind' | 'metric'>, v: numbe
   return a.kind === 'spike' ? formatMetricValue(a.metric, v) : formatRate(v);
 }
 
-type Measured = Pick<Anomaly, 'kind' | 'metric' | 'value' | 'baseline'>;
+export type Measured = Pick<Anomaly, 'kind' | 'metric' | 'value' | 'baseline'>;
 type T = (key: string, params?: Record<string, string | number>) => string;
 
 /** What was measured, in the reader's language. The threshold is written as it was set, without the unit of the value. */

@@ -3,7 +3,10 @@ import * as ddb from '@/lib/ddb';
 import * as cw from '@/lib/cw-metrics';
 import { readAlarms } from '@/lib/cw-alarms';
 import { MAX_QUESTION } from '@/lib/chat/scope';
-import { parseView, type AnalysisKind, type Figures } from '@/lib/chat/types';
+import { parseView, type AnalysisKind, type FigureKind, type Figures, type ReportQuery } from '@/lib/chat/types';
+import { loadReport } from '@/lib/report/load';
+import { parsePeriod } from '@/lib/report/period';
+import type { Action, Pair, PeriodReport } from '@/lib/report/types';
 import type { DestCategory, DnsAggregate, EndpointInfo, FlowEdge, MetricName } from '@/lib/types';
 import en from '@/lib/i18n/translations/en.json';
 import { readFigures } from './figures';
@@ -14,7 +17,9 @@ vi.mock('@/lib/ddb', async (original) => ({
   windowEnd: vi.fn(async () => Date.parse('2026-12-31T00:00:00Z')),
   getFlowsWindow: vi.fn(), getFlowsWindowPair: vi.fn(), getTopology: vi.fn(), getDns: vi.fn(),
   getCollectionStatus: vi.fn(), getCollectionHistory: vi.fn(async () => []),
+  getCoverage: vi.fn(), getWorkloadInsights: vi.fn(),
 }));
+vi.mock('@/lib/report/load', () => ({ loadReport: vi.fn() }));
 vi.mock('@/lib/cw-metrics', async (original) => ({ ...(await original<typeof cw>()), getNfmMetrics: vi.fn() }));
 vi.mock('@/lib/cw-alarms', () => ({ readAlarms: vi.fn() }));
 
@@ -62,8 +67,8 @@ beforeEach(() => {
   vi.mocked(readAlarms).mockReset().mockResolvedValue({ alarms: [{ name: 'cpu', stateValue: 'OK' }], ok: true });
 });
 
-const read = (kind: AnalysisKind, question = '질문', more: { view?: object; focus?: string[]; deep?: boolean } = {}) =>
-  readFigures({ kind, question, view: parseView(more.view ?? {}), focus: more.focus ?? [], deep: more.deep ?? false });
+const read = (kind: FigureKind, question = '질문', more: { view?: object; focus?: string[]; deep?: boolean; exact?: boolean; report?: ReportQuery } = {}) =>
+  readFigures({ kind, question, view: parseView(more.view ?? {}), focus: more.focus ?? [], deep: more.deep ?? false, exact: more.exact, report: more.report });
 const shown = async (...args: Parameters<typeof read>): Promise<Figures> => {
   const { state, figures } = await read(...args);
   expect(state).toBe('shown');
@@ -486,5 +491,165 @@ describe('readFigures', () => {
     expect(ddb.getFlowsWindow).not.toHaveBeenCalled();
     expect(quiet).not.toHaveBeenCalled();
     quiet.mockRestore();
+  });
+});
+
+describe('figures that only the button of a page asks for', () => {
+  it('take the filters of the page as they are, whatever words the question has', async () => {
+    const view = { range: '3h', namespace: 'shop' };
+    const text = '2026-12-01부터 24시간 obs 네임스페이스';
+    for (const kind of ['map', 'traffic'] as const) {
+      const figures = await shown(kind, text, { view, exact: true });
+      expect(figures).toMatchObject({ kind, period: '3h', namespace: 'shop', filters: view });
+    }
+    // The name of a monitor is not a filter.
+    expect((await shown('collection', 'nfm-vpc-all 모니터', { view, exact: true })).tables[0].rows).toHaveLength(2);
+    expect((await read('traffic', text, { view })).state).toBe('none');
+  });
+
+  it('map: the links that the topology calls a problem, then those with the most traffic', async () => {
+    const figures = await shown('map', '지도', { view: { namespace: 'shop' } });
+    expect(figures.href).toBe('/topology?range=1h&namespace=shop');
+    expect([fact(figures, 'cards'), fact(figures, 'links'), fact(figures, 'criticalLinks'), fact(figures, 'warnLinks')]).toEqual([4, 3, 1, 0]);
+    expect(figures.tables.map((t) => t.titleKey)).toEqual(['chat.figures.t.problemLinks', 'chat.figures.t.busyLinks']);
+    expect(figures.tables[0].rows).toHaveLength(1);
+    expect(new Set(figures.tables[0].rows[0].slice(0, 2).map((c) => (c as { name: string }).name))).toEqual(new Set(['web', 'api']));
+    expect(figures.tables[0].rows[0].slice(2)).toEqual(['danger', 2 * GB, 30, 0]);
+    expect(figures.tables[1].rows.map((r) => r[3])).toEqual([5 * GB, 2 * GB, GB]);
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([]);
+    expect((await read('map')).state).toBe('none');
+  });
+
+  it('anomalies: the rows of the page with its thresholds', async () => {
+    const figures = await shown('anomalies', '이상 징후', { view: { retrans: 14, timeout: 5, sigma: 3 } });
+    expect(figures.href).toBe('/anomalies?range=1h');
+    // 15 per GB of shop/api is above the limit of the settings, 4.3 of shop/web is not.
+    const rates = figures.tables[0].rows.filter((r) => (r[2] as { kind: string }).kind === 'retrans');
+    expect(rates).toEqual([[expect.any(String), 'shop/api', { kind: 'retrans', metric: 'RETRANSMISSIONS', value: expect.closeTo(15), baseline: 14 }]]);
+    expect(fact(figures, 'critical')! as number + (fact(figures, 'warnings') as number)).toBe(figures.tables[0].total);
+  });
+
+  it('anomalies: nothing found is an answer, but not when nothing was compared', async () => {
+    vi.mocked(ddb.getFlowsWindowPair).mockResolvedValue({ current: hour([FLOWS[2]]), prior: hour([FLOWS[2]]) });
+    const calm = await shown('anomalies');
+    expect(calm.tables[0]).toMatchObject({ total: 0, rows: [] });
+    expect(calm.notes).toEqual([]);
+    vi.mocked(ddb.getFlowsWindowPair).mockResolvedValue({ current: hour([FLOWS[2]]), prior: [] });
+    const unchecked = await shown('anomalies');
+    expect(unchecked).toMatchObject({ tables: [], facts: [], notes: [{ key: 'common.insufficientPrior' }] });
+  });
+
+  it('agents: the instances without the tag or the policy', async () => {
+    vi.mocked(ddb.getCoverage).mockResolvedValue({ eksNodeCount: 7, standalone: [
+      { instanceId: 'i-1', tagged: true, policyAttached: true, roleName: 'one' }, { instanceId: 'i-2', tagged: true, policyAttached: false }] });
+    const figures = await shown('agents');
+    expect(figures).toMatchObject({ period: 'latest', namespace: null, category: null, href: '/agents' });
+    expect([fact(figures, 'eksNodes'), fact(figures, 'standaloneAgents'), fact(figures, 'tagged'), fact(figures, 'policies')]).toEqual([7, 2, 2, 1]);
+    expect(figures.tables[0]).toMatchObject({ total: 1, rows: [['i-2', 1, 0, null]] });
+    vi.mocked(ddb.getCoverage).mockResolvedValue(null);
+    expect((await read('agents')).state).toBe('none');
+  });
+
+  it('contributors: the first rows of each metric in the chosen category', async () => {
+    vi.mocked(ddb.getWorkloadInsights).mockResolvedValue({ cycleTs: '2026-12-31T00:00:00Z', rows: [
+      { metric: 'DATA_TRANSFERRED', category: 'INTER_AZ', rows: [{ localSubnetId: 'subnet-a', localAz: 'a', value: 5 }, { localSubnetId: 'subnet-b', value: 9 }] },
+      { metric: 'DATA_TRANSFERRED', category: 'INTRA_AZ', rows: [{ localSubnetId: 'subnet-c', value: 99 }] },
+      { metric: 'TIMEOUTS', category: 'INTER_AZ', rows: [] }] });
+    const figures = await shown('contributors', '기여자', { view: { category: 'INTER_AZ', namespace: 'shop' } });
+    expect(figures).toMatchObject({ period: 'latest', namespace: null, category: 'INTER_AZ', href: '/workload' });
+    expect(figures.tables).toHaveLength(1);
+    expect(figures.tables[0].rows).toEqual([['INTER_AZ', 'subnet-b', null, null, 9], ['INTER_AZ', 'subnet-a', 'a', null, 5]]);
+    expect((await shown('contributors')).tables[0].rows[0][1]).toBe('subnet-c');
+    vi.mocked(ddb.getWorkloadInsights).mockResolvedValue(null);
+    expect((await read('contributors')).state).toBe('none');
+  });
+
+  it('scorecard: the monitors from the worst on, then the services', async () => {
+    const figures = await shown('scorecard');
+    expect(figures).toMatchObject({ href: '/insights?tab=scorecard&range=1h', sources: ['dynamodb', 'cloudwatch'] });
+    expect(fact(figures, 'availability')).toBe(1);
+    expect(figures.tables[0].rows[0]).toEqual(['nfm-eks-one', expect.any(Number), expect.stringMatching(/ok|warn|danger/), 1, 4, 0.5]);
+    expect(figures.tables[1].rows[0][0]).toBe('shop/api');
+  });
+
+  it('collection: the monitor whose page is open comes first', async () => {
+    vi.mocked(cw.getNfmMetrics).mockResolvedValue({ ...METRICS, ...series('HealthIndicator', 'nfm-vpc-all', [1]) } as never);
+    const first = async (focus: string[]) => (await shown('collection', '상태', { focus })).tables[0].rows[0][0];
+    expect(await first([])).toBe('nfm-vpc-all');
+    expect(await first(['nfm-eks-one'])).toBe('nfm-eks-one');
+  });
+
+  describe('report', () => {
+    const counts = (bytes: number, retransmissions = 0, timeouts = 0) => ({ bytes, retransmissions, timeouts });
+    const ends = (a: string, b: string) => ({ a, b, addresses: 0 });
+    const pair = (over: Partial<Pair>): Pair => ({ ...ends('w:shop/web', 'w:shop/api'), current: counts(4 * GB, 90), prior: counts(2 * GB),
+      usd: { current: 2, prior: 1 }, billedCategory: 'INTER_AZ', billedBytes: 4 * GB, ...over });
+    const action = (over: Partial<Action>): Action => ({ ...ends('w:shop/web', 'w:shop/api'), current: counts(4 * GB, 90), prior: counts(2 * GB),
+      kinds: ['retransmissions'], severity: 'critical', ended: false, badDays: 3, first: 1, last: 2, sinceBefore: true, retransRate: 22.5,
+      timeoutRate: null, pods: 0, usd: { current: 2, prior: 1 }, ...over });
+    const NOW = Date.parse('2026-12-31T03:00:00Z');
+    const report = (over: Partial<PeriodReport> = {}): PeriodReport => ({
+      period: parsePeriod({ type: 'week', from: '2026-12-21' }, NOW), namespace: null, madeAt: NOW,
+      coverage: { buckets: { current: { received: 1008, expected: 2016 }, prior: { received: 2016, expected: 2016 } }, gaps: [], gapCount: 0, monitors: [] },
+      daily: { days: { current: [], prior: [] }, totals: { current: counts(9 * GB, 90, 9), prior: counts(6 * GB, 9, 9) },
+        categories: [{ category: 'INTER_AZ', current: counts(9 * GB), prior: counts(3 * GB) }] },
+      namespaces: null, pairs: { traffic: [pair({})], retransmissions: [], timeouts: [], cost: [], count: 40 },
+      actions: { problems: [action({})], problemCount: 14, changes: [action({ severity: 'info', kinds: ['surge'] })], changeCount: 1 },
+      cloudwatch: null, ...over,
+    });
+    beforeEach(() => { vi.mocked(loadReport).mockReset().mockResolvedValue(report()); });
+
+    it('has the values of the report on the screen', async () => {
+      const figures = await shown('report', '리포트', { report: { type: 'week', from: '2026-12-21', ns: 'shop' } });
+      expect(vi.mocked(loadReport).mock.calls[0]).toEqual([expect.objectContaining({ type: 'week', from: '2026-12-21', to: '2026-12-27' }), 'shop']);
+      expect(figures).toMatchObject({ period: { from: '2026-12-21', to: '2026-12-27' }, category: null, sources: ['athena'],
+        href: '/reports?type=week&from=2026-12-21' });
+      expect([fact(figures, 'received'), fact(figures, 'total'), fact(figures, 'totalChange'), fact(figures, 'RETRANSMISSIONS'), fact(figures, 'f.rate')])
+        .toEqual([0.5, 9 * GB, expect.closeTo(50), 90, 10]);
+      expect(fact(figures, 'costChange')).toBeCloseTo(200);
+      expect(figures.tables[0]).toMatchObject({ total: 14, rows: [[ends('w:shop/web', 'w:shop/api'), 'critical', 4 * GB, 90, 0, 3]] });
+      expect(figures.tables[1].rows).toEqual([[ends('w:shop/web', 'w:shop/api'), 4 * GB, 2 * GB, expect.closeTo(100), 2]]);
+      expect(figures.tables[2]).toMatchObject({ total: 40, rows: [[ends('w:shop/web', 'w:shop/api'), 4 * GB, expect.closeTo(100), 2]] });
+      expect(figures.notes).toEqual([{ key: 'chat.figures.gaps' }]);
+    });
+
+    it('links to the namespace and to chosen days, and compares months by their daily mean', async () => {
+      const month = parsePeriod({ type: 'month', from: '2026-11-01' }, NOW);
+      vi.mocked(loadReport).mockResolvedValue(report({ period: month, namespace: 'shop', coverage: null }));
+      const figures = await shown('report', '리포트', { report: { type: 'month', from: '2026-11-01', ns: 'shop' } });
+      expect(figures).toMatchObject({ namespace: 'shop', href: '/reports?type=month&from=2026-11-01&ns=shop' });
+      expect(fact(figures, 'totalChange')).toBeCloseTo((9 / (6 * 30 / 31) - 1) * 100);
+      expect(figures.notes).toEqual([{ key: 'chat.figures.partial' }, { key: 'report.note.daily' }]);
+      vi.mocked(loadReport).mockResolvedValue(report({ period: parsePeriod({ type: 'custom', from: '2026-12-01', to: '2026-12-03' }, NOW) }));
+      expect((await shown('report', '리포트', { report: { type: 'custom', from: '2026-12-01', to: '2026-12-03' } })).href)
+        .toBe('/reports?type=custom&from=2026-12-01&to=2026-12-03');
+    });
+
+    it('a part that was not read is no zero, and a wrong period has no figures', async () => {
+      vi.mocked(loadReport).mockResolvedValue(report({ actions: null, pairs: null }));
+      const figures = await shown('report', '리포트', { report: { type: 'week' } });
+      expect(figures.tables).toEqual([]);
+      expect(figures.notes).toContainEqual({ key: 'chat.figures.partial' });
+      vi.mocked(loadReport).mockResolvedValue(report({ daily: null }));
+      expect((await read('report', '리포트', { report: { type: 'week' } })).state).toBe('none');
+      vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+      expect((await read('report', '리포트', { report: { type: 'week', from: '2026-12-22' } })).state).toBe('error');
+    });
+
+    it('gets more time than the other figures, since Athena needs it', async () => {
+      vi.useFakeTimers();
+      try {
+        vi.mocked(loadReport).mockImplementation(() => new Promise(() => {}));
+        const slow = read('report', '리포트', { report: { type: 'week' } });
+        const early = vi.fn();
+        void slow.then(early);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(early).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect((await slow).state).toBe('timeout');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

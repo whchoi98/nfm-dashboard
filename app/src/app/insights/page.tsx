@@ -6,9 +6,11 @@
 // each lens is fetched on demand.
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import type { PageTopic } from '@/lib/chat/page-analysis';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import FilterBar from '@/components/analytics/FilterBar';
 import { HoverSyncProvider } from '@/components/analytics/HoverSync';
@@ -25,20 +27,22 @@ import { LensState, type TabProps } from './tabs/shared';
 interface TabDef {
   key: string;
   labelKey: string;
+  /** What the "AI analysis" button asks while the tab is open. */
+  topic: PageTopic;
   Comp: React.ComponentType<TabProps>;
 }
 
 // Tab registry — only the ACTIVE tab component mounts, so each lens is
 // fetched on demand.
 const TABS: TabDef[] = [
-  { key: 'cost', labelKey: 'insights.tab.cost', Comp: CostTab },
-  { key: 'reliability', labelKey: 'insights.tab.reliability', Comp: ReliabilityTab },
-  { key: 'latency', labelKey: 'insights.tab.latency', Comp: LatencyTab },
-  { key: 'dependencies', labelKey: 'insights.tab.dependencies', Comp: DependenciesTab },
-  { key: 'dns', labelKey: 'insights.tab.dns', Comp: DnsTab },
-  { key: 'efficiency', labelKey: 'insights.tab.efficiency', Comp: EfficiencyTab },
-  { key: 'scorecard', labelKey: 'insights.tab.scorecard', Comp: ScorecardTab },
-  { key: 'movers', labelKey: 'insights.tab.movers', Comp: MoversTab },
+  { key: 'cost', labelKey: 'insights.tab.cost', topic: 'insightsCost', Comp: CostTab },
+  { key: 'reliability', labelKey: 'insights.tab.reliability', topic: 'insightsReliability', Comp: ReliabilityTab },
+  { key: 'latency', labelKey: 'insights.tab.latency', topic: 'insightsLatency', Comp: LatencyTab },
+  { key: 'dependencies', labelKey: 'insights.tab.dependencies', topic: 'insightsDependencies', Comp: DependenciesTab },
+  { key: 'dns', labelKey: 'insights.tab.dns', topic: 'insightsDns', Comp: DnsTab },
+  { key: 'efficiency', labelKey: 'insights.tab.efficiency', topic: 'insightsEfficiency', Comp: EfficiencyTab },
+  { key: 'scorecard', labelKey: 'insights.tab.scorecard', topic: 'insightsScorecard', Comp: ScorecardTab },
+  { key: 'movers', labelKey: 'insights.tab.movers', topic: 'insightsMovers', Comp: MoversTab },
 ];
 
 export default function InsightsPage() {
@@ -91,7 +95,7 @@ function InsightsHub() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader page="insights" title={t('nav.insights')} />
+      <PageHeader page="insights" title={t('nav.insights')} actions={<AnalyzeButton topic={active.topic} />} />
 
       <FilterBar
         filters={filters}

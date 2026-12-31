@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import AnomalyDetailPanel from './AnomalyDetailPanel';
+import { clickAnalyze } from '@/components/chat/test-click';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Anomaly } from '@/lib/analytics/anomalies';
 
@@ -67,4 +68,14 @@ it('an address without a namespace is not sent to /network or /topology as one',
   renderPanel({ ...retrans, key: '10.0.0.1', label: '10.0.0.1' });
   expect(screen.getByTestId('anomaly-link-network').getAttribute('href')).toBe('/network');
   expect(screen.getByTestId('anomaly-link-topology').getAttribute('href')).toBe('/topology');
+});
+
+it('asks the chat about its target with what was measured, and stays open while Escape closes the chat', () => {
+  const onClose = renderPanel(retrans);
+  expect(clickAnalyze()).toMatchObject({ send: true, question: expect.stringMatching(/ecommerce\/cart-svc.*12\.3\/GB/),
+    hint: { kind: 'workload', focus: ['ecommerce/cart-svc'] } });
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+  escape.preventDefault(); // what the chat does with it
+  window.dispatchEvent(escape);
+  expect(onClose).not.toHaveBeenCalled();
 });

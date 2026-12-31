@@ -125,14 +125,14 @@ export default function FloatingChat() {
 
   useEffect(() => {
     const onAsk = (e: Event) => {
-      const { question: text, hint } = (e as CustomEvent<ChatAsk>).detail;
+      const { question: text, hint, send } = (e as CustomEvent<ChatAsk>).detail;
       const focused = document.activeElement;
       // A call made while the drawer holds focus keeps the earlier caller.
       if (!drawerRef.current?.contains(focused)) {
         callerRef.current =
           focused instanceof HTMLElement && focused !== document.body ? focused : null;
       }
-      if (text.trim()) setDraft({ id: ++draftIdRef.current, text, hint });
+      if (text.trim()) setDraft({ id: ++draftIdRef.current, text, hint, send });
       setOpen(true);
     };
     window.addEventListener(CHAT_ASK_EVENT, onAsk);

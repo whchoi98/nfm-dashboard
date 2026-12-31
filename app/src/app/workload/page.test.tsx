@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { clickAnalyze } from '@/components/chat/test-click';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import WorkloadPage from './page';
 
@@ -27,4 +28,11 @@ it('shows a cut name in full on hover and lines up all rows', () => {
   const cells = [...table.querySelectorAll('tbody td')];
   expect(cells.length).toBeGreaterThan(0);
   for (const cell of cells) expect(cell.closest('.whitespace-nowrap')).not.toBeNull();
+});
+
+it('asks the chat about the chosen category', () => {
+  render(<LanguageProvider><WorkloadPage /></LanguageProvider>);
+  expect(clickAnalyze()?.hint).toMatchObject({ kind: 'contributors', view: { category: 'all' } });
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'INTER_AZ' } });
+  expect(clickAnalyze()?.hint).toMatchObject({ kind: 'contributors', view: { category: 'INTER_AZ' } });
 });

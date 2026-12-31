@@ -22,6 +22,7 @@ import StatDelta from '@/components/charts/StatDelta';
 import CategoryDonut from '@/components/charts/CategoryDonut';
 import TimeSeries from '@/components/charts/TimeSeries';
 import { LensState } from '@/app/insights/tabs/shared';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 
 /** Toplist rows from a lens group: value = USD, sub = bytes, pre-sorted by the lens. */
@@ -64,7 +65,7 @@ function CostExplorerPageInner() {
 
   return (
     <div data-testid="cost-explorer-page" className="flex flex-col gap-4">
-      <PageHeader page="cost" title={t('cost.title')} />
+      <PageHeader page="cost" title={t('cost.title')} actions={<AnalyzeButton topic="cost" />} />
 
       <FilterBar
         filters={filters}

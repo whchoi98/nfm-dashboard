@@ -3,7 +3,7 @@
 import { buildAttentionView, type AlertsPayload, type AttentionItem } from '@/lib/analytics/attention';
 import type { CostExplorerResult } from '@/lib/analytics/cost-explorer';
 import type { HomePayload } from '@/lib/analytics/entity-ranking';
-import { DEFAULT_FILTERS, lensQuery, type AnalyticsFilters, type TimeRange } from '@/lib/analytics/filters';
+import { DEFAULT_FILTERS, lensQuery, type TimeRange } from '@/lib/analytics/filters';
 import type { LatencyLensResult } from '@/lib/analytics/latency';
 import type { Mover, MoversResult } from '@/lib/analytics/movers';
 import type { NetworkAnalyticsResult } from '@/lib/analytics/network-analytics';
@@ -12,9 +12,7 @@ import { ratePerGb } from '@/lib/analytics/aggregate';
 import { isStale, type StatusPayload } from '@/lib/collection-age';
 import { getNfmMetrics } from '@/lib/cw-metrics';
 import { MAX_QUESTION, mentionsCategories, mentionsNamespace, namesUnknownNamespace, readScope, type Scope } from '@/lib/chat/scope';
-import type {
-  AnalysisKind, ChatView, FigureCard, FigureColumn, Figures, FiguresEvent, FigureTable, FigureUnit, FigureValue,
-} from '@/lib/chat/types';
+import type { ChatView, FigureKind, Figures, FiguresEvent, FigureTable, FigureUnit } from '@/lib/chat/types';
 import { trafficSummary, type MonitorListItem } from '@/lib/monitors';
 import type { MapCard, MapMetrics, TopologyMap } from '@/lib/topology-map/build';
 import { isOtherVpc } from '@/lib/topology-map/card-text';
@@ -36,27 +34,17 @@ import { GET as network } from '../network/route';
 import { GET as status } from '../status/route';
 import { GET as topologyMap } from '../topology/map/route';
 import { GET as topology } from '../topology/route';
+import {
+  active, byNumber, BYTES, cardNames, CATEGORY, column, COST, NAMESPACE, page, RETRANS, STATUS, table, TARGET, TIMEOUTS,
+  type Context, type FiguresRequest, type Handler, type Part, type Read,
+} from './figure-parts';
+import { PAGE_READERS } from './page-figures';
 
-/** Rows of a table: the answer stands below it. */
-const ROWS = 5;
 /** A cold window of 7 days takes longer; the answer then starts without figures. */
 const TIMEOUT_MS = 10_000;
+/** Athena adds up a report in up to about 20 s, and without it the button of its page has nothing to explain. */
+const REPORT_TIMEOUT_MS = 35_000;
 
-export interface FiguresRequest {
-  kind: AnalysisKind;
-  question: string;
-  view: ChatView;
-  /** Targets that a button names; without them the names in the question count. */
-  focus: string[];
-  deep: boolean;
-  /** The question was stopped. */
-  signal?: AbortSignal;
-}
-type Read = <T>(handler: Handler, query?: string) => Promise<T>;
-interface Context extends Omit<FiguresRequest, 'signal'> { scope: Scope; filters: AnalyticsFilters; read: Read }
-type Part = Pick<Figures, 'tables' | 'href'> & Partial<Pick<Figures, 'period' | 'namespace' | 'category' | 'facts' | 'notes' | 'sources'>>;
-
-type Handler = (req: Request) => Promise<Response>;
 /** After the end nobody waits for the figures, so no further read of the tables starts. */
 const reader = (over: AbortSignal): Read => async <T>(handler: Handler, query = '') => {
   over.throwIfAborted();
@@ -64,36 +52,6 @@ const reader = (over: AbortSignal): Read => async <T>(handler: Handler, query = 
   const res = await handler(new Request(`http://internal/${query}`));
   if (!res.ok) throw new Error(`a handler answered ${res.status}`);
   return res.json() as Promise<T>;
-};
-
-const column = (labelKey: string, unit: FigureUnit): FigureColumn => ({ labelKey, unit });
-const TARGET = column('insights.reliability.colEntity', 'label');
-const BYTES = column('insights.reliability.colBytes', 'bytes');
-const RETRANS = column('metric.RETRANSMISSIONS', 'count');
-const TIMEOUTS = column('metric.TIMEOUTS', 'count');
-const CATEGORY = column('filter.category', 'category');
-const NAMESPACE = column('filter.namespace', 'label');
-const COST = column('chat.figures.c.usd', 'usd');
-const STATUS = column('chat.figures.c.health', 'status');
-
-/** `cut`: the handler answers only the first rows, so how many more there are is not known. */
-function table<R>(titleKey: string, rows: R[], columns: [FigureColumn, (row: R) => FigureValue][], cut = false): FigureTable {
-  return {
-    titleKey: `chat.figures.t.${titleKey}`, columns: columns.map(([c]) => c),
-    total: cut && rows.length > ROWS ? null : rows.length,
-    rows: rows.slice(0, ROWS).map((row) => columns.map(([, value]) => value(row))),
-  };
-}
-
-const active = (value: string) => (value === 'all' ? null : value);
-/** The page with the range and the filters of the figures. */
-const page = (path: string, { filters }: Context, params: Record<string, string> = {}) => withQuery(path, {
-  ...params, range: filters.range,
-  namespace: active(filters.namespace) ?? undefined, category: active(filters.category) ?? undefined,
-});
-const byNumber = <R>(...values: ((row: R) => number)[]) => (x: R, y: R) => {
-  for (const value of values) if (value(x) !== value(y)) return value(y) - value(x);
-  return 0;
 };
 
 async function attentionFigures({ view, scope, read }: Context): Promise<Part | null> {
@@ -298,10 +256,7 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
   const cardOf = new Map(map.cards.map((c) => [c.id, c]));
   const isOf = ({ cards }: Target, id: string) => cards.some((c) => c.id === id);
 
-  const fullKey = (c: MapCard) => `${c.box.kind}/${c.box.name}/${c.name}`;
-  const homonyms = (c: MapCard) => map.cards.filter((x) => fullKey(x) === fullKey(c)).length;
-  const label = (c: MapCard): FigureCard =>
-    ({ id: c.id, box: c.box, name: c.name, ...(homonyms(c) > 1 ? { cluster: c.box.cluster } : {}) });
+  const { homonyms, label } = cardNames(map);
 
   interface Row { card: MapCard; metrics: MapMetrics; status: MapStatus }
   const errors = ({ metrics }: Row) => metrics.retransmissions + metrics.timeouts;
@@ -411,7 +366,7 @@ async function dnsFigures({ read }: Context): Promise<Part | null> {
   };
 }
 
-async function collectionFigures({ read }: Context): Promise<Part | null> {
+async function collectionFigures({ read, focus }: Context): Promise<Part | null> {
   const [{ cycleTs, ageSeconds, stats }, list] = await Promise.all([
     read<StatusPayload>(status), read<{ monitors: MonitorListItem[] }>(monitors),
   ]);
@@ -423,8 +378,8 @@ async function collectionFigures({ read }: Context): Promise<Part | null> {
       { labelKey: 'chat.figures.f.age', unit: 'age', value: ageSeconds },
       { labelKey: 'chat.figures.f.queries', unit: 'text', value: stats ? `${stats.succeeded}/${stats.started}` : null },
     ],
-    // A degraded monitor can be one with little traffic.
-    tables: [table('monitorsHour', [...list.monitors].sort(byNumber((m) => m.nhi ?? 0)), [
+    // The monitor that is meant, then the degraded ones: they can have little traffic.
+    tables: [table('monitorsHour', [...list.monitors].sort(byNumber((m) => Number(focus.includes(m.name)), (m) => m.nhi ?? 0)), [
       [column('chat.figures.c.monitor', 'text'), (m) => m.name], [column('chat.figures.c.health', 'health'), (m) => m.nhi],
       [BYTES, (m) => m.dataTransferred], [RETRANS, (m) => m.retransmissions], [TIMEOUTS, (m) => m.timeouts]])],
     notes: [{ key: 'chat.figures.overlap' }],
@@ -433,20 +388,19 @@ async function collectionFigures({ read }: Context): Promise<Part | null> {
 }
 
 /** Kinds that show one period only, and the range of a question that means it. */
-const FIXED: Partial<Record<AnalysisKind, TimeRange | null>> = { attention: '1h', collection: '1h', dns: null };
+const FIXED: Partial<Record<FigureKind, TimeRange | null>> = { attention: '1h', collection: '1h', dns: null };
 
-const READERS: Record<Exclude<AnalysisKind, 'none'>, (ctx: Context) => Promise<Part | null>> = {
+const READERS: Record<Exclude<FigureKind, 'none'>, (ctx: Context) => Promise<Part | null>> = {
+  ...PAGE_READERS,
   attention: attentionFigures, reliability: reliabilityFigures, latency: latencyFigures, cost: costFigures,
   changes: changeFigures, traffic: trafficFigures, workload: workloadFigures, dns: dnsFigures, collection: collectionFigures,
 };
 
 /** Kinds that show no values of one namespace. */
-const NO_NAMESPACE: AnalysisKind[] = ['dns', 'collection'];
+const NO_NAMESPACE: FigureKind[] = ['dns', 'collection'];
 
-async function build(request: FiguresRequest, over: AbortSignal): Promise<Figures | null> {
-  const { kind, question, view } = request;
-  if (kind === 'none' || question.length > MAX_QUESTION) return null;
-  const read = reader(over);
+/** The filters that count for the values; null when the pages cannot serve what the question asks for. */
+async function scopeOf(kind: FigureKind, question: string, view: ChatView, read: Read): Promise<Scope | null> {
   const { nodes } = await read<TopologySnapshot>(topology);
   const names = [...new Set(nodes.map((n) => n.namespace).filter((ns) => ns !== undefined))];
   if (names.length && namesUnknownNamespace(question, names)) return null;
@@ -455,7 +409,16 @@ async function build(request: FiguresRequest, over: AbortSignal): Promise<Figure
   const scope = readScope(question, view, names)
     ?? (kind === 'workload' ? readScope(question, { ...view, namespace: 'all' }, []) : null);
   if (!scope || (kind in FIXED && scope.rangeNamed && scope.range !== FIXED[kind])) return null;
-  if (scope.namespaceNamed && NO_NAMESPACE.includes(kind)) return null;
+  return scope.namespaceNamed && NO_NAMESPACE.includes(kind) ? null : scope;
+}
+
+async function build(request: FiguresRequest, over: AbortSignal): Promise<Figures | null> {
+  const { kind, question, view } = request;
+  if (kind === 'none' || question.length > MAX_QUESTION) return null;
+  const read = reader(over);
+  const scope = request.exact ? { ...view, rangeNamed: false, wider: false, namespaceNamed: false }
+    : await scopeOf(kind, question, view, read);
+  if (!scope) return null;
   const { range, namespace, category } = scope;
   const part = await READERS[kind]({ ...request, scope, read, filters: { ...DEFAULT_FILTERS, range, namespace, category } });
   return part && {
@@ -477,7 +440,7 @@ export async function readFigures({ signal, ...request }: FiguresRequest): Promi
       resolve({ state: 'timeout', figures: null });
     };
   });
-  const timer = setTimeout(end, TIMEOUT_MS);
+  const timer = setTimeout(end, request.kind === 'report' ? REPORT_TIMEOUT_MS : TIMEOUT_MS);
   signal?.addEventListener('abort', end);
   const result = await Promise.race([
     build(request, over.signal).then(

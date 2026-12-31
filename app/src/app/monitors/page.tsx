@@ -19,6 +19,7 @@ import { formatBytes, formatRate } from '@/lib/format';
 import { SERIES_COLORS } from '@/lib/chart-tokens';
 import StatusBadge from '@/components/cards/StatusBadge';
 import StatusMark, { type MarkStatus } from '@/components/cards/StatusMark';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { Card } from '@/components/ui/Controls';
 import { LensState } from '@/app/insights/tabs/shared';
@@ -58,7 +59,7 @@ export default function MonitorsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader page="monitors" title={t('monitors.title')} />
+      <PageHeader page="monitors" title={t('monitors.title')} actions={<AnalyzeButton topic="monitors" />} />
 
       {data?.monitors.length && !error ? (
         <div

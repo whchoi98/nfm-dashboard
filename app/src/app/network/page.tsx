@@ -35,6 +35,7 @@ import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import Sparkline from '@/components/charts/Sparkline';
 import { SortableHeader } from '@/components/SortableHeader';
 import { LensState } from '@/app/insights/tabs/shared';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 
@@ -154,7 +155,7 @@ function NetworkPageInner() {
 
   return (
     <div data-testid="network-page" className="flex flex-col gap-4">
-      <PageHeader page="network" title={t('nav.network')} />
+      <PageHeader page="network" title={t('nav.network')} actions={<AnalyzeButton topic="network" />} />
 
       <Card>
         <div className="flex flex-wrap items-end gap-3">

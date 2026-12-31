@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { clickAnalyze } from '@/components/chat/test-click';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import InsightsPage from './page';
 
@@ -48,4 +49,14 @@ it('writes a clicked tab to the address bar at once, so that a filter change kee
   render(view());
   fireEvent.click(screen.getByTestId('insights-tab-latency'));
   expect(window.location.search).toBe('?range=24h&tab=latency');
+});
+
+it('asks the chat about the open tab', () => {
+  query = '';
+  render(view());
+  const kinds = ['cost', 'reliability', 'latency', 'dependencies', 'dns', 'efficiency', 'scorecard', 'movers'].map((tab) => {
+    fireEvent.click(screen.getByTestId(`insights-tab-${tab}`));
+    return clickAnalyze()?.hint?.kind;
+  });
+  expect(kinds).toEqual(['cost', 'reliability', 'latency', 'traffic', 'dns', 'cost', 'scorecard', 'changes']);
 });

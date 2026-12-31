@@ -76,6 +76,21 @@ function chosen(from: string, to: string): Days {
   return days;
 }
 
+/** Chosen days cut to what a report can show: closed, in the archive, the last MAX_DAYS of them. null: nothing is left. */
+export function closedDays(from: string, to: string, now: number): { from: string; to: string } | null {
+  if (!from || !to || to < from) return null;
+  const last = lastClosedDay(now);
+  const end = to < last ? to : last;
+  const first = [from, ARCHIVE_START, addDays(end, 1 - MAX_DAYS)].reduce((x, y) => (y > x ? y : x));
+  return first <= end ? { from: first, to: end } : null;
+}
+
+/** The query of a report's link. */
+export interface ReportQuery { type?: string; from?: string; to?: string; ns?: string }
+export const reportQuery = ({ period, namespace }: { period: Period; namespace: string | null }): ReportQuery => ({
+  type: period.type, from: period.from, to: period.type === 'custom' ? period.to : undefined, ns: namespace ?? undefined,
+});
+
 /** The period of a link. Without `from` the last closed week or month; throws PeriodError. */
 export function parsePeriod(q: { type?: string; from?: string; to?: string }, now: number): Period {
   const type = q.type ?? 'week';

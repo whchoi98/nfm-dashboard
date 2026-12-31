@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { clickAnalyze } from '@/components/chat/test-click';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import HistoryPage from './page';
@@ -72,4 +73,15 @@ it('keeps the last seven days when a day of the link is none', () => {
   show();
   expect((screen.getByTestId('history-from') as HTMLInputElement).value).toMatch(/^\d{4}-\d\d-\d\d$/);
   expect((screen.getByTestId('history-to') as HTMLInputElement).value).not.toBe('2026-11-30');
+});
+
+it('asks the chat for a report of the finished days, and says when there is none', () => {
+  link = 'from=2026-10-31&to=2026-11-30&namespace=shop';
+  show();
+  expect(clickAnalyze()?.hint).toMatchObject({ kind: 'report', report: { type: 'custom', from: '2026-10-31', to: '2026-11-30', ns: 'shop' } });
+  cleanup();
+  link = 'from=2026-01-01&to=2026-01-02';
+  show();
+  expect(clickAnalyze()).toBeUndefined();
+  expect(screen.getByTestId('page-analyze').title).toBe(ko['analyze.unavailable.history']);
 });

@@ -3,10 +3,13 @@
 import {
   entityLabel, formatBytes, formatDateTime, formatInteger, formatMicros, formatNumber, formatRate, formatUsd,
 } from '../format';
+import { anomalyValuesText, type Measured } from '../analytics/anomalies';
 import { signalText } from '../analytics/signal-text';
 import type { AttentionSignal } from '../analytics/attention';
 import type { Lang } from '../i18n/lang';
 import type { T } from '../i18n/translate';
+import { daySpan, pairName } from '../report/text';
+import type { Ends } from '../report/types';
 import { fullName } from '../topology-map/card-text';
 import type { FigureCard, Figures, FigureUnit, FigureValue } from './types';
 
@@ -27,6 +30,7 @@ const NUMBERS: Partial<Record<FigureUnit, (v: number, t: T, lang: Lang) => strin
     : t(v > 0 ? 'insights.movers.up' : 'insights.movers.down', { pct: formatNumber(Math.abs(v)) })),
   age: (v, t) => t('system.v.sinceCollect', { min: Math.floor(v / 60) }),
   health: (v, t) => t(v > 0 ? 'monitors.nhiDegraded' : 'monitors.nhiHealthy'),
+  flag: (v, t) => t(v > 0 ? 'agents.yes' : 'agents.no'),
 };
 const TEXTS: Partial<Record<FigureUnit, (v: string, t: T, lang: Lang) => string>> = {
   text: (v) => v,
@@ -37,7 +41,7 @@ const TEXTS: Partial<Record<FigureUnit, (v: string, t: T, lang: Lang) => string>
   time: (v, _, lang) => formatDateTime(v, lang),
 };
 /** Values read from left to right; everything else is a number and stands at the right. */
-const LEFT: FigureUnit[] = ['text', 'label', 'card', 'category', 'severity', 'status', 'signals', 'health'];
+const LEFT: FigureUnit[] = ['text', 'label', 'card', 'ends', 'category', 'severity', 'status', 'signals', 'anomaly', 'health', 'flag'];
 
 export function figureText(unit: FigureUnit, value: FigureValue, t: T, lang: Lang): string {
   if (unit === 'change' && value === null) return t('insights.movers.new');
@@ -45,6 +49,8 @@ export function figureText(unit: FigureUnit, value: FigureValue, t: T, lang: Lan
   if (typeof value === 'number') return NUMBERS[unit]?.(value, t, lang) ?? DASH;
   if (typeof value === 'string') return (value && TEXTS[unit]?.(value, t, lang)) || DASH;
   if (unit === 'signals' && Array.isArray(value)) return value.map((s: AttentionSignal) => signalText(t, s)).join('; ');
+  if (unit === 'ends' && value) return pairName(value as Ends, t);
+  if (unit === 'anomaly' && value) return anomalyValuesText(value as Measured, t);
   if (unit === 'card' && value) {
     const card = value as FigureCard;
     return card.cluster === undefined ? fullName(t, card) : `${fullName(t, card)} (${card.cluster ?? t('chat.figures.clusterUnknown')})`;
@@ -63,6 +69,8 @@ export interface FigureView {
 }
 
 const PERIODS = { hourPair: 'home.basis.hourPair', latest: 'chat.figures.latest' };
+const periodText = (period: Figures['period'], t: T, lang: Lang) => (typeof period === 'object' ? daySpan(period, { t, lang })
+  : t(period === 'hourPair' || period === 'latest' ? PERIODS[period] : `filter.range.${period}`));
 
 /** `times: false` leaves out points in time: only the browser knows the time zone of the reader. */
 export function figureView(figures: Figures, t: T, lang: Lang, { times = true }: { times?: boolean } = {}): FigureView {
@@ -70,7 +78,7 @@ export function figureView(figures: Figures, t: T, lang: Lang, { times = true }:
   return {
     caption: [
       t('chat.figures.title'),
-      t(period === 'hourPair' || period === 'latest' ? PERIODS[period] : `filter.range.${period}`),
+      periodText(period, t, lang),
       namespace && t('chat.figures.namespace', { name: namespace }),
       category && t(`category.${category}`),
     ].filter(Boolean).join(', '),

@@ -17,6 +17,7 @@ import Toplist from '@/components/analytics/Toplist';
 import { CategoryChip } from '@/components/FlowTable';
 import { SortableHeader } from '@/components/SortableHeader';
 import { Card, Select, TextInput } from '@/components/ui/Controls';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { LensState } from '@/app/insights/tabs/shared';
 
@@ -193,7 +194,12 @@ export default function WorkloadPage() {
       <PageHeader
         page="workload"
         title={t('workload.title')}
-        actions={asOf ? <span className="text-xs text-muted">{t('workload.asOf', { time: asOf })}</span> : null}
+        actions={(
+          <>
+            {asOf ? <span className="text-xs text-muted">{t('workload.asOf', { time: asOf })}</span> : null}
+            <AnalyzeButton topic="workload" view={{ category: category || 'all' }} />
+          </>
+        )}
       />
 
       {error || results.length === 0 ? (

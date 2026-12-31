@@ -7,6 +7,7 @@
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { History, Route } from 'lucide-react';
+import { LAST_HOUR } from '@/lib/chat/page-analysis';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import type { FlowEdge, TopologySnapshot } from '@/lib/types';
@@ -24,6 +25,7 @@ import TopEdgesPanel from '@/components/topology/TopEdgesPanel';
 import Distribution from '@/components/charts/Distribution';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
 import { Card, Select } from '@/components/ui/Controls';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { LensState } from '@/app/insights/tabs/shared';
 
@@ -148,6 +150,13 @@ function PathsContent() {
     return `${src} → ${dst}${e.targetPort != null ? ` :${e.targetPort}` : ''}`;
   };
 
+  // The ends of the chosen connection, as far as the topology still has it.
+  const chosen = (topo?.edges ?? []).find((x) => x.id === edgeId);
+  const ends = chosen && [chosen.source, chosen.target].map((id) => {
+    const node = nodeById.get(id);
+    return node?.namespace ? `${node.namespace}/${node.label}` : node?.label ?? id;
+  });
+
   const selectEdge = (id: string) => {
     setEdgeId(id);
     if (id) {
@@ -171,7 +180,13 @@ function PathsContent() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader page="paths" title={t('nav.paths')} />
+      <PageHeader
+        page="paths"
+        title={t('nav.paths')}
+        actions={ends
+          ? <AnalyzeButton topic="pathsEdge" params={{ name: ends[0], other: ends[1] }} focus={ends} view={LAST_HOUR} />
+          : <AnalyzeButton topic="paths" view={LAST_HOUR} />}
+      />
 
       <Card>
         <div className="flex flex-wrap items-end gap-2">

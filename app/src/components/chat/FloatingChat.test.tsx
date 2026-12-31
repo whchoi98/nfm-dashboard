@@ -5,10 +5,10 @@
 // Full focus-trap behavior is not exercised (jsdom has no real tab order);
 // we assert the dialog holds focus and contains focusable controls.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
-import { askInChat, CHAT_ASK_EVENT } from '@/lib/chat-launcher';
+import { analyzeInChat, askInChat, CHAT_ASK_EVENT } from '@/lib/chat-launcher';
 import { sendSse, type SseHandlers } from '@/lib/use-sse';
 import FloatingChat from './FloatingChat';
 
@@ -426,4 +426,12 @@ describe('chat window size', () => {
     const stops = [...dialog.querySelectorAll<HTMLElement>('button, textarea, [tabindex="0"]')];
     for (const el of [stops[0], stops[stops.length - 1]]) expect(el.className).not.toContain('lg:');
   });
+});
+
+it('the button of a page opens the drawer and sends its question', async () => {
+  renderChat();
+  act(() => analyzeInChat('question', { kind: 'cost', deep: true }));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  await waitFor(() => expect(sendSse).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(sendSse).mock.calls[0][1]).toMatchObject({ hint: { kind: 'cost', deep: true }, messages: [{ content: 'question' }] });
 });

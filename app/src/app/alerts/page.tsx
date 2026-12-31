@@ -13,6 +13,7 @@ import { entityLabel, formatNumber, formatRate, timeAgo } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import { LensState } from '@/app/insights/tabs/shared';
 import StatusMark, { type MarkStatus } from '@/components/cards/StatusMark';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 
 interface AlertsResponse {
@@ -129,7 +130,8 @@ export default function AlertsPage() {
 
   return (
     <div data-testid="alerts-page" className="flex flex-col gap-4">
-      <PageHeader page="alerts" title={t('alerts.title')} />
+      <PageHeader page="alerts" title={t('alerts.title')}
+        actions={<AnalyzeButton topic="alerts" view={{ namespace: 'all' }} />} />
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <Widget title={t('alerts.alarms')} testId="alerts-alarms">

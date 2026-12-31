@@ -15,6 +15,7 @@ import CollectionStatusCard from '@/components/cards/CollectionStatusCard';
 import StatusMark, { STATUS_WORD } from '@/components/cards/StatusMark';
 import { SortableHeader } from '@/components/SortableHeader';
 import { Card } from '@/components/ui/Controls';
+import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { LensState } from '@/app/insights/tabs/shared';
 
@@ -125,11 +126,13 @@ export default function AgentsPage() {
   const history = data?.history ?? [];
   const cycleRows = history.map((h) => h.stats.rows);
 
+  const header = <PageHeader page="agents" title={t('nav.agents')} actions={<AnalyzeButton topic="agents" />} />;
+
   // Nothing was read, so a zero or "no agents" would be a claim.
   if (error && !data) {
     return (
       <div className="flex flex-col gap-4">
-        <PageHeader page="agents" title={t('nav.agents')} />
+        {header}
         <Card><LensState loading={false} error={error}>{null}</LensState></Card>
       </div>
     );
@@ -137,7 +140,7 @@ export default function AgentsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader page="agents" title={t('nav.agents')} />
+      {header}
 
       {error ? <p className="text-sm text-muted">{t('common.error')}</p> : null}
 
