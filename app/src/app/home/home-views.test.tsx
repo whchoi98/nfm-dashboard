@@ -532,7 +532,7 @@ describe('empty and period states', () => {
     expect(text('rank-billed')).toContain('선택한 기간의 비용');
   });
 
-  it('makes the dumbbell clickable only when every row leads somewhere', async () => {
+  it('makes the chart clickable only when every row leads somewhere', async () => {
     replies['/api/analytics/movers'] = {
       dataTransferred: [mover('shop/cart'), mover('shop/10.0.1.5')],
       retransmissions: [], timeouts: [], silent: [],

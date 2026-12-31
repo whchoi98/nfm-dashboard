@@ -11,7 +11,7 @@
 
 ## Status
 
-Accepted — 2026-12-30.
+Accepted — 2026-12-30. Changed on 2026-12-31 (v0.14.0): the change per service is a `BarChart` of the change, and stat tiles have no trend line.
 
 ## Context
 
@@ -23,9 +23,9 @@ Use `ztd-charts` where one accent color is enough, and keep Recharts and the cus
 
 | Use | Chart |
 |---|---|
-| Trend line of `StatDelta` and of the home rankings | `Sparkline` |
+| Trend line of the home rankings | `Sparkline` |
 | AZ-to-AZ traffic on the home | `Heatmap` |
-| Change per service on the home and the Insights movers tab | `DumbbellChart` |
+| Change per service on the home and the Insights movers tab | `BarChart` with the change, a fall to the left |
 | Category-colored charts, multi-series `TimeSeries`, the existing `Heatmap`, topology | unchanged |
 
 - The version is pinned to `0.14.0` without `^`.
@@ -36,7 +36,8 @@ Use `ztd-charts` where one accent color is enough, and keep Recharts and the cus
 
 - Two chart stacks ship to the browser until the library can color series.
 - The sparkline is decoration: it is hidden from assistive technology and taken out of the tab order, and the number next to it carries the information.
-- The dumbbell cannot make single rows clickable, so the home lists the same rows as text with links below it.
+- The first version drew the change per service as a `DumbbellChart` from the old value to the new one. On live data the scale went to 460 MB and the largest change was 3.5 MB, so all arrows but one were shorter than a pixel. The bar has the change as its scale, and its tooltip and the list below give both values.
+- The chart cannot make single rows clickable, so the home lists the same rows as text with links below it.
 - Upgrading the library means checking the wrappers and their tests only.
 
 ---
@@ -47,7 +48,7 @@ Use `ztd-charts` where one accent color is enough, and keep Recharts and the cus
 
 ## Status
 
-승인됨 — 2026-12-30.
+승인됨 — 2026-12-30. 2026-12-31(v0.14.0)에 변경: 서비스별 증감은 변화량의 `BarChart`로 그리고 지표 카드에는 추세선을 넣지 않는다.
 
 ## Context
 
@@ -59,9 +60,9 @@ Use `ztd-charts` where one accent color is enough, and keep Recharts and the cus
 
 | 위치 | 차트 |
 |---|---|
-| `StatDelta`와 홈 순위의 추세선 | `Sparkline` |
+| 홈 순위의 추세선 | `Sparkline` |
 | 홈의 AZ 간 전송량 | `Heatmap` |
-| 홈의 서비스별 증감과 Insights 증감 탭 | `DumbbellChart` |
+| 홈의 서비스별 증감과 Insights 변화 탭 | 변화량의 `BarChart`. 감소는 왼쪽 |
 | 범주 색을 쓰는 차트, 여러 계열의 `TimeSeries`, 기존 `Heatmap`, 토폴로지 | 변경 없음 |
 
 - 버전은 `^` 없이 `0.14.0`으로 고정한다.
@@ -72,5 +73,6 @@ Use `ztd-charts` where one accent color is enough, and keep Recharts and the cus
 
 - 라이브러리가 계열별 색을 지원할 때까지 브라우저에 차트 라이브러리 두 가지가 함께 내려간다.
 - 추세선은 장식이다. 보조 기술에서 숨기고 Tab 순서에서 뺐으며 정보는 옆의 숫자가 전달한다.
-- 덤벨 차트는 줄마다 클릭 여부를 정할 수 없어 홈은 같은 줄을 링크가 있는 글자 목록으로 아래에 함께 표시한다.
+- 처음에는 서비스별 증감을 이전 값에서 현재 값으로 가는 `DumbbellChart`로 그렸다. 실제 데이터에서는 눈금이 460 MB까지인데 가장 큰 변화가 3.5 MB여서 화살표 하나를 뺀 나머지가 1픽셀보다 짧았다. 막대는 변화량을 눈금으로 쓰며 두 값은 툴팁과 아래 목록에 있다.
+- 이 차트는 줄마다 클릭 여부를 정할 수 없어 홈은 같은 줄을 링크가 있는 글자 목록으로 아래에 함께 표시한다.
 - 라이브러리를 올릴 때는 래퍼와 그 테스트만 확인하면 된다.

@@ -1,7 +1,7 @@
 'use client';
-// Traffic change per service: the dumbbell, then the same rows as text with links.
+// Traffic change per service: one bar per service, then the same rows as text with links.
 import Link from 'next/link';
-import ChangeDumbbell from '@/components/charts/ztd/ChangeDumbbell';
+import ChangeBars from '@/components/charts/ztd/ChangeBars';
 import type { Mover } from '@/lib/analytics/movers';
 import { formatBytes, formatNumber } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -31,7 +31,7 @@ export default function ServiceChanges({
 
   return (
     <div data-testid="service-changes">
-      <ChangeDumbbell
+      <ChangeBars
         rows={movers.map((m) => ({ label: m.key, prior: m.prior, current: m.current }))}
         format={formatBytes}
         onSelect={onSelect}

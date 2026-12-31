@@ -14,7 +14,7 @@ import type { Mover, MoversResult } from '@/lib/analytics/movers';
 import { formatBytes, formatCount, formatNumber } from '@/lib/format';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
-import ChangeDumbbell from '@/components/charts/ztd/ChangeDumbbell';
+import ChangeBars from '@/components/charts/ztd/ChangeBars';
 import { LensState, type TabProps } from './shared';
 
 interface SectionDef {
@@ -96,7 +96,7 @@ export default function MoversTab({ filters }: TabProps) {
             <p className="mb-2 text-xs text-muted">
               {t('insights.movers.vsPrior')}
             </p>
-            <ChangeDumbbell
+            <ChangeBars
               rows={(data?.[field] ?? []).map((m) => ({ label: m.label, prior: m.prior, current: m.current }))}
               format={format}
             />

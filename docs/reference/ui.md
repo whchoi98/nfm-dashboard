@@ -18,7 +18,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | System map | `app/src/components/system-map/` | Custom SVG of the services behind the dashboard (`SystemMap`), step strip with playback, step detail, segment list as the text version, page load and AI question panels, last collections (ADR-013) |
 | Chat UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle` (size kept per browser), `save-chat` (answer or whole chat as MD or HTML) |
 | App shell | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar` (collection time and delay warning, quick jump, refresh, language, theme), `MobileTabs`, `QuickJump` (Ctrl/Cmd+K), `nav.ts` |
-| ztd-charts wrappers | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeDumbbell`; the only importer of the library (ADR-011) |
+| ztd-charts wrappers | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeBars` (one bar per row for the change itself, because a small change of a large value is invisible between the two values); the only importer of the library (ADR-011) |
 | Status mark | `app/src/components/cards/StatusMark.tsx` | The one way to show a status: a pill with icon and word for `warn` and `danger`, a plain word for `ok` and `unknown` |
 | Operations home parts | `app/src/app/home/` | Attention list and panel, KPI row, role tabs, summary cards, ranking tables, service changes, bottom cards |
 | Page widgets | `app/src/components/{cards,analytics,monitors}/` | Status and collection cards, analytics views, monitor widgets |
@@ -26,11 +26,12 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | Anomaly detail panel | `app/src/components/analytics/AnomalyDetailPanel.tsx` | Right-hand slide-over on `/anomalies` opened by selecting a row; basic detail + topology/network deep-link buttons; `role=dialog`/`aria-modal`, closes on Escape/backdrop |
 | DNS resolver-compare panel | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver side-by-side latency (p50/p95) + fail-rate; resolver latency renders "no data" (not 0 ms) when `latencySampleCount === 0`, since Resolver query logs carry no per-query latency; awaiting-data state when `bySource` is absent |
 | Alerts composite-conditions section | `app/src/app/alerts/page.tsx` (`CompositeConditions`) | Dashboard signal (not a CloudWatch alarm) listing service entities breaching ≥2 signals at once (high retransmission rate + a large window-over-window volume drop), each with one severity mark |
+| App installation | `app/src/components/{InstallCard,ServiceWorker}.tsx` | Card in the settings with the install button or, where the browser has none (iPhone, iPad), the steps; registration of `/sw.js` (ADR-015) |
 | Page header | `app/src/components/PageHeader.tsx`, `PageIntro.tsx` | Title, one sentence (i18n `pageintro.<page>`, `data-testid="page-intro"`) and actions of a page |
 | Design tokens | `app/src/lib/chart-tokens.ts`, `app/tailwind.config.ts` | SnowUI palette — the two files must stay in sync |
 
 ### 3. Text, cards and status
-`app/src/lib/ui-rules.test.ts` checks the text, size, label and shadow rules below. Files that still break one are listed there by number, and the list only gets shorter.
+`app/src/lib/ui-rules.test.ts` checks the text, size, label and shadow rules below in every `.tsx` file and has no list of exceptions. It also fails on colors of the Tailwind palette (`text-red-600`), because a status color comes from `StatusMark` or the tokens.
 
 | Role | Class | Light | Dark |
 |---|---|---|---|
@@ -103,7 +104,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | 시스템 구조 | `app/src/components/system-map/` | 대시보드를 이루는 서비스를 그린 커스텀 SVG(`SystemMap`), 재생할 수 있는 단계 띠, 단계 설명, 그림과 같은 내용을 글자로 적은 구간 목록, 화면 조회와 AI 질문 패널, 최근 수집(ADR-013) |
 | 채팅 UI | `app/src/components/chat/` | `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle`(크기를 브라우저에 기억), `save-chat`(답변 하나 또는 대화 전체를 MD나 HTML로 저장) |
 | 앱 셸 | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar`(수집 시각과 지연 알림, 빠른 이동, 새로고침, 언어, 테마), `MobileTabs`, `QuickJump`(Ctrl/Cmd+K), `nav.ts` |
-| ztd-charts 래퍼 | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeDumbbell`. 라이브러리를 import하는 유일한 위치(ADR-011) |
+| ztd-charts 래퍼 | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeBars`(줄마다 변화량을 막대 하나로 표시. 이전 값과 현재 값을 그리면 큰 값의 작은 변화가 보이지 않음). 라이브러리를 import하는 유일한 위치(ADR-011) |
 | 상태 표시 | `app/src/components/cards/StatusMark.tsx` | 상태를 표시하는 유일한 부품. `warn`과 `danger`는 아이콘과 글자가 있는 알약 모양, `ok`와 `unknown`은 글자만 표시 |
 | 운영 홈 구성 요소 | `app/src/app/home/` | 확인할 것 목록과 패널, 핵심 지표 줄, 관점 탭, 요약 카드, 순위 표, 서비스별 증감, 하단 카드 |
 | 페이지 위젯 | `app/src/components/{cards,analytics,monitors}/` | 상태와 수집 카드, 분석 뷰, 모니터 위젯 |
@@ -111,11 +112,12 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | 이상 탐지 상세 패널 | `app/src/components/analytics/AnomalyDetailPanel.tsx` | `/anomalies`에서 행 선택 시 열리는 우측 슬라이드 오버; 기본 상세 정보 + 토폴로지/네트워크 딥링크 버튼; `role=dialog`/`aria-modal`, Escape/배경 클릭으로 닫힘 |
 | DNS resolver 비교 패널 | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver 지연(p50/p95) + 실패율 나란히 비교; Resolver 쿼리 로그에는 쿼리별 지연이 없으므로 `latencySampleCount === 0`이면 지연을 0 ms가 아닌 "데이터 없음"으로 표기; `bySource` 부재 시 데이터 대기 상태 |
 | Alerts 복합 조건 섹션 | `app/src/app/alerts/page.tsx` (`CompositeConditions`) | CloudWatch 알람이 아닌 대시보드 신호로, 동시에 2개 이상 신호(높은 재전송률 + 윈도우 대비 큰 트래픽 급감)를 위반한 서비스 엔티티를 심각도와 함께 나열 |
+| 앱 설치 | `app/src/components/{InstallCard,ServiceWorker}.tsx` | 설정 화면의 설치 카드. 설치 버튼을 표시하고, 브라우저에 설치 기능이 없으면(iPhone, iPad) 방법을 안내함. `/sw.js` 등록(ADR-015) |
 | 화면 제목 | `app/src/components/PageHeader.tsx`, `PageIntro.tsx` | 화면의 제목, 한 문장 설명(i18n `pageintro.<page>`, `data-testid="page-intro"`), 버튼 |
 | 디자인 토큰 | `app/src/lib/chart-tokens.ts`, `app/tailwind.config.ts` | SnowUI 팔레트 — 두 파일은 항상 동기화 유지 |
 
 ### 3. 글자, 카드, 상태 표시
-아래의 글자색, 크기, 레이블, 그림자 규칙은 `app/src/lib/ui-rules.test.ts`가 검사한다. 아직 지키지 못한 파일은 그 안의 목록에 개수와 함께 적혀 있고 목록은 줄어들기만 한다.
+아래의 글자색, 크기, 레이블, 그림자 규칙은 `app/src/lib/ui-rules.test.ts`가 모든 `.tsx` 파일에서 검사하며 예외 목록은 없다. Tailwind 팔레트의 색(`text-red-600`)을 써도 실패한다. 상태의 색은 `StatusMark`나 토큰에서 가져온다.
 
 | 역할 | 클래스 | 라이트 | 다크 |
 |---|---|---|---|

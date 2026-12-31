@@ -31,12 +31,12 @@ describe('StatDelta', () => {
     expect(screen.getByText('1,234,567.8/GB').className).toMatch(/ text-xl @min-\[11rem\]:text-2xl/);
   });
 
-  it('puts further figures in the label line, so that the trend keeps its room beside the value', () => {
+  it('puts further figures in the label line', () => {
     wrap(<StatDelta label="RTT" value="23 µs" detail="p50 25 µs, p95 33 µs" />);
     expect(screen.getByText('p50 25 µs, p95 33 µs').parentElement!.textContent).toContain('RTT');
   });
 
-  it('renders value, delta badge and sparkline', () => {
+  it('renders value and delta badge', () => {
     wrap(
       <StatDelta
         label="Total Bytes"
@@ -44,7 +44,6 @@ describe('StatDelta', () => {
         unit="GB"
         deltaPct={12.5}
         trend="up"
-        spark={[1, 3, 2, 5, 4]}
         status="ok"
       />,
     );
@@ -87,17 +86,13 @@ describe('StatDelta', () => {
     expect(screen.queryByText('직전 1시간 대비')).toBeNull();
   });
 
-  it('is a card like the others and draws a trend line only when it gets one', () => {
+  it('is a card like the others', () => {
     wrap(<StatDelta label="Total Bytes" value={1} deltaPct={1} />);
     const root = screen.getByTestId('stat-total-bytes');
     expect(root.className).toContain('ui-card');
-    expect(root.querySelector('[inert]')).toBeNull();
-    cleanup();
-    wrap(<StatDelta label="Total Bytes" value={1} spark={[1, 2, 3]} />);
-    expect(screen.getByTestId('stat-total-bytes').querySelector('[inert]')).toBeTruthy();
   });
 
-  it('renders without optional props (no spark, no delta)', () => {
+  it('renders without optional props', () => {
     wrap(<StatDelta label="P95 RTT" value={42} />);
     expect(screen.getByTestId('stat-p95-rtt')).toBeTruthy();
   });

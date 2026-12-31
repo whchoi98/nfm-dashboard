@@ -7,7 +7,7 @@ import { CARD_BG } from '@/lib/chart-tokens';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import en from '@/lib/i18n/translations/en.json';
 import AzHeatmap from './AzHeatmap';
-import ChangeDumbbell from './ChangeDumbbell';
+import ChangeBars from './ChangeBars';
 import { ztdTheme } from './theme';
 import ZtdProvider from './ZtdProvider';
 import ZtdSparkline from './ZtdSparkline';
@@ -82,31 +82,68 @@ describe('ZtdSparkline', () => {
   });
 });
 
-describe('ChangeDumbbell', () => {
+describe('ChangeBars', () => {
   const rows = [
-    // Deliberately unsorted by either value, so a chart that sorts would fail.
+    // Deliberately unsorted, so a chart that sorts would fail.
     { label: 'search', prior: 40, current: 5 },
     { label: 'checkout', prior: 10, current: 30 },
     { label: 'payments', prior: 0, current: 12 },
   ];
   const format = (v: number) => `${v} req`;
+  const bars = (root: HTMLElement) => [...root.querySelectorAll('.ztd-mark')];
 
-  it('renders every label in the given order, including a row whose prior is 0', () => {
-    const { container } = wrap(<ChangeDumbbell rows={rows} format={format} />);
-    const labels = drawnText(container).filter((s) => rows.some((r) => r.label === s));
-    expect(labels).toEqual(['search', 'checkout', 'payments']);
-    expect(drawnText(container)).toContain('12 req');
+  it('draws the signed change of every row, in the given order', () => {
+    const { container } = wrap(<ChangeBars rows={rows} format={format} />);
+    const drawn = drawnText(container);
+    expect(drawn.filter((s) => rows.some((r) => r.label === s))).toEqual(['search', 'checkout', 'payments']);
+    expect(drawn).toEqual(expect.arrayContaining(['-35 req', '+20 req', '+12 req']));
+  });
+
+  it('scales to the change, so a small change of a large value is visible', () => {
+    const big = [
+      { label: 'large', prior: 457_000, current: 460_000 },
+      { label: 'small', prior: 21_000, current: 20_000 },
+    ];
+    const { container } = wrap(<ChangeBars rows={big} format={format} />);
+    expect(drawnText(container)).toEqual(expect.arrayContaining(['+3000 req', '-1000 req']));
+    expect(drawnText(container)).not.toContain('400000 req');
+  });
+
+  it('shows the end of long names that start the same, and reports the full name', () => {
+    const pods = ['telemetry-system/telemetry-node-lwpzb', 'telemetry-system/telemetry-node-b7f22', 'opencost/prometheus-server']
+      .map((label, i) => ({ label, prior: 10, current: 20 + i }));
+    const onSelect = vi.fn();
+    const { container } = wrap(<ChangeBars rows={pods} format={format} onSelect={onSelect} />);
+    const drawn = drawnText(container).join(' ');
+    expect(drawn).toMatch(/…\S*node-lwpzb/);
+    expect(drawn).toMatch(/…\S*node-b7f22/);
+    expect(drawn).toContain('opencost/');
+    fireEvent.click(bars(container)[1]);
+    expect(onSelect).toHaveBeenCalledWith('telemetry-system/telemetry-node-b7f22');
+  });
+
+  it('has no axis texts: every bar carries its value, and rounded ticks would repeat', () => {
+    const one = [{ label: 'a', prior: 0, current: 1 }, { label: 'b', prior: 1, current: 0 }];
+    const { container } = wrap(<ChangeBars rows={one} format={(v) => String(Math.round(v))} />);
+    expect(drawnText(container).sort()).toEqual(['+1', '-1', 'a', 'b']);
+  });
+
+  it('gives both values and the change in the tooltip', () => {
+    const { container } = wrap(<ChangeBars rows={rows} format={format} />);
+    fireEvent.keyDown(container.querySelector('.ztd-root')!, { key: 'ArrowRight' });
+    const tip = screen.getByTestId('change-bars-tip').textContent!;
+    for (const part of ['search', '40 req', '5 req', '-35 req']) expect(tip).toContain(part);
   });
 
   it('reports the selected label', () => {
     const onSelect = vi.fn();
-    const { container } = wrap(<ChangeDumbbell rows={rows} format={format} onSelect={onSelect} />);
-    fireEvent.click(container.querySelectorAll('.ztd-mark')[1]);
+    const { container } = wrap(<ChangeBars rows={rows} format={format} onSelect={onSelect} />);
+    fireEvent.click(bars(container)[1]);
     expect(onSelect).toHaveBeenCalledWith('checkout');
   });
 
   it('renders an empty notice for no rows', () => {
-    wrap(<ChangeDumbbell rows={[]} format={format} />);
+    wrap(<ChangeBars rows={[]} format={format} />);
     expect(screen.getByText(en['chart.empty'])).toBeTruthy();
   });
 });

@@ -4,8 +4,8 @@
 Presentational React components for the dashboard: chart primitives, topology map and matrix, chat UI, page widgets, and the app shell. Components receive data via props/hooks — no direct AWS SDK access.
 
 ## Key Files
-- `charts/` — recharts + custom SVG charts (TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, …) and `ChartTooltip.tsx`; `StatDelta` (stat tile) shows its status as a `StatusMark`, `compare` says what a change compares with, its grid takes `.ui-stat-row` so that the numbers of a row stand on one line, `spark` only where the trend is content, `detail` puts further figures next to the label
-- `charts/ztd/` — the only place that imports `ztd-charts` (ADR-011): `ZtdProvider` (app theme and locale), `ZtdSparkline`, `AzHeatmap`, `ChangeDumbbell`, `theme.ts`
+- `charts/` — recharts + custom SVG charts (TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, …) and `ChartTooltip.tsx`; `StatDelta` (stat tile) shows its status as a `StatusMark`, `compare` says what a change compares with, its grid takes `.ui-stat-row` so that the numbers of a row stand on one line, `detail` puts further figures next to the label
+- `charts/ztd/` — the only place that imports `ztd-charts` (ADR-011): `ZtdProvider` (app theme and locale), `ZtdSparkline`, `AzHeatmap`, `ChangeBars` (the change per row, names that start the same show their end), `theme.ts`
 - `topology/` — `map/` draws the namespace map (ADR-014): `TopologyMapView` (reactflow, only for zoom and pan), `MapCardNode`, `MapBoxNode`, `MapLinkEdge` with `link-path.ts` (a value label goes where it covers nothing), `MapToolbar` with `MapLegend`, `MapPanel` (`ProblemList`, `MapDetail`: beside the map from 1024px, a sheet below), `use-map-layout.ts` (cards keep their place while the page is open; a new one waits for a click), `labels.ts` (every name, number and state in words). `AdjacencyMatrix` and `TopEdgesPanel` belong to the matrix; `ResourceIcon` is used by `HopPath`
 - `system-map/` — the drawing of `/system` with its steps, segment list, page load and AI question panels (ADR-013; own `CLAUDE.md`)
 - `chat/` — `FloatingChat.tsx`, `ChatPanel.tsx`, `ChatMessages.tsx` (AI chatbot UI); `askInChat` (`lib/chat-launcher.ts`) opens the drawer with a question typed in, not sent. The drawer and the iframe window are resized by `ResizeHandle.tsx` and the enlarge button (`use-chat-size.ts`, remembered in `nfm-chat-size`); below `lg` the drawer stays a full-screen sheet. `save-chat.tsx` saves an answer or the whole chat as MD or HTML (`lib/chat-export.ts`)
@@ -14,10 +14,11 @@ Presentational React components for the dashboard: chart primitives, topology ma
 - `analytics/AnomalyDetailPanel.tsx` — /anomalies row-select right slide-over (`role=dialog`/`aria-modal`, Escape/backdrop close, focus-on-open) with topology (`?focus=`) / network (`?ns=`) deep-link buttons
 - `PageHeader.tsx` — the top of a page: `{ page, title, actions? }`, one `h1` of 18px without an icon, the sentence of `PageIntro` below it, the actions on the right. `PageIntro.tsx` holds `PageKey` and writes `t(\`pageintro.${page}\`)` (`data-testid="page-intro"` + `data-page`)
 - `ui/Controls.tsx` — shared controls (`Card` with the `.ui-card` look and `wrap`, `PrimaryButton`, `SecondaryButton`, …); `ui/TabList.tsx` — accessible tabs, arrow keys wrap around
+- `InstallCard.tsx` (settings: install button, or the steps on iPhone and iPad; state from `lib/install-prompt.ts`) and `ServiceWorker.tsx` (registers `/sw.js` in production builds, not on `/login` and `/chat-popup`), ADR-015
 - Root: `FlowTable.tsx`, `HopPath.tsx`, `Markdown.tsx`, `CodeBlock.tsx`, `SortableHeader.tsx`, `PageHeader.tsx`, `PageIntro.tsx`
 
 ## Rules
-- Text roles, sizes, cards and status marks follow `docs/reference/ui.md`; `app/src/lib/ui-rules.test.ts` fails on old classes (`text-ink/60`, `text-[11px]`, `uppercase`, `shadow`). Its list of files that still have some only gets shorter.
+- Text roles, sizes, cards and status marks follow `docs/reference/ui.md`; `app/src/lib/ui-rules.test.ts` fails on old classes (`text-ink/60`, `text-[11px]`, `uppercase`, `shadow`) and on Tailwind palette colors (`text-red-600`), without exceptions.
 - Dates and numbers only via `app/src/lib/format.ts`, with `lang` or `t` from `useLanguage()`.
 - Colors only via `app/src/lib/chart-tokens.ts` (`TOKENS`, series palettes) — never hardcode hex.
 - Per the `chart-tokens.ts` header: pastel palette is not fully CVD-safe/contrast-safe, so ALWAYS dual-encode (legend + tooltip/value labels/side table).

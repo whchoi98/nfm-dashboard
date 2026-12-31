@@ -72,6 +72,8 @@
   "metric.TIMEOUTS": "Timeouts",
   "metric.ROUND_TRIP_TIME": "Round-trip time (RTT)",
   "chart.empty": "No data yet",
+  "chart.change.prior": "Before {v}",
+  "chart.change.current": "Now {v}",
   "chart.count": "Count",
   "chart.totalCost": "Total cost",
   "table.empty": "No flows to show",

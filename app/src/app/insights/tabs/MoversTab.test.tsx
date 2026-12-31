@@ -27,7 +27,7 @@ it('shows the insufficientPrior message instead of insights.movers.empty', () =>
   expect(screen.queryByText(ko['insights.movers.silentEmpty'])).toBeNull();
 });
 
-it('MoversTab shows the dumbbell and keeps toplist-movers-traffic sortable', () => {
+it('MoversTab shows the change chart and keeps toplist-movers-traffic sortable', () => {
   const flow = {
     edgeHash: 'h', monitor: 'm', metric: 'DATA_TRANSFERRED' as const, category: 'INTRA_AZ' as const,
     bucket: 'b', value: 100, unit: 'Bytes', a: { podNamespace: 'shop', serviceName: 'cart' }, b: {},
