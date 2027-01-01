@@ -86,9 +86,10 @@ export function closedDays(from: string, to: string, now: number): { from: strin
 }
 
 /** The query of a report's link. */
-export interface ReportQuery { type?: string; from?: string; to?: string; ns?: string }
-export const reportQuery = ({ period, namespace }: { period: Period; namespace: string | null }): ReportQuery => ({
-  type: period.type, from: period.from, to: period.type === 'custom' ? period.to : undefined, ns: namespace ?? undefined,
+export interface ReportQuery { type?: string; from?: string; to?: string; cluster?: string; ns?: string }
+export const reportQuery = ({ period, cluster, namespace }: { period: Period; cluster: string | null; namespace: string | null }): ReportQuery => ({
+  type: period.type, from: period.from, to: period.type === 'custom' ? period.to : undefined,
+  cluster: cluster ?? undefined, ns: namespace ?? undefined,
 });
 
 /** The period of a link. Without `from` the last closed week or month; throws PeriodError. */

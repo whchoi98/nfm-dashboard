@@ -11,8 +11,8 @@ export function withQuery(path: string, params: Record<string, string | undefine
   return query ? `${path}?${query}` : path;
 }
 
-export const networkHref = (p: { namespace?: string; category?: string; range?: TimeRange }) =>
-  withQuery('/network', { namespace: p.namespace, category: p.category, range: p.range });
+export const networkHref = (p: { namespace?: string; category?: string; range?: TimeRange; cluster?: string }) =>
+  withQuery('/network', { namespace: p.namespace, category: p.category, range: p.range, cluster: p.cluster });
 
 /** /network with the current range and filters; `row` replaces the filter of the clicked row. */
 export function networkWithFilters(
@@ -31,8 +31,8 @@ export const topologyHref = (focus: string, range?: TimeRange) =>
   withQuery('/topology', { focus, range });
 
 /** The archive between two UTC days, for what is older than the seven days of the other pages. */
-export const historyHref = (p: { from: string; to: string; namespace?: string }) =>
-  withQuery('/history', { from: p.from, to: p.to, namespace: p.namespace });
+export const historyHref = (p: { from: string; to: string; namespace?: string; cluster?: string }) =>
+  withQuery('/history', { from: p.from, to: p.to, namespace: p.namespace, cluster: p.cluster });
 
 /** The hop path of one flow edge; it also works for flows that are no topology node. */
 export const pathsHref = (edge: string) => withQuery('/paths', { edge });

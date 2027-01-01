@@ -1,4 +1,5 @@
 import { HistoryValidationError, runHistoryQuery } from '@/lib/athena';
+import { parseMonitorConfig } from '@/lib/monitors';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,6 +8,14 @@ export const dynamic = 'force-dynamic';
 function clean(v: string | null): string | undefined {
   const s = v?.trim();
   return s ? s : undefined;
+}
+
+/** The monitors of the chosen cluster; undefined for all of them. */
+function monitorsOf(cluster: string | undefined): string[] | undefined {
+  if (cluster === undefined || cluster === 'all') return undefined;
+  const names = parseMonitorConfig(process.env.MONITORS).filter((m) => m.cluster === cluster).map((m) => m.name);
+  if (names.length === 0) throw new HistoryValidationError('cluster');
+  return names;
 }
 
 export async function GET(req: Request) {
@@ -20,6 +29,7 @@ export async function GET(req: Request) {
       from: clean(sp.get('from')) ?? sevenDaysAgo,
       to: clean(sp.get('to')) ?? today,
       monitor: clean(sp.get('monitor')),
+      monitors: monitorsOf(clean(sp.get('cluster'))),
       namespace: clean(sp.get('namespace')),
       metric: clean(sp.get('metric')),
       limit: limit !== undefined ? Number(limit) : undefined,

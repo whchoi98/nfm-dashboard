@@ -73,7 +73,7 @@ function problemOf(pair: PairRecord, period: Period) {
     badDays: days.length,
     first: at(first.day, Math.min(...spans(first).map(([from]) => from))),
     last: at(last.day, Math.max(...spans(last).map(([, to]) => to))),
-    sinceBefore: period.prior && bad.some((d) => d.day < period.from),
+    sinceBefore: period.prior && pair.prior && bad.some((d) => d.day < period.from),
     retransRate: rate('retransmissions', 'retransmissions'),
     timeoutRate: rate('timeouts', 'timeouts', 'failure'),
     events: sum(days, 'retransmissions') + sum(days, 'timeouts'),

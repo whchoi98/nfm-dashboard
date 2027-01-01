@@ -14,11 +14,13 @@ import { closedDays } from '@/lib/report/period';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { Card, PrimaryButton, Select, TextInput } from '@/components/ui/Controls';
+import ClusterSelect from '@/components/analytics/ClusterSelect';
 import Widget from '@/components/analytics/Widget';
 import { SortableHeader } from '@/components/SortableHeader';
 import type { SortState } from '@/lib/use-sortable';
 import { sortRowsByColumn, toggleColumnSort } from './history-sort';
 import { formatBytes } from '@/lib/format';
+import { useClusterChoice } from '@/lib/hooks/useClusterChoice';
 import type { MetricName } from '@/lib/types';
 
 // No initial sort column: Athena already orders results (`bucket DESC` — see
@@ -38,7 +40,7 @@ interface HistoryResult {
 }
 
 /** Inputs that /api/history checks; each has its sentence. */
-const REFUSED = ['date', 'monitor', 'namespace', 'metric'] as const;
+const REFUSED = ['date', 'monitor', 'namespace', 'metric', 'cluster'] as const;
 
 const METRICS: MetricName[] = ['DATA_TRANSFERRED', 'RETRANSMISSIONS', 'TIMEOUTS', 'ROUND_TRIP_TIME'];
 
@@ -67,21 +69,23 @@ function History() {
   const [monitor, setMonitor] = useState('');
   const [namespace, setNamespace] = useState('');
   const [metric, setMetric] = useState('');
+  const { cluster, setCluster } = useClusterChoice();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<HistoryResult | null>(null);
   const [queriedRange, setQueriedRange] = useState<{ from: string; to: string } | null>(null);
   const [sort, setSort] = useState<SortState>(NO_SORT);
 
+  // Values and not the link itself: it also changes when a cluster is chosen, and then what was typed stays.
+  const [firstDay, lastDay, linkedNamespace] = ['from', 'to', 'namespace'].map((name) => link?.get(name) ?? null);
   useEffect(() => {
     // Client-only initial fill (avoids SSR hydration mismatch): the days of a link, such as from an
     // action item of a report, or the last seven days.
-    const [first, last] = [link?.get('from'), link?.get('to')];
-    const linked = isDay(first) && isDay(last);
-    setFrom(linked ? first : isoDaysAgo(7));
-    setTo(linked ? last : isoDaysAgo(0));
-    setNamespace(link?.get('namespace') ?? '');
-  }, [link]);
+    const linked = isDay(firstDay) && isDay(lastDay);
+    setFrom(linked ? firstDay : isoDaysAgo(7));
+    setTo(linked ? lastDay : isoDaysAgo(0));
+    setNamespace(linkedNamespace ?? '');
+  }, [firstDay, lastDay, linkedNamespace]);
 
   const run = async () => {
     if (!from || !to || from > to) {
@@ -98,6 +102,7 @@ function History() {
       if (monitor.trim()) params.set('monitor', monitor.trim());
       if (namespace.trim()) params.set('namespace', namespace.trim());
       if (metric) params.set('metric', metric);
+      if (cluster !== 'all') params.set('cluster', cluster);
       const res = await fetch(`/api/history?${params.toString()}`);
       const body = await res.json().catch(() => null);
       if (!res.ok) {
@@ -143,7 +148,9 @@ function History() {
         actions={(
           <AnalyzeButton
             topic="history"
-            report={closed ? { type: 'custom', ...closed, ns: namespace.trim() || undefined } : undefined}
+            report={closed ? {
+              type: 'custom', ...closed, cluster: cluster === 'all' ? undefined : cluster, ns: namespace.trim() || undefined,
+            } : undefined}
             unavailable={closed ? undefined : t('analyze.unavailable.history')}
           />
         )}
@@ -171,6 +178,7 @@ function History() {
               className={dateFieldCls}
             />
           </label>
+          <ClusterSelect value={cluster} onChange={setCluster} />
           <TextInput label={t('history.monitor')} value={monitor} onChange={setMonitor} />
           <TextInput label={t('history.namespace')} value={namespace} onChange={setNamespace} />
           <Select

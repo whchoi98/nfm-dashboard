@@ -605,7 +605,7 @@ describe('figures that only the button of a page asks for', () => {
       timeoutRate: null, pods: 0, usd: { current: 2, prior: 1 }, ...over });
     const NOW = Date.parse('2026-12-31T03:00:00Z');
     const report = (over: Partial<PeriodReport> = {}): PeriodReport => ({
-      period: parsePeriod({ type: 'week', from: '2026-12-21' }, NOW), namespace: null, madeAt: NOW,
+      period: parsePeriod({ type: 'week', from: '2026-12-21' }, NOW), namespace: null, cluster: null, madeAt: NOW,
       coverage: { buckets: { current: { received: 1008, expected: 2016 }, prior: { received: 2016, expected: 2016 } }, gaps: [], gapCount: 0, monitors: [] },
       daily: { days: { current: [], prior: [] }, totals: { current: counts(9 * GB, 90, 9), prior: counts(6 * GB, 9, 9) },
         categories: [{ category: 'INTER_AZ', current: counts(9 * GB), prior: counts(3 * GB) }] },
@@ -617,7 +617,7 @@ describe('figures that only the button of a page asks for', () => {
 
     it('has the values of the report on the screen', async () => {
       const figures = await shown('report', '리포트', { report: { type: 'week', from: '2026-12-21', ns: 'shop' } });
-      expect(vi.mocked(loadReport).mock.calls[0]).toEqual([expect.objectContaining({ type: 'week', from: '2026-12-21', to: '2026-12-27' }), 'shop']);
+      expect(vi.mocked(loadReport).mock.calls[0]).toEqual([expect.objectContaining({ type: 'week', from: '2026-12-21', to: '2026-12-27' }), 'shop', null]);
       expect(figures).toMatchObject({ period: { from: '2026-12-21', to: '2026-12-27' }, category: null, sources: ['athena'],
         href: '/reports?type=week&from=2026-12-21' });
       expect([fact(figures, 'received'), fact(figures, 'total'), fact(figures, 'totalChange'), fact(figures, 'RETRANSMISSIONS'), fact(figures, 'f.rate')])
@@ -639,6 +639,25 @@ describe('figures that only the button of a page asks for', () => {
       vi.mocked(loadReport).mockResolvedValue(report({ period: parsePeriod({ type: 'custom', from: '2026-12-01', to: '2026-12-03' }, NOW) }));
       expect((await shown('report', '리포트', { report: { type: 'custom', from: '2026-12-01', to: '2026-12-03' } })).href)
         .toBe('/reports?type=custom&from=2026-12-01&to=2026-12-03');
+    });
+
+    it('is that of one cluster when the page shows one', async () => {
+      vi.stubEnv('MONITORS', 'nfm-eks-blue=blue,nfm-eks-green=green');
+      const buckets = { current: { received: 1000, expected: 2016 }, prior: { received: 0, expected: 2016 } };
+      vi.mocked(loadReport).mockResolvedValue(report({ cluster: 'blue', coverage: { buckets, gaps: [], gapCount: 0, monitors: [], lacking: ['blue'] } }));
+      const asked = { report: { type: 'week', from: '2026-12-21', cluster: 'blue' } };
+      expect(await shown('report', '리포트', asked)).toMatchObject({ cluster: 'blue', href: '/reports?type=week&from=2026-12-21&cluster=blue',
+        notes: [{ key: 'chat.figures.gaps' }, { key: 'report.lackingOne' }] });
+      expect(vi.mocked(loadReport).mock.calls[0][2]).toBe('blue');
+      // All of them, of which one was not collected all the time.
+      vi.mocked(loadReport).mockResolvedValue(report({ coverage: { buckets, gaps: [], gapCount: 0, monitors: [], lacking: ['green'] } }));
+      expect(await shown('report', '리포트', { report: { type: 'week', from: '2026-12-21' } })).toMatchObject({ cluster: null,
+        notes: [{ key: 'chat.figures.gaps' }, { key: 'report.lacking', params: { names: 'green' } }] });
+      // Nothing was collected: no zeros.
+      vi.mocked(loadReport).mockResolvedValue(report({ cluster: 'blue',
+        coverage: { buckets: { ...buckets, current: { received: 0, expected: 2016 } }, gaps: [], gapCount: 0, monitors: [] } }));
+      expect((await read('report', '리포트', asked)).state).toBe('none');
+      vi.unstubAllEnvs();
     });
 
     it('a part that was not read is no zero, and a wrong period has no figures', async () => {
@@ -697,6 +716,14 @@ describe('with several clusters', () => {
     expect(await shown('reliability', '모든 클러스터의 재전송', { view: { cluster: 'one' } }))
       .toMatchObject({ cluster: null, href: '/insights?tab=reliability&range=1h&cluster=all' });
     expect((await read('reliability', 'three 클러스터의 재전송')).state).toBe('none');
+  });
+
+  it('a cluster that is not collected has no figures, whoever names it', async () => {
+    for (const exact of [true, false]) {
+      for (const kind of ['attention', 'collection', 'map'] as const) {
+        expect((await read(kind, '문제', { view: { cluster: 'gone' }, exact })).state).toBe('none');
+      }
+    }
   });
 
   it('attention: the list of that cluster, and what was not checked', async () => {

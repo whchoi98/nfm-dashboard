@@ -15,7 +15,7 @@ import { reportQuery } from '@/lib/report/period';
 import { reportTables, tableCsv, type Table, type TableId } from '@/lib/report/tables';
 import {
   actionDays, actionFacts, actionState, appendix, askText, carefulNote, changeText, costOf, daySpan, fileName, headerFacts,
-  koreanTime, monthlyCost, monthlyNote, pairName, ratesOf, summaryLines, type Words,
+  koreanTime, lackingNote, monthlyCost, monthlyNote, pairName, ratesOf, summaryLines, type Words,
 } from '@/lib/report/text';
 import type { Action, Compared } from '@/lib/report/types';
 import { actionLink } from './action-link';
@@ -33,7 +33,7 @@ export default function ReportDocument({ words: w, now }: { words: Words; now: n
   const items = (id: 'problems' | 'changes') => (
     <ActionList table={tables[id]} actions={actions && actions[id]} w={w} now={now} />
   );
-  const careful = carefulNote(w);
+  const cautions = [carefulNote(w), lackingNote(w)].filter((note) => note !== null);
   const monthly = monthlyNote(w);
   // The head and foot of every printed page. Browsers without margin boxes print without them.
   const pages = `@page { size: A4; margin: 18mm 14mm 16mm;
@@ -51,11 +51,11 @@ export default function ReportDocument({ words: w, now }: { words: Words; now: n
             <div key={label} className="contents"><dt className="text-muted">{label}</dt><dd>{value}</dd></div>
           ))}
         </dl>
-        {careful && (
-          <p className="flex flex-wrap items-center gap-2 text-sm">
-            <StatusMark status="warn" label={t('report.careful')} />{careful}
+        {cautions.map((note) => (
+          <p key={note} className="flex flex-wrap items-center gap-2 text-sm">
+            <StatusMark status="warn" label={t('report.careful')} />{note}
           </p>
-        )}
+        ))}
       </header>
 
       <Section title={t('report.section.summary')}>
@@ -237,7 +237,7 @@ function ActionList({ table, actions, w, now }: { table: Table; actions: Action[
         <ol className="flex flex-col">
           {actions.map((a) => {
             const target = pairName(a, t);
-            const link = actionLink(a, report.period, now);
+            const link = actionLink(a, report.period, now, report.cluster);
             const times = [
               a.first !== null && t('report.action.span', { first: koreanTime(a.first, lang), last: koreanTime(a.last, lang) }),
               actionDays(a, w),

@@ -15,6 +15,13 @@ describe('buildHistorySql', () => {
     expect(sql).toContain("monitor = 'eks-cluster'");
   });
 
+  it('reads only the monitors of a cluster, also together with a named monitor', () => {
+    const days = { from: '2026-07-01', to: '2026-07-08' };
+    expect(buildHistorySql({ ...days, monitors: ['m-1', 'm-2'] })).toContain("AND monitor IN ('m-1', 'm-2')");
+    expect(buildHistorySql({ ...days, monitors: ['m-1'], monitor: 'm-3' })).toContain("monitor = 'm-3' AND monitor IN ('m-1')");
+    expect(() => buildHistorySql({ ...days, monitors: ["x' OR '1'='1"] })).toThrow(HistoryValidationError);
+  });
+
   it('adds a namespace OR filter across both endpoints', () => {
     const sql = buildHistorySql({ from: '2026-07-01', to: '2026-07-08', namespace: 'payments' });
     expect(sql).toContain("(a_pod_namespace = 'payments' OR b_pod_namespace = 'payments')");

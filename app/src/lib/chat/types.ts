@@ -90,6 +90,10 @@ export interface Figures {
 export type FiguresState = 'shown' | 'none' | 'timeout' | 'error';
 export interface FiguresEvent { state: FiguresState; figures: Figures | null; ms: number }
 
+/** A link can set the filters, and the model reads them with the figures: only what can be a name gets in. */
+const NAME = { cluster: /^[a-z0-9][a-z0-9_-]{0,99}$/i, namespace: /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/, category: /^[A-Z][A-Z0-9_]{0,39}$/ };
+const named = (kind: keyof typeof NAME, value: string) => (NAME[kind].test(value) ? value : 'all');
+
 const record = (input: unknown) => (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
 const positive = (v: unknown, fallback: number) =>
   (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback);
@@ -99,7 +103,7 @@ export function parseView(input: unknown): ChatView {
   const rec = record(input);
   const { range, namespace, category, cluster } = parseFilters(rec);
   return {
-    range, namespace, category, cluster,
+    range, namespace: named('namespace', namespace), category: named('category', category), cluster: named('cluster', cluster),
     retrans: positive(rec.retrans, DEFAULT_RETRANS_RATE),
     timeout: positive(rec.timeout, DEFAULT_TIMEOUT_RATE),
     sigma: positive(rec.sigma, DEFAULT_SIGMA),
@@ -109,16 +113,17 @@ export function parseView(input: unknown): ChatView {
 const MAX_FOCUS = 4;
 const MAX_FOCUS_LENGTH = 300;
 
-/** Longer than a date and as long as a namespace can be; what they mean is checked by the report itself. */
+/** As long as a namespace and a cluster can be; what they mean is checked by the report itself. */
 const MAX_REPORT_TEXT = 63;
+const MAX_CLUSTER = 100;
 
 function parseReport(input: unknown): ReportQuery {
   const rec = record(input);
-  const text = (name: string) => {
+  const text = (name: string, max = MAX_REPORT_TEXT) => {
     const v = rec[name];
-    return typeof v === 'string' && v.length > 0 && v.length <= MAX_REPORT_TEXT ? { [name]: v } : {};
+    return typeof v === 'string' && v.length > 0 && v.length <= max ? { [name]: v } : {};
   };
-  return { ...text('type'), ...text('from'), ...text('to'), ...text('ns') };
+  return { ...text('type'), ...text('from'), ...text('to'), ...text('cluster', MAX_CLUSTER), ...text('ns') };
 }
 
 /** null unless the kind is one of the lists. */

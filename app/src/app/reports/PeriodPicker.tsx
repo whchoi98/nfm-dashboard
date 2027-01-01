@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import ClusterSelect from '@/components/analytics/ClusterSelect';
 import { PrimaryButton, Select } from '@/components/ui/Controls';
 import { calendarMonth } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -24,13 +25,13 @@ export default function PeriodPicker({ query, period, namespaces, now, onChange 
 }) {
   const { t, lang } = useLanguage();
   const type = TYPES.find((name) => name === (query.type ?? 'week'));
-  const { ns } = query;
+  const { cluster, ns } = query;
   const lists = { week: closedWeeks(now), month: closedMonths(now) };
 
   const chooseType = (next: string) => {
-    if (next !== 'custom') return onChange({ type: next, from: lists[next as 'week' | 'month'][0]?.from, ns });
+    if (next !== 'custom') return onChange({ type: next, from: lists[next as 'week' | 'month'][0]?.from, cluster, ns });
     const { from, to } = period ?? lists.week[0];
-    onChange({ type: next, from, to, ns });
+    onChange({ type: next, from, to, cluster, ns });
   };
 
   return (
@@ -46,7 +47,7 @@ export default function PeriodPicker({ query, period, namespaces, now, onChange 
         <Select
           label={t(`reports.${type}`)}
           value={period?.from ?? ''}
-          onChange={(from) => from && onChange({ type, from, ns })}
+          onChange={(from) => from && onChange({ type, from, cluster, ns })}
           options={lists[type].map((d) => ({
             value: d.from, label: type === 'week' ? daySpan(d, { t, lang }) : calendarMonth(d.from, lang),
           }))}
@@ -59,9 +60,10 @@ export default function PeriodPicker({ query, period, namespaces, now, onChange 
           from={query.from ?? ''}
           to={query.to ?? ''}
           last={lastClosedDay(now)}
-          onSubmit={(from, to) => onChange({ type, from, to, ns })}
+          onSubmit={(from, to) => onChange({ type, from, to, cluster, ns })}
         />
       )}
+      <ClusterSelect value={cluster ?? 'all'} onChange={(name) => onChange({ ...query, cluster: name === 'all' ? undefined : name })} />
       <Select
         label={t('reports.namespace')}
         value={ns ?? ''}

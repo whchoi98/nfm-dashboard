@@ -459,6 +459,8 @@ async function build(request: FiguresRequest, over: AbortSignal): Promise<Figure
   if (!scope) return null;
   const { range, namespace, category } = scope;
   const cluster = clusterOfFocus(request) ?? scope.cluster;
+  // One that is not collected (any more) has no values, and those of the others are no answer.
+  if (cluster !== 'all' && !clusterNames(process.env.MONITORS).includes(cluster)) return null;
   const part = await READERS[kind]({ ...request, scope, read, filters: { ...DEFAULT_FILTERS, range, namespace, category, cluster } });
   return part && {
     kind, period: range, namespace: active(namespace), category: active(category), cluster: active(cluster), facts: [], sources: ['dynamodb'], ...part,

@@ -37,6 +37,20 @@ describe('buildCoverage', () => {
     expect(buildCoverage(rows(['monitor', 'm-b', 10, ''], ['monitor', 'm-a', 20, '']), week).monitors)
       .toEqual([{ name: 'm-a', received: 20 }, { name: 'm-b', received: 10 }]);
   });
+
+  it('names the clusters that have less than four fifths of the data of one of the periods', () => {
+    const monitors: [string, string][] = [['m-blue', 'blue'], ['m-green', 'green'], ['m-new', 'new'], ['m-gone', 'gone'], ['m-none', 'none']];
+    const answer = rows(
+      ['monitor', 'm-blue', 2000, ''], ['before', 'm-blue', 1700, ''], ['monitor', 'm-green', 1700, ''], ['before', 'm-green', 1500, ''],
+      ['monitor', 'm-new', 2000, ''], ['before', 'm-gone', 2016, ''], ['monitor', 'm-vpc', 10, ''],
+    );
+    expect(buildCoverage(answer, week, { only: false, monitors }).lacking).toEqual(['gone', 'green', 'new', 'none']);
+    // Without a prior period only this one counts.
+    expect(buildCoverage(answer, noPrior, { only: false, monitors }).lacking).toEqual(['gone', 'none']);
+    expect(buildCoverage(answer, week)).not.toHaveProperty('lacking');
+    // Two monitors of one cluster: the better one counts.
+    expect(buildCoverage(answer, week, { only: true, monitors: [['m-new', 'blue'], ['m-blue', 'blue']] }).lacking).toEqual([]);
+  });
 });
 
 describe('buildDaily', () => {
@@ -150,5 +164,36 @@ describe('buildCloudWatch', () => {
       rttP50: { current: null, prior: null }, rttP95: { current: null, prior: null }, degradedHours: { current: null, prior: null },
     });
     expect(buildCloudWatch({}, noPrior).rttP50).toEqual({ current: null, prior: null });
+  });
+});
+
+describe('readPairs with clusters that lack data', () => {
+  const row = (a: string, b: string, bytes: number, clusters?: string) =>
+    [a, b, bytes, 0, 0, bytes, 0, 0, 0, 0, '', ...(clusters === undefined ? [] : [clusters])].map(String);
+  const read = (current: string[][], prior: string[][], lacking: string[]) => Object.fromEntries(
+    readPairs(current, prior, week, lacking).map((p) => [`${p.a} ${p.b}`, [p.prior && p.prior.bytes, p.usd.prior]]));
+
+  it('a pair of such a cluster has no prior value: it did not begin, it was not collected', () => {
+    expect(read(
+      [row('w:shop/a@new', 'w:shop/b@new', 5e9, 'new'), row('w:shop/a@blue', 'w:shop/b@blue', 5e9, 'blue'), row('i:1', 'x:UNCLASSIFIED', 5e9, ',new'), row('i:2', 'i:3', 5e9, '')],
+      [row('w:shop/a@blue', 'w:shop/b@blue', 4e9, 'blue')], ['new'],
+    )).toEqual({
+      'w:shop/a@new w:shop/b@new': [null, null], 'w:shop/a@blue w:shop/b@blue': [4e9, 0.04],
+      'i:1 x:UNCLASSIFIED': [null, null], 'i:2 i:3': [0, 0],
+    });
+  });
+
+  it('a name without a cluster is left out as well: the monitor of all VPCs had it before the cluster got its own', () => {
+    const prior = [row('w:shop/a', 'w:shop/b', 4e9, '')];
+    expect(read([], prior, ['new'])).toEqual({ 'w:shop/a w:shop/b': [null, null] });
+    expect(read([], prior, [])).toEqual({ 'w:shop/a w:shop/b': [4e9, 0.04] });
+  });
+
+  it('with one chosen cluster all pairs are of it', () => {
+    expect(read([row('w:shop/a', 'w:shop/b', 5e9)], [row('w:shop/a', 'w:shop/b', 1e9)], ['blue'])).toEqual({ 'w:shop/a w:shop/b': [null, null] });
+  });
+
+  it('the clusters do not get into the answer', () => {
+    expect(buildPairs(readPairs([row('w:shop/a@blue', 'w:shop/b@blue', 5e9, 'blue')], null, noPrior, [])).traffic[0]).not.toHaveProperty('clusters');
   });
 });

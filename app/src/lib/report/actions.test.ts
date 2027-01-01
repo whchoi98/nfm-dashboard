@@ -218,3 +218,10 @@ describe('which items the report shows, and in what order', () => {
     expect([found.problemCount, found.changeCount]).toEqual([14, 15]);
   });
 });
+
+it('a pair without a prior value has no change and no beginning, although the period has a prior one', () => {
+  const bad = day('2026-12-27', { bytes: 1e9, retransmissions: 30 });
+  const unknown = { prior: null, usd: { current: 5, prior: null }, current: { ...zero, bytes: 9e9 } };
+  expect(items([pair('w:a', unknown)])).toEqual([]);
+  expect(items([pair('w:a', { ...unknown, days: [bad] })])).toMatchObject([{ kinds: ['retransmissions'], sinceBefore: null }]);
+});

@@ -15,6 +15,7 @@ it.each([
   ['from=2026-01-01&to=2026-01-02&monitor=a%27b', 'monitor'],
   ['from=2026-01-01&to=2026-01-02&namespace=a%20b', 'namespace'],
   ['from=2026-01-01&to=2026-01-02&metric=NOPE%3B', 'metric'],
+  ['from=2026-01-01&to=2026-01-02&cluster=gone', 'cluster'],
 ])('answers 400 with a code for %s and asks Athena nothing', async (query, code) => {
   const res = await ask(query);
   expect(res.status).toBe(400);
@@ -31,4 +32,17 @@ it('leaves the port empty where the archive has 0 for "no port", and only there'
       Rows: [row(...names), row('0', '0'), row('5', '443')] } });
   const res = await ask('from=2026-01-01&to=2026-01-02');
   expect((await res.json()).rows).toEqual([['0', ''], ['5', '443']]);
+});
+
+it('reads the monitors of the chosen cluster', async () => {
+  vi.stubEnv('MONITORS', 'nfm-eks-blue=blue,nfm-eks-green=green,nfm-vpc-all=');
+  const sql = async (query: string) => {
+    send.mockReset().mockRejectedValueOnce(new Error('enough'));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    await ask(`from=2026-01-01&to=2026-01-02${query}`);
+    return send.mock.calls[0][0].input.QueryString as string;
+  };
+  expect(await sql('&cluster=blue')).toContain("monitor IN ('nfm-eks-blue')");
+  expect(await sql('&cluster=all')).not.toContain('monitor IN');
+  vi.unstubAllEnvs();
 });

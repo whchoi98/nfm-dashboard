@@ -6,7 +6,7 @@ import type { MonitorScore, ScorecardResult } from '@/lib/analytics/scorecard';
 import type { FigureNote, FigureValue, PageKind } from '@/lib/chat/types';
 import { isUnchecked, type ClusterRow, type ClustersPayload } from '@/lib/clusters';
 import { reportQuery } from '@/lib/report/period';
-import { changeOf, costOf, isIncomplete, ratesOf, receivedShare, scaleOf } from '@/lib/report/text';
+import { changeOf, costOf, hasNothing, isIncomplete, lacking, ratesOf, receivedShare, scaleOf } from '@/lib/report/text';
 import type { Compared, Ends, PeriodReport } from '@/lib/report/types';
 import { DEFAULT_RATES, minBytesFor, judged, problemLinks, type JudgedLink } from '@/lib/topology-map/view';
 import type { TopologyMap } from '@/lib/topology-map/build';
@@ -139,9 +139,9 @@ const CHANGE = column('chat.figures.c.change', 'change');
 const ends = ({ a, b, addresses }: Ends): Ends => ({ a, b, addresses });
 
 async function reportFigures({ report, read }: Context): Promise<Part | null> {
-  const { period, namespace, coverage, daily, pairs, actions } =
-    await read<PeriodReport>(periodReport, withQuery('', { ...report }));
-  if (!daily) return null;
+  const answer = await read<PeriodReport>(periodReport, withQuery('', { ...report }));
+  const { period, namespace, cluster, coverage, daily, pairs, actions } = answer;
+  if (!daily || hasNothing(answer)) return null;
   const change = (value: Compared<number>) => {
     const share = changeOf(value, scaleOf(period));
     return share === null ? '' : share === 'new' ? null : share * 100;
@@ -152,11 +152,12 @@ async function reportFigures({ report, read }: Context): Promise<Part | null> {
   const notes: FigureNote[] = [
     ...(!coverage || !actions || !pairs ? [{ key: 'chat.figures.partial' }] : []),
     ...(isIncomplete(coverage) ? [{ key: 'chat.figures.gaps' }] : []),
+    ...[lacking(answer)].filter((note) => note !== null),
     ...(period.type === 'month' && period.prior ? [{ key: 'report.note.daily' }] : []),
   ];
   const bytesOf = (x: Compared<{ bytes: number }>) => ({ current: x.current.bytes, prior: x.prior && x.prior.bytes });
   return {
-    period: { from: period.from, to: period.to }, namespace, category: null, cluster: null, sources: ['athena'], notes,
+    period: { from: period.from, to: period.to }, namespace, category: null, cluster, sources: ['athena'], notes,
     facts: [
       ...(coverage ? [{ labelKey: 'report.received', unit: 'share' as const, value: receivedShare(coverage.buckets.current) }] : []),
       { labelKey: 'chat.figures.f.total', unit: 'bytes', value: current.bytes },
@@ -182,7 +183,7 @@ async function reportFigures({ report, read }: Context): Promise<Part | null> {
       ...(pairs ? [{ ...table('pairs', pairs.traffic, [
         [PAIR, ends], [BYTES, (p) => p.current.bytes], [CHANGE, (p) => change(bytesOf(p))], [COST, (p) => p.usd.current]]), total: pairs.count }] : []),
     ],
-    href: withQuery('/reports', { ...reportQuery({ period, namespace }) }),
+    href: withQuery('/reports', { ...reportQuery(answer) }),
   };
 }
 

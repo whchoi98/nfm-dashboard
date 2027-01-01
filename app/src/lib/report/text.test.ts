@@ -5,7 +5,9 @@ import { parsePeriod } from './period';
 import { tOf } from './test-words';
 import { readScope } from '../chat/scope';
 import { parseView } from '../chat/types';
-import { actionFacts, askText, changeText, endName, fileName, pairName, summaryLines, words } from './text';
+import {
+  actionFacts, appendix, askText, changeText, endName, fileName, hasNothing, headerFacts, lackingNote, pairName, summaryLines, words,
+} from './text';
 import type { PeriodReport } from './types';
 
 const w = (lang: Lang, r: PeriodReport = report()) => words(r, tOf(lang), lang);
@@ -33,9 +35,10 @@ describe('names', () => {
 
   it('of the files say the kind and the first day', () => {
     expect(fileName(report())).toBe('nfm-report-week-2026-12-21');
-    expect(fileName({ period: month, namespace: 'shop' }, 'traffic')).toBe('nfm-report-month-2026-11-01-shop-traffic');
+    expect(fileName({ period: month, namespace: 'shop', cluster: null }, 'traffic')).toBe('nfm-report-month-2026-11-01-shop-traffic');
     const chosen = parsePeriod({ type: 'custom', from: '2026-12-02', to: '2026-12-09' }, NOW);
-    expect(fileName({ period: chosen, namespace: null })).toBe('nfm-report-custom-2026-12-02-2026-12-09');
+    expect(fileName({ period: chosen, namespace: null, cluster: null })).toBe('nfm-report-custom-2026-12-02-2026-12-09');
+    expect(fileName({ period: month, namespace: 'shop', cluster: 'GPU01' })).toBe('nfm-report-month-2026-11-01-GPU01-shop');
   });
 });
 
@@ -143,5 +146,48 @@ describe('actionFacts', () => {
 
   it.each(['ko', 'en'] as const)('asks about days that the pages do not have, so the chat shows no figures of the last days (%s)', (lang) => {
     expect(readScope(askText(failure, w(lang)), parseView({}), [])).toBeNull();
+  });
+});
+
+describe('with clusters', () => {
+  const { coverage } = report();
+  const facts = (over: Partial<PeriodReport>, lang: Lang = 'ko') =>
+    Object.fromEntries(headerFacts(w(lang, report(over))).map(({ label, value }) => [label, value]));
+
+  it('the head names the cluster, with the namespace', () => {
+    expect(facts({ cluster: 'GPU01' })).toMatchObject({ 범위: '클러스터 GPU01' });
+    expect(facts({ cluster: 'GPU01', namespace: 'shop' })).toMatchObject({ 범위: '클러스터 GPU01, 네임스페이스 shop' });
+    expect(facts({})).toMatchObject({ 범위: '전체' });
+  });
+
+  it('says why there is nothing to compare with: the archive was there, the cluster was not', () => {
+    const period = { ...report().period, prior: null };
+    expect(facts({ cluster: 'GPU01', period, priorUncollected: true })['비교 기간']).toBe('없음 (직전 기간에 수집한 데이터가 없음)');
+    expect(facts({ period })['비교 기간']).toContain('아카이브 시작일');
+  });
+
+  it('names the clusters that were not compared', () => {
+    const note = (over: Partial<PeriodReport>, lacking?: string[]) =>
+      lackingNote(w('ko', report({ ...over, coverage: { ...coverage!, ...(lacking ? { lacking } : {}) } })));
+    expect(note({}, ['GPU01', 'mesh'])).toBe('데이터가 부족해 통신별 변화를 비교하지 않은 클러스터: GPU01, mesh. 합계의 변화에는 이번 기간에 새로 수집한 통신이 들어 있을 수 있습니다.');
+    expect(note({ cluster: 'GPU01' }, ['GPU01'])).toBe('이번 기간이나 직전 기간의 데이터가 부족해 통신별 변화는 비교하지 않았습니다.');
+    const period = { ...report().period, prior: null };
+    expect(note({ period }, ['GPU01'])).toBe('이번 기간의 데이터가 부족한 클러스터: GPU01');
+    expect(note({ period, cluster: 'GPU01' }, ['GPU01'])).toBeNull(); // the other note says how much is missing
+    expect([note({}, []), note({}), lackingNote(w('ko', report({ coverage: null })))]).toEqual([null, null, null]);
+  });
+
+  it('the appendix explains the @ where names have it', () => {
+    const lines = (r: PeriodReport) => appendix(w('ko', r)).flatMap((part) => part.lines).filter((line) => line.includes('@'));
+    expect(lines(report())).toEqual([]);
+    const pairs = report().pairs!;
+    expect(lines(report({ pairs: { ...pairs, cost: [{ ...pairs.cost[0], b: 'w:shop/db@GPU01' }] } }))).toEqual(['이름에서 @ 뒤는 EKS 클러스터입니다.']);
+  });
+
+  it('a cluster that was not collected in the period has no report', () => {
+    const received = (n: number) => ({ ...coverage!, buckets: { ...coverage!.buckets, current: { received: n, expected: 2016 } } });
+    expect(hasNothing(report({ cluster: 'GPU01', coverage: received(0) }))).toBe(true);
+    expect([hasNothing(report({ cluster: 'GPU01', coverage: received(1) })), hasNothing(report({ cluster: 'GPU01', coverage: null })),
+      hasNothing(report({ coverage: received(0) }))]).toEqual([false, false, false]);
   });
 });

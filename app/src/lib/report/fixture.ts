@@ -21,7 +21,7 @@ export function report(over: Partial<PeriodReport> = {}): PeriodReport {
   const period = over.period ?? parsePeriod({ type: 'week', from: '2026-12-21' }, NOW);
   const day = (from: number, i: number) => `2026-12-${from + i}`;
   return {
-    period, namespace: null, madeAt: Date.parse('2026-12-31T01:30:00Z'),
+    period, namespace: null, cluster: null, madeAt: Date.parse('2026-12-31T01:30:00Z'),
     coverage: {
       buckets: { current: { received: 2016, expected: 2016 }, prior: { received: 2016, expected: 2016 } },
       gaps: [], gapCount: 0, monitors: [{ name: 'monitor-one', received: 2016 }],

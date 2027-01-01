@@ -3,6 +3,7 @@ import * as athena from '../athena';
 import { getNfmMetrics } from '../cw-metrics';
 import { forgetReports, loadReport } from './load';
 import { parsePeriod } from './period';
+import type { CloudWatch } from './types';
 
 vi.mock('../athena', async (original) => ({ ...(await original<typeof athena>()), runSql: vi.fn() }));
 vi.mock('../cw-metrics', () => ({ getNfmMetrics: vi.fn() }));
@@ -106,5 +107,84 @@ describe('loadReport', () => {
     expect(runSql).not.toHaveBeenCalled();
     await loadReport(week, ns(1));
     expect(runSql).toHaveBeenCalled();
+  });
+});
+
+describe('with clusters', () => {
+  beforeEach(() => {
+    vi.stubEnv('MONITORS', 'nfm-eks-blue=blue=nfm-vpc-all,nfm-eks-green=green,nfm-vpc-all=');
+    return () => vi.unstubAllEnvs();
+  });
+  const sqls = () => runSql.mock.calls.map(([sql]) => sql);
+  /** Buckets of a week per monitor, this one and the one before. */
+  const coverage = (monitors: Record<string, [number, number]>) => [
+    ...Array.from({ length: 7 }, (_, i) => ['day', `2026-12-${21 + i}`, String(Math.max(0, ...Object.values(monitors).map(([now]) => now)) / 7), '']),
+    ...Array.from({ length: 7 }, (_, i) => ['day', `2026-12-${14 + i}`, String(Math.max(0, ...Object.values(monitors).map(([, before]) => before)) / 7), '']),
+    ...Object.entries(monitors).flatMap(([name, [now, before]]) => [['monitor', name, String(now), ''], ['before', name, String(before), '']]),
+  ].filter(([, , buckets]) => buckets !== '0');
+  const answers = (over: Record<string, string[][]>) =>
+    runSql.mockImplementation(async (sql) => ({ ...answer(sql), rows: over[kindOf(sql)] ?? ANSWERS[kindOf(sql)] }));
+  const pairOf = (name: string, clusters?: string) =>
+    [`w:shop/a${name}`, `w:shop/b${name}`, '9e9', '0', '0', '9e9', '0', '0', '0', '0', '', ...(clusters === undefined ? [] : [clusters])];
+
+  it('a chosen one is read from its monitors, and is another report than that of all', async () => {
+    const r = await loadReport(week, null, 'blue');
+    expect(r.cluster).toBe('blue');
+    expect(sqls().every((sql) => sql.includes("monitor IN ('nfm-eks-blue')"))).toBe(true);
+    expect((await loadReport(week, null)).cluster).toBeNull();
+    expect(runSql).toHaveBeenCalledTimes(10);
+    await loadReport(week, null, 'blue');
+    expect(runSql).toHaveBeenCalledTimes(10);
+  });
+
+  it('all of them: the names carry the cluster', async () => {
+    await loadReport(week, null);
+    expect(sqls().some((sql) => sql.includes('monitor IN'))).toBe(false);
+    expect(sqls().filter((sql) => sql.includes("WHEN 'nfm-eks-green' THEN 'green' END"))).toHaveLength(2);
+  });
+
+  it('a single configured cluster changes no query', async () => {
+    vi.stubEnv('MONITORS', '');
+    await loadReport(week, null);
+    const before = sqls();
+    forgetReports();
+    runSql.mockClear();
+    vi.stubEnv('MONITORS', 'nfm-eks-blue=blue=nfm-vpc-all,nfm-vpc-all=');
+    const r = await loadReport(week, null);
+    expect(sqls()).toEqual(before);
+    expect(r.coverage).not.toHaveProperty('lacking');
+  });
+
+  it('a cluster that was not collected before has no surge, no new cost and no prior values', async () => {
+    runSql.mockImplementation(async (sql) => ({ ...answer(sql), rows: kindOf(sql) === 'pairs'
+      ? (sql.includes("dt BETWEEN '2026-12-20'") ? [pairOf('@green', 'green'), pairOf('@blue', 'blue')] : [])
+      : kindOf(sql) === 'coverage' ? coverage({ 'nfm-eks-blue': [2016, 2016], 'nfm-eks-green': [2016, 0] }) : ANSWERS[kindOf(sql)] }));
+    const r = await loadReport(week, null);
+    expect(r.coverage?.lacking).toEqual(['green']);
+    expect(r.actions?.changes.map((c) => [c.a, c.kinds])).toEqual([['w:shop/a@blue', ['surge', 'cost']]]);
+    expect(r.pairs?.traffic.map((p) => [p.a, p.prior && p.prior.bytes])).toEqual([['w:shop/a@blue', 0], ['w:shop/a@green', null]]);
+  });
+
+  it('a chosen cluster without any data before is not compared at all', async () => {
+    answers({ coverage: coverage({ 'nfm-eks-blue': [2016, 0] }) });
+    const r = await loadReport(week, null, 'blue');
+    expect(r).toMatchObject({ period: { from: '2026-12-21', prior: null }, priorUncollected: true,
+      coverage: { buckets: { prior: null }, lacking: [] }, daily: { days: { prior: [] }, totals: { prior: null } } });
+    expect([r.pairs?.traffic[0].prior, r.cloudwatch]).toMatchObject([null, { rttP50: { prior: null } }]);
+    // With some of it the change of the totals is there, with the note that data is missing.
+    answers({ coverage: coverage({ 'nfm-eks-blue': [2016, 700] }) });
+    const some = await loadReport(week, 'shop', 'blue');
+    expect(some).toMatchObject({ period: { prior: { from: '2026-12-14' } }, coverage: { lacking: ['blue'] }, daily: { totals: { prior: { bytes: 0 } } } });
+    expect(some).not.toHaveProperty('priorUncollected');
+    expect(some.pairs?.traffic[0].prior).toBeNull();
+  });
+
+  it('CloudWatch counts the monitors of the cluster, or those that this dashboard has or had', async () => {
+    const at = '2026-12-22T00:00:00Z';
+    metrics.mockResolvedValue(Object.fromEntries([['nfm-eks-blue', 100], ['nfm-eks-green', 300], ['nfm-eks-old', 500], ['somebody-else', 9000]].map(([monitor, v]) =>
+      [`RoundTripTime:${monitor}`, { metric: 'RoundTripTime', monitor, timestamps: [at], values: [v] }])) as never);
+    answers({ coverage: coverage({ 'nfm-eks-blue': [2016, 2016], 'nfm-eks-old': [2016, 2016] }) });
+    const rtt = async (cluster: string | null) => ((await loadReport(week, null, cluster)).cloudwatch as CloudWatch).rttP95.current;
+    expect([await rtt('blue'), await rtt('green'), await rtt(null)]).toEqual([100, 300, 500]);
   });
 });

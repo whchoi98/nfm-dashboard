@@ -5,6 +5,7 @@ import { CATEGORY_ORDER } from '../chart-tokens';
 import type { NfmSeries } from '../cw-metrics';
 import type { DestCategory } from '../types';
 import { addDays, startMs, type Days, type Period } from './period';
+import type { ReportClusters } from './sql';
 import type {
   CloudWatch, Compared, Counts, Coverage, Daily, DayRow, Gap, Namespaces, Pair, Pairs, Received,
 } from './types';
@@ -13,6 +14,8 @@ type Rows = string[][];
 
 const BUCKETS_PER_DAY = 288;
 const MAX_GAPS = 20;
+/** As for the windows of the other pages (`enoughParts`): with less than this a period is not compared. */
+const COMPARABLE = 0.8;
 const TOP = 10;
 
 const zero = (): Counts => ({ bytes: 0, retransmissions: 0, timeouts: 0 });
@@ -26,7 +29,16 @@ const add = (to: Counts, more: Counts) => {
 const daysOf = ({ from, days }: Days) => Array.from({ length: days }, (_, i) => addDays(from, i));
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export function buildCoverage(rows: Rows, period: Period): Coverage {
+/** The clusters with too little data in this period or in the one before. */
+function lackingClusters(rows: Rows, period: Period, { monitors }: ReportClusters): string[] {
+  const received = new Map(rows.map(([kind, name, buckets]) => [`${kind} ${name}`, Number(buckets)]));
+  const enough = (kind: string, cluster: string, days: Days | null) => !days
+    || Math.max(...monitors.map(([name, of]) => (of === cluster && received.get(`${kind} ${name}`)) || 0)) >= COMPARABLE * days.days * BUCKETS_PER_DAY;
+  return [...new Set(monitors.map(([, cluster]) => cluster))].sort(byText)
+    .filter((cluster) => !enough('monitor', cluster, period) || !enough('before', cluster, period.prior));
+}
+
+export function buildCoverage(rows: Rows, period: Period, clusters?: ReportClusters): Coverage {
   const received = (days: Days): Received => ({
     received: rows.filter(([kind, day]) => kind === 'day' && day >= days.from && day <= days.to)
       .reduce((sum, [, , buckets]) => sum + Number(buckets), 0),
@@ -42,6 +54,7 @@ export function buildCoverage(rows: Rows, period: Period): Coverage {
     monitors: rows.filter(([kind]) => kind === 'monitor')
       .map(([, name, buckets]) => ({ name, received: Number(buckets) }))
       .sort((a, b) => byText(a.name, b.name)),
+    ...(clusters ? { lacking: lackingClusters(rows, period, clusters) } : {}),
   };
 }
 
@@ -96,7 +109,11 @@ export interface PairDay extends Counts {
   retransSpan: [number, number] | null;
 }
 /** A pair with what the action items need besides the tables. */
-export interface PairRecord extends Pair { pods: number; days: PairDay[] }
+export interface PairRecord extends Pair {
+  pods: number; days: PairDay[];
+  /** With several clusters: those of its flows, '' for a flow that no cluster monitor reported. */
+  clusters?: string[];
+}
 
 const span = (from: string, to: string): [number, number] | null => (from === '' ? null : [Number(from), Number(to)]);
 
@@ -109,11 +126,19 @@ function pairDays(text: string): PairDay[] {
 
 const BILLED = [...BILLED_CATEGORIES]; // in the order of the columns of pairsSql
 
-/** The pairs of the two periods as one list. `prior` is null when there is no prior period. */
-export function readPairs(current: Rows, prior: Rows | null, period: Period): PairRecord[] {
+/**
+ * Whether the prior value of a pair says something: not with a cluster that lacks data, and then not for a
+ * Kubernetes name without a cluster either. The monitor of all VPCs reports those until the cluster has one of
+ * its own, so they come and go with it (as `notComparable` of the other pages).
+ */
+const isCompared = ({ a, b, clusters }: PairRecord, lacking: string[]) => lacking.length === 0
+  || (clusters !== undefined && !clusters.some((c) => lacking.includes(c) || (c === '' && (a.startsWith('w:') || b.startsWith('w:')))));
+
+/** The pairs of the two periods as one list. `prior` is null when there is no prior period, `lacking` is that of the coverage. */
+export function readPairs(current: Rows, prior: Rows | null, period: Period, lacking: string[] = []): PairRecord[] {
   const pairs = new Map<string, PairRecord>();
   const read = (rows: Rows, which: 'current' | 'prior') => {
-    for (const [a, b, bytes, r, t, az, vpc, region, addresses, pods, days] of rows) {
+    for (const [a, b, bytes, r, t, az, vpc, region, addresses, pods, days, clusters] of rows) {
       const key = `${a}|${b}`;
       let pair = pairs.get(key);
       if (!pair) {
@@ -127,6 +152,7 @@ export function readPairs(current: Rows, prior: Rows | null, period: Period): Pa
       pair[which] = counts(bytes, r, t);
       pair.usd[which] = BILLED.reduce((usd, category, i) => usd + bytesToUsd(billed[i], category), 0);
       pair.days.push(...pairDays(days));
+      if (clusters !== undefined) pair.clusters = [...(pair.clusters ?? []), ...clusters.split(',')];
       if (which === 'current') {
         const most = Math.max(...billed);
         pair.pods = Number(pods);
@@ -137,15 +163,17 @@ export function readPairs(current: Rows, prior: Rows | null, period: Period): Pa
   };
   read(current, 'current');
   if (period.prior && prior) read(prior, 'prior');
-  for (const pair of pairs.values()) pair.days.sort((x, y) => byText(x.day, y.day));
-  return [...pairs.values()];
+  return [...pairs.values()].map((pair) => {
+    pair.days.sort((x, y) => byText(x.day, y.day));
+    return isCompared(pair, lacking) ? pair : { ...pair, prior: null, usd: { ...pair.usd, prior: null } };
+  });
 }
 
 export function buildPairs(records: PairRecord[]): Pairs {
   const top = (value: (p: PairRecord) => number): Pair[] => records.filter((p) => value(p) > 0)
     .sort((x, y) => value(y) - value(x) || byText(`${x.a}|${x.b}`, `${y.a}|${y.b}`))
     .slice(0, TOP)
-    .map(({ days: _days, pods: _pods, ...pair }) => pair);
+    .map(({ days: _days, pods: _pods, clusters: _clusters, ...pair }) => pair);
   return {
     traffic: top((p) => p.current.bytes),
     retransmissions: top((p) => p.current.retransmissions),

@@ -30,6 +30,8 @@ export interface HistoryQueryOpts {
   from: string;
   to: string;
   monitor?: string;
+  /** The monitors of a cluster, never none. */
+  monitors?: string[];
   namespace?: string;
   metric?: string;
   limit?: number;
@@ -44,6 +46,10 @@ export function safeLiteral(value: string, field: string): string {
   if (!SAFE_FILTER_RE.test(value)) throw new HistoryValidationError(field);
   return `'${value}'`;
 }
+
+/** Only the rows of some monitors. */
+export const monitorIn = (names: string[]): string =>
+  `monitor IN (${names.map((name) => safeLiteral(name, 'monitor')).join(', ')})`;
 
 function clampLimit(limit: number | undefined): number {
   const n = Number.isFinite(limit) ? Math.trunc(limit as number) : DEFAULT_LIMIT;
@@ -64,6 +70,7 @@ export function buildHistorySql(opts: HistoryQueryOpts): string {
   if (opts.monitor !== undefined) {
     clauses.push(`monitor = ${safeLiteral(opts.monitor, 'monitor')}`);
   }
+  if (opts.monitors) clauses.push(monitorIn(opts.monitors));
   if (opts.namespace !== undefined) {
     const ns = safeLiteral(opts.namespace, 'namespace');
     clauses.push(`(a_pod_namespace = ${ns} OR b_pod_namespace = ${ns})`);

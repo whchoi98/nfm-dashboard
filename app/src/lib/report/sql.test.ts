@@ -81,3 +81,53 @@ describe('the archive queries of the report', () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 });
+
+describe('with clusters', () => {
+  const chosen = { only: true, monitors: [['nfm-eks-blue', 'blue'], ['nfm-eks-blue-2', 'blue']] as [string, string][] };
+  const several = { only: false, monitors: [['nfm-eks-blue', 'blue'], ['nfm-eks-green', 'green']] as [string, string][] };
+  const queries = (clusters?: typeof chosen) => ({
+    coverage: coverageSql(week, clusters), daily: dailySql(week, 'shop', clusters),
+    namespaces: namespacesSql(week, null, clusters), pairs: pairsSql(week, null, clusters),
+  });
+  const count = (sql: string, text: string) => sql.split(text).length - 1;
+
+  it('a chosen one: every read of the archive has its monitors, and no name needs the cluster', () => {
+    for (const sql of Object.values(queries(chosen))) {
+      const reads = count(sql, 'FROM nfm_dashboard.flows_archive');
+      expect(reads).toBeGreaterThan(0);
+      expect(count(sql, "AND monitor IN ('nfm-eks-blue', 'nfm-eks-blue-2')")).toBe(reads);
+      expect(sql).not.toContain("'@'");
+    }
+  });
+
+  it('several together: a named end carries the cluster of its monitor', () => {
+    const { pairs: sql, ...others } = queries(several);
+    expect(sql).toContain("coalesce(min(CASE monitor WHEN 'nfm-eks-blue' THEN 'blue' WHEN 'nfm-eks-green' THEN 'green' END), '') cluster");
+    for (const s of ['a', 'b']) {
+      expect(sql).toContain(`WHEN ${s}_svc <> '' THEN 'w:' || ${s}_ns || '/' || ${s}_svc || if(edges.cluster = '', '', '@' || edges.cluster)`);
+      // The service of a pod is that of the same cluster.
+      expect(sql).toContain(`${s}_known.cluster = edges.cluster AND ${s}_known.ns = ${s}_ns AND ${s}_known.pod = ${s}_pod`);
+    }
+    for (const text of Object.values({ sql, ...others })) expect(text).not.toContain('monitor IN');
+  });
+
+  it('several together: pods of the same name in two clusters are two flows, told apart by their addresses', () => {
+    const { daily, namespaces, pairs: sql } = queries(several);
+    for (const text of [daily, namespaces, sql]) {
+      expect(text).toMatch(/GROUP BY bucket, metric, category, edge_hash, if\(concat\(coalesce\(a_pod_name, ''\), coalesce\(b_pod_name, ''\)\) = '', '', concat\(coalesce\(a_ip, ''\), '\|', coalesce\(b_ip, ''\)\)\)/);
+    }
+  });
+
+  it('the coverage also has the buckets of each monitor before the period', () => {
+    for (const clusters of [chosen, several]) {
+      expect(coverageSql(week, clusters)).toContain("UNION ALL SELECT 'before', monitor, count(*), '' FROM seen WHERE NOT bucket >= '2026-12-20T15:00:00Z' GROUP BY 2");
+    }
+    expect(coverageSql(week)).not.toContain("'before'");
+  });
+
+  it('a name of the configuration is a checked literal too', () => {
+    const wrong = { only: false, monitors: [["x' OR '1'='1", 'blue']] as [string, string][] };
+    expect(() => pairsSql(week, null, wrong)).toThrow(HistoryValidationError);
+    expect(() => dailySql(week, null, { ...wrong, only: true })).toThrow(HistoryValidationError);
+  });
+});

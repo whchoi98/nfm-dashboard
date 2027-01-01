@@ -3,7 +3,10 @@ import type { DestCategory } from '../types';
 import type { Period } from './period';
 
 export interface Counts { bytes: number; retransmissions: number; timeouts: number }
-/** prior is null when there is no prior period, not when it had nothing (0). */
+/**
+ * prior is null when there is no prior period, not when it had nothing (0). Of a pair it is also null when
+ * its cluster was not collected well enough in both periods.
+ */
 export interface Compared<T> { current: T; prior: T | null }
 
 /** One 5-minute bucket after the other that is missing: first one, how many, and when data came again. */
@@ -16,6 +19,8 @@ export interface Coverage {
   gapCount: number;
   /** The monitors that reported in the period, with their number of buckets. */
   monitors: { name: string; received: number }[];
+  /** With clusters: those that have too little data in one of the periods, so that their pairs are not compared. */
+  lacking?: string[];
 }
 
 /** counts is null when nothing at all was recorded on that day. */
@@ -56,7 +61,7 @@ export interface Action extends Ends, Compared<Counts> {
   /** First and last 5-minute bucket with such events on those days, in UTC milliseconds. */
   first: number | null;
   last: number | null;
-  /** A threshold was exceeded in the prior period too; null when there is none. */
+  /** A threshold was exceeded in the prior period too; null when that is not known. */
   sinceBefore: boolean | null;
   /** Events per GB on the days over that threshold; null with too little traffic for a rate. */
   retransRate: number | null;
@@ -80,7 +85,11 @@ export interface CloudWatch {
 export interface PeriodReport {
   period: Period;
   namespace: string | null;
+  /** The EKS cluster it is about; null: all of them. */
+  cluster: string | null;
   madeAt: number;
+  /** There is no prior period because the cluster was not collected then. */
+  priorUncollected?: true;
   coverage: Coverage | null;
   daily: Daily | null;
   namespaces: Namespaces | null;

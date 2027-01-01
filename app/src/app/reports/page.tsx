@@ -1,7 +1,7 @@
 'use client';
 
-// /reports: the report of a closed week, month or chosen dates (ADR-017). The link has the period and
-// the namespace, so it opens the same document again. /api/reports/period has the numbers; the page,
+// /reports: the report of a closed week, month or chosen dates (ADR-017). The link has the period, the
+// cluster and the namespace, so it opens the same document again. /api/reports/period has the numbers; the page,
 // the Markdown file, the CSV files and the PDF are made of them here, in the language of the app.
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -11,10 +11,11 @@ import PageHeader from '@/components/PageHeader';
 import { SecondaryButton } from '@/components/ui/Controls';
 import { downloadText } from '@/lib/csv';
 import { calendarDay } from '@/lib/format';
+import { currentFilters, saveFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { reportMarkdown } from '@/lib/report/markdown';
 import { ARCHIVE_START, parsePeriod, PeriodError, reportQuery, type Period, type ReportQuery } from '@/lib/report/period';
-import { fileName, words } from '@/lib/report/text';
+import { fileName, hasNothing, words } from '@/lib/report/text';
 import type { PeriodReport } from '@/lib/report/types';
 import { usePolling } from '@/lib/use-polling';
 import PeriodPicker from './PeriodPicker';
@@ -22,7 +23,7 @@ import ReportDocument from './ReportDocument';
 
 const DAY_MS = 86_400_000;
 /** What the server says about a wrong link; every other error is one sentence. */
-const CODES = ['format', 'start', 'length', 'open', 'archive', 'namespace'];
+const CODES = ['format', 'start', 'length', 'open', 'archive', 'namespace', 'cluster'];
 
 const queryText = (query: ReportQuery) =>
   new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString();
@@ -44,10 +45,15 @@ function Reports() {
   const { t, lang } = useLanguage();
   const params = useSearchParams();
   const value = (name: string) => params.get(name) || undefined;
-  const query: ReportQuery = { type: value('type'), from: value('from'), to: value('to'), ns: value('ns') };
   // The closed periods depend on the clock, so the server leaves them to the browser.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // A link that names a period opens the same report for everybody: without a cluster it is about all of them.
+  const named = value('type') !== undefined && value('from') !== undefined;
+  const chosen = value('cluster') ?? (mounted && !named ? currentFilters().cluster : 'all');
+  const query: ReportQuery = {
+    type: value('type'), from: value('from'), to: value('to'), cluster: chosen === 'all' ? undefined : chosen, ns: value('ns'),
+  };
   const now = mounted ? Date.now() : null;
   const read = now === null ? null : readPeriod(query, now);
   const period = typeof read === 'string' ? null : read;
@@ -55,15 +61,19 @@ function Reports() {
   // As in useAnalyticsFilters: the link changes at once and useSearchParams follows.
   const writeLink = (next: ReportQuery) => window.history.replaceState(null, '', `${window.location.pathname}?${queryText(next)}`);
   // A link that names no period would open another document next week, so it gets the one on screen.
-  const named = query.type !== undefined && query.from !== undefined;
   useEffect(() => {
-    if (period && !named) writeLink({ type: period.type, from: period.from, ns: query.ns });
+    if (period && !named) writeLink({ type: period.type, from: period.from, cluster: query.cluster, ns: query.ns });
   });
+  // The pages that the document links to show the same cluster.
+  useEffect(() => {
+    if (mounted) saveFilters({ cluster: chosen });
+  }, [mounted, chosen]);
 
   // A closed period does not change, so it is asked for once; the refresh button asks again.
   const { data, error } = usePolling<PeriodReport>(
-    period && `/api/reports/period?${queryText(reportQuery({ period, namespace: query.ns ?? null }))}`, DAY_MS);
-  const w = useMemo(() => data && words(data, t, lang), [data, t, lang]);
+    period && `/api/reports/period?${queryText(reportQuery({ period, cluster: query.cluster ?? null, namespace: query.ns ?? null }))}`, DAY_MS);
+  const nothing = data && hasNothing(data) ? t('reports.nothing', { name: data.cluster ?? '' }) : null;
+  const w = useMemo(() => (data && !hasNothing(data) ? words(data, t, lang) : null), [data, t, lang]);
 
   // The list stays while the next report is made.
   const [namespaces, setNamespaces] = useState<string[]>([]);
@@ -96,7 +106,7 @@ function Reports() {
         actions={(
           <>
             <AnalyzeButton topic="reports" report={w ? reportQuery(w.report) : undefined}
-              unavailable={w ? undefined : t('analyze.unavailable.reports')} />
+              unavailable={w ? undefined : nothing ?? t('analyze.unavailable.reports')} />
             <SecondaryButton disabled={!w} onClick={() => w && downloadText(`${fileName(w.report)}.md`, reportMarkdown(w), 'text/markdown')}>
               <Download size={16} strokeWidth={1.5} aria-hidden />
               {t('reports.downloadMd')}
@@ -118,7 +128,8 @@ function Reports() {
         />
       )}
       {problem && <p role="alert" className="text-sm">{t(`reports.error.${problem}`, { day: calendarDay(ARCHIVE_START, lang, { year: true }) })}</p>}
-      {w && now !== null ? <ReportDocument words={w} now={now} /> : !problem && (
+      {nothing && <p role="status" className="text-sm">{nothing}</p>}
+      {w && now !== null ? <ReportDocument words={w} now={now} /> : !problem && !nothing && (
         <div role="status" className="ui-card mx-auto flex w-full max-w-5xl flex-col gap-3 sm:p-8">
           <p className="text-sm text-secondary">{t('reports.making')}</p>
           <div className="ui-skeleton h-3 w-2/5" aria-hidden />

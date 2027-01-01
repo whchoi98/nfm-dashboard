@@ -34,6 +34,10 @@ export const receivedShare = (r: Received) => r.received / r.expected;
 export const isIncomplete = (coverage: PeriodReport['coverage']): boolean =>
   coverage !== null && [coverage.buckets.current, coverage.buckets.prior].some((r) => r !== null && receivedShare(r) < ENOUGH_RECEIVED);
 
+/** The cluster was not collected in the period: its report would be one of zeros. */
+export const hasNothing = ({ cluster, coverage }: Pick<PeriodReport, 'cluster' | 'coverage'>): boolean =>
+  cluster !== null && coverage?.buckets.current.received === 0;
+
 /** Days of the period per day of the prior one: only months differ. */
 export const scaleOf = ({ days, prior }: Period) => (prior ? days / prior.days : 1);
 
@@ -45,9 +49,9 @@ export function words(report: PeriodReport, t: Translate, lang: Lang): Words {
   };
 }
 
-/** `nfm-report-week-2026-12-21`; the end of chosen dates, the namespace and the name of a table follow. */
-export const fileName = ({ period, namespace }: Pick<PeriodReport, 'period' | 'namespace'>, table?: string) =>
-  ['nfm-report', period.type, period.from, period.type === 'custom' && period.to, namespace, table].filter(Boolean).join('-');
+/** `nfm-report-week-2026-12-21`; the end of chosen dates, the cluster, the namespace and the name of a table follow. */
+export const fileName = ({ period, cluster, namespace }: Pick<PeriodReport, 'period' | 'cluster' | 'namespace'>, table?: string) =>
+  ['nfm-report', period.type, period.from, period.type === 'custom' && period.to, cluster, namespace, table].filter(Boolean).join('-');
 
 export function endName(code: string, t: Translate, addresses = 0): string {
   const [kind, name] = [code.slice(0, 2), code.slice(2)];
@@ -202,14 +206,15 @@ export function askText(action: Action, w: Words): string {
 
 /** The lines under the title: what the document covers and how much of the data there is. */
 export function headerFacts(w: Words): { label: string; value: string }[] {
-  const { t, lang, report: { period, namespace, madeAt, coverage } } = w;
+  const { t, lang, report: { period, cluster, namespace, madeAt, coverage, priorUncollected } } = w;
+  const scope = [cluster && t('report.scopeCluster', { name: cluster }), namespace && t('report.scopeNamespace', { name: namespace })].filter(Boolean);
   const share = coverage?.buckets.current;
   return [
     { label: t('report.period'), value: daySpan(period, w) },
     { label: t('report.compared'), value: period.prior
-      ? daySpan(period.prior, w)
+      ? daySpan(period.prior, w) : priorUncollected ? t('report.comparedUncollected')
       : t('report.comparedNone', { day: calendarDay(ARCHIVE_START, lang, { year: true }) }) },
-    { label: t('report.scope'), value: namespace === null ? t('report.scopeAll') : t('report.scopeNamespace', { name: namespace }) },
+    { label: t('report.scope'), value: scope.join(', ') || t('report.scopeAll') },
     { label: t('report.madeAt'), value: t('report.koreaTime', { time: koreanTime(madeAt, lang) }) },
     { label: t('report.received'), value: share
       ? t('report.receivedValue', { percent: percent(receivedShare(share)), expected: share.expected, received: share.received })
@@ -225,6 +230,18 @@ export function carefulNote({ t, careful, report: { coverage } }: Words): string
     : t('report.carefulNoteAlone', { current: percent(receivedShare(current)) });
 }
 
+/** What was not compared, because a cluster was collected in a part of the time only. */
+export function lacking({ cluster, coverage, period }: Pick<PeriodReport, 'cluster' | 'coverage' | 'period'>): { key: string; params?: { names: string } } | null {
+  if (!coverage?.lacking?.length) return null;
+  // Of one cluster without a prior period carefulNote says it already.
+  if (cluster !== null) return period.prior && { key: 'report.lackingOne' };
+  return { key: period.prior ? 'report.lacking' : 'report.lackingAlone', params: { names: coverage.lacking.join(', ') } };
+}
+export function lackingNote({ t, report }: Words): string | null {
+  const note = lacking(report);
+  return note && t(note.key, note.params);
+}
+
 /** Why 6.8 TB after 7.1 TB is no change: the months have not the same number of days. */
 export const monthlyNote = ({ t, report: { period } }: Words) =>
   (period.type === 'month' && period.prior ? t('report.note.daily') : null);
@@ -233,7 +250,10 @@ export const monthlyNote = ({ t, report: { period } }: Words) =>
 export const monthlyCost = (daily: Daily, period: Period) => (costOf(daily).current / period.days) * 30;
 
 /** The appendix without its tables: thresholds, terms, cost basis and what the data covers. */
-export function appendix({ t }: Words): { title: string; lines: string[] }[] {
+export function appendix({ t, report: { pairs, actions } }: Words): { title: string; lines: string[] }[] {
+  const ends = [...(pairs ? [...pairs.traffic, ...pairs.retransmissions, ...pairs.timeouts, ...pairs.cost] : []),
+    ...(actions ? [...actions.problems, ...actions.changes] : [])].flatMap(({ a, b }) => [a, b]);
+  const clusters = ends.some((end) => end.startsWith('w:') && end.includes('@')) ? ['clusters'] : [];
   return [
     { title: t('report.appendix.rules'), lines: [
       t('report.appendix.rule.rates', {
@@ -247,6 +267,6 @@ export function appendix({ t }: Words): { title: string; lines: string[] }[] {
     { title: t('report.appendix.cost'), lines: [
       t('report.appendix.cost.rate', { rate: AZ_TRANSFER_USD_PER_GB }), t('report.appendix.cost.estimate'),
     ] },
-    { title: t('report.appendix.scope'), lines: ['monitors', 'once', 'days'].map((line) => t(`report.appendix.scope.${line}`)) },
+    { title: t('report.appendix.scope'), lines: ['monitors', 'once', ...clusters, 'days'].map((line) => t(`report.appendix.scope.${line}`)) },
   ];
 }

@@ -21,3 +21,12 @@ it('has no namespace for ends without one', () => {
   expect(actionLink({ ...failure, ...ends }, period, NOW).href).toBe('/network?range=7d');
   expect(actionLink({ ...failure, a: 'w:default/web', b: 'x:UNCLASSIFIED' }, period, NOW).href).toBe('/network?namespace=default&range=7d');
 });
+
+it('has the cluster of the names, or else that of the report', () => {
+  const named = { ...failure, a: 'w:default/kubernetes@blue', b: 'w:shop/agent@blue' };
+  expect(actionLink(named, period, NOW).href).toBe('/network?namespace=shop&range=7d&cluster=blue');
+  expect(actionLink(named, period, NOW + 7 * DAY).href).toBe('/history?from=2026-12-20&to=2026-12-27&namespace=shop&cluster=blue');
+  expect(actionLink(failure, period, NOW, 'green').href).toBe('/network?namespace=shop&range=7d&cluster=green');
+  // Two clusters at the two ends: no filter shows both.
+  expect(actionLink({ ...named, b: 'w:shop/agent@green' }, period, NOW).href).toBe('/network?namespace=shop&range=7d');
+});

@@ -4,6 +4,7 @@ import { CHAT_ASK_EVENT, type ChatAsk } from '@/lib/chat-launcher';
 import { downloadText } from '@/lib/csv';
 import type { Lang } from '@/lib/i18n/lang';
 import { clickAnalyze } from '@/components/chat/test-click';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import { NOW, report } from '@/lib/report/fixture';
 import { parsePeriod } from '@/lib/report/period';
@@ -29,8 +30,9 @@ const ko = tOf('ko');
 
 beforeEach(() => {
   asked.length = 0;
+  sessionStorage.clear();
   saved.mockClear();
-  answers = (url) => ({ status: 200, body: report({ namespace: url.searchParams.get('ns') }) });
+  answers = (url) => ({ status: 200, body: report({ namespace: url.searchParams.get('ns'), cluster: url.searchParams.get('cluster') }) });
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     asked.push(input);
@@ -45,9 +47,9 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-async function open(query = '', lang: Lang = 'ko') {
+async function open(query = '', lang: Lang = 'ko', clusters: string[] = []) {
   window.history.replaceState(null, '', `/reports${query}`);
-  await act(async () => { render(<LanguageProvider initialLang={lang}><ReportsPage /></LanguageProvider>); });
+  await act(async () => { render(<LanguageProvider initialLang={lang}><ClusterProvider clusters={clusters}><ReportsPage /></ClusterProvider></LanguageProvider>); });
 }
 const choose = async (label: string, value: string) => {
   await act(async () => { fireEvent.change(screen.getByLabelText(label), { target: { value } }); });
@@ -228,6 +230,8 @@ describe('the document', () => {
       {}, { daily: null, namespaces: null, pairs: null, actions: null, coverage: null, cloudwatch: null },
       { period: parsePeriod({ type: 'week', from: '2026-07-13' }, NOW), cloudwatch: 'scoped', namespace: 'shop' },
     ];
+    variants.push({ cluster: 'blue', period: { ...report().period, prior: null }, priorUncollected: true },
+      { coverage: { ...report().coverage!, lacking: ['green'] } });
     for (const over of variants) {
       answers = () => ({ status: 200, body: report(over) });
       await open('', lang);
@@ -246,5 +250,73 @@ describe('the chat', () => {
     answers = () => ({ status: 500, body: {} });
     await open('?type=week&from=2026-12-21');
     expect(clickAnalyze()).toBeUndefined();
+  });
+});
+
+describe('the cluster', () => {
+  const CLUSTERS = ['blue', 'green'];
+  const saved = () => JSON.parse(sessionStorage.getItem('nfm-analytics-filters') ?? '{}').cluster;
+  const save = (cluster: string) => sessionStorage.setItem('nfm-analytics-filters', JSON.stringify({ cluster }));
+
+  it('is that of the other pages where no link names a report', async () => {
+    save('blue');
+    await open('', 'ko', CLUSTERS);
+    expect(asked).toEqual(['/api/reports/period?type=week&from=2026-12-21&cluster=blue']);
+    expect(window.location.search).toBe('?type=week&from=2026-12-21&cluster=blue');
+    expect(screen.getByTestId('report-doc').textContent).toContain('클러스터 blue');
+  });
+
+  it('of a link is the one it says, and a link without one means all: it opens the same report for everybody', async () => {
+    save('blue');
+    await open('?type=week&from=2026-12-21&ns=shop', 'ko', CLUSTERS);
+    expect(asked).toEqual(['/api/reports/period?type=week&from=2026-12-21&ns=shop']);
+    expect(saved()).toBe('all'); // the links of the document lead to what it shows
+    cleanup();
+    await open('?type=week&from=2026-12-21&cluster=green', 'ko', CLUSTERS);
+    expect(asked[1]).toBe('/api/reports/period?type=week&from=2026-12-21&cluster=green');
+    expect(saved()).toBe('green');
+  });
+
+  it('goes into the link when it is chosen, and stays with every other choice', async () => {
+    await open('?type=week&from=2026-12-21&ns=shop', 'ko', CLUSTERS);
+    await choose('클러스터', 'green');
+    expect(window.location.search).toBe('?type=week&from=2026-12-21&cluster=green&ns=shop');
+    await choose('주', '2026-12-14');
+    await choose('종류', 'month');
+    await choose('네임스페이스', '');
+    expect(window.location.search).toBe('?type=month&from=2026-11-01&cluster=green');
+    await choose('클러스터', 'all');
+    expect(asked.at(-1)).toBe('/api/reports/period?type=month&from=2026-11-01');
+    expect(clickAnalyze()?.hint).toMatchObject({ report: { type: 'week', from: '2026-12-21' } });
+  });
+
+  it('has no control for a single one, and one to leave a cluster that is not collected', async () => {
+    await open('', 'ko', ['blue']);
+    expect(screen.queryByLabelText('클러스터')).toBeNull();
+    cleanup();
+    answers = () => ({ status: 400, body: { error: 'cluster' } });
+    await open('?type=week&from=2026-12-21&cluster=gone', 'ko', CLUSTERS);
+    expect(screen.getByRole('alert').textContent).toBe(ko('reports.error.cluster'));
+    expect((screen.getByLabelText('클러스터') as HTMLSelectElement).value).toBe('gone');
+  });
+
+  it('without data in the period has no document of zeros and nothing to save or to explain', async () => {
+    const { coverage } = report();
+    const buckets = { current: { received: 0, expected: 2016 }, prior: null };
+    answers = () => ({ status: 200, body: report({ cluster: 'blue', coverage: { ...coverage!, buckets } }) });
+    await open('?type=week&from=2026-12-21&cluster=blue', 'ko', CLUSTERS);
+    expect(screen.getByRole('status').textContent).toBe(ko('reports.nothing', { name: 'blue' }));
+    expect(screen.queryByTestId('report-doc')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Markdown 다운로드' })).toHaveProperty('disabled', true);
+    expect(clickAnalyze()).toBeUndefined();
+  });
+
+  it('that lacked data is named under the title and in the file', async () => {
+    answers = () => ({ status: 200, body: report({ coverage: { ...report().coverage!, lacking: ['green'] } }) });
+    await open('?type=week&from=2026-12-21', 'ko', CLUSTERS);
+    const note = '통신별 변화를 비교하지 않은 클러스터: green';
+    expect(screen.getByTestId('report-doc').textContent).toContain(note);
+    await press('Markdown 다운로드');
+    expect(vi.mocked(downloadText).mock.calls[0][1]).toContain(note);
   });
 });
