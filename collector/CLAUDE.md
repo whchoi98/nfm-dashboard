@@ -12,7 +12,7 @@ Scheduled Lambda (5-minute cycle) that queries CloudWatch Network Flow Monitor (
 - `src/rollup.ts` — hour-close rollup pure helpers: `hourBucketOf`, `fiveMinBucketsOfHour`, `eligibleMissingHours`, `mergeHourEdges` (sum counters / mean RTT, top-200 cap)
 - `src/rollup-store.ts` — hour-close rollup I/O: `runRollupStep` reads `HROLL#done` markers + raw 5-min partitions, writes `HFLOW#<hour>#<monitor>` rows and the completion marker (idempotent, ≤6 hours/cycle newest-first, 7d auto-backfill)
 - `src/categories.ts` — destination-category classification per cycle
-- `src/onboard.ts` — onboarding coverage discovery (EC2/IAM)
+- `src/onboard.ts` — onboarding coverage discovery (EC2/IAM) and the running nodes per EKS cluster (`eksClusters`, tag `kubernetes.io/cluster/<name>`)
 - `src/types.ts` — shared types (keep aligned with `app/src/lib/types.ts`)
 - `src/archive-transform.ts` — DynamoDB Streams (`nfm-dashboard-flows` NEW_IMAGE) → flat JSON → Firehose `PutRecordBatch` (Phase 13 flow archive; `flattenFlowImage` is pure, `handler` is the stream Lambda entry)
 
@@ -22,4 +22,4 @@ Scheduled Lambda (5-minute cycle) that queries CloudWatch Network Flow Monitor (
 - The 5-minute bucket formula `new Date(Math.floor(t/300000)*300000).toISOString().replace(/\.\d+Z/,'Z')` MUST stay identical to `recentBuckets()` in `app/src/lib/ddb.ts`.
 - The hour bucket formula (`src/rollup.ts` `hourBucketOf`) is the same shape at a 3,600,000 ms grain — `new Date(Math.floor(t/3600000)*3600000).toISOString().replace(/\.\d+Z/,'Z')` — and MUST stay in lockstep with `windowPlan`/`windowPairPlan` in `app/src/lib/ddb.ts` (ADR-009).
 - `HFLOW#` rows are excluded from the archive stream automatically: `archive-transform.ts`'s `pk.startsWith('FLOW#')` guard only matches the 5-min raw prefix, so hourly rollup rows never reach Firehose/S3 — the Parquet archive stays raw-only.
-- Monitor→cluster mapping comes from the `MONITORS` env var (`name=cluster,...`); table names from `TABLE_FLOWS` / `TABLE_META` env vars.
+- Monitor→cluster mapping comes from the `MONITORS` env var (`name=cluster=containing monitor,...`, the last two optional, ADR-023; source: `nfmMonitors` in `infra/cdk.json`). Each monitor costs 12 queries per cycle and 28 in every third; a monitor in the list that does not exist fails its queries in every cycle, so create it first. Table names from `TABLE_FLOWS` / `TABLE_META` env vars.

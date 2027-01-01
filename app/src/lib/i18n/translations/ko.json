@@ -179,6 +179,7 @@
   "topology.map.box.outside": "외부, AWS",
   "topology.map.box.nodes": "EC2 노드",
   "topology.map.box.unknown": "알 수 없는 네임스페이스",
+  "topology.map.box.clusterUnknown": "클러스터 확인 안 됨",
   "topology.map.out.AMAZON_S3": "Amazon S3",
   "topology.map.out.AMAZON_DYNAMODB": "DynamoDB",
   "topology.map.out.vpc": "다른 VPC {id}",

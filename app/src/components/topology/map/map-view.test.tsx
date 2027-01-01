@@ -265,6 +265,18 @@ it('names the cluster of a box on a line of its own, and in the label of a card,
   expect(cardOf(api).getAttribute('aria-label')).not.toContain('demo');
 });
 
+it('says of a box that its cluster is not known, where the others name theirs', () => {
+  const green = card('ns:green/checkout/api', 'api', { kind: 'namespace', name: 'checkout', cluster: 'green-cluster' });
+  const lost = card('ns:/checkout/api', 'api', { kind: 'namespace', name: 'checkout', cluster: null });
+  draw({ map: { ...map, cards: [...map.cards, green, lost] } });
+  expect(screen.getByText('클러스터 확인 안 됨').previousElementSibling?.textContent).toBe('checkout');
+  expect(cardOf(lost).getAttribute('aria-label')).toMatch(/^api, checkout, 클러스터 확인 안 됨, /);
+  expect(cardOf(s3).getAttribute('aria-label')).not.toContain('클러스터');
+  cleanup();
+  draw({ map: { ...map, cards: [...map.cards, lost] } });
+  expect(screen.queryByText('클러스터 확인 안 됨')).toBeNull();
+});
+
 it('names the boxes and offers zoom and the whole map', () => {
   draw({ lang: 'en' });
   expect(screen.getByText('Outside, AWS')).toBeTruthy();

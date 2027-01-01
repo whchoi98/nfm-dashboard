@@ -21,7 +21,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | ztd-charts wrappers | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeBars` (one bar per row for the change itself, because a small change of a large value is invisible between the two values); the only importer of the library (ADR-011) |
 | Status mark | `app/src/components/cards/StatusMark.tsx` | The one way to show a status: a pill with icon and word for `warn` and `danger`, a plain word for `ok` and `unknown` |
 | Operations home parts | `app/src/app/home/` | Attention list and panel, KPI row, role tabs, summary cards, ranking tables, service changes, bottom cards |
-| Page widgets | `app/src/components/{cards,analytics,monitors}/` | Status and collection cards, analytics views, monitor widgets |
+| Page widgets | `app/src/components/{cards,analytics,monitors}/` | Status and collection cards, analytics views, monitor widgets. `analytics/ClusterSelect.tsx` is the one cluster control: nothing with fewer than two clusters, and a chosen cluster that is not configured stays in the list with that remark |
 | Shared pieces | `app/src/components/{FlowTable,SortableHeader,HopPath,Markdown,CodeBlock}.tsx`, `app/src/components/ui/Controls.tsx` (sortable tables via `SortableHeader` + `lib/use-sortable.ts`) | Tables, hop paths, markdown rendering, controls |
 | Anomaly detail panel | `app/src/components/analytics/AnomalyDetailPanel.tsx` | Right-hand slide-over on `/anomalies` opened by selecting a row; basic detail + topology/network deep-link buttons; `role=dialog`/`aria-modal`, closes on Escape/backdrop |
 | DNS resolver-compare panel | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver side-by-side latency (p50/p95) + fail-rate; resolver latency renders "no data" (not 0 ms) when `latencySampleCount === 0`, since Resolver query logs carry no per-query latency; awaiting-data state when `bySource` is absent |
@@ -108,7 +108,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | ztd-charts 래퍼 | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeBars`(줄마다 변화량을 막대 하나로 표시. 이전 값과 현재 값을 그리면 큰 값의 작은 변화가 보이지 않음). 라이브러리를 import하는 유일한 위치(ADR-011) |
 | 상태 표시 | `app/src/components/cards/StatusMark.tsx` | 상태를 표시하는 유일한 부품. `warn`과 `danger`는 아이콘과 글자가 있는 알약 모양, `ok`와 `unknown`은 글자만 표시 |
 | 운영 홈 구성 요소 | `app/src/app/home/` | 확인할 것 목록과 패널, 핵심 지표 줄, 관점 탭, 요약 카드, 순위 표, 서비스별 증감, 하단 카드 |
-| 페이지 위젯 | `app/src/components/{cards,analytics,monitors}/` | 상태와 수집 카드, 분석 뷰, 모니터 위젯 |
+| 페이지 위젯 | `app/src/components/{cards,analytics,monitors}/` | 상태와 수집 카드, 분석 뷰, 모니터 위젯. 클러스터 선택은 `analytics/ClusterSelect.tsx` 하나만 쓴다. 클러스터가 둘보다 적으면 표시하지 않고, 선택한 클러스터가 설정에 없으면 그 사실을 적어 목록에 남긴다 |
 | 공용 컴포넌트 | `app/src/components/{FlowTable,SortableHeader,HopPath,Markdown,CodeBlock}.tsx`, `app/src/components/ui/Controls.tsx` (sortable tables via `SortableHeader` + `lib/use-sortable.ts`) | 테이블, hop 경로, 마크다운 렌더링, 컨트롤 |
 | 이상 탐지 상세 패널 | `app/src/components/analytics/AnomalyDetailPanel.tsx` | `/anomalies`에서 행 선택 시 열리는 우측 슬라이드 오버; 기본 상세 정보 + 토폴로지/네트워크 딥링크 버튼; `role=dialog`/`aria-modal`, Escape/배경 클릭으로 닫힘 |
 | DNS resolver 비교 패널 | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver 지연(p50/p95) + 실패율 나란히 비교; Resolver 쿼리 로그에는 쿼리별 지연이 없으므로 `latencySampleCount === 0`이면 지연을 0 ms가 아닌 "데이터 없음"으로 표기; `bySource` 부재 시 데이터 대기 상태 |

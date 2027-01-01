@@ -50,6 +50,9 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
     ? monitorHealth(scorecard.data.monitors)
     : { value: scorecard.error ? '—' : '…', status: undefined, unknown: 0 };
   const networkLink = networkWithFilters(filters);
+  // A null share means the window held no traffic at all: there is no cost or share to state.
+  const traffic = data?.instances.excludedShare === null ? null : data;
+  const none = data ? '—' : pending;
   const unknownAz = excluded('home.excluded.az', data?.az.unknownShare);
 
   const billedBytes = new Map(data?.billed.map((p) => [p.key, p.bytes]));
@@ -67,14 +70,14 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
           testId="summary-card-cost"
           href="/cost"
           label={t('overview.summary.monthlyCost')}
-          value={data ? usd(data.monthlyUsd) : pending}
+          value={traffic ? usd(traffic.monthlyUsd) : none}
           error={!data && error !== null}
         />
         <SummaryCard
           testId="summary-card-billed"
           href="/insights?tab=efficiency"
           label={t('overview.summary.billedRatio')}
-          value={data ? `${(data.billedRatio * 100).toFixed(0)}%` : pending}
+          value={traffic ? `${(traffic.billedRatio * 100).toFixed(0)}%` : none}
           error={!data && error !== null}
         />
         <SummaryCard

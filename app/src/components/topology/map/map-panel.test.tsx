@@ -119,6 +119,10 @@ describe('the connections to check', () => {
       '!! 위험 api, postgresdemo, 재전송 13.0/GB, 전송량 1 GB',
       '! 주의 api, webdemo, blue, 타임아웃 6.0/GB, 전송량 1 GB',
     ]);
+    cleanup();
+    const lost = card('ns:/checkout/web', 'web', { name: 'checkout', cluster: null });
+    list({ cards: [api, known, other, lost, s3], links: [link(s3, lost, m(2e9, 30))] });
+    expect(screen.getByRole('button').textContent).toBe('!! 위험 Amazon S3, web클러스터 확인 안 됨, 재전송 15.0/GB, 전송량 2 GB');
   });
 
   it('reads as plain English', () => {

@@ -179,6 +179,7 @@
   "topology.map.box.outside": "Outside, AWS",
   "topology.map.box.nodes": "EC2 nodes",
   "topology.map.box.unknown": "Unknown namespace",
+  "topology.map.box.clusterUnknown": "Cluster not known",
   "topology.map.out.AMAZON_S3": "Amazon S3",
   "topology.map.out.AMAZON_DYNAMODB": "DynamoDB",
   "topology.map.out.vpc": "Other VPC {id}",

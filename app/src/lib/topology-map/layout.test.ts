@@ -117,6 +117,9 @@ describe('layoutMap', () => {
     expect(two.title).toBeGreaterThan(one.title);
     expect(two.below).toBe(one.below);
     expect(space([cart, blue, vpc], vpc)).toEqual(one);
+    // A workload that only a VPC monitor reports: its cluster is not known, and its box says so.
+    const unknown = ns('shop', 'cart', null);
+    expect(space([cart, blue, unknown], unknown).title).toBe(two.title);
   });
 
   it('keeps the live sizes within one screen', () => {

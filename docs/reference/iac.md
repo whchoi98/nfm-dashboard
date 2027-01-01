@@ -20,7 +20,7 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 | Incidents stack | `infra/lib/incidents-stack.ts` | `NfmDash-Incidents`: table, judge Lambda with its own role, schedule, SNS topic and two alarms. The context `incidentSending` (`on` or `off`, default `off`, anything else stops the synth) switches the messages on. Build `judge` first ([ADR-021](../decisions/ADR-021-incident-judge.md)) |
 | Test distribution stack | `infra/lib/eks-test-distribution-stack.ts` | `NfmDash-EksTest`: temporary, only with `-c testDistribution=true` |
 | Data stack | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB tables + collector Lambda + schedule + flow-archive pipeline (DDB Streams → transform Lambda → Firehose Parquet → S3 + Glue/Athena) |
-| Onboarding stack | `infra/lib/nfm-onboarding-stack.ts` | `NfmDash-Onboarding`: NFM monitor onboarding resources |
+| Onboarding stack | `infra/lib/nfm-onboarding-stack.ts` | `NfmDash-Onboarding`: NFM monitors, agent add-ons and roles of the clusters in `nfmMonitors` (`infra/cdk.json`), never of other clusters; read the warning about its first deployment in `docs/runbooks/onboarding.md` |
 | AgentCore stack | `infra/lib/agentcore-stack.ts` | `NfmDash-AgentCore`: MCP tool Lambdas (Python 3.13, arm64) + gateway IAM role |
 | App stack | `infra/lib/app-stack.ts` | `NfmDash-App`: Fargate + ALB + CloudFront + Cognito runtime; `authDisabled` context toggles the login gate; currently OFF (login enforced), ADR-005 |
 | Ops stack | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: CloudWatch alarms |
@@ -63,7 +63,7 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 | 이상 스택 | `infra/lib/incidents-stack.ts` | `NfmDash-Incidents`: 테이블, 전용 역할을 쓰는 판정 Lambda, 일정, SNS 토픽, 알람 2종. 컨텍스트 `incidentSending`(`on` 또는 `off`, 기본값 `off`, 다른 값이면 synth가 중단됨)으로 메시지를 켠다. 먼저 `judge`를 빌드한다([ADR-021](../decisions/ADR-021-incident-judge.md)) |
 | 임시 배포판 스택 | `infra/lib/eks-test-distribution-stack.ts` | `NfmDash-EksTest`: `-c testDistribution=true`일 때만 생성하는 임시 스택 |
 | Data 스택 | `infra/lib/data-stack.ts` | `NfmDash-Data`: DynamoDB 테이블 + collector Lambda + 스케줄 + flow 아카이브 파이프라인(DDB Streams → transform Lambda → Firehose Parquet → S3 + Glue/Athena) |
-| Onboarding 스택 | `infra/lib/nfm-onboarding-stack.ts` | `NfmDash-Onboarding`: NFM 모니터 온보딩 리소스 |
+| Onboarding 스택 | `infra/lib/nfm-onboarding-stack.ts` | `NfmDash-Onboarding`: `nfmMonitors`(`infra/cdk.json`)에 있는 클러스터의 NFM 모니터, 에이전트 애드온, 역할. 다른 클러스터는 건드리지 않음. 첫 배포의 주의 사항은 `docs/runbooks/onboarding.md` 참조 |
 | AgentCore 스택 | `infra/lib/agentcore-stack.ts` | `NfmDash-AgentCore`: MCP 툴 Lambda(Python 3.13, arm64) + 게이트웨이 IAM 롤 |
 | App 스택 | `infra/lib/app-stack.ts` | `NfmDash-App`: Fargate + ALB + CloudFront + Cognito 런타임; `authDisabled` 컨텍스트가 로그인 게이트를 토글; 현재는 OFF(로그인 강제), ADR-005 |
 | Ops 스택 | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: CloudWatch 알람 |

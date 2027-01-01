@@ -27,8 +27,10 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
   const overall = scorecard.data && scorecard.data.monitors.length > 0 ? scorecard.data.overall : null;
   const availability = overall?.availabilityPct;
   const pending = error ? '—' : '…';
-  // A null share means the window held no traffic at all: no breach count to judge.
-  const breaches = data && data.retransPaths.excludedShare !== null ? data.breachCount : null;
+  // A null share means the window held no traffic at all: no breach count to judge, no share to state.
+  const traffic = data?.retransPaths.excludedShare === null ? null : data;
+  const none = data ? '—' : pending;
+  const breaches = traffic?.breachCount ?? null;
 
   return (
     <>
@@ -54,7 +56,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           testId="summary-card-concentration"
           href="/insights?tab=dependencies"
           label={t('overview.summary.concentration')}
-          value={data ? `${(data.topShare * 100).toFixed(0)}%` : pending}
+          value={traffic ? `${(traffic.topShare * 100).toFixed(0)}%` : none}
           error={!data && error !== null}
         />
         <SummaryCard
@@ -62,7 +64,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           href="/insights?tab=reliability"
           label={t('home.breaches')}
           basis={t('home.basis.breach', { retrans: DEFAULT_RETRANS_RATE, timeout: DEFAULT_TIMEOUT_RATE, n: MIN_EVENTS })}
-          value={breaches !== null ? formatCount(breaches) : data ? '—' : pending}
+          value={breaches !== null ? formatCount(breaches) : none}
           status={statusFor(breaches, BREACH_WARN, BREACH_DANGER)}
           error={!data && error !== null}
         />

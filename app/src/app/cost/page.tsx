@@ -63,6 +63,9 @@ function CostExplorerPageInner() {
     [data, t],
   );
 
+  // Without any transfer there is nothing that could have a cost, which is not a cost of 0.
+  const amount = (n: number | undefined) => (data?.byNamespace.length ? usd(n ?? 0) : '—');
+
   return (
     <div data-testid="cost-explorer-page" className="flex flex-col gap-4">
       <PageHeader page="cost" title={t('cost.title')} actions={<AnalyzeButton topic="cost" />} />
@@ -82,12 +85,12 @@ function CostExplorerPageInner() {
             <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-2">
               <StatDelta
                 label={t('cost.windowTotal')}
-                value={usd(data?.totalUsd ?? 0)}
+                value={amount(data?.totalUsd)}
                 testId="stat-cost-total"
               />
               <StatDelta
                 label={t('cost.monthly')}
-                value={usd(data?.monthlyRunRate ?? 0)}
+                value={amount(data?.monthlyRunRate)}
                 testId="stat-cost-monthly"
               />
             </div>

@@ -7,6 +7,10 @@ import type { Judgement, MapMetric, MapStatus } from '@/lib/topology-map/view';
 export { boxName, cardName, fullName, isOtherVpc } from '@/lib/topology-map/card-text';
 export type { T };
 
+/** The cluster of the workloads in a box. What only a VPC monitor reports has none, and where the others name theirs it says so. */
+export const clusterText = (t: T, { kind, cluster }: Pick<MapCard['box'], 'kind' | 'cluster'>, several: boolean) =>
+  (several && kind === 'namespace' ? cluster ?? t('topology.map.box.clusterUnknown') : null);
+
 /** The sign that goes with the color of a status. */
 export const STATUS_MARK: Record<MapStatus, string | null> = { ok: null, warn: '!', danger: '!!' };
 

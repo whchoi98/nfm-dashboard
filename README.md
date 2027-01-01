@@ -1,7 +1,7 @@
 # NFM Dashboard
 
 [![License](https://img.shields.io/badge/License-Proprietary-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.20.0-green.svg)]()
+[![Version](https://img.shields.io/badge/Version-0.21.0-green.svg)]()
 <a href="#english"><img src="https://img.shields.io/badge/lang-English-blue.svg" alt="English"></a>
 <a href="#korean"><img src="https://img.shields.io/badge/lang-한국어-red.svg" alt="Korean"></a>
 
@@ -36,7 +36,7 @@ CloudFront VPC origin
 ALB (internal, icn-vpc-01)
    ▼ :3000 (node SG accepts it only from the ALB SG)
 EKS pods ×2 (arm64, cluster icn-eks-01, k8s/nfm-dashboard.yaml)
- └─ Next.js 16 full stack (19 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
+ └─ Next.js 16 full stack (20 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
      ├─ /api/kpis /home /attention /status /flows /topology /paths /insights /agents /system /incidents   ← DynamoDB · CloudWatch reads
      ├─ /api/ai        ← agent loop: Bedrock ConverseStream + nfm-gateway (MCP, SigV4) [SSE]
      ├─ /api/diagnose  ← DDB context injection + ConverseStream diagnosis / regenerate [SSE]
@@ -60,23 +60,24 @@ AgentCore Gateway `nfm-gateway` (MCP, AWS_IAM/SigV4 — 27 tools)
  └─ ddb-mcp-target     → Lambda nfm-dashboard-mcp-ddb (6 stored-data query tools)
 
 NFM onboarding (NfmDash-Onboarding):
-  Scope ×1 (Workload Insights) · 5 monitors (nfm-eks-<cluster> ×4 + nfm-vpc-all)
-  EKS add-on aws-network-flow-monitoring-agent ×4 (Pod Identity)
+  Scope ×1 (Workload Insights) · one monitor nfm-eks-<cluster> per cluster + nfm-vpc-all
+  EKS add-on aws-network-flow-monitoring-agent per cluster (Pod Identity)
   SSM Distributor + State Manager Association → agent install on standalone EC2
 ```
 
 ## Features
 
-- **Account-wide NFM onboarding** — Provisions 1 Scope (Workload Insights), 5 monitors (4 EKS clusters + all-VPC), the EKS add-on `aws-network-flow-monitoring-agent` ×4 (Pod Identity), and SSM Distributor/State Manager agent install on standalone EC2, with auto-onboarding of newly launched EC2 instances.
+- **NFM onboarding from one list** — The clusters in `nfmMonitors` (`infra/cdk.json`) get a monitor and the EKS add-on `aws-network-flow-monitoring-agent` (Pod Identity); other clusters of the account stay untouched. The stack also provisions the Scope (Workload Insights), a monitor for the VPCs, and SSM Distributor/State Manager agent install on standalone EC2, with auto-onboarding of newly launched EC2 instances.
 - **5-minute collection pipeline** — EventBridge Scheduler invokes the Collector Lambda (Node 22, arm64), which runs async NFM queries (concurrency 5 + exponential backoff), normalizes flows (edgeHash), snapshots topology, and stores results in DynamoDB with a 7-day TTL.
 - **Pod-to-Pod observability UI** — core pages: the operations home, the topology map of namespaces with the connections to check, flow tables/cards, pod-pair paths (pod → node → subnet → AZ → VPC with traversedConstructs and SNAT/DNAT), Workload Insights, diagnosis, and agent coverage.
 - **AI chatbot with 27 MCP tools** — Agent loop over Bedrock ConverseStream calling the `nfm-gateway` AgentCore Gateway (MCP, SigV4) with token-level SSE streaming, available as a floating chat or a standalone popup window.
 - **LLM diagnosis** — Streams a diagnosis built from the latest topology plus anomalous flows (top retransmissions/timeouts) as injected context, with a Regenerate button.
-- **Left-sidebar navigation** — A grouped left sidebar (`Sidebar.tsx`, 6 groups: Overview / Network / Analysis / Operations / Business / Tools) exposes all 19 pages, paired with a slim top bar (`Topbar.tsx` — collection time, quick jump with `Ctrl+K`/`Cmd+K`, refresh, language, theme) and full-width content (no max-width cap); mobile keeps the tab bar (`MobileTabs.tsx`). `nav.ts` exports `NAV_GROUPS` (source) plus `NAV_ITEMS` (flatMap).
+- **Left-sidebar navigation** — A grouped left sidebar (`Sidebar.tsx`, 6 groups: Overview / Network / Analysis / Operations / Business / Tools) exposes all 20 pages, paired with a slim top bar (`Topbar.tsx` — collection time, quick jump with `Ctrl+K`/`Cmd+K`, refresh, language, theme) and full-width content (no max-width cap); mobile keeps the tab bar (`MobileTabs.tsx`). `nav.ts` exports `NAV_GROUPS` (source) plus `NAV_ITEMS` (flatMap).
 - **Operations home** — `/` answers what to check now: a "needs attention now" list (the last hour against the hour before, CloudWatch alarms, degraded monitors) and four CloudWatch KPIs that follow the range, then summaries and rankings for the chosen role (infrastructure, network or Kubernetes). Fed by `/api/kpis`, `/api/home`, `/api/attention`, `/api/alerts`, `/api/analytics/scorecard`, `/api/analytics/dns` and `/api/analytics/movers`.
 - **Incidents and messages** — A Lambda judges every collection with the rules of the operations home and keeps each problem for 400 days with its start, its end and how often it came back. `/incidents` lists them, with a first analysis of the AI, an owner, notes and a mark for known problems. Critical problems that last can be sent by email; everything else is only recorded, with the reason (ADR-021, [runbook](docs/runbooks/incidents.md)).
 - **System map** — `/system` draws the AWS services behind the dashboard with the state of each: the last collection and its archive without a click, the measured times of one page load, and the steps of one AI question while it is answered. A value that could not be read is shown as "Not available", never as normal. The end of the page introduces what each part does. The structure is data (`app/src/lib/system-map/map.ts`, ADR-013). Fed by `/api/system`, `/api/system/trace` and `/api/ai`.
-- **Filters kept across pages** — Range, namespace and category stay selected across the home, Insights, Network, Cost and Anomalies.
+- **View per EKS cluster** — `/clusters` compares all clusters by state, problems, traffic and errors, and a cluster filter limits the other pages, the reports and the AI analysis to one of them. From two clusters on, names end with their cluster (`shop/cart@blue`), so that equal names stay apart (ADR-023).
+- **Filters kept across pages** — Range, cluster, namespace and category stay selected across the home, Insights, Network, Cost and Anomalies.
 - **15m–7d interactive analytics on hourly rollups, cached to the collector cycle** — Interactive lens ranges cover 15m–7d (server-side clamp, `MAX_BUCKETS` 2016): requests over 3h read closed-hour rollup rows the collector writes each hour (`HFLOW#<hour>#<monitor>`) plus a live 5-minute tail instead of a raw fan-out (ADR-009), and responses serve from a version-aligned in-process cache that stays valid until the collector writes a new cycle (ADR-007); beyond 7 days, the Athena-backed History page queries the S3 Parquet archive.
 - **Topology map** — `/topology` groups an hour of traffic (15 minutes to 7 days) into cards: workloads in a box per namespace, EC2 nodes by AZ, AWS services and outside addresses. Every card has a fixed place, the width of a line is the traffic, and only warnings (`!`) and critical states (`!!`) have a color. A list beside the map names the connections to check with their rates; a card opens its counterparts, Pods and links to the network analysis, the path and the AI chat. A matrix view shows who talks to whom at the latest collection. See [ADR-014](docs/decisions/ADR-014-fixed-topology-map.md).
 - **Installable app** — The dashboard can be installed on a computer or phone from the settings page or the browser. Without a connection it shows a notice and no stored numbers (ADR-015).
@@ -86,7 +87,7 @@ NFM onboarding (NfmDash-Onboarding):
 - **Network-observability parity** — A `port` destination scope on the Network Analytics matrix (G1); a DNS resolver-comparison panel on the Insights DNS tab (CoreDNS vs Route53 Resolver p50/p95 latency + fail-rate from per-source collector aggregation `bySource`, with resolver latency shown as "no data" rather than a fabricated 0 ms since Route53 Resolver logs carry no per-query latency) (G3); and a composite-condition highlight on `/alerts` flagging service entities that breach two or more signals at once — a high retransmission rate and a large window-over-window volume drop (G5, an app-side signal, not a CloudWatch alarm).
 - **Release notes** — The version in the top bar opens `/releases`: what was added, changed, fixed or removed in each version, from `CHANGELOG.md` in Korean and English.
 - **One sentence per page** — Every page says under its title what it is for, in Korean and English (`PageIntro`, `pageintro.<page>`).
-- **Operations report** — `/reports` makes the document for a weekly meeting or a monthly summary from the flow archive: a closed week, month or up to 31 chosen days (Korean time), for everything or one namespace, compared with the period before it. It has a summary in sentences, action items found by rules (with first and last time and a link to the page to check), traffic, reliability, cost, and an appendix on how far the data can be trusted. The link opens the same document again; it can be saved as PDF, Markdown and CSV (ADR-017).
+- **Operations report** — `/reports` makes the document for a weekly meeting or a monthly summary from the flow archive: a closed week, month or up to 31 chosen days (Korean time), for everything, one cluster or one namespace, compared with the period before it. It has a summary in sentences, action items found by rules (with first and last time and a link to the page to check), traffic, reliability, cost, and an appendix on how far the data can be trusted. The link opens the same document again; it can be saved as PDF, Markdown and CSV (ADR-017).
 - **Bilingual, themed, responsive** — ko/en i18n rendered by the server from the `nfm-lang` cookie (including SSE status messages), light/dark themes that follow the OS until you choose one, with SnowUI design tokens, and iPhone (Safari) responsive layout.
 
 ## Prerequisites
@@ -173,7 +174,7 @@ bash scripts/smoke.sh
 ## Usage
 
 1. **Sign in**: https://dv4r4bnlhlpcx.cloudfront.net redirects to `/login` → "Sign in" → log in on the Cognito Hosted UI with `admin@whchoi.net` and the stored password.
-2. **Pages**: `/` (operations home: needs attention now, 4 KPIs + NHI, role views) · `/system` (services behind the dashboard and the state of collection, page load and AI question) · `/incidents` (problems of the last 400 days with owner and notes) · `/topology` (namespace map, connections to check, matrix) · `/flows` (flow table/cards) · `/paths` (pod-pair paths: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights` (Workload Insights) · `/diagnose` · `/agents` (agent coverage).
+2. **Pages**: `/` (operations home: needs attention now, 4 KPIs + NHI, role views) · `/system` (services behind the dashboard and the state of collection, page load and AI question) · `/clusters` (every EKS cluster side by side) · `/incidents` (problems of the last 400 days with owner and notes) · `/topology` (namespace map, connections to check, matrix) · `/flows` (flow table/cards) · `/paths` (pod-pair paths: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights` (Workload Insights) · `/diagnose` · `/agents` (agent coverage).
 3. **AI chat**: Click the floating button at the bottom right and type a question. The agent calls the gateway's 27 MCP tools (NFM queries, stored data, VPC/TGW/reachability) with token-level SSE streaming. The popup icon detaches the chat into a separate window/sheet.
 4. **LLM diagnosis**: `/diagnose` — streams a diagnosis using the latest topology plus anomalous flows (top retransmissions/timeouts) as context; the **Regenerate** button reruns it.
 5. **Language/theme**: Toggle Korean/English in the top bar (stored in the `nfm-lang` cookie, bilingual including SSE status messages) and light/dark theme. Responsive on iPhone web (Safari).
@@ -195,7 +196,7 @@ Container environment variables — **filled in by `scripts/deploy-eks.sh` from 
 | `TABLE_FLOWS` | Flow data reads | `nfm-dashboard-flows` |
 | `TABLE_META` | Topology/status reads | `nfm-dashboard-meta` |
 | `COLLECTOR_FUNCTION` | Manual collection via `/api/nfm/refresh` | `nfm-dashboard-collector` |
-| `MONITORS` | Monitor-to-cluster mapping | cdk context `nfmMonitors` (`monitor=cluster,...`) |
+| `MONITORS` | Monitors with their cluster and the monitor that contains them | cdk context `nfmMonitors` (`monitor=cluster=containing monitor,...`, the last two optional) |
 | `ORIGIN_VERIFY_SECRET` | Verifies traffic came through CloudFront — blocks direct ALB access | Secrets Manager, copied into a Kubernetes Secret by `deploy-eks.sh` |
 
 Other runtime settings (not env vars):
@@ -365,7 +366,7 @@ CloudFront VPC origin
 ALB (internal, icn-vpc-01)
    ▼ :3000 (node SG accepts it only from the ALB SG)
 EKS pods ×2 (arm64, cluster icn-eks-01, k8s/nfm-dashboard.yaml)
- └─ Next.js 16 full stack (19 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
+ └─ Next.js 16 full stack (20 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
      ├─ /api/kpis /home /attention /status /flows /topology /paths /insights /agents /system /incidents   ← DynamoDB · CloudWatch reads
      ├─ /api/ai        ← agent loop: Bedrock ConverseStream + nfm-gateway (MCP, SigV4) [SSE]
      ├─ /api/diagnose  ← DDB context injection + ConverseStream diagnosis / regenerate [SSE]
@@ -389,23 +390,24 @@ AgentCore Gateway `nfm-gateway` (MCP, AWS_IAM/SigV4 — 27 tools)
  └─ ddb-mcp-target     → Lambda nfm-dashboard-mcp-ddb (6 stored-data query tools)
 
 NFM onboarding (NfmDash-Onboarding):
-  Scope ×1 (Workload Insights) · 5 monitors (nfm-eks-<cluster> ×4 + nfm-vpc-all)
-  EKS add-on aws-network-flow-monitoring-agent ×4 (Pod Identity)
+  Scope ×1 (Workload Insights) · one monitor nfm-eks-<cluster> per cluster + nfm-vpc-all
+  EKS add-on aws-network-flow-monitoring-agent per cluster (Pod Identity)
   SSM Distributor + State Manager Association → agent install on standalone EC2
 ```
 
 ## 기능
 
-- **계정 전역 NFM 온보딩** — Scope 1개(Workload Insights), 모니터 5개(EKS 클러스터 4개 + 전체 VPC), EKS 애드온 `aws-network-flow-monitoring-agent` ×4(Pod Identity), 독립형 EC2에 대한 SSM Distributor/State Manager 에이전트 설치를 프로비저닝하며, 신규 기동 EC2 인스턴스를 자동 온보딩합니다.
+- **목록 하나로 정하는 NFM 온보딩** — `nfmMonitors`(`infra/cdk.json`)에 있는 클러스터에 모니터와 EKS 애드온 `aws-network-flow-monitoring-agent`(Pod Identity)를 구성하고 계정의 다른 클러스터는 건드리지 않습니다. 스택은 Scope(Workload Insights), VPC 모니터, 독립형 EC2에 대한 SSM Distributor/State Manager 에이전트 설치를 프로비저닝하며, 신규 기동 EC2 인스턴스를 자동 온보딩합니다.
 - **5분 수집 파이프라인** — EventBridge Scheduler가 Collector Lambda(Node 22, arm64)를 호출하여 비동기 NFM 쿼리(동시성 5 + 지수 백오프)를 실행하고, 플로우를 정규화(edgeHash)하고, 토폴로지를 스냅샷으로 저장하며, 7일 TTL로 DynamoDB에 결과를 보관합니다.
 - **Pod-to-Pod 관측 UI** — 핵심 페이지: 운영 홈, 확인할 연결을 함께 표시하는 네임스페이스 토폴로지 지도, 플로우 테이블/카드, pod-쌍 경로(pod → node → subnet → AZ → VPC, traversedConstructs 및 SNAT/DNAT 포함), Workload Insights, 진단, 에이전트 커버리지.
 - **27개 MCP 도구 AI 챗봇** — Bedrock ConverseStream 기반 에이전트 루프가 `nfm-gateway` AgentCore Gateway(MCP, SigV4)를 호출하며 토큰 단위 SSE 스트리밍을 제공하고, 플로팅 챗 또는 독립 팝업 창으로 사용할 수 있습니다.
 - **LLM 진단** — 최신 토폴로지와 이상 플로우(상위 재전송/타임아웃)를 주입 컨텍스트로 삼아 진단을 스트리밍하며, 재생성(Regenerate) 버튼을 제공합니다.
-- **좌측 사이드바 내비게이션** — 그룹화된 좌측 사이드바(`Sidebar.tsx`, 6개 그룹: Overview / Network / Analysis / Operations / Business / Tools)가 19개 페이지를 모두 노출하며, 슬림한 상단 바(`Topbar.tsx` — 수집 시각, `Ctrl+K`/`Cmd+K` 빠른 이동, 새로고침, 언어, 테마)와 전체 폭 콘텐츠(max-width 제한 없음)를 함께 제공합니다. 모바일은 탭 바(`MobileTabs.tsx`)를 유지합니다. `nav.ts`는 `NAV_GROUPS`(소스)와 `NAV_ITEMS`(flatMap)를 내보냅니다.
+- **좌측 사이드바 내비게이션** — 그룹화된 좌측 사이드바(`Sidebar.tsx`, 6개 그룹: Overview / Network / Analysis / Operations / Business / Tools)가 20개 페이지를 모두 노출하며, 슬림한 상단 바(`Topbar.tsx` — 수집 시각, `Ctrl+K`/`Cmd+K` 빠른 이동, 새로고침, 언어, 테마)와 전체 폭 콘텐츠(max-width 제한 없음)를 함께 제공합니다. 모바일은 탭 바(`MobileTabs.tsx`)를 유지합니다. `nav.ts`는 `NAV_GROUPS`(소스)와 `NAV_ITEMS`(flatMap)를 내보냅니다.
 - **운영 홈** — `/`에서 지금 확인할 것(최근 1시간과 직전 1시간 비교, CloudWatch 경보, 상태가 나빠진 모니터)과 기간을 따르는 CloudWatch 핵심 지표 네 개를 보여 주고 그 아래에 고른 관점(인프라, 네트워크, 쿠버네티스)의 요약과 순위를 표시합니다. `/api/kpis`, `/api/home`, `/api/attention`, `/api/alerts`, `/api/analytics/scorecard`, `/api/analytics/dns`, `/api/analytics/movers`를 사용합니다.
 - **이상 이력과 메시지** — Lambda가 수집마다 운영 홈의 규칙으로 판정하고 문제마다 시작, 종료, 다시 나타난 횟수를 400일 동안 보관합니다. `/incidents`에서 목록과 AI 1차 분석을 보고 담당자, 메모, 알고 있는 문제 표시를 남깁니다. 이어지는 "위험"은 메일로 보낼 수 있고 나머지는 이유와 함께 기록만 합니다(ADR-021, [런북](docs/runbooks/incidents.md)).
 - **시스템 구조** — `/system`은 대시보드를 이루는 AWS 서비스를 그리고 서비스마다 상태를 표시합니다. 마지막 수집과 보관 상태는 버튼을 누르지 않아도 표시하고 버튼을 누르면 화면 조회 한 번의 시간을 재거나 AI 질문 하나의 진행 과정을 보여 줍니다. 읽지 못한 값은 정상으로 표시하지 않고 "확인할 수 없음"으로 표시합니다. 화면 하단에는 구성 요소마다 하는 일을 소개합니다. 구조는 데이터로 정의합니다(`app/src/lib/system-map/map.ts`, ADR-013). `/api/system`, `/api/system/trace`, `/api/ai`를 사용합니다.
-- **화면 사이에 유지되는 필터** — 기간, 네임스페이스, 범주 선택이 운영 홈, Insights, 네트워크, 비용, 이상 징후에서 유지됩니다.
+- **EKS 클러스터별 확인** — `/clusters`에서 모든 클러스터의 상태, 문제, 전송량, 오류를 비교하고, 클러스터 필터로 다른 화면과 리포트, AI 분석을 한 클러스터로 좁힙니다. 클러스터가 둘 이상이면 이름 뒤에 클러스터를 붙여(`shop/cart@blue`) 같은 이름을 구분합니다(ADR-023).
+- **화면 사이에 유지되는 필터** — 기간, 클러스터, 네임스페이스, 범주 선택이 운영 홈, Insights, 네트워크, 비용, 이상 징후에서 유지됩니다.
 - **시간별 rollup 기반 15m–7d 인터랙티브 분석, 수집 주기에 정렬된 캐시** — 인터랙티브 lens 범위는 15m–7d(서버측 클램프, `MAX_BUCKETS` 2016)이며, 3시간 초과 조회는 원시 fan-out 대신 수집기가 매 시간 기록하는 마감된 시간 rollup row(`HFLOW#<hour>#<monitor>`) + 실시간 5분 tail을 읽습니다(ADR-009), 응답은 수집기가 새 사이클을 기록할 때까지 유효한 버전 정렬 인프로세스 캐시에서 제공합니다(ADR-007); 7일을 넘는 분석은 S3 Parquet 아카이브 위의 Athena 기반 History 페이지가 담당합니다.
 - **토폴로지 지도** — `/topology`는 1시간(15분부터 7일까지)의 통신을 카드로 묶어 표시합니다. 워크로드는 네임스페이스마다 상자 하나에, EC2 노드는 AZ별로, AWS 서비스와 외부 주소는 왼쪽에 놓습니다. 카드의 자리는 정해져 있고 선의 굵기는 전송량이며, 주의(`!`)와 위험(`!!`)에만 색을 씁니다. 지도 옆 목록에 확인할 연결과 비율을 적고, 카드를 누르면 상대와 Pod, 네트워크 분석, 경로, AI 질문으로 가는 링크가 나옵니다. 매트릭스 보기는 최근 수집에서 누가 누구와 통신했는지 표시합니다. [ADR-014](docs/decisions/ADR-014-fixed-topology-map.md)를 참고하세요.
 - **앱 설치** — 설정 화면이나 브라우저에서 대시보드를 컴퓨터와 휴대폰에 앱으로 설치할 수 있습니다. 연결이 없으면 안내만 표시하고 저장해 둔 값을 보여 주지 않습니다(ADR-015).
@@ -415,7 +417,7 @@ NFM onboarding (NfmDash-Onboarding):
 - **네트워크 관측 패리티** — 네트워크 분석 매트릭스의 `port` 목적지 스코프(G1); Insights DNS 탭의 DNS resolver 비교 패널(수집기 소스별 집계 `bySource` 기반 CoreDNS vs Route53 Resolver p50/p95 지연 + 실패율, Route53 Resolver 로그에는 쿼리별 지연이 없어 resolver 지연은 조작된 0 ms 대신 "데이터 없음"으로 표시)(G3); `/alerts`의 복합 조건 하이라이트로 동시에 2개 이상 신호(높은 재전송률 및 윈도우 대비 큰 트래픽 급감)를 위반한 서비스 엔티티 표시(G5, CloudWatch 알람이 아닌 앱 측 신호).
 - **릴리스 정보** — 상단 바의 버전을 누르면 `/releases`에서 버전마다 추가, 변경, 수정, 제거된 내용을 봅니다. 내용은 `CHANGELOG.md`의 한국어와 영어 기록입니다.
 - **페이지별 한 문장 소개** — 페이지마다 제목 아래에서 무엇을 하는 화면인지 한 문장으로 설명합니다(`PageIntro`, `pageintro.<page>`, 한국어와 영어).
-- **운영 리포트** — `/reports`가 플로우 아카이브로 주간 회의와 월간 보고에 쓰는 문서를 만듭니다. 끝난 한 주, 한 달 또는 최대 31일의 기간(한국 시간)을 전체나 네임스페이스 하나의 범위로 집계하고 바로 앞 기간과 비교합니다. 문장으로 쓴 요약, 규칙으로 찾은 조치 항목(시작과 마지막 시각, 확인할 화면 링크), 전송량, 신뢰성, 비용, 데이터를 어디까지 믿을 수 있는지 적은 부록이 있습니다. 링크를 열면 같은 문서가 다시 나오며 PDF, Markdown, CSV로 저장합니다(ADR-017).
+- **운영 리포트** — `/reports`가 플로우 아카이브로 주간 회의와 월간 보고에 쓰는 문서를 만듭니다. 끝난 한 주, 한 달 또는 최대 31일의 기간(한국 시간)을 전체, 클러스터 하나 또는 네임스페이스 하나의 범위로 집계하고 바로 앞 기간과 비교합니다. 문장으로 쓴 요약, 규칙으로 찾은 조치 항목(시작과 마지막 시각, 확인할 화면 링크), 전송량, 신뢰성, 비용, 데이터를 어디까지 믿을 수 있는지 적은 부록이 있습니다. 링크를 열면 같은 문서가 다시 나오며 PDF, Markdown, CSV로 저장합니다(ADR-017).
 - **이중 언어·테마·반응형** — 서버가 `nfm-lang` 쿠키로 첫 화면부터 그리는 ko/en i18n(SSE 상태 메시지 포함), 고르기 전에는 OS를 따르는 SnowUI 디자인 토큰의 라이트/다크 테마, iPhone(Safari) 반응형 레이아웃.
 
 ## 사전 요구사항
@@ -502,7 +504,7 @@ bash scripts/smoke.sh
 ## 사용법
 
 1. **로그인**: https://dv4r4bnlhlpcx.cloudfront.net 은 `/login`으로 리다이렉트 → "Sign in" → Cognito Hosted UI에서 `admin@whchoi.net`과 저장된 비밀번호로 로그인.
-2. **페이지**: `/`(운영 홈: 지금 확인할 것, KPI 4개 + NHI, 관점별 화면) · `/system`(대시보드를 이루는 서비스와 수집, 화면 조회, AI 질문의 상태) · `/incidents`(최근 400일의 문제와 담당자, 메모) · `/topology`(네임스페이스 지도, 확인할 연결, 매트릭스) · `/flows`(플로우 테이블/카드) · `/paths`(pod-쌍 경로: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights`(Workload Insights) · `/diagnose` · `/agents`(에이전트 커버리지).
+2. **페이지**: `/`(운영 홈: 지금 확인할 것, KPI 4개 + NHI, 관점별 화면) · `/system`(대시보드를 이루는 서비스와 수집, 화면 조회, AI 질문의 상태) · `/clusters`(모든 EKS 클러스터 비교) · `/incidents`(최근 400일의 문제와 담당자, 메모) · `/topology`(네임스페이스 지도, 확인할 연결, 매트릭스) · `/flows`(플로우 테이블/카드) · `/paths`(pod-쌍 경로: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights`(Workload Insights) · `/diagnose` · `/agents`(에이전트 커버리지).
 3. **AI 챗**: 우측 하단 플로팅 버튼을 클릭하고 질문을 입력합니다. 에이전트가 게이트웨이의 27개 MCP 도구(NFM 쿼리, 저장 데이터, VPC/TGW/도달성)를 토큰 단위 SSE 스트리밍으로 호출합니다. 팝업 아이콘은 챗을 별도 창/시트로 분리합니다.
 4. **LLM 진단**: `/diagnose` — 최신 토폴로지와 이상 플로우(상위 재전송/타임아웃)를 컨텍스트로 진단을 스트리밍하며, **Regenerate** 버튼으로 다시 실행합니다.
 5. **언어/테마**: 상단 바에서 한국어/영어(쿠키 `nfm-lang`에 저장, SSE 상태 메시지 포함 이중 언어)와 라이트/다크 테마를 전환합니다. iPhone 웹(Safari) 반응형.
@@ -524,7 +526,7 @@ bash scripts/smoke.sh
 | `TABLE_FLOWS` | 플로우 데이터 읽기 | `nfm-dashboard-flows` |
 | `TABLE_META` | 토폴로지/상태 읽기 | `nfm-dashboard-meta` |
 | `COLLECTOR_FUNCTION` | `/api/nfm/refresh` 통한 수동 수집 | `nfm-dashboard-collector` |
-| `MONITORS` | 모니터↔클러스터 매핑 | cdk 컨텍스트 `nfmMonitors`(`monitor=cluster,...`) |
+| `MONITORS` | 모니터의 클러스터와 그 모니터를 포함하는 모니터 | cdk 컨텍스트 `nfmMonitors`(`monitor=cluster=containing monitor,...`, 뒤의 둘은 선택) |
 | `ORIGIN_VERIFY_SECRET` | CloudFront 경유 트래픽 검증 — 직접 ALB 접근 차단 | Secrets Manager. `deploy-eks.sh`가 Kubernetes Secret으로 복사 |
 
 기타 런타임 설정(환경 변수 아님):

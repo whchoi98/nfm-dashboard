@@ -17,6 +17,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2027-01-01
+
+### Added
+- The new page Clusters compares all EKS clusters side by side: state, problems to check, traffic, retransmissions, timeouts, round trip time and nodes. A cluster that sent no data says so and never looks healthy.
+- The operations home, the network, topology, flows, insights, monitors, history, alerts, incidents, anomalies, cost and reports pages have a cluster filter. The choice stays when you open another page. Lists that leave out problems of other clusters say how many.
+- The dashboard is prepared to collect eight clusters. Until now it collected one. Each cluster appears as soon as its monitor delivers data.
+- The AI assistant understands the name of a cluster in a question and answers with the values of that cluster. The AI analysis of a page uses the cluster chosen there.
+
+### Changed
+- With several clusters, the name of a Pod or a service ends with its cluster, for example `shop/cart@icn-eks-01`. The topology draws one box for each namespace and cluster.
+- The key metrics of the operations home count only the monitors that the dashboard collects. Before, they also included a monitor made outside the dashboard, so the data transferred is lower than in the previous version.
+- A range without any traffic shows a dash for cost, billed share and concentration. Before, it showed 0.
+
+### Fixed
+- Services with the same name in two clusters were counted as one, so the errors of one cluster appeared at the service of the other. They are separate now.
+
 ## [0.20.0] - 2026-12-31
 
 ### Added
@@ -408,7 +424,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.17.0...v0.18.0
@@ -449,6 +466,22 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다. 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.21.0] - 2027-01-01
+
+### Added
+- 클러스터 메뉴가 생겼습니다. 모든 EKS 클러스터의 상태, 확인할 문제, 전송량, 재전송, 타임아웃, 왕복 시간, 노드 수를 한 표에서 비교합니다. 자료가 들어오지 않은 클러스터는 정상으로 표시하지 않고 자료가 없다고 알립니다.
+- 운영 홈, 네트워크 분석, 토폴로지, 흐름, 인사이트, 모니터, 히스토리, 알림, 이상 이력, 이상 징후, 비용, 리포트에서 클러스터를 선택할 수 있습니다. 다른 메뉴로 옮겨도 선택이 유지됩니다. 목록에서 다른 클러스터의 문제가 빠지면 몇 건인지 알려 줍니다.
+- 클러스터 8개를 수집하도록 준비했습니다. 지금까지는 1개만 수집했습니다. 각 클러스터는 모니터가 자료를 보내기 시작하면 화면에 나타납니다.
+- AI 어시스턴트가 질문에 있는 클러스터 이름을 알아듣고 그 클러스터의 값으로 답합니다. 화면의 AI 분석은 그 화면에서 선택한 클러스터를 기준으로 합니다.
+
+### Changed
+- 클러스터가 여러 개이면 Pod와 서비스 이름 뒤에 클러스터를 붙입니다. 예를 들면 `shop/cart@icn-eks-01`입니다. 토폴로지는 네임스페이스 상자를 클러스터마다 따로 표시합니다.
+- 운영 홈의 핵심 지표는 이 대시보드가 수집하는 모니터만 더합니다. 전에는 대시보드 밖에서 만든 모니터도 더했기 때문에 데이터 전송량이 이전 버전보다 작게 표시됩니다.
+- 전송이 전혀 없는 기간에는 비용, 과금 비중, 집중도를 0이 아니라 빈 값으로 표시합니다.
+
+### Fixed
+- 두 클러스터에 이름이 같은 서비스가 있으면 하나로 더해서 한 클러스터의 오류가 다른 클러스터의 서비스에 나타났습니다. 이제 따로 셉니다.
 
 ## [0.20.0] - 2026-12-31
 
@@ -841,7 +874,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.17.0...v0.18.0

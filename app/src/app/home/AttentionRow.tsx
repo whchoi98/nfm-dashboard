@@ -47,7 +47,7 @@ export default function AttentionRow({
       <Severity severity={item.severity} />
       {/* Side by side on wide screens, so that the metrics below the card stay in view. */}
       <div className="min-w-0 flex-1 basis-48 xl:flex xl:items-center xl:gap-4">
-        <p id={nameId} className="truncate text-sm font-medium xl:w-56 xl:shrink-0" title={item.name}>{item.name}</p>
+        <p id={nameId} className="truncate text-sm font-medium xl:w-80 xl:shrink-0" title={item.name}>{item.name}</p>
         <ul className="text-xs text-secondary xl:min-w-0 xl:flex-1">
           {item.signals.map((s, i) => (
             <li key={`${s.kind}:${s.metric}`} className="break-words">{signals[i]}</li>

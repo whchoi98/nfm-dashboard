@@ -62,7 +62,7 @@ function Row({ cluster }: { cluster: ClusterRow }) {
           <Link href={withQuery('/', { cluster: cluster.name })} className="underline-offset-2 hover:underline">{cluster.name}</Link>
         )}
         {cluster.state === 'ok' ? null : (
-          <span className="block max-w-64 whitespace-normal text-xs font-normal text-muted">{t(`clusters.hint.${cluster.state}`)}</span>
+          <span className="block max-w-44 whitespace-normal sm:max-w-80 text-xs font-normal text-muted">{t(`clusters.hint.${cluster.state}`)}</span>
         )}
       </td>
       <td className="py-2 pr-4"><StatusMark status={STATE_MARK[cluster.state]} label={t(`clusters.state.${cluster.state}`)} /></td>

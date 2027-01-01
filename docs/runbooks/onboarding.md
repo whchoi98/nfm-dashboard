@@ -29,10 +29,18 @@ CloudFormation custom resource backed by a Python script under `onboarding/`:
   `CloudWatchNetworkFlowMonitorAgentPublishPolicy`, and the pod-identity
   association for the agent service account.
 
-Both scripts enumerate **all** clusters (`eks.list_clusters()`) and VPCs on every
-run, so onboarding a newly created cluster is simply a matter of **re-running the
-two custom resources**. The `collector` Lambda (5-minute cycle) then picks up the
-resulting NFM flows and DNS samples and the data appears in the dashboard.
+**The list of clusters is `nfmMonitors` in `infra/cdk.json`** (ADR-023), one entry
+`monitor=cluster=containing monitor` each, for example
+`nfm-eks-GPU01=GPU01=nfm-vpc-all`. The third part names a monitor that sees the same
+traffic, so that totals count it once; leave it out if there is none. A monitor of
+VPCs has no cluster (`nfm-vpc-all=`). Collector, judge, dashboard pods and the
+onboarding stack all read this one list. An account also has clusters of other
+teams, and every node with an agent costs about 5 USD a month, so the onboarding
+touches only the clusters on the list.
+
+> **The DNS script is different:** `enable_coredns_log.py` still goes through **all**
+> clusters of the account. A new run of `NfmDash-Dns` changes CoreDNS on every one of
+> them. Do not use it to add a single cluster; see step 5.
 
 ## When to Use
 - A new EKS cluster was created in account `<ACCOUNT_ID>` and its pod-to-pod
@@ -56,72 +64,99 @@ Not for: shipping app or collector code — use `docs/runbooks/deploy.md`.
 - As with every cdk command in this repo, `-c imageTag` is mandatory; these
   non-App stacks take `-c imageTag=unused`.
 
-## Procedure
+## Procedure: add a cluster
 
-The custom resources only re-execute when their `Version` property changes
-(`{ Version: '1' }` in both stack files). To force a re-run against a
-newly-added cluster, bump that string, then deploy.
+Each step changes something outside the repository and needs the approval of the
+owner of the cluster.
 
-### 1. Enable CoreDNS logging
-Bump the `CorednsLog` custom-resource version in `infra/lib/dns-stack.ts`
-(the `properties: { Version: '1' }` on the `CorednsLog` CustomResource), then
-deploy the DNS stack:
+### 1. Install the agent
+Pod Identity needs the add-on `eks-pod-identity-agent` on the cluster. The role
+trusts `pods.eks.amazonaws.com` and has the managed policy
+`CloudWatchNetworkFlowMonitorAgentPublishPolicy`, nothing else.
 ```bash
+C=<cluster>; R=ap-northeast-2
+aws eks describe-addon --region $R --cluster-name $C --addon-name eks-pod-identity-agent --query addon.status
+aws iam create-role --role-name nfm-agent-$C --tags Key=Project,Value=nfm-dashboard --assume-role-policy-document \
+  '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"pods.eks.amazonaws.com"},"Action":["sts:AssumeRole","sts:TagSession"]}]}'
+aws iam attach-role-policy --role-name nfm-agent-$C \
+  --policy-arn arn:aws:iam::aws:policy/CloudWatchNetworkFlowMonitorAgentPublishPolicy
+aws eks create-addon --region $R --cluster-name $C --addon-name aws-network-flow-monitoring-agent \
+  --pod-identity-associations "serviceAccount=aws-network-flow-monitor-agent-service-account,roleArn=arn:aws:iam::<ACCOUNT_ID>:role/nfm-agent-$C" \
+  --configuration-values '{"tolerations":[{"operator":"Exists"}]}'
+aws eks describe-addon --region $R --cluster-name $C --addon-name aws-network-flow-monitoring-agent --query 'addon.[status,health.issues]'
+```
+Without the toleration, nodes with a taint (GPU nodes, for example) have no agent and
+their traffic is missing. `CREATE_FAILED` with `InsufficientNumberOfReplicas` means
+that some nodes have no CPU or memory left for the agent. The agents that run deliver
+data all the same; free some room on the full nodes to get the rest.
+
+### 2. Create the monitor
+```bash
+SCOPE=$(aws networkflowmonitor list-scopes --region $R --query 'scopes[0].scopeArn' --output text)
+aws networkflowmonitor create-monitor --region $R --monitor-name nfm-eks-$C --scope-arn "$SCOPE" \
+  --local-resources type=AWS::EKS::Cluster,identifier=arn:aws:eks:$R:<ACCOUNT_ID>:cluster/$C
+aws networkflowmonitor get-monitor --region $R --monitor-name nfm-eks-$C --query monitorStatus
+```
+An account has room for 20 monitors in a region. The first data arrives about
+20 minutes after the agent and the monitor exist.
+
+### 3. Enter it in the configuration
+Add `nfm-eks-<cluster>=<cluster>` to `nfmMonitors` in `infra/cdk.json`, with `=nfm-vpc-all`
+behind it if the VPC of the cluster belongs to that monitor:
+```bash
+aws networkflowmonitor get-monitor --region $R --monitor-name nfm-vpc-all --query 'localResources[].identifier'
+aws eks describe-cluster --region $R --name $C --query cluster.resourcesVpcConfig.vpcId
+```
+
+### 4. Deploy the readers together
+The names of Pods and services carry their cluster as soon as there are two. Pages and
+judge must agree on that, so deploy the pods and `NfmDash-Incidents` together. The
+collector (`NfmDash-Data`) comes last, when the monitor is `ACTIVE`: a query for a
+monitor that does not exist fails and counts as a failed collection.
+```bash
+npm -w collector run build && npm -w judge run build
+bash scripts/deploy-eks.sh <tag>      # also carries MONITORS; the same image tag is enough
 cd infra
-npx cdk deploy NfmDash-Dns --require-approval never -c imageTag=unused
+npx cdk deploy NfmDash-Incidents --exclusively --require-approval never -c imageTag=unused
+npx cdk deploy NfmDash-Data --exclusively --require-approval never -c imageTag=unused
 ```
-On Create/Update the Lambda adds `log` as the first plugin of the CoreDNS server
-block and records the pre-change Corefile in the `nfm-dashboard/corefile-backup`
-annotation (idempotent — a cluster already carrying `log` is left untouched and
-no backup is written). A partial failure (some clusters) still reports SUCCESS
-with the failed clusters listed in the CFN reason; a full failure reports FAILED.
+Each monitor adds 12 queries to most collections and 28 to every third. Watch the duration
+of `nfm-dashboard-collector` (timeout 270 s) and the failed queries on the home.
 
-### 2. Register NFM monitors + agent coverage
-Bump the `Onboarding` custom-resource version in
-`infra/lib/nfm-onboarding-stack.ts` (`properties: { Version: '1' }`), then deploy:
-```bash
-cd infra
-npx cdk deploy NfmDash-Onboarding --require-approval never -c imageTag=unused
-```
-This creates/ensures the scope, the `nfm-eks-<cluster>` and `nfm-vpc-all`
-monitors, the two EKS add-ons, the `nfm-agent-<cluster>` role + publish policy,
-and the pod-identity association. The stack also creates an SSM association
-(`AWS-ConfigureAWSPackage`, `nfm-dashboard-agent-install`) that installs the NFM
-agent daily on EC2 instances tagged `NfmAgent=managed`. The stack `MonitorsEnv`
-output lists the monitor→cluster mapping the collector reads.
+`NfmDash-Onboarding` does not have to be deployed: everything it would create exists
+already. Deploy it only after the monitors of **all** clusters on the list exist.
 
-> **NFM warm-up:** flow data begins ~20 minutes after the
-> `aws-network-flow-monitoring-agent` add-on install (the script deliberately
-> does **not** block on the add-on reaching ACTIVE). Do not expect flows in the
-> dashboard immediately after step 2.
+> **Do not let the first deployment of `NfmDash-Onboarding` with v0.21.0 fail.** The
+> Lambda of v0.20.0 and before listed all clusters of the account, and a rollback of
+> CloudFormation would call that old code, which installs the agent on every one of
+> them. With all monitors in place there is nothing left to do and nothing to fail.
 
-### 3. Confirm the collector picks up flows + DNS
-The collector runs on a 5-minute cycle and writes into `nfm-dashboard-flows` /
-`nfm-dashboard-meta`. After the NFM warm-up:
-```bash
-# a) CoreDNS log plugin is live on the target cluster (verification kubeconfig):
-kubectl -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}' | grep -n '  *log'
-kubectl -n kube-system get configmap coredns \
-  -o jsonpath='{.metadata.annotations.nfm-dashboard/corefile-backup}' | head -c 40   # backup present
+### 5. DNS figures (optional)
+The DNS cards need the CoreDNS plugin `log` on the cluster and its log group in
+CloudWatch. Add `log` to the Corefile of that cluster only, after its owner agreed, and
+keep the old Corefile in the annotation `nfm-dashboard/corefile-backup`, as the script
+does. Then add the log group to `DNS_CORE_GROUPS` in `infra/lib/data-stack.ts` and deploy
+`NfmDash-Data`. Without this the DNS cards say of the cluster that it is not collected.
 
-# b) NFM monitors exist for the new cluster:
-aws networkflowmonitor list-monitors --region ap-northeast-2 \
-  --query "monitors[?monitorName=='nfm-eks-<cluster>']"
+### 6. Check
+Open **Clusters** in the dashboard. The cluster is `OK` once data of the last 15 minutes
+is there. `No data` means that it is configured but nothing arrived within an hour: look
+at the agents (`kubectl -n amazon-network-flow-monitor get pods`) and at the state of the
+monitor.
 
-# c) EKS add-ons are progressing/active:
-aws eks describe-addon --region ap-northeast-2 --cluster-name <cluster> \
-  --addon-name aws-network-flow-monitoring-agent --query "addon.status" --output text
-```
-Then open the dashboard (https://dv4r4bnlhlpcx.cloudfront.net) and confirm the
-new cluster's flows and DNS activity appear once a collector cycle has run after
-the warm-up.
+## Procedure: first set-up of an account
+Enter the clusters in `nfmMonitors`, then deploy `NfmDash-Onboarding`. It creates the
+scope, one monitor for each cluster and `nfm-vpc-all` (the first 25 VPCs), both add-ons,
+the roles and the Pod Identity associations. It runs again when the list or its
+`Version` changes. It also installs the agent daily on EC2 instances tagged
+`NfmAgent=managed` (SSM association `nfm-dashboard-agent-install`). `NfmDash-Dns` turns on
+CoreDNS logging for all clusters of the account.
 
 ## Verification
-- [ ] `NfmDash-Dns` and `NfmDash-Onboarding` stacks are `UPDATE_COMPLETE` / `CREATE_COMPLETE`.
-- [ ] Target cluster's CoreDNS `Corefile` contains `log` and the `nfm-dashboard/corefile-backup` annotation is set.
-- [ ] `nfm-eks-<cluster>` monitor exists (and `nfm-vpc-all`).
+- [ ] `nfm-eks-<cluster>` is `ACTIVE` and has an entry in `nfmMonitors`.
 - [ ] `eks-pod-identity-agent` + `aws-network-flow-monitoring-agent` add-ons present; `nfm-agent-<cluster>` role exists.
-- [ ] After the ~20-min warm-up + one 5-min collector cycle, the new cluster's flows + DNS appear in the dashboard.
+- [ ] The Clusters page shows the cluster as `OK`, and the home reports no failed queries.
+- [ ] Only with step 5: the `Corefile` contains `log`, the annotation `nfm-dashboard/corefile-backup` is set, and the DNS cards name the cluster.
 
 ## Rollback
 - **CoreDNS logging (reversible):** deleting the `CorednsLog` custom resource
@@ -135,8 +170,8 @@ the warm-up.
 - **NFM monitors / agents (intentionally NOT auto-reversed):** `onboard_nfm.py`'s
   Delete path is a deliberate no-op — it leaves the scope, monitors, add-ons,
   roles, and pod-identity associations in place so deleting/redeploying the stack
-  does not tear down live monitoring. To remove coverage, undo manually in
-  `ap-northeast-2`, e.g.:
+  does not tear down live monitoring. To remove a cluster, take its entry out of
+  `nfmMonitors` and deploy as in step 4 (collector first, or its queries fail), then:
   ```bash
   aws networkflowmonitor delete-monitor --region ap-northeast-2 --monitor-name nfm-eks-<cluster>
   aws eks delete-addon --region ap-northeast-2 --cluster-name <cluster> --addon-name aws-network-flow-monitoring-agent
@@ -146,10 +181,13 @@ the warm-up.
 ## Notes
 - Region `ap-northeast-2`, account `<ACCOUNT_ID>` — hard-coded in both scripts
   and pinned in `infra/bin/nfm-dashboard.ts`.
-- Both custom resources are idempotent and re-run only on a `Version` bump.
+- Both custom resources are idempotent. `CorednsLog` runs again only when its `Version`
+  changes, `Onboarding` also when the list of clusters changes.
+- A deleted cluster leaves its monitor and its role `nfm-agent-<cluster>` behind. Delete
+  both, or the monitor keeps one of the 20 places.
 - Related docs: `onboarding/CLAUDE.md`, `infra/CLAUDE.md`, `collector/CLAUDE.md`,
   `docs/reference/data.md` (what the collector does with the flows/DNS).
-- Last verified: 2026-07-12
+- Last verified: 2026-12-31 (agents on six clusters); steps 2 to 4 follow with v0.21.0
 
 ---
 
@@ -176,10 +214,17 @@ CloudFormation 커스텀 리소스로 구현되어 있다:
   `CloudWatchNetworkFlowMonitorAgentPublishPolicy`가 붙은 클러스터별 에이전트 IAM
   역할(`nfm-agent-<cluster>`), 에이전트 서비스 계정의 pod-identity 연결을 보장한다.
 
-두 스크립트 모두 실행 때마다 **모든** 클러스터(`eks.list_clusters()`)와 VPC를
-열거하므로, 새로 만든 클러스터의 온보딩은 결국 **두 커스텀 리소스를 재실행**하는
-것으로 끝난다. 이후 `collector` Lambda(5분 주기)가 그 결과로 생성된 NFM 플로우와
-DNS 샘플을 수집하고 데이터가 대시보드에 나타난다.
+**클러스터 목록은 `infra/cdk.json`의 `nfmMonitors`다**(ADR-023). 항목은
+`모니터=클러스터=포함하는 모니터` 형식이고 예를 들면 `nfm-eks-GPU01=GPU01=nfm-vpc-all`이다.
+세 번째 값은 같은 통신을 함께 보는 모니터의 이름이며 합계에서 한 번만 세는 데 쓴다.
+그런 모니터가 없으면 생략한다. VPC 모니터는 클러스터가 없다(`nfm-vpc-all=`). 컬렉터,
+judge, 대시보드 Pod, 온보딩 스택이 모두 이 목록 하나를 읽는다. 계정에는 다른 팀의
+클러스터도 있고 에이전트가 있는 노드마다 한 달에 약 5 USD가 들기 때문에 온보딩은
+목록에 있는 클러스터만 처리한다.
+
+> **DNS 스크립트는 다르다:** `enable_coredns_log.py`는 지금도 계정의 **모든**
+> 클러스터를 처리한다. `NfmDash-Dns`를 다시 실행하면 모든 클러스터의 CoreDNS가
+> 바뀐다. 클러스터 하나를 추가할 때는 쓰지 말고 5단계를 따른다.
 
 ## 사용 시점
 - 계정 `<ACCOUNT_ID>`에 새 EKS 클러스터가 생성되어 그 pod-to-pod 플로우 + DNS를
@@ -202,70 +247,96 @@ DNS 샘플을 수집하고 데이터가 대시보드에 나타난다.
 - 저장소의 모든 cdk 명령과 마찬가지로 `-c imageTag`가 필수이며, App이 아닌 이
   스택들은 `-c imageTag=unused`를 넘긴다.
 
-## 절차
+## 절차: 클러스터 추가
 
-커스텀 리소스는 `Version` 속성이 바뀔 때만 재실행된다(두 스택 파일 모두
-`{ Version: '1' }`). 새로 추가된 클러스터에 대해 강제로 재실행하려면 그 문자열을
-올린 뒤 배포한다.
+각 단계는 저장소 밖의 구성을 바꾸므로 클러스터 담당자의 승인이 필요하다.
 
-### 1. CoreDNS 로깅 활성화
-`infra/lib/dns-stack.ts`의 `CorednsLog` 커스텀 리소스 버전(`CorednsLog`
-CustomResource의 `properties: { Version: '1' }`)을 올린 뒤 DNS 스택을 배포한다:
+### 1. 에이전트 설치
+클러스터에 `eks-pod-identity-agent` 애드온이 있어야 한다. 역할은
+`pods.eks.amazonaws.com`을 신뢰하고 관리형 정책
+`CloudWatchNetworkFlowMonitorAgentPublishPolicy`만 가진다.
 ```bash
+C=<cluster>; R=ap-northeast-2
+aws eks describe-addon --region $R --cluster-name $C --addon-name eks-pod-identity-agent --query addon.status
+aws iam create-role --role-name nfm-agent-$C --tags Key=Project,Value=nfm-dashboard --assume-role-policy-document \
+  '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"pods.eks.amazonaws.com"},"Action":["sts:AssumeRole","sts:TagSession"]}]}'
+aws iam attach-role-policy --role-name nfm-agent-$C \
+  --policy-arn arn:aws:iam::aws:policy/CloudWatchNetworkFlowMonitorAgentPublishPolicy
+aws eks create-addon --region $R --cluster-name $C --addon-name aws-network-flow-monitoring-agent \
+  --pod-identity-associations "serviceAccount=aws-network-flow-monitor-agent-service-account,roleArn=arn:aws:iam::<ACCOUNT_ID>:role/nfm-agent-$C" \
+  --configuration-values '{"tolerations":[{"operator":"Exists"}]}'
+aws eks describe-addon --region $R --cluster-name $C --addon-name aws-network-flow-monitoring-agent --query 'addon.[status,health.issues]'
+```
+toleration이 없으면 taint가 있는 노드(예를 들면 GPU 노드)에 에이전트가 없고 그 노드의
+통신이 빠진다. `CREATE_FAILED`와 `InsufficientNumberOfReplicas`는 일부 노드에 에이전트를
+실행할 CPU나 메모리가 없다는 뜻이다. 실행 중인 에이전트는 그대로 자료를 보낸다. 나머지는
+가득 찬 노드에 자리를 만들어야 실행된다.
+
+### 2. 모니터 생성
+```bash
+SCOPE=$(aws networkflowmonitor list-scopes --region $R --query 'scopes[0].scopeArn' --output text)
+aws networkflowmonitor create-monitor --region $R --monitor-name nfm-eks-$C --scope-arn "$SCOPE" \
+  --local-resources type=AWS::EKS::Cluster,identifier=arn:aws:eks:$R:<ACCOUNT_ID>:cluster/$C
+aws networkflowmonitor get-monitor --region $R --monitor-name nfm-eks-$C --query monitorStatus
+```
+한 계정은 리전마다 모니터를 20개까지 만들 수 있다. 첫 자료는 에이전트와 모니터가 생긴 뒤
+약 20분 후에 들어온다.
+
+### 3. 설정에 추가
+`infra/cdk.json`의 `nfmMonitors`에 `nfm-eks-<cluster>=<cluster>`를 추가한다. 클러스터의
+VPC가 `nfm-vpc-all`에 들어 있으면 뒤에 `=nfm-vpc-all`을 붙인다.
+```bash
+aws networkflowmonitor get-monitor --region $R --monitor-name nfm-vpc-all --query 'localResources[].identifier'
+aws eks describe-cluster --region $R --name $C --query cluster.resourcesVpcConfig.vpcId
+```
+
+### 4. 읽는 쪽을 함께 배포
+클러스터가 둘 이상이면 Pod와 서비스 이름에 클러스터가 붙는다. 화면과 judge의 이름이
+같아야 하므로 Pod와 `NfmDash-Incidents`를 함께 배포한다. 컬렉터(`NfmDash-Data`)는 모니터가
+`ACTIVE`가 된 뒤 마지막에 배포한다. 없는 모니터를 조회하면 실패하고 수집 실패로 집계되기
+때문이다.
+```bash
+npm -w collector run build && npm -w judge run build
+bash scripts/deploy-eks.sh <tag>      # MONITORS도 함께 반영된다. 이미지 태그는 그대로 써도 된다
 cd infra
-npx cdk deploy NfmDash-Dns --require-approval never -c imageTag=unused
+npx cdk deploy NfmDash-Incidents --exclusively --require-approval never -c imageTag=unused
+npx cdk deploy NfmDash-Data --exclusively --require-approval never -c imageTag=unused
 ```
-Create/Update 시 Lambda는 CoreDNS 서버 블록의 첫 플러그인으로 `log`를 추가하고,
-변경 전 Corefile을 `nfm-dashboard/corefile-backup` 어노테이션에 기록한다(멱등 —
-이미 `log`가 있는 클러스터는 건드리지 않고 백업도 쓰지 않는다). 일부 클러스터만
-실패하면 실패 클러스터를 CFN reason에 나열한 채 SUCCESS를 보고하고, 전부 실패하면
-FAILED를 보고한다.
+모니터 하나가 대부분의 수집에 조회 12건을, 세 번에 한 번은 28건을 더한다.
+`nfm-dashboard-collector`의 실행 시간(제한 270초)과 운영 홈의 실패한 조회 수를 확인한다.
 
-### 2. NFM 모니터 + 에이전트 커버리지 등록
-`infra/lib/nfm-onboarding-stack.ts`의 `Onboarding` 커스텀 리소스
-버전(`properties: { Version: '1' }`)을 올린 뒤 배포한다:
-```bash
-cd infra
-npx cdk deploy NfmDash-Onboarding --require-approval never -c imageTag=unused
-```
-scope, `nfm-eks-<cluster>` 및 `nfm-vpc-all` 모니터, 두 EKS 애드온,
-`nfm-agent-<cluster>` 역할 + publish 정책, pod-identity 연결을 생성/보장한다.
-스택은 또한 `NfmAgent=managed` 태그가 붙은 EC2 인스턴스에 NFM 에이전트를 매일
-설치하는 SSM 연결(`AWS-ConfigureAWSPackage`, `nfm-dashboard-agent-install`)을
-생성한다. 스택의 `MonitorsEnv` 출력은 컬렉터가 읽는 모니터→클러스터 매핑을
-나열한다.
+`NfmDash-Onboarding`은 배포하지 않아도 된다. 만들 리소스가 이미 모두 있다. 배포하려면
+목록에 있는 **모든** 클러스터의 모니터가 생긴 뒤에 한다.
 
-> **NFM 워밍업:** 플로우 데이터는 `aws-network-flow-monitoring-agent` 애드온
-> 설치 후 약 20분 뒤에 시작된다(스크립트는 의도적으로 애드온의 ACTIVE 도달을
-> 기다리지 **않는다**). 2단계 직후 곧바로 대시보드에 플로우가 보이길 기대하지
-> 말 것.
+> **v0.21.0의 `NfmDash-Onboarding` 첫 배포가 실패하지 않게 한다.** v0.20.0까지의
+> Lambda는 계정의 모든 클러스터를 나열했다. 배포가 실패하면 CloudFormation이 되돌리면서 그
+> 이전 코드를 호출하고, 그 코드는 모든 클러스터에 에이전트를 설치한다. 모니터가 모두 있으면
+> 할 일이 없으므로 실패할 일도 없다.
 
-### 3. 컬렉터의 플로우 + DNS 수집 확인
-컬렉터는 5분 주기로 실행되어 `nfm-dashboard-flows` / `nfm-dashboard-meta`에
-기록한다. NFM 워밍업 이후:
-```bash
-# a) 대상 클러스터에서 CoreDNS log 플러그인이 적용됨(검증용 kubeconfig):
-kubectl -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}' | grep -n '  *log'
-kubectl -n kube-system get configmap coredns \
-  -o jsonpath='{.metadata.annotations.nfm-dashboard/corefile-backup}' | head -c 40   # 백업 존재
+### 5. DNS 지표(선택)
+DNS 카드에는 클러스터의 CoreDNS `log` 플러그인과 CloudWatch 로그 그룹이 필요하다. 담당자가
+동의하면 그 클러스터의 Corefile에만 `log`를 추가하고, 스크립트처럼 이전 Corefile을
+`nfm-dashboard/corefile-backup` 어노테이션에 남긴다. 그다음 `infra/lib/data-stack.ts`의
+`DNS_CORE_GROUPS`에 로그 그룹을 추가하고 `NfmDash-Data`를 배포한다. 이 단계를 생략하면 DNS
+카드는 그 클러스터를 수집하지 않는다고 표시한다.
 
-# b) 새 클러스터의 NFM 모니터 존재:
-aws networkflowmonitor list-monitors --region ap-northeast-2 \
-  --query "monitors[?monitorName=='nfm-eks-<cluster>']"
+### 6. 확인
+대시보드의 **클러스터** 메뉴를 연다. 최근 15분의 자료가 있으면 `정상`이다. `자료 없음`은
+설정에 있지만 1시간 안에 들어온 자료가 없다는 뜻이다. 에이전트
+(`kubectl -n amazon-network-flow-monitor get pods`)와 모니터의 상태를 확인한다.
 
-# c) EKS 애드온 진행/활성 상태:
-aws eks describe-addon --region ap-northeast-2 --cluster-name <cluster> \
-  --addon-name aws-network-flow-monitoring-agent --query "addon.status" --output text
-```
-그다음 대시보드(https://dv4r4bnlhlpcx.cloudfront.net)를 열어, 워밍업 후 컬렉터
-주기가 한 번 돈 뒤 새 클러스터의 플로우와 DNS 활동이 나타나는지 확인한다.
+## 절차: 계정의 최초 구성
+`nfmMonitors`에 클러스터를 넣고 `NfmDash-Onboarding`을 배포한다. scope, 클러스터별 모니터와
+`nfm-vpc-all`(VPC 25개까지), 애드온 두 개, 역할, Pod Identity 연결을 만든다. 목록이나
+`Version`이 바뀌면 다시 실행된다. `NfmAgent=managed` 태그가 있는 EC2 인스턴스에 에이전트를
+매일 설치하는 SSM 연결(`nfm-dashboard-agent-install`)도 만든다. `NfmDash-Dns`는 계정의 모든
+클러스터에서 CoreDNS 로그를 켠다.
 
 ## 검증
-- [ ] `NfmDash-Dns`, `NfmDash-Onboarding` 스택이 `UPDATE_COMPLETE` / `CREATE_COMPLETE`.
-- [ ] 대상 클러스터의 CoreDNS `Corefile`에 `log`가 포함되고 `nfm-dashboard/corefile-backup` 어노테이션이 설정됨.
-- [ ] `nfm-eks-<cluster>` 모니터 존재(및 `nfm-vpc-all`).
+- [ ] `nfm-eks-<cluster>`가 `ACTIVE`이고 `nfmMonitors`에 항목이 있음.
 - [ ] `eks-pod-identity-agent` + `aws-network-flow-monitoring-agent` 애드온 존재; `nfm-agent-<cluster>` 역할 존재.
-- [ ] 약 20분 워밍업 + 5분 컬렉터 주기 1회 후 새 클러스터의 플로우 + DNS가 대시보드에 나타남.
+- [ ] 클러스터 메뉴에서 `정상`이고 운영 홈에 실패한 조회가 없음.
+- [ ] 5단계를 한 경우만: `Corefile`에 `log`가 있고 `nfm-dashboard/corefile-backup` 어노테이션이 설정되었으며 DNS 카드에 그 클러스터의 이름이 있음.
 
 ## 롤백
 - **CoreDNS 로깅(되돌리기 가능):** `CorednsLog` 커스텀 리소스를 삭제하면
@@ -279,7 +350,8 @@ aws eks describe-addon --region ap-northeast-2 --cluster-name <cluster> \
 - **NFM 모니터 / 에이전트(의도적으로 자동 복원 안 함):** `onboard_nfm.py`의
   Delete 경로는 의도적 no-op이다 — scope, 모니터, 애드온, 역할, pod-identity
   연결을 그대로 남겨 두어 스택 삭제/재배포로 라이브 모니터링이 해체되지 않게
-  한다. 커버리지를 제거하려면 `ap-northeast-2`에서 수동으로 되돌린다. 예:
+  한다. 클러스터를 빼려면 `nfmMonitors`에서 항목을 지우고 4단계처럼 배포한 뒤(조회가
+  실패하지 않도록 컬렉터를 먼저) 다음을 실행한다.
   ```bash
   aws networkflowmonitor delete-monitor --region ap-northeast-2 --monitor-name nfm-eks-<cluster>
   aws eks delete-addon --region ap-northeast-2 --cluster-name <cluster> --addon-name aws-network-flow-monitoring-agent
@@ -289,7 +361,10 @@ aws eks describe-addon --region ap-northeast-2 --cluster-name <cluster> \
 ## 참고
 - 리전 `ap-northeast-2`, 계정 `<ACCOUNT_ID>` — 두 스크립트에 하드코딩되고
   `infra/bin/nfm-dashboard.ts`에 고정.
-- 두 커스텀 리소스는 멱등이며 `Version` 상승 시에만 재실행된다.
+- 두 커스텀 리소스는 멱등이다. `CorednsLog`는 `Version`이 바뀔 때만, `Onboarding`은
+  클러스터 목록이 바뀔 때도 다시 실행된다.
+- 클러스터를 삭제해도 모니터와 `nfm-agent-<cluster>` 역할은 남는다. 둘 다 삭제하지 않으면
+  모니터가 20개 한도의 한 자리를 계속 차지한다.
 - 관련 문서: `onboarding/CLAUDE.md`, `infra/CLAUDE.md`, `collector/CLAUDE.md`,
   `docs/reference/data.md`(컬렉터가 플로우/DNS로 하는 일).
-- 최종 검증일: 2026-07-12
+- 최종 검증일: 2026-12-31(클러스터 여섯 개의 에이전트). 2단계부터 4단계까지는 v0.21.0에서 확인 예정

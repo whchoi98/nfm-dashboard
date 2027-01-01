@@ -102,7 +102,7 @@ export function layoutMap(cards: Card[]): {
   const place = (g: Group, x: number, y: number, w: number): PlacedBox => {
     // The outside and node areas stay one card wide, else the map would not fit beside the panel.
     const columns = g.kind === 'namespace' && g.cards.length > ONE_COLUMN_MAX ? 2 : 1;
-    const titleH = TITLE_H + (g.cluster ? CLUSTER_H : 0);
+    const titleH = TITLE_H + (split && g.kind === 'namespace' ? CLUSTER_H : 0);
     const box = { kind: g.kind, name: g.name, cluster: g.cluster, titleH, x, y, ...boxSize(g.cards.length, columns, w, titleH) };
     const gap = columns === 2 ? w - 2 * PAD - 2 * CARD_W : 0;
     g.cards.forEach((card, i) => {

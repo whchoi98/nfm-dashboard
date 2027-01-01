@@ -386,6 +386,18 @@ describe('view contents', () => {
     expect(breaches).not.toContain('정상');
   });
 
+  it('states no cost, share or concentration for a window without traffic', async () => {
+    const none = { rows: [], excludedShare: null };
+    replies['/api/home'] = (url: string) => (url.includes('view=infra')
+      ? { ...infra(), monthlyUsd: 0, billedRatio: 0, instances: none }
+      : { ...network(), topShare: 0, breachCount: 0, retransPaths: none });
+    await renderHome('/?view=infra');
+    for (const id of ['summary-card-cost', 'summary-card-billed']) expect(text(id)).toMatch(/—$/);
+    cleanup();
+    await renderHome('/?view=network');
+    expect(text('summary-card-concentration')).toMatch(/—$/);
+  });
+
   it('states the thresholds behind the breach count', async () => {
     await renderHome('/?view=network');
     expect(text('summary-card-breaches')).toContain('GB당 재전송 10, 타임아웃 5 초과이고 5건 이상');

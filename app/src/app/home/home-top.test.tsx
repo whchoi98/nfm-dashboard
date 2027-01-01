@@ -53,7 +53,7 @@ const attention = (items: AttentionItem[]) => ({ items, observed: true, compared
 const stats = (failed: number) => ({ started: 8, succeeded: 8 - failed, failed, throttled: 0, rows: 0 });
 const infraHome = (buckets: number) => ({
   view: 'infra', buckets, errorRates: [], monthlyUsd: 12, billedRatio: 0.5,
-  instances: { rows: [], excludedShare: null }, billed: [],
+  instances: { rows: [], excludedShare: 0 }, billed: [],
   az: { cells: [], sameAzShare: null, unknownShare: null },
 });
 type Reply = unknown | ((url: string) => unknown);

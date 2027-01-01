@@ -12,7 +12,7 @@ import type { TopologyMap } from '@/lib/topology-map/build';
 import { textWidth } from '@/lib/fit-text';
 import { hasSeveralClusters, nameLines, type layoutMap, type Rect } from '@/lib/topology-map/layout';
 import { linkWidth, type JudgedLink, type MapMetric, type MapStatus } from '@/lib/topology-map/view';
-import { boxName, cardName, linkSummary, memberText, metricName, metricText, problemText } from './labels';
+import { boxName, cardName, clusterText, linkSummary, memberText, metricName, metricText, problemText } from './labels';
 import { freeSpot, linkPath } from './link-path';
 import { MapBoxNode, MapTitleNode, TITLE_AT, type BoxData, type TitleData } from './MapBoxNode';
 import MapCardNode, { type CardData } from './MapCardNode';
@@ -149,16 +149,16 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
   const selectLink = useCallback((id: string) => onSelect({ kind: 'link', id }), [onSelect]);
 
   const cards = useMemo(() => new Map(map.cards.map((c) => [c.id, c])), [map]);
+  const several = useMemo(() => hasSeveralClusters(map.cards), [map]);
 
   const nodes = useMemo(() => {
     const linked = ends ?? new Set(links.flatMap((l) => [l.a, l.b]));
-    const several = hasSeveralClusters(map.cards);
     const boxes = layout.boxes.flatMap((box, i): [Node<BoxData>, Node<TitleData>] => [{
       ...STILL, id: `box-${i}`, type: 'box', zIndex: LAYER.box, position: { x: box.x, y: box.y },
       width: box.w, height: box.h, data: { w: box.w, h: box.h, theme },
     }, {
       ...STILL, id: `title-${i}`, type: 'title', zIndex: LAYER.card, position: { x: box.x + TITLE_AT.x, y: box.y + TITLE_AT.y },
-      data: { title: boxName(t, box), cluster: box.cluster, w: box.w, theme },
+      data: { title: boxName(t, box), cluster: clusterText(t, box, several), w: box.w, theme },
     }]);
     // In the order of the places, which the Tab key follows.
     const buttons = [...layout.cards].flatMap(([id, { x, y, w, h }]): Node<CardData>[] => {
@@ -177,7 +177,7 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
           id, name, status, theme,
           lines: nameLines(name),
           detail: gone.has(id) ? t('topology.map.gone') : [members, value].filter(Boolean).join(', '),
-          label: [name, boxName(t, card.box), several && card.box.cluster, ...facts].filter(Boolean).join(', '),
+          label: [name, boxName(t, card.box), clusterText(t, card.box, several), ...facts].filter(Boolean).join(', '),
           active: ends ? ends.has(id) : undefined,
           selected: selected?.kind === 'card' && selected.id === id,
           quiet: !linked.has(id),
@@ -186,7 +186,7 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
       }];
     });
     return [...boxes, ...buttons];
-  }, [layout, map, cards, links, ends, gone, metric, selected, statusOf, selectCard, t, theme]);
+  }, [layout, several, cards, links, ends, gone, metric, selected, statusOf, selectCard, t, theme]);
 
   const edges = useMemo(() => {
     const max = Math.max(0, ...map.links.map((l) => l.metrics[metric]));
@@ -207,7 +207,7 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
     const taken: Rect[] = [
       ...layout.cards.values(),
       ...layout.boxes.map((box) => ({
-        x: box.x, y: box.y, w: Math.min(box.w, Math.max(smallText(boxName(t, box)), smallText(box.cluster ?? '')) + 24), h: box.titleH,
+        x: box.x, y: box.y, w: Math.min(box.w, Math.max(smallText(boxName(t, box)), smallText(clusterText(t, box, several) ?? '')) + 24), h: box.titleH,
       })),
     ];
     for (const { path, active } of drawn) {
@@ -247,7 +247,7 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
           onSelect: selectLink,
         },
       }));
-  }, [map, layout, cards, links, metric, selected, hovered, selectLink, t, theme]);
+  }, [map, layout, several, cards, links, metric, selected, hovered, selectLink, t, theme]);
 
   const zoom = (change: () => void) => () => {
     moved.current = true;

@@ -17,7 +17,7 @@ import type { DestCategory } from '@/lib/types';
 import type { MapCard, MapMetrics } from '@/lib/topology-map/build';
 import { hasSeveralClusters } from '@/lib/topology-map/layout';
 import { cardTotal, judge, type JudgedLink, type MapMetric, type MapStatus, type MapThresholds } from '@/lib/topology-map/view';
-import { boxName, cardName, fullName, isOtherVpc, linkSummary, memberKind, metricName, metricText, STATUS_MARK, type T } from './labels';
+import { boxName, cardName, clusterText, fullName, isOtherVpc, linkSummary, memberKind, metricName, metricText, STATUS_MARK, type T } from './labels';
 import type { MapSelection } from './TopologyMapView';
 
 const MAX_ROWS = 20;
@@ -54,9 +54,8 @@ export function ProblemList({ problems, cards, selected, onSelect, className }: 
   const { t } = useLanguage();
   const nameOf = (id: string) => cardName(t, cards.get(id)!);
   const several = hasSeveralClusters(cards.values());
-  const clustersOf = (link: JudgedLink) => (several
-    ? [...new Set([link.a, link.b].flatMap((id) => cards.get(id)!.box.cluster ?? []))]
-    : []);
+  const clustersOf = (link: JudgedLink) =>
+    [...new Set([link.a, link.b].flatMap((id) => clusterText(t, cards.get(id)!.box, several) ?? []))];
   return (
     <Card title={`${t('topology.map.problems')} ${problems.links.length}`} testId="map-problems" className={className}>
       {problems.links.length ? (

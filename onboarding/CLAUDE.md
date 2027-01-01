@@ -4,8 +4,8 @@
 Python scripts that onboard clusters/accounts into the observability pipeline: register CloudWatch Network Flow Monitor coverage and enable CoreDNS query logging (reversibly) so the collector can gather flow + DNS data. Complements the `NfmDash-Onboarding` stack; run out-of-band when adding a new monitored cluster/monitor.
 
 ## Key Files
-- `onboard_nfm.py` — set up NFM monitors / agent coverage for a target
-- `enable_coredns_log.py` — enable the CoreDNS `log` plugin on EKS clusters (reversible: backs up the prior ConfigMap so it can be restored on disable)
+- `onboard_nfm.py` — the Lambda of the onboarding stack: monitors, agent add-ons and roles for the clusters it is given (`Clusters`, from `nfmMonitors`), nothing for others; without the list it stops
+- `enable_coredns_log.py` — enable the CoreDNS `log` plugin on ALL EKS clusters of the account, not only the configured ones (reversible: backs up the prior ConfigMap so it can be restored on disable)
 
 ## Rules
 - Reversibility: `enable_coredns_log.py` must preserve the ability to restore the original CoreDNS config (backup annotation) — do not make one-way changes.

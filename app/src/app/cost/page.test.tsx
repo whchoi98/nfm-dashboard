@@ -42,6 +42,17 @@ it.each(['ko', 'en'] as const)('has one title and one sentence, and says in %s u
   expect(within(screen.getByTestId('widget-cost-summary')).getByText(NOTE[lang])).toBeTruthy();
 });
 
+it('states no amount for a range without traffic', async () => {
+  await show('ko', () => Response.json({ ...cost, totalUsd: 0, monthlyRunRate: 0, savings: [] }));
+  for (const id of ['stat-cost-total', 'stat-cost-monthly']) {
+    expect(screen.getByTestId(id).textContent).toContain('—');
+    expect(screen.getByTestId(id).textContent).not.toContain('$');
+  }
+  cleanup();
+  await show('ko', () => Response.json({ ...cost, totalUsd: 0, monthlyRunRate: 0, savings: [], byNamespace: [{ label: 'shop', usd: 0, bytes: 5e6 }] }));
+  expect(screen.getByTestId('stat-cost-total').textContent).toContain('$0');
+});
+
 it('keeps the note and says so when the amounts could not be read', async () => {
   await show('ko', () => Response.json({ error: 'boom' }, { status: 500 }));
   const summary = screen.getByTestId('widget-cost-summary').textContent;
