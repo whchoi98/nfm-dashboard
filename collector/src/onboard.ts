@@ -10,8 +10,8 @@ export interface Coverage {
   eksClusters: Record<string, number>;
 }
 
-/** Instance id to the cluster and the VPC of a node. */
-export type ClusterNodes = Map<string, { cluster: string; vpc?: string }>;
+/** Instance id to the cluster of a node. */
+export type ClusterNodes = Map<string, string>;
 
 /** The nodes of all clusters, also those that have just stopped. Needs no IAM call, unlike the discovery below. */
 export async function clusterNodes(ec2: EC2Client): Promise<ClusterNodes> {
@@ -23,7 +23,7 @@ export async function clusterNodes(ec2: EC2Client): Promise<ClusterNodes> {
     nextToken = res.NextToken;
     for (const inst of (res.Reservations ?? []).flatMap(r => r.Instances ?? [])) {
       const tag = inst.Tags?.find(t => t.Key?.startsWith(CLUSTER_TAG))?.Key;
-      if (inst.InstanceId && tag) nodes.set(inst.InstanceId, { cluster: tag.slice(CLUSTER_TAG.length), vpc: inst.VpcId });
+      if (inst.InstanceId && tag) nodes.set(inst.InstanceId, tag.slice(CLUSTER_TAG.length));
     }
   } while (nextToken);
   return nodes;

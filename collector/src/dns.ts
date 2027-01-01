@@ -15,6 +15,8 @@ export interface DnsAggregate {
   bySource: { coredns: DnsSourceStat; resolver: DnsSourceStat };
   /** How long the counted time is. */
   minutes?: number;
+  /** The log service had more rows than it lists: queries are missing, the rarest first. */
+  cut?: true;
   /** Only in the item of all clusters: those of which a log tells something, and their figures. */
   clusters?: string[];
   byCluster?: DnsClusterStat[];

@@ -96,14 +96,15 @@ export function metricsOf(metrics: Record<string, NfmSeries>, config: MonitorCon
   return Object.fromEntries(Object.entries(metrics).filter(([, s]) => names.has(s.monitor)));
 }
 
-/** /api/monitors payload: one row per monitor, sorted by dataTransferred desc. A `configured` one without metrics is last. */
+/** /api/monitors payload: one row per monitor, sorted by dataTransferred desc. One without a value is last, also when it is only `configured`. */
 export function buildMonitorList(
   metrics: Record<string, NfmSeries>,
   clusters: Record<string, string> = {},
   configured: MonitorConfig[] = [],
 ): MonitorListItem[] {
-  const measured = new Set(Object.values(metrics).map((s) => s.monitor));
-  return [...new Set([...measured, ...configured.map((m) => m.name)])]
+  // CloudWatch lists a metric for two weeks after its last value: a series without one is no data.
+  const measured = new Set(Object.values(metrics).filter((s) => s.values.length).map((s) => s.monitor));
+  return [...new Set([...Object.values(metrics).map((s) => s.monitor), ...configured.map((m) => m.name)])]
     .map((name) => {
       const data = metrics[`DataTransferred:${name}`];
       const item: MonitorListItem = {

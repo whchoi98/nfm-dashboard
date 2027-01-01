@@ -633,6 +633,20 @@ describe('one of several clusters', () => {
     for (const id of DNS) expect(text(id)).toContain('전체, 3분 전 집계');
   });
 
+  it('says of which clusters the response times are, since only a CoreDNS log has them', async () => {
+    const one = (cluster: string, p95: number | null) => ({ cluster, source: p95 === null ? 'resolver' : 'coredns', count: 9, failRate: 0, p95 });
+    const show = async (...byCluster: object[]) => {
+      cleanup();
+      replies['/api/analytics/dns'] = { ...dnsOn, clusters: ['blue', 'green', 'red'], byCluster, cycleTs: new Date(Date.now() - 200_000).toISOString() };
+      await renderHome('/?view=kubernetes', ['blue', 'green', 'red']);
+      expect(text('summary-card-dns')).toContain('전체, 3분 전 집계');
+      return text('summary-card-dns-p95');
+    };
+    expect(await show(one('blue', 42), one('green', null), one('red', null))).toContain('blue 클러스터, 3분 전 집계');
+    expect(await show(one('blue', 42), one('green', 3), one('red', null))).toContain('클러스터 3개 중 CoreDNS 로그가 있는 2개, 3분 전 집계');
+    expect(await show(one('blue', 42), one('green', 3), one('red', 1))).toContain('전체, 3분 전 집계');
+  });
+
   it('has the DNS figures of the chosen cluster', async () => {
     replies['/api/analytics/dns'] = { ...dnsOn, clusters: TWO, cycleTs: new Date(Date.now() - 200_000).toISOString() };
     await renderHome('/?view=kubernetes&cluster=blue', TWO);

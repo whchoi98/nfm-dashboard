@@ -11,6 +11,7 @@ import * as firehose from 'aws-cdk-lib/aws-kinesisfirehose';
 import { DynamoEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import { CLUSTER_VPCS } from './dns-stack';
 
 export class DataStack extends cdk.Stack {
   readonly flows: ddb.Table; readonly meta: ddb.Table; readonly collector: lambda.Function;
@@ -47,7 +48,9 @@ export class DataStack extends cdk.Stack {
         EXTENDED_CATEGORY_EVERY: '3', DNS_COLLECT_EVERY: '3',
         // Only clusters whose CoreDNS logs its queries (docs/runbooks/onboarding.md).
         DNS_CORE_GROUPS: ['eksworkshop'].map(c => `/aws/containerinsights/${c}/application`).join(','),
-        DNS_RESOLVER_GROUP: '/nfm-dashboard/resolver-dns' } });
+        DNS_RESOLVER_GROUP: '/nfm-dashboard/resolver-dns',
+        // A cluster that asked nothing differs from one without a log.
+        DNS_RESOLVER_CLUSTERS: Object.keys(CLUSTER_VPCS).join(',') } });
     // Read + write: the hour-close rollup step Queries FLOW# partitions back
     // out of the flows table to merge them into HFLOW rows (ADR-009).
     this.flows.grantReadWriteData(this.collector);

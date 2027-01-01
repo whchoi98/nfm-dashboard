@@ -28,11 +28,11 @@ DNS was visible for one cluster, `eksworkshop`. It is the only one whose CoreDNS
 - **Source 2 for every cluster, source 1 where it exists.** `CLUSTER_VPCS` in `infra/lib/dns-stack.ts` has the VPC of each cluster in `nfmMonitors`, and a test compares the two lists. Clusters in one VPC are told apart by the node that asked.
 - **One source per cluster.** With a CoreDNS log only that log counts, because a query that CoreDNS passes on is in both. The comparison of the two resolvers on the DNS tab still shows both.
 - **The log service counts.** Logs Insights groups by client, name, type and answer code, so every query is in the figures. It reads the same bytes as before. The response times come from the last five minutes.
-- **A try of the search list is not a failure.** A Pod asks for `api.example.com.<namespace>.svc.cluster.local` and up to three more before `api.example.com`, and those NXDOMAIN answers belong to every healthy cluster. In the Resolver log on 2027-01-01 they were 119 of 131 failures: 6.5 % failed with them and 0.6 % without. An NXDOMAIN counts only when the same name was not asked for with a later ending or without one (`collector/src/dns-search.ts`). Such tries are still queries, but they are in neither part of the failure rate.
+- **A try of the search list is not a failure.** A Pod asks for `api.example.com.<namespace>.svc.cluster.local` and up to three more before `api.example.com`, and those NXDOMAIN answers belong to every healthy cluster. In the Resolver log on 2027-01-01 they were 119 of 131 failures: 6.5 % failed with them and 0.6 % without. An NXDOMAIN counts only when the same name was not asked for with a later ending or without one (`collector/src/dns-search.ts`). In the CoreDNS log this is judged for each Pod, so that the search of one Pod does not hide a missing service that another one asks for; in the Resolver log the client is a Pod of CoreDNS, so there it is judged for the cluster. Such tries are still queries, but they are in neither part of the failure rate.
 - **Only lines of CoreDNS count.** The log group of a cluster has the output of every Pod, so the query asks for the container `coredns` in `kube-system`.
 - **One stored item per cluster** (`DNS#latest/<cluster>`) next to `DNS#latest/all`. In the item of all clusters, namespaces and client addresses end with `@<cluster>`, and `byCluster` has the figures of each.
-- **All or nothing.** When one query fails, nothing is stored and the last figures stay with their time. A part must not look like the whole.
-- **A missing value is not a zero.** A cluster with the Resolver log only has no response times and no share of internal names, and the pages say why. A cluster without any log is listed as such.
+- **All or nothing.** When one query fails, nothing is stored and the last figures stay with their time. A part must not look like the whole. For the same reason the item has `cut` and the page says so when an answer reached the 10,000 rows that Logs Insights lists (about 550 on 2027-01-01).
+- **A missing value is not a zero.** A cluster with the Resolver log only has no response times and no share of internal names, and the pages say why. A cluster without any log is listed as such. The collector knows from `DNS_RESOLVER_CLUSTERS` (`CLUSTER_VPCS`) which clusters have the Resolver log, so a cluster that asked nothing is not taken for one without a log. Of all clusters together, the response times are those of the clusters with a CoreDNS log, and the pages name them.
 
 ## Consequences
 
@@ -66,11 +66,11 @@ DNS는 `eksworkshop` 한 클러스터만 보였다. CoreDNS 쿼리를 CloudWatch
 - **모든 클러스터에 2를 쓰고 1이 있으면 1을 쓴다.** `infra/lib/dns-stack.ts`의 `CLUSTER_VPCS`에 `nfmMonitors`에 있는 클러스터의 VPC를 적고, 시험이 두 목록을 비교한다. VPC가 같은 클러스터는 쿼리를 보낸 노드로 구분한다.
 - **클러스터마다 한 가지 로그만 센다.** CoreDNS가 전달한 쿼리는 두 로그에 모두 있으므로 CoreDNS 로그가 있으면 그것만 센다. DNS 탭의 리졸버 비교에는 둘 다 나온다.
 - **건수는 로그 서비스가 센다.** Logs Insights가 출발지, 이름, 유형, 응답 코드별로 묶으므로 모든 쿼리가 값에 들어간다. 읽는 양은 이전과 같다. 응답 시간은 최근 5분의 값이다.
-- **검색 도메인을 붙인 시도는 실패가 아니다.** Pod는 `api.example.com`을 묻기 전에 `api.example.com.<namespace>.svc.cluster.local`을 비롯해 최대 네 개의 이름을 먼저 묻고, 그때의 NXDOMAIN은 정상인 클러스터에서도 생긴다. 2027-01-01의 Resolver 로그에서는 실패 131건 중 119건이 이런 시도였다. 넣으면 실패율이 6.5%, 빼면 0.6%다. 같은 이름을 다음 순서의 접미사나 원래 이름으로 다시 묻지 않은 NXDOMAIN만 실패로 센다(`collector/src/dns-search.ts`). 이런 시도도 쿼리 수에는 들어가지만 실패율의 분모와 분자에는 들어가지 않는다.
+- **검색 도메인을 붙인 시도는 실패가 아니다.** Pod는 `api.example.com`을 묻기 전에 `api.example.com.<namespace>.svc.cluster.local`을 비롯해 최대 네 개의 이름을 먼저 묻고, 그때의 NXDOMAIN은 정상인 클러스터에서도 생긴다. 2027-01-01의 Resolver 로그에서는 실패 131건 중 119건이 이런 시도였다. 넣으면 실패율이 6.5%, 빼면 0.6%다. 같은 이름을 다음 순서의 접미사나 원래 이름으로 다시 묻지 않은 NXDOMAIN만 실패로 센다(`collector/src/dns-search.ts`). CoreDNS 로그에서는 Pod마다 따로 판정하므로 한 Pod의 검색이 다른 Pod가 찾는 없는 서비스를 가리지 않는다. Resolver 로그의 출발지는 CoreDNS Pod이므로 클러스터 단위로 판정한다. 이런 시도도 쿼리 수에는 들어가지만 실패율의 분모와 분자에는 들어가지 않는다.
 - **CoreDNS가 쓴 줄만 센다.** 클러스터의 로그 그룹에는 모든 Pod의 출력이 있으므로 `kube-system`의 `coredns` 컨테이너만 조회한다.
 - **클러스터마다 항목 하나를 저장한다.** `DNS#latest/all` 옆에 `DNS#latest/<cluster>`를 둔다. 전체 항목에서는 네임스페이스와 출발지 주소 뒤에 `@<cluster>`가 붙고 `byCluster`에 클러스터별 값이 있다.
-- **전부 성공하거나 저장하지 않는다.** 조회가 하나라도 실패하면 저장하지 않고 이전 값과 그 시각을 유지한다. 일부를 전체처럼 보이게 하지 않는다.
-- **없는 값은 0이 아니다.** Resolver 로그만 있는 클러스터에는 응답 시간과 내부 비율이 없고 화면이 그 이유를 적는다. 로그가 없는 클러스터도 없다고 적는다.
+- **전부 성공하거나 저장하지 않는다.** 조회가 하나라도 실패하면 저장하지 않고 이전 값과 그 시각을 유지한다. 일부를 전체처럼 보이게 하지 않는다. 같은 이유로 답이 Logs Insights의 한도인 10,000행에 이르면 항목에 `cut`을 남기고 화면이 알린다(2027-01-01에는 약 550행).
+- **없는 값은 0이 아니다.** Resolver 로그만 있는 클러스터에는 응답 시간과 내부 비율이 없고 화면이 그 이유를 적는다. 로그가 없는 클러스터도 없다고 적는다. 수집기는 Resolver 로그가 있는 클러스터를 `DNS_RESOLVER_CLUSTERS`(`CLUSTER_VPCS`)로 알기 때문에, 쿼리가 없던 클러스터를 로그가 없는 클러스터로 잘못 보지 않는다. 전체를 볼 때 응답 시간은 CoreDNS 로그가 있는 클러스터의 값이고 화면이 그 이름을 적는다.
 
 ## 결과
 

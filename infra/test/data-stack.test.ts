@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
+import { CLUSTER_VPCS } from '../lib/dns-stack';
 import { DataStack } from '../lib/data-stack';
 
 it('DataStack has 2 tables with TTL+GSIs, collector fn, 5min schedule', () => {
@@ -44,6 +45,7 @@ it('DataStack collector has DNS env + Logs Insights IAM', () => {
     Environment: { Variables: Match.objectLike({
       DNS_COLLECT_EVERY: '3', EXTENDED_CATEGORY_EVERY: '3',
       DNS_RESOLVER_GROUP: '/nfm-dashboard/resolver-dns',
+      DNS_RESOLVER_CLUSTERS: Object.keys(CLUSTER_VPCS).join(','),
       DNS_CORE_GROUPS: '/aws/containerinsights/eksworkshop/application' }) } });
   t.hasResourceProperties('AWS::IAM::Policy', { PolicyDocument: { Statement: Match.arrayWith([
     Match.objectLike({ Action: 'logs:StartQuery', Resource: Match.arrayWith([

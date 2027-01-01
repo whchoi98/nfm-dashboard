@@ -77,6 +77,11 @@ describe('buildMonitorList', () => {
     expect(list[2].nhi).toBeNull();
   });
 
+  it('has no data of a monitor that stopped: CloudWatch lists its metrics for two weeks more, without a value', () => {
+    const metrics = { ...METRICS, 'DataTransferred:gone': series('DataTransferred', 'gone', []), 'HealthIndicator:gone': series('HealthIndicator', 'gone', []) };
+    expect(buildMonitorList(metrics).map((m) => [m.name, m.noData])).toEqual([['m1', undefined], ['m2', undefined], ['gone', true]]);
+  });
+
   it('carries retransmissions and timeouts sums', () => {
     const metrics = {
       'DataTransferred:m1': series('DataTransferred', 'm1', [1e9, 1e9]),

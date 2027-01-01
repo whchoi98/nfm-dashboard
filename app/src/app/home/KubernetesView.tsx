@@ -9,7 +9,7 @@ import { lensQuery, type AnalyticsFilters } from '@/lib/analytics/filters';
 import type { MoversResult } from '@/lib/analytics/movers';
 import { formatBytes, formatCount, formatMillis, timeAgo } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { dnsCovers, dnsFailStatus, dnsFailureRows, dnsFleetFailRate, dnsFromResolver, dnsState } from '@/lib/overview-metrics';
+import { dnsCovers, dnsFailStatus, dnsFailureRows, dnsFleetFailRate, dnsFromResolver, dnsState, dnsTimedIn } from '@/lib/overview-metrics';
 import type { DnsAggregate } from '@/lib/types';
 import { usePolling } from '@/lib/use-polling';
 import { networkWithFilters, topologyHref, withQuery } from './links';
@@ -43,6 +43,10 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
     : cluster !== 'all' ? t(dnsFromResolver(dns.data!) ? 'home.basis.clusterResolver' : 'home.basis.clusterLatest', { name: cluster, ago })
     : clusters.length > 1 && logged < clusters.length ? t('home.basis.clustersLatest', { n: logged, total: clusters.length, ago })
     : t('home.basis.fleetLatest', { ago });
+  const timed = dns.data && ago ? dnsTimedIn(dns.data, clusters) : [];
+  const timedBasis = timed.length === 0 ? dnsBasis
+    : timed.length === 1 ? t('home.basis.clusterLatest', { name: timed[0], ago: ago! })
+    : t('home.basis.clustersTimed', { n: timed.length, total: clusters.length, ago: ago! });
 
   const failures = dns.data && !off ? dnsFailureRows(dns.data) : null;
   const sources = new Map(failures?.map((f) => [f.key, f]));
@@ -81,7 +85,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
           href="/insights?tab=dns"
           label={t('home.dns.p95')}
           value={dnsValue((d) => (d.latency.count > 0 ? formatMillis(d.latency.p95) : dnsFromResolver(d) ? t('dns.resolverCompare.noLatency') : '—'))}
-          basis={dnsBasis}
+          basis={timedBasis}
           error={dns.error !== null}
         />
       </div>

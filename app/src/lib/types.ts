@@ -64,6 +64,8 @@ export interface DnsAggregate { enabled: boolean;
   byCluster?: DnsClusterStat[];
   /** How long the counted time is. */
   minutes?: number;
+  /** There were more different queries than the log service lists: the rarest are missing. */
+  cut?: boolean;
   /** The collection cycle that stored this aggregate; null when there is none. */
   cycleTs?: string | null;
   // Optional: older DNS#latest items (written before this field existed) won't have it —

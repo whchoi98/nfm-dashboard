@@ -15,11 +15,15 @@ const readings = (name: string) => SEARCH.flatMap((ending, place) => {
 /**
  * Marks the names that were tried in vain and followed by the next one. Such an NXDOMAIN belongs to
  * every healthy cluster: only the last try tells whether a name exists. The records are those of one
- * log and one cluster.
+ * log and one cluster. In the log of CoreDNS the client is the Pod, and a search is that of one Pod: a
+ * service that is gone stays a failure when another Pod looks for the same short name. The Resolver sees
+ * the Pods of CoreDNS, which share the steps of a search, so there the cluster has to do.
  */
 export function markSearched(records: DnsRecord[]): DnsRecord[] {
   const last = new Map<string, number>();
-  for (const { name } of records) for (const { asked, place } of readings(name)) last.set(asked, Math.max(place, last.get(asked) ?? 0));
-  return records.map((record) => (record.rcode === 'NXDOMAIN' && readings(record.name).some(({ asked, place }) => last.get(asked)! > place)
+  const steps = ({ source, clientIp, name }: DnsRecord) =>
+    readings(name).map(({ asked, place }) => ({ search: source === 'coredns' ? `${clientIp} ${asked}` : asked, place }));
+  for (const record of records) for (const { search, place } of steps(record)) last.set(search, Math.max(place, last.get(search) ?? 0));
+  return records.map((record) => (record.rcode === 'NXDOMAIN' && steps(record).some(({ search, place }) => last.get(search)! > place)
     ? { ...record, searched: true } : record));
 }

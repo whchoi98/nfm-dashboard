@@ -16,7 +16,7 @@ import {
 import type { ChatView, FigureKind, Figures, FiguresEvent, FigureTable, FigureUnit } from '@/lib/chat/types';
 import { splitCluster } from '@/lib/cluster-name';
 import { clusterNames, parseMonitorConfig, type MonitorListItem, type MonitorRttPayload } from '@/lib/monitors';
-import { dnsFromResolver, dnsState } from '@/lib/overview-metrics';
+import { dnsFromResolver, dnsState, dnsTimedIn } from '@/lib/overview-metrics';
 import type { MapCard, MapMetrics, TopologyMap } from '@/lib/topology-map/build';
 import { isOtherVpc } from '@/lib/topology-map/card-text';
 import { workloadName } from '@/lib/topology-map/names';
@@ -368,8 +368,14 @@ async function dnsFigures(ctx: Context): Promise<Part | null> {
   if (state === 'off' || (failures.length === 0 && topDomains.length === 0)) return null;
   const failed = (f: DnsAggregate['failures'][number]) => f.nxdomain + f.servfail;
   const clusters = (answer.byCluster ?? []).filter((c) => c.cluster !== null);
+  const timed = ms.count ? dnsTimedIn(answer, clusterNames(process.env.MONITORS)) : [];
   return {
-    period: 'latest', namespace: null, category: null, notes: dnsFromResolver(answer) ? [{ key: 'dns.resolverOnly' }] : [],
+    period: 'latest', namespace: null, category: null,
+    notes: [
+      ...(dnsFromResolver(answer) ? [{ key: 'dns.resolverOnly' }] : []),
+      ...(timed.length ? [{ key: 'dns.timed', params: { names: timed.join(', ') } }] : []),
+      ...(answer.cut ? [{ key: 'dns.cut' }] : []),
+    ],
     facts: [
       { labelKey: 'chat.figures.f.collected', unit: 'time', value: cycleTs ?? null },
       ...(ms.count ? [{ labelKey: 'chat.figures.f.dnsP50', unit: 'millis' as const, value: ms.p50 },

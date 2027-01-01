@@ -796,6 +796,15 @@ describe('with several clusters', () => {
     expect(all.tables[0]).toMatchObject({ titleKey: 'chat.figures.t.dnsClusters', rows: [['one', 9, 0.5, 'Route 53 Resolver'], ['quiet', 0, null, 'Route 53 Resolver']] });
   });
 
+  it('dns: says whose response times they are, and that the figures are not complete', async () => {
+    vi.stubEnv('MONITORS', 'nfm-eks-one=one,nfm-eks-two=two');
+    const both = [{ cluster: 'one', source: 'coredns' as const, count: 9, failRate: 0.5, p95: 2 }, { cluster: 'two', source: 'resolver' as const, count: 4, failRate: 0, p95: null }];
+    vi.mocked(ddb.getDns).mockResolvedValue({ ...DNS, clusters: ['one', 'two'], byCluster: both, cut: true });
+    expect((await shown('dns')).notes).toEqual([{ key: 'dns.timed', params: { names: 'one' } }, { key: 'dns.cut' }]);
+    vi.mocked(ddb.getDns).mockResolvedValue({ ...DNS, clusters: ['one', 'two'], byCluster: [both[0], { ...both[1], source: 'coredns', p95: 1 }] });
+    expect((await shown('dns')).notes).toEqual([]);
+  });
+
   it('collection: a monitor that is asked for is listed, whatever cluster the page has chosen', async () => {
     const monitor = async (cluster: string) => shown('collection', '모니터', { focus: ['nfm-eks-two'], view: { cluster }, exact: true });
     expect(await monitor('one')).toMatchObject({ cluster: null, tables: [{ total: 2, rows: [['nfm-eks-two'], ['nfm-eks-one']].map((r) => expect.arrayContaining(r)) }] });

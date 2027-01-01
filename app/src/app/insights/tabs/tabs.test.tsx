@@ -159,6 +159,14 @@ describe('DNS', () => {
     expect(screen.queryByTestId('dns-searched')).toBeNull();
   });
 
+  it('says when the figures are not complete', () => {
+    show(DnsTab, dns({ cut: true }));
+    expect(text('dns-cut')).toContain('실제 쿼리 수는 여기 표시된 수보다 많습니다');
+    cleanup();
+    show(DnsTab, dns());
+    expect(screen.queryByTestId('dns-cut')).toBeNull();
+  });
+
   it('lists only sources with failures, and says so when there are none', () => {
     const source = (key: string, nxdomain: number) => ({ key, label: key, nxdomain, servfail: 0, total: 10, failRate: nxdomain / 10 });
     show(DnsTab, dns({ failures: [source('shop', 1), source('cart', 0)] }));
@@ -218,6 +226,17 @@ describe('DNS', () => {
         ['클러스터 밖의 인스턴스', '0.0%', '7', '—', 'Route 53 Resolver'],
         ['red', '—', '—', '—', '로그 없음'],
       ]);
+    });
+
+    it('names the clusters of the response times, unless one is chosen or all have them', () => {
+      show(DnsTab, dns({ clusters: ['blue', 'green'], byCluster }), 'ko', 'all', THREE);
+      expect(text('dns-timed')).toBe('CoreDNS 로그가 있는 클러스터의 응답 시간: blue');
+      cleanup();
+      show(DnsTab, dns({ clusters: ['blue', 'green'] }), 'ko', 'blue', THREE);
+      expect(screen.queryByTestId('dns-timed')).toBeNull();
+      cleanup();
+      show(DnsTab, dns({ clusters: THREE, byCluster: THREE.map((cluster) => ({ ...byCluster[0], cluster })) }), 'ko', 'all', THREE);
+      expect(screen.queryByTestId('dns-timed')).toBeNull();
     });
 
     it('sorts the clusters by any column, those without a value last', () => {

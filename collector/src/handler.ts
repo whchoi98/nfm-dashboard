@@ -18,6 +18,7 @@ const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), {
   marshallOptions: { removeUndefinedValues: true } });
 const ec2 = new EC2Client({}), iam = new IAMClient({});
 const cwlogs = new CloudWatchLogsClient({});
+const listOf = (env?: string) => (env ?? '').split(',').map(s => s.trim()).filter(Boolean);
 
 export const handler = async () => {
   const monitorPairs = (process.env.MONITORS ?? '').split(',').filter(Boolean)
@@ -56,8 +57,9 @@ export const handler = async () => {
     // All or nothing: after a failed step the stored figures stay, and the rollup below still runs.
     await clusterNodes(ec2).then(nodes => collectDns(cwlogs, {
       clusters: [...new Set(Object.values(monitorToCluster))], nodes,
-      coreDnsGroups: (process.env.DNS_CORE_GROUPS ?? '').split(',').map(s => s.trim()).filter(Boolean),
+      coreDnsGroups: listOf(process.env.DNS_CORE_GROUPS),
       resolverGroup: process.env.DNS_RESOLVER_GROUP ?? '/nfm-dashboard/resolver-dns',
+      resolverClusters: listOf(process.env.DNS_RESOLVER_CLUSTERS),
       startTime: nowSec - 16 * 60, endTime: nowSec, flows: edges }))
       .then(dns => dns && storeDns(ddb, process.env.TABLE_META!, dns, now))
       .catch(err => { console.error('dns failed', err); });

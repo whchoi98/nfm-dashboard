@@ -315,6 +315,12 @@ export function dnsState(dns: DnsAggregate, cluster: string): DnsState {
 export const dnsFromResolver = ({ bySource }: DnsAggregate): boolean =>
   !!bySource && bySource.coredns.count === 0 && bySource.resolver.count > 0;
 
+/** Of all clusters together, those with response times when not all of them have some: only a CoreDNS log does. */
+export function dnsTimedIn({ byCluster = [] }: DnsAggregate, clusters: string[]): string[] {
+  const timed = byCluster.flatMap(({ cluster, p95 }) => (cluster && p95 !== null ? [cluster] : []));
+  return timed.length < clusters.length ? timed : [];
+}
+
 export interface DnsFailureRow {
   key: string;
   label: string;

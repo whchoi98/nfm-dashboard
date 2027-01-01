@@ -13,8 +13,8 @@ const RESOLVER = '/nfm-dashboard/resolver-dns';
 const coreGroup = (cluster: string) => `/aws/containerinsights/${cluster}/application`;
 type Rows = Record<string, string>[];
 const coreRow = (name: string, n: number, rcode = 'NOERROR') => ({ client: '10.0.1.5', name: `${name}.`, type: 'A', rcode, n: String(n) });
-const resolverRow = (name: string, n: number, instance: string, vpc: string, rcode = 'NOERROR', answers: string[] = []) => ({
-  query_name: `${name}.`, query_type: 'A', rcode, srcaddr: '10.100.1.20', instance, vpc_id: vpc, n: String(n), message: JSON.stringify({ answers: answers.map((Rdata) => ({ Rdata })) }) });
+const resolverRow = (name: string, n: number, instance: string, rcode = 'NOERROR', answers: string[] = []) => ({
+  query_name: `${name}.`, query_type: 'A', rcode, srcaddr: '10.100.1.20', instance, n: String(n), message: JSON.stringify({ answers: answers.map((Rdata) => ({ Rdata })) }) });
 
 /** What each log group answers to the counting query; its response times come as one step. */
 function logs(groups: Record<string, Rows | Error | string>) {
@@ -32,13 +32,13 @@ function logs(groups: Record<string, Rows | Error | string>) {
     return { status: 'Complete', results: found.map((row) => [...Object.entries(row).map(([field, value]) => ({ field, value })), { field: '@ptr', value: 'x' }]) };
   });
 }
-const NODES = new Map([['i-blue', { cluster: 'blue', vpc: 'vpc-1' }], ['i-green', { cluster: 'green', vpc: 'vpc-2' }], ['i-red', { cluster: 'red', vpc: 'vpc-2' }]]);
+const NODES = new Map([['i-blue', 'blue'], ['i-green', 'green'], ['i-red', 'red']]);
 const collect = (over: Partial<CollectDnsOpts> = {}) => collectDns(new CloudWatchLogsClient({}), {
-  clusters: ['blue', 'green', 'red'], nodes: NODES, coreDnsGroups: [coreGroup('blue')], resolverGroup: RESOLVER, startTime: 0, endTime: 960, pollDelayMs: 0, ...over });
+  clusters: ['blue', 'green', 'red'], nodes: NODES, coreDnsGroups: [coreGroup('blue')], resolverGroup: RESOLVER, resolverClusters: ['green', 'red'], startTime: 0, endTime: 960, pollDelayMs: 0, ...over });
 
 it('gives each cluster its own queries: those of its CoreDNS, else what its nodes asked the Resolver', async () => {
   logs({ [coreGroup('blue')]: [coreRow('api.shop.svc.cluster.local', 900), coreRow('x.com', 100, 'NXDOMAIN')],
-    [RESOLVER]: [resolverRow('x.com', 40, 'i-blue', 'vpc-1', 'NXDOMAIN'), resolverRow('y.com', 30, 'i-green', 'vpc-2'), resolverRow('z.com', 20, 'i-red', 'vpc-2')] });
+    [RESOLVER]: [resolverRow('x.com', 40, 'i-blue', 'NXDOMAIN'), resolverRow('y.com', 30, 'i-green'), resolverRow('z.com', 20, 'i-red')] });
   const dns = (await collect())!;
   const domains = (cluster: string) => dns.clusters.get(cluster)!.topDomains.map((d) => `${d.name} ${d.count}`);
   expect([...dns.clusters.keys()]).toEqual(['blue', 'green', 'red']);
@@ -50,7 +50,7 @@ it('gives each cluster its own queries: those of its CoreDNS, else what its node
 
 it('adds the clusters up without counting a forwarded query twice', async () => {
   logs({ [coreGroup('blue')]: [coreRow('x.com', 100, 'NXDOMAIN')],
-    [RESOLVER]: [resolverRow('x.com', 40, 'i-blue', 'vpc-1', 'NXDOMAIN'), resolverRow('x.com', 30, 'i-green', 'vpc-2'), resolverRow('x.com', 7, 'i-alone', 'vpc-2')] });
+    [RESOLVER]: [resolverRow('x.com', 40, 'i-blue', 'NXDOMAIN'), resolverRow('x.com', 30, 'i-green'), resolverRow('x.com', 7, 'i-alone')] });
   const { all } = (await collect())!;
   expect(all.topDomains).toEqual([{ name: 'x.com', count: 137, internal: false }]);
   expect(all.clusters).toEqual(['blue', 'green', 'red']);
@@ -65,14 +65,33 @@ it('adds the clusters up without counting a forwarded query twice', async () => 
 });
 
 it('leaves out a cluster of which no log tells anything', async () => {
-  logs({ [coreGroup('blue')]: [], [RESOLVER]: [resolverRow('y.com', 30, 'i-green', 'vpc-2')] });
+  logs({ [coreGroup('blue')]: [], [RESOLVER]: [resolverRow('y.com', 30, 'i-green')] });
   const dns = (await collect())!;
   expect(dns.all.clusters).toEqual(['green', 'red']);
   expect(dns.clusters.has('blue')).toBe(false);
 });
 
+it('tells a cluster without a query from one without a log, also when it has no node left', async () => {
+  logs({ [coreGroup('blue')]: [coreRow('x.com', 1)], [RESOLVER]: [] });
+  const dns = (await collect({ nodes: new Map() }))!;
+  expect(dns.all.clusters).toEqual(['blue', 'green', 'red']);
+  expect(dns.clusters.get('green')).toMatchObject({ enabled: false, minutes: 16 });
+});
+
+it('says so when the log service could not list every row', async () => {
+  const many = (row: (i: number) => Rows[number]) => Array.from({ length: 10000 }, (_, i) => row(i));
+  logs({ [coreGroup('blue')]: [coreRow('x.com', 1)], [RESOLVER]: many((i) => resolverRow(`${i}.com`, 1, 'i-green')) });
+  const resolver = (await collect())!;
+  expect([resolver.all.cut, resolver.clusters.get('blue')!.cut, resolver.clusters.get('green')!.cut, resolver.clusters.get('red')!.cut]).toEqual([true, undefined, true, true]);
+  logs({ [coreGroup('blue')]: many((i) => coreRow(`${i}.com`, 1)), [RESOLVER]: [resolverRow('y.com', 1, 'i-green')] });
+  const core = (await collect())!;
+  expect([core.all.cut, core.clusters.get('blue')!.cut, core.clusters.get('green')!.cut]).toEqual([true, true, undefined]);
+  logs({ [coreGroup('blue')]: [coreRow('x.com', 1)], [RESOLVER]: [] });
+  expect((await collect())!.all).not.toHaveProperty('cut');
+});
+
 it('uses the Resolver for a cluster whose CoreDNS log is gone or silent', async () => {
-  const resolver = [resolverRow('x.com', 40, 'i-blue', 'vpc-1')];
+  const resolver = [resolverRow('x.com', 40, 'i-blue')];
   logs({ [RESOLVER]: resolver });
   expect((await collect())!.all.byCluster![0]).toMatchObject({ cluster: 'blue', source: 'resolver', count: 40 });
   logs({ [coreGroup('blue')]: [], [RESOLVER]: resolver });
@@ -80,7 +99,7 @@ it('uses the Resolver for a cluster whose CoreDNS log is gone or silent', async 
 });
 
 it('names the addresses of the flows for the whole only', async () => {
-  logs({ [RESOLVER]: [resolverRow('ddb.amazonaws.com', 1, 'i-green', 'vpc-2', 'NOERROR', ['52.1.2.3'])] });
+  logs({ [RESOLVER]: [resolverRow('ddb.amazonaws.com', 1, 'i-green', 'NOERROR', ['52.1.2.3'])] });
   const flows = [{ edgeHash: 'e1', a: { ip: '10.100.1.20' }, b: { ip: '52.1.2.3' } }] as FlowEdge[];
   const dns = (await collect({ flows }))!;
   expect(dns.all.nameFlow).toEqual([{ ip: '52.1.2.3', name: 'ddb.amazonaws.com' }]);
@@ -88,7 +107,7 @@ it('names the addresses of the flows for the whole only', async () => {
 });
 
 it('has no result when a query got no answer, so that a part is never shown as the whole', async () => {
-  const resolver = [resolverRow('y.com', 30, 'i-green', 'vpc-2')];
+  const resolver = [resolverRow('y.com', 30, 'i-green')];
   for (const broken of ['Failed', 'Timeout', new Error('Throttling')]) {
     logs({ [coreGroup('blue')]: broken, [RESOLVER]: resolver });
     expect(await collect()).toBeNull();
@@ -115,8 +134,8 @@ it('reads the lines of CoreDNS only, because the log group has those of every Po
 
 it('tells a failure from a step of the search list, in each log and cluster on its own', async () => {
   logs({ [coreGroup('blue')]: [coreRow('a.com.shop.svc.cluster.local', 30, 'NXDOMAIN'), coreRow('a.com', 10), coreRow('b.com.cluster.local', 10, 'NXDOMAIN')],
-    [RESOLVER]: [resolverRow('a.com.ap-northeast-2.compute.internal', 8, 'i-green', 'vpc-2', 'NXDOMAIN'), resolverRow('a.com', 8, 'i-green', 'vpc-2'),
-      resolverRow('a.com.ap-northeast-2.compute.internal', 5, 'i-red', 'vpc-2', 'NXDOMAIN'), resolverRow('b.com', 5, 'i-red', 'vpc-2')] });
+    [RESOLVER]: [resolverRow('a.com.ap-northeast-2.compute.internal', 8, 'i-green', 'NXDOMAIN'), resolverRow('a.com', 8, 'i-green'),
+      resolverRow('a.com.ap-northeast-2.compute.internal', 5, 'i-red', 'NXDOMAIN'), resolverRow('b.com', 5, 'i-red')] });
   const dns = (await collect())!;
   expect(dns.all.byCluster!.map((c) => [c.cluster, c.count, c.failRate])).toEqual([['blue', 50, 0.5], ['green', 16, 0], ['red', 10, 0.5]]);
   expect(dns.clusters.get('green')!.failures).toEqual([expect.objectContaining({ nxdomain: 0, total: 8 })]);
@@ -134,7 +153,7 @@ it('polls until the answer is complete, and stops a query that takes too long', 
 });
 
 it('stores one item per cluster, and the whole last because it names the others', async () => {
-  logs({ [RESOLVER]: [resolverRow('y.com', 30, 'i-green', 'vpc-2')] });
+  logs({ [RESOLVER]: [resolverRow('y.com', 30, 'i-green')] });
   ddb.on(PutCommand).resolves({});
   const now = new Date('2027-01-01T00:00:00Z');
   await storeDns(DynamoDBDocumentClient.from(new DynamoDBClient({})), 'meta', (await collect())!, now);
@@ -152,7 +171,7 @@ it('keeps the stored figures when no log had a query', async () => {
 });
 
 it('stores the other items when one cannot be written, and reports it', async () => {
-  logs({ [RESOLVER]: [resolverRow('y.com', 30, 'i-green', 'vpc-2')] });
+  logs({ [RESOLVER]: [resolverRow('y.com', 30, 'i-green')] });
   ddb.on(PutCommand).callsFake(({ Item }) => { if (Item.sk === 'green') throw new Error('Item size has exceeded'); return {}; });
   await expect(storeDns(DynamoDBDocumentClient.from(new DynamoDBClient({})), 'meta', (await collect())!, new Date())).rejects.toThrow('Item size has exceeded');
   expect(ddb.commandCalls(PutCommand).map((c) => c.args[0].input.Item!.sk)).toEqual(['green', 'red', 'all']);

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { markSearched } from './dns-search.js';
 import type { DnsRecord } from './dns-parse.js';
 
-const asked = (name: string, rcode = 'NXDOMAIN'): DnsRecord => ({ source: 'coredns', clientIp: '10.0.1.5', name, qtype: 'A', rcode, count: 1, answerIps: [] });
+const asked = (name: string, rcode = 'NXDOMAIN', clientIp = '10.0.1.5'): DnsRecord => ({ source: 'coredns', clientIp, name, qtype: 'A', rcode, count: 1, answerIps: [] });
 const searched = (...records: DnsRecord[]) => markSearched(records).filter((r) => r.searched).map((r) => r.name);
 
 it('knows the names that a Pod tries on the way to the one that exists', () => {
@@ -28,4 +28,17 @@ it('keeps what was not tried any further, and every other answer, as it is', () 
   expect(searched(asked('api.example.com.cluster.local', 'SERVFAIL'), asked('api.example.com', 'NOERROR'))).toEqual([]);
   // The order counts: a name without anything added comes last.
   expect(searched(asked('api.example.com'), asked('api.example.com.cluster.local', 'NOERROR'))).toEqual([]);
+});
+
+it('does not take the search of one Pod for that of another', () => {
+  // The first Pod asks for a service that is gone; the other one only looks for a short name that is the same.
+  const gone = asked('redis.shop.svc.cluster.local', 'NXDOMAIN', '10.0.1.5');
+  const other = [asked('redis.web.svc.cluster.local', 'NXDOMAIN', '10.0.2.9'), asked('redis', 'NXDOMAIN', '10.0.2.9')];
+  expect(searched(gone, ...other)).toEqual(['redis.web.svc.cluster.local']);
+});
+
+it('follows a search through the Resolver log, where the client is any Pod of CoreDNS', () => {
+  const passedOn = (name: string, rcode: string, clientIp: string): DnsRecord => ({ ...asked(name, rcode, clientIp), source: 'resolver' });
+  expect(searched(passedOn('api.example.com.ec2.internal', 'NXDOMAIN', '10.0.1.20'), passedOn('api.example.com', 'NOERROR', '10.0.3.20')))
+    .toEqual(['api.example.com.ec2.internal']);
 });

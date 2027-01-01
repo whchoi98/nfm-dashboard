@@ -81,12 +81,11 @@ it('counts the nodes per cluster', async () => {
   expect({ eksNodeCount, eksClusters }).toEqual({ eksNodeCount: 3, eksClusters: { one: 2, two: 1 } });
 });
 
-it('clusterNodes: the cluster and the VPC of every node, over all pages', async () => {
-  const node = (id: string, cluster: string, vpc?: string) => ({ InstanceId: id, VpcId: vpc, Tags: [{ Key: 'Name', Value: id }, { Key: `kubernetes.io/cluster/${cluster}`, Value: 'owned' }] });
-  ec2.on(DescribeInstancesCommand).resolvesOnce({ NextToken: 'more', Reservations: [{ Instances: [node('i-1', 'one', 'vpc-1')] }] })
-    .resolves({ Reservations: [{ Instances: [node('i-2', 'two', 'vpc-1')] }, { Instances: [node('i-gone', 'one')] }] });
-  expect(Object.fromEntries(await clusterNodes(new EC2Client({})))).toEqual({
-    'i-1': { cluster: 'one', vpc: 'vpc-1' }, 'i-2': { cluster: 'two', vpc: 'vpc-1' }, 'i-gone': { cluster: 'one', vpc: undefined } });
+it('clusterNodes: the cluster of every node, over all pages', async () => {
+  const node = (id: string, cluster: string) => ({ InstanceId: id, Tags: [{ Key: 'Name', Value: id }, { Key: `kubernetes.io/cluster/${cluster}`, Value: 'owned' }] });
+  ec2.on(DescribeInstancesCommand).resolvesOnce({ NextToken: 'more', Reservations: [{ Instances: [node('i-1', 'one')] }] })
+    .resolves({ Reservations: [{ Instances: [node('i-2', 'two')] }, { Instances: [node('i-gone', 'one')] }] });
+  expect(Object.fromEntries(await clusterNodes(new EC2Client({})))).toEqual({ 'i-1': 'one', 'i-2': 'two', 'i-gone': 'one' });
   const asked = ec2.commandCalls(DescribeInstancesCommand).map((c) => c.args[0].input);
   // No filter for the state: a node that has just stopped asked during these minutes as well.
   expect(asked[0].Filters).toEqual([{ Name: 'tag-key', Values: ['kubernetes.io/cluster/*'] }]);

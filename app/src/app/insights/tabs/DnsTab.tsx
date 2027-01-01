@@ -6,7 +6,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { useClusters } from '@/components/ClusterContext';
 import { withQuery } from '@/app/home/links';
-import { dnsFailStatus, dnsFromResolver, dnsState } from '@/lib/overview-metrics';
+import { dnsFailStatus, dnsFromResolver, dnsState, dnsTimedIn } from '@/lib/overview-metrics';
 import { capSankeyLinks, SANKEY_MAX_LINKS } from '@/lib/analytics/dependencies';
 import {
   internalExternalSplit,
@@ -302,6 +302,7 @@ export default function DnsTab({ filters: { cluster }, onCluster }: TabProps) {
 
   const lat = data.latency;
   const resolverOnly = dnsFromResolver(data);
+  const timed = dnsTimedIn(data, configured);
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -312,6 +313,7 @@ export default function DnsTab({ filters: { cluster }, onCluster }: TabProps) {
             <p data-testid="dns-searched">{t('dns.searched')}</p>
           </>
         ) : null}
+        {data.cut ? <p data-testid="dns-cut">{t('dns.cut')}</p> : null}
         {resolverOnly ? <p data-testid="dns-resolver-only">{t('dns.resolverOnly')}</p> : null}
       </div>
       {cluster === 'all' && configured.length > 1 && data.byCluster ? (
@@ -332,6 +334,7 @@ export default function DnsTab({ filters: { cluster }, onCluster }: TabProps) {
               count: formatCount(lat.count),
             })}
           </p>
+          {timed.length ? <p className="mt-1 break-keep text-xs text-muted" data-testid="dns-timed">{t('dns.timed', { names: timed.join(', ') })}</p> : null}
         </LensState>
       </Widget>
 
