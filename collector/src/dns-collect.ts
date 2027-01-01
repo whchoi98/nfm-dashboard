@@ -2,6 +2,7 @@ import { CloudWatchLogsClient, GetQueryResultsCommand, StartQueryCommand, StopQu
 import { PutCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { aggregateDns, failRateOf, latencyOf, type DnsAggregate, type DnsClusterStat } from './dns.js';
 import { CORE_LINE, coreRecord, latencyStep, resolverRecord, type DnsRecord, type LatencyStep, type Row } from './dns-parse.js';
+import { markSearched } from './dns-search.js';
 import type { ClusterNodes } from './onboard.js';
 import type { FlowEdge } from './types.js';
 
@@ -19,7 +20,8 @@ export interface DnsResult { all: DnsAggregate; clusters: Map<string, DnsAggrega
 // The log service counts, so that every query of the time is in the figures: one cluster can write a
 // million lines in 16 minutes, and an answer has at most 10,000 rows.
 const MAX_ROWS = 10000;
-const CORE_LINES = `filter @message like / IN / | parse @message /${CORE_LINE.source}/`;
+// The log group has the lines of every Pod, and any of them could write one that looks like a query.
+const CORE_LINES = `filter kubernetes.namespace_name = "kube-system" and kubernetes.container_name = "coredns" | filter @message like / IN / | parse @message /${CORE_LINE.source}/`;
 const CORE_COUNT = `${CORE_LINES} | filter ispresent(rcode) | stats count(*) as n by client, name, type, rcode | sort n desc`;
 // 20 steps for each factor of e are about 5 % wide, fine enough for a percentile.
 const CORE_LATENCY = `${CORE_LINES} | filter ispresent(dur) | stats count(*) as n, avg(dur) as mean, max(dur) as top by floor(log(dur * 1000000 + 1) * 20) as step`;
@@ -100,15 +102,15 @@ export async function collectDns(logs: CloudWatchLogsClient, opts: CollectDnsOpt
   };
   for (const cluster of [...clusters].sort()) {
     const own = cores.filter((core) => core.cluster === cluster);
-    const core = own.flatMap((c) => c.counted!.map((row) => coreRecord(row, cluster))).filter(isSet);
+    const core = markSearched(own.flatMap((c) => c.counted!.map((row) => coreRecord(row, cluster))).filter(isSet));
     const steps = own.flatMap((c) => c.latency!.map(latencyStep)).filter(isSet);
-    const asked = resolver.filter((record) => record.cluster === cluster);
+    const asked = markSearched(resolver.filter((record) => record.cluster === cluster));
     if (!core.length && !isLogged(cluster)) continue;
     const records = core.length ? core : asked;
     take(cluster, core.length ? 'coredns' : 'resolver', records, steps, [...core, ...asked]);
     items.set(cluster, { ...aggregateDns(records, { latency: steps, logged: [...core, ...asked] }), minutes });
   }
-  const others = resolver.filter((record) => !record.cluster);
+  const others = markSearched(resolver.filter((record) => !record.cluster));
   if (others.length) take(null, 'resolver', others, [], others);
 
   const all = { ...aggregateDns(counted, { latency, logged, flows, marked }), minutes, clusters: [...items.keys()], byCluster };
@@ -125,6 +127,8 @@ export async function storeDns(ddb: DynamoDBDocumentClient, table: string, { all
   const put = (sk: string, dns: DnsAggregate, ttl?: number) => ddb.send(new PutCommand({ TableName: table,
     Item: { pk: 'DNS#latest', sk, dns, cycleTs: now.toISOString(), ...(ttl && { ttl }) } }));
   const ttl = Math.floor(now.getTime() / 1000) + TTL_SECONDS;
-  await Promise.all([...clusters].map(([cluster, dns]) => put(cluster, dns, ttl)));
+  const written = await Promise.allSettled([...clusters].map(([cluster, dns]) => put(cluster, dns, ttl)));
   await put('all', all);
+  const failed = written.find((result) => result.status === 'rejected');
+  if (failed) throw failed.reason;
 }

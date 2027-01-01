@@ -28,19 +28,20 @@ export interface AggregateOpts {
   marked?: boolean;
 }
 
-/** An item of DynamoDB holds 400 KB. */
-const MAX_FAILURES = 500, MAX_LINKS = 1000, MAX_DOMAINS = 50;
+/** An item of DynamoDB holds 400 KB; its numbers and names take less room there than in JSON. */
+const MAX_BYTES = 350_000;
+const MAX_FAILURES = 500, MAX_LINKS = 1000, MAX_NAMED = 1000, MAX_DOMAINS = 50, MAX_TYPES = 50;
 const UNKNOWN = 'unknown';
 
 const internalName = (name: string) => name.endsWith('.cluster.local') || name.endsWith('.internal');
 const namespaceOf = (name: string) => /^[^.]+\.([^.]+)\.svc\.cluster\.local$/.exec(name)?.[1];
-const isFailed = (record: DnsRecord) => record.rcode === 'NXDOMAIN' || record.rcode === 'SERVFAIL';
+const isFailed = (record: DnsRecord) => !record.searched && (record.rcode === 'NXDOMAIN' || record.rcode === 'SERVFAIL');
 const sum = (records: DnsRecord[]) => records.reduce((total, r) => total + r.count, 0);
 
-/** Queries and the share that failed, null without a query. */
+/** All queries, and the share that failed of those that were more than a step of the search list; null without one. */
 export function failRateOf(records: DnsRecord[]): { count: number; failRate: number | null } {
-  const count = sum(records);
-  return { count, failRate: count ? sum(records.filter(isFailed)) / count : null };
+  const judged = sum(records.filter((record) => !record.searched));
+  return { count: sum(records), failRate: judged ? sum(records.filter(isFailed)) / judged : null };
 }
 
 export function latencyOf(steps: LatencyStep[]): DnsAggregate['latency'] {
@@ -56,7 +57,15 @@ export function latencyOf(steps: LatencyStep[]): DnsAggregate['latency'] {
 
 const add = (map: Map<string, number>, key: string, value: number) => map.set(key, (map.get(key) ?? 0) + value);
 
-export function aggregateDns(records: DnsRecord[], { flows = [], latency = [], logged = records, marked = false }: AggregateOpts = {}): DnsAggregate {
+/** The figures in a size that can be stored: very long names leave room for fewer rows, the small ones go first. */
+export function aggregateDns(records: DnsRecord[], opts: AggregateOpts = {}): DnsAggregate {
+  for (let share = 1; ; share /= 2) {
+    const dns = aggregate(records, opts, share);
+    if (Buffer.byteLength(JSON.stringify(dns)) <= MAX_BYTES) return dns;
+  }
+}
+
+function aggregate(records: DnsRecord[], { flows = [], latency = [], logged = records, marked = false }: AggregateOpts, share: number): DnsAggregate {
   const byName = new Map<string, number>(), byType = new Map<string, number>(), links = new Map<string, number>();
   const failures = new Map<string, { nxdomain: number; servfail: number; total: number }>();
   const addFailures = (key: string, more: { nxdomain: number; servfail: number; total: number }) => {
@@ -67,19 +76,19 @@ export function aggregateDns(records: DnsRecord[], { flows = [], latency = [], l
     const mark = (name: string | undefined) => (name && marked && r.cluster ? `${name}@${r.cluster}` : name);
     add(byName, r.name, r.count);
     add(byType, r.qtype, r.count);
-    addFailures(mark(namespaceOf(r.name) ?? r.clientIp) ?? UNKNOWN,
+    if (!r.searched) addFailures(mark(namespaceOf(r.name) ?? r.clientIp) ?? UNKNOWN,
       { nxdomain: r.rcode === 'NXDOMAIN' ? r.count : 0, servfail: r.rcode === 'SERVFAIL' ? r.count : 0, total: r.count });
     add(links, `${r.srcId ?? mark(r.clientIp) ?? UNKNOWN} ${r.name}`, r.count);
   }
 
   const failed = (f: { nxdomain: number; servfail: number }) => f.nxdomain + f.servfail;
-  const rest = [...failures].sort(([, a], [, b]) => failed(b) - failed(a) || b.total - a.total).slice(MAX_FAILURES);
+  const rest = [...failures].sort(([, a], [, b]) => failed(b) - failed(a) || b.total - a.total).slice(MAX_FAILURES * share);
   for (const [key] of rest) failures.delete(key);
   for (const [, f] of rest) addFailures(UNKNOWN, f);
 
   const nodes = new Map<string, number>();
   const node = (name: string) => { if (!nodes.has(name)) nodes.set(name, nodes.size); return nodes.get(name)!; };
-  const drawn = [...links].sort(([, a], [, b]) => b - a).slice(0, MAX_LINKS).map(([pair, value]) => {
+  const drawn = [...links].sort(([, a], [, b]) => b - a).slice(0, MAX_LINKS * share).map(([pair, value]) => {
     const space = pair.indexOf(' ');
     return { source: node(pair.slice(0, space)), target: node(pair.slice(space + 1)), value };
   });
@@ -100,9 +109,9 @@ export function aggregateDns(records: DnsRecord[], { flows = [], latency = [], l
       .sort((a, b) => b.count - a.count).slice(0, MAX_DOMAINS),
     failures: [...failures].map(([key, f]) => ({ key, label: key, ...f, failRate: failed(f) / f.total })).sort((a, b) => b.failRate - a.failRate),
     latency: times,
-    queryTypes: [...byType].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count),
+    queryTypes: [...byType].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count).slice(0, MAX_TYPES),
     resolution: { nodes: [...nodes.keys()].map((name) => ({ name })), links: drawn },
-    nameFlow: [...names].map(([ip, name]) => ({ ip, name })),
+    nameFlow: [...names].slice(0, MAX_NAMED * share).map(([ip, name]) => ({ ip, name })),
     bySource: { coredns: source('coredns'), resolver: source('resolver') },
   };
 }

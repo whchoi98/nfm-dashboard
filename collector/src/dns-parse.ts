@@ -2,6 +2,8 @@
 export interface DnsRecord {
   source: 'coredns' | 'resolver'; cluster?: string; clientIp?: string; srcId?: string;
   name: string; qtype: string; rcode: string; count: number; answerIps: string[];
+  /** A name that was only tried on the way to another one (dns-search.ts). */
+  searched?: boolean;
 }
 /** One step of the response times: `count` queries that took about `ms`, the slowest of them `max`. */
 export interface LatencyStep { ms: number; max: number; count: number }

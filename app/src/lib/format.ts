@@ -116,6 +116,9 @@ export function formatMicros(n: number): string {
   return `${neg}${trim1(v / 1_000_000)} s`;
 }
 
+/** DNS answers often take less than 1 ms, which whole numbers would show as 0 ms. */
+export const formatMillis = (ms: number): string => `${ms < 9.995 ? ms.toFixed(2) : Math.round(ms)} ms`;
+
 /** Relative time through the alerts.* keys ("just now" under a minute). */
 export function timeAgo(ts: string, t: (k: string, p?: Record<string, string | number>) => string): string {
   const ms = Date.now() - Date.parse(ts);

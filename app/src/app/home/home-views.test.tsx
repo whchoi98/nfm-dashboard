@@ -626,7 +626,7 @@ describe('one of several clusters', () => {
     const cycleTs = new Date(Date.now() - 200_000).toISOString();
     replies['/api/analytics/dns'] = { ...dnsOn, clusters: ['green'], cycleTs };
     await renderHome('/?view=kubernetes', TWO);
-    for (const id of DNS) expect(text(id)).toContain('green, 3분 전 집계');
+    for (const id of DNS) expect(text(id)).toContain('클러스터 2개 중 DNS 로그가 있는 1개, 3분 전 집계');
     cleanup();
     replies['/api/analytics/dns'] = { ...dnsOn, clusters: TWO, cycleTs };
     await renderHome('/?view=kubernetes', TWO);

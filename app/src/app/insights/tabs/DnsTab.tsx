@@ -6,7 +6,7 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { useClusters } from '@/components/ClusterContext';
 import { withQuery } from '@/app/home/links';
-import { dnsFromResolver, dnsState } from '@/lib/overview-metrics';
+import { dnsFailStatus, dnsFromResolver, dnsState } from '@/lib/overview-metrics';
 import { capSankeyLinks, SANKEY_MAX_LINKS } from '@/lib/analytics/dependencies';
 import {
   internalExternalSplit,
@@ -15,7 +15,7 @@ import {
   topResolvers,
 } from '@/lib/analytics/dns-insights';
 import type { DnsAggregate, DnsClusterStat, DnsSourceStat } from '@/lib/types';
-import { formatCount, timeAgo } from '@/lib/format';
+import { formatCount, formatMillis, timeAgo } from '@/lib/format';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import { SortableHeader } from '@/components/SortableHeader';
 import { Card } from '@/components/ui/Controls';
@@ -27,19 +27,29 @@ import Gauge from '@/components/charts/Gauge';
 import Sankey from '@/components/charts/Sankey';
 import { LensState, type TabProps } from './shared';
 
-/** DNS resolver latency is MILLISECONDS (durationMs) — never formatMicros. */
-const formatMs = (v: number) => `${v.toFixed(1)} ms`;
 /** failRate is a 0–1 fraction (collector/src/dns.ts). */
 const formatPct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
 const headCls = 'py-1.5 text-xs font-semibold text-muted';
 const numCls = 'whitespace-nowrap py-1.5 pl-3 text-right tabular-nums';
 
+/** A failure rate, with a mark where the operations home has one too. */
+function FailRate({ rate }: { rate: number }) {
+  const { t } = useLanguage();
+  const status = dnsFailStatus(rate)!;
+  return (
+    <span className="inline-flex items-center gap-2">
+      {status === 'ok' ? null : <StatusMark status={status} label={t(STATUS_WORD[status])} />}
+      {formatPct(rate)}
+    </span>
+  );
+}
+
 /**
  * CoreDNS vs Route53 Resolver comparison panel (Task 4). Route53 Resolver
  * query logs carry NO per-query latency, so in production
  * `bySource.resolver.latencySampleCount` is always 0 and its
- * latencyP50/P95 are meaningless zeros — we must never render "0.0 ms" for
+ * latencyP50/P95 are meaningless zeros — we must never render "0.00 ms" for
  * that case (would present fabricated data). Instead one `noLatency` cell
  * stands for both latencies whenever `latencySampleCount === 0`,
  * source-by-source (so coredns keeps rendering real numbers even if resolver
@@ -87,16 +97,11 @@ export function ResolverCompare({ bySource }: { bySource: DnsAggregate['bySource
                     <td colSpan={2} className="py-1.5 pl-3 text-right text-muted">{t('dns.resolverCompare.noLatency')}</td>
                   ) : (
                     <>
-                      <td className={numCls}>{formatMs(stat.latencyP50)}</td>
-                      <td className={numCls}>{formatMs(stat.latencyP95)}</td>
+                      <td className={numCls}>{formatMillis(stat.latencyP50)}</td>
+                      <td className={numCls}>{formatMillis(stat.latencyP95)}</td>
                     </>
                   )}
-                  <td className={numCls}>
-                    <span className="inline-flex items-center gap-2">
-                      {stat.failRate > 0 ? <StatusMark status="warn" label={t(STATUS_WORD.warn)} /> : null}
-                      {formatPct(stat.failRate)}
-                    </span>
-                  </td>
+                  <td className={numCls}><FailRate rate={stat.failRate} /></td>
                 </>
               )}
             </tr>
@@ -127,15 +132,14 @@ function ByCluster({ stats, clusters, onCluster }: { stats: DnsClusterStat[]; cl
   const { sorted, sort, onSort } = useSortableRows(lines, CLUSTER_COLUMNS, { key: 'count', dir: 'desc' });
   const header = (key: string, label: string, align?: 'right') =>
     <SortableHeader label={t(label)} columnKey={key} sort={sort} onSort={onSort} align={align} className="pr-4 last:pr-0" />;
-  const value = (v: number | null | undefined, format: (v: number) => string) => (v == null ? '—' : format(v));
   return (
     <div className="overflow-x-auto" data-testid="dns-by-cluster">
       <table className="ui-table-dense w-full min-w-max whitespace-nowrap">
         <thead>
           <tr>
             {header('cluster', 'filter.cluster')}
-            {header('count', 'dns.byCluster.queries', 'right')}
             {header('failRate', 'dns.resolverCompare.failRate', 'right')}
+            {header('count', 'dns.byCluster.queries', 'right')}
             {header('p95', 'dns.byCluster.p95', 'right')}
             {header('source', 'dns.byCluster.source')}
           </tr>
@@ -143,19 +147,14 @@ function ByCluster({ stats, clusters, onCluster }: { stats: DnsClusterStat[]; cl
         <tbody>
           {sorted.map(({ name, stat }) => (
             <tr key={name}>
-              <td className="py-1.5 pr-4 font-medium">
+              <td className="py-1.5 pr-4 font-medium max-sm:max-w-32 max-sm:whitespace-normal">
                 {stat?.cluster && onCluster ? (
                   <button type="button" className="underline-offset-2 hover:underline" onClick={() => onCluster(stat.cluster!)}>{name}</button>
                 ) : name}
               </td>
-              <td className={`${numCls} pr-4`}>{value(stat?.count, formatCount)}</td>
-              <td className={`${numCls} pr-4`}>
-                <span className="inline-flex items-center gap-2">
-                  {stat?.failRate ? <StatusMark status="warn" label={t(STATUS_WORD.warn)} /> : null}
-                  {value(stat?.failRate, formatPct)}
-                </span>
-              </td>
-              <td className={`${numCls} pr-4`}>{value(stat?.p95, formatMs)}</td>
+              <td className={`${numCls} pr-4`}>{stat?.failRate == null ? '—' : <FailRate rate={stat.failRate} />}</td>
+              <td className={`${numCls} pr-4`}>{stat ? formatCount(stat.count) : '—'}</td>
+              <td className={`${numCls} pr-4`}>{stat?.p95 == null ? '—' : formatMillis(stat.p95)}</td>
               <td className="py-1.5 text-muted">{stat ? t(`dns.source.${stat.source}`) : t('dns.byCluster.none')}</td>
             </tr>
           ))}
@@ -208,13 +207,14 @@ export default function DnsTab({ filters: { cluster }, onCluster }: TabProps) {
   const failureRows: ToplistRow[] = useMemo(
     () =>
       [...(data?.failures ?? [])]
+        .filter((r) => r.failRate > 0)
         .sort((a, b) => b.failRate - a.failRate)
         .slice(0, 10)
         .map((r) => ({
           label: r.label,
           value: r.failRate,
           sub: `NXDOMAIN ${formatCount(r.nxdomain)}, SERVFAIL ${formatCount(r.servfail)}`,
-          status: r.failRate > 0 ? ('warn' as const) : ('ok' as const),
+          status: 'warn' as const,
         })),
     [data],
   );
@@ -307,7 +307,10 @@ export default function DnsTab({ filters: { cluster }, onCluster }: TabProps) {
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       <div className="col-span-full flex flex-col gap-1 break-keep text-xs text-muted empty:hidden">
         {data.minutes && data.cycleTs ? (
-          <p data-testid="dns-window">{t('dns.window', { minutes: data.minutes, ago: timeAgo(data.cycleTs, t) })}</p>
+          <>
+            <p data-testid="dns-window">{t('dns.window', { minutes: data.minutes, ago: timeAgo(data.cycleTs, t) })}</p>
+            <p data-testid="dns-searched">{t('dns.searched')}</p>
+          </>
         ) : null}
         {resolverOnly ? <p data-testid="dns-resolver-only">{t('dns.resolverOnly')}</p> : null}
       </div>
@@ -319,13 +322,13 @@ export default function DnsTab({ filters: { cluster }, onCluster }: TabProps) {
       <Widget title={t('insights.dns.latency')} testId="widget-dns-latency">
         <LensState loading={firstLoad} error={error} empty={lat.count === 0} emptyLabel={resolverOnly ? t('dns.resolverCompare.noLatency') : undefined}>
           <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <StatDelta label={t('insights.latency.p50')} value={formatMs(lat.p50)} testId="stat-dns-p50" />
-            <StatDelta label={t('insights.latency.p90')} value={formatMs(lat.p90)} testId="stat-dns-p90" />
-            <StatDelta label={t('insights.latency.p95')} value={formatMs(lat.p95)} testId="stat-dns-p95" />
+            <StatDelta label={t('insights.latency.p50')} value={formatMillis(lat.p50)} testId="stat-dns-p50" />
+            <StatDelta label={t('insights.latency.p90')} value={formatMillis(lat.p90)} testId="stat-dns-p90" />
+            <StatDelta label={t('insights.latency.p95')} value={formatMillis(lat.p95)} testId="stat-dns-p95" />
           </div>
           <p className="mt-2 text-xs text-muted" data-testid="dns-latency-max">
             {t('insights.dns.latencyMax', {
-              max: formatMs(lat.max),
+              max: formatMillis(lat.max),
               count: formatCount(lat.count),
             })}
           </p>
@@ -358,7 +361,7 @@ export default function DnsTab({ filters: { cluster }, onCluster }: TabProps) {
       </Widget>
 
       <Widget title={t('insights.dns.failures')} testId="widget-dns-failures">
-        <LensState loading={firstLoad} error={error}>
+        <LensState loading={firstLoad} error={error} empty={failureRows.length === 0} emptyLabel={t('home.empty.dnsFailures')}>
           <Toplist
             rows={failureRows}
             valueFormatter={formatPct}
@@ -400,7 +403,7 @@ export default function DnsTab({ filters: { cluster }, onCluster }: TabProps) {
       </Widget>}
 
       <Widget title={t('insights.dns.nxdomainSources')} testId="widget-dns-nxdomain">
-        <LensState loading={firstLoad} error={error}>
+        <LensState loading={firstLoad} error={error} empty={nxdomainRows.length === 0} emptyLabel={t('home.empty.dnsFailures')}>
           <Toplist
             rows={nxdomainRows}
             valueFormatter={formatCount}
@@ -417,6 +420,7 @@ export default function DnsTab({ filters: { cluster }, onCluster }: TabProps) {
           loading={firstLoad}
           error={error}
           empty={rcode.nxdomain + rcode.servfail === 0}
+          emptyLabel={t('home.empty.dnsFailures')}
         >
           <Toplist rows={rcodeRows} valueFormatter={formatCount} testId="toplist-dns-rcode" />
         </LensState>

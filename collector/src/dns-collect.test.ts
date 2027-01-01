@@ -105,6 +105,23 @@ it('counts in the log service, and reads the response times of the last five min
   expect(asked.map((q) => [q.logGroupName, q.startTime])).toEqual([[RESOLVER, 0], [coreGroup('blue'), 0], [coreGroup('blue'), 660]]);
 });
 
+it('reads the lines of CoreDNS only, because the log group has those of every Pod', async () => {
+  logs({ [coreGroup('blue')]: [coreRow('x.com', 1)], [RESOLVER]: [] });
+  await collect();
+  const core = cw.commandCalls(StartQueryCommand).map((c) => c.args[0].input).filter((q) => q.logGroupName === coreGroup('blue'));
+  expect(core).toHaveLength(2);
+  expect(core.every((q) => q.queryString!.startsWith('filter kubernetes.namespace_name = "kube-system" and kubernetes.container_name = "coredns"'))).toBe(true);
+});
+
+it('tells a failure from a step of the search list, in each log and cluster on its own', async () => {
+  logs({ [coreGroup('blue')]: [coreRow('a.com.shop.svc.cluster.local', 30, 'NXDOMAIN'), coreRow('a.com', 10), coreRow('b.com.cluster.local', 10, 'NXDOMAIN')],
+    [RESOLVER]: [resolverRow('a.com.ap-northeast-2.compute.internal', 8, 'i-green', 'vpc-2', 'NXDOMAIN'), resolverRow('a.com', 8, 'i-green', 'vpc-2'),
+      resolverRow('a.com.ap-northeast-2.compute.internal', 5, 'i-red', 'vpc-2', 'NXDOMAIN'), resolverRow('b.com', 5, 'i-red', 'vpc-2')] });
+  const dns = (await collect())!;
+  expect(dns.all.byCluster!.map((c) => [c.cluster, c.count, c.failRate])).toEqual([['blue', 50, 0.5], ['green', 16, 0], ['red', 10, 0.5]]);
+  expect(dns.clusters.get('green')!.failures).toEqual([expect.objectContaining({ nxdomain: 0, total: 8 })]);
+});
+
 it('polls until the answer is complete, and stops a query that takes too long', async () => {
   cw.on(StartQueryCommand).resolves({ queryId: 'q' });
   cw.on(GetQueryResultsCommand).resolvesOnce({ status: 'Running' }).resolvesOnce({ status: 'Running' }).resolves({ status: 'Complete', results: [] });
@@ -132,4 +149,11 @@ it('keeps the stored figures when no log had a query', async () => {
   logs({ [RESOLVER]: [] });
   await storeDns(DynamoDBDocumentClient.from(new DynamoDBClient({})), 'meta', (await collect())!, new Date());
   expect(ddb.commandCalls(PutCommand)).toHaveLength(0);
+});
+
+it('stores the other items when one cannot be written, and reports it', async () => {
+  logs({ [RESOLVER]: [resolverRow('y.com', 30, 'i-green', 'vpc-2')] });
+  ddb.on(PutCommand).callsFake(({ Item }) => { if (Item.sk === 'green') throw new Error('Item size has exceeded'); return {}; });
+  await expect(storeDns(DynamoDBDocumentClient.from(new DynamoDBClient({})), 'meta', (await collect())!, new Date())).rejects.toThrow('Item size has exceeded');
+  expect(ddb.commandCalls(PutCommand).map((c) => c.args[0].input.Item!.sk)).toEqual(['green', 'red', 'all']);
 });

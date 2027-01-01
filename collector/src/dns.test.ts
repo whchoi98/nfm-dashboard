@@ -72,3 +72,21 @@ it('stays small enough to be stored and keeps the sums', () => {
   expect(Math.min(...a.resolution.links.map((l) => l.value))).toBe(501);
   expect(a.resolution.nodes).toHaveLength(2000);
 });
+
+it('does not count a step of the search list as a failure, and not as an answer either', () => {
+  const a = aggregateDns([core('api.example.com.cluster.local', { count: 30, rcode: 'NXDOMAIN', searched: true }), core('api.example.com', { count: 9 }), core('gone.com', { count: 1, rcode: 'NXDOMAIN' })]);
+  expect(a.failures).toEqual([{ key: '10.0.1.5', label: '10.0.1.5', nxdomain: 1, servfail: 0, total: 10, failRate: 0.1 }]);
+  // It is a query all the same.
+  expect(a.bySource.coredns).toMatchObject({ count: 40, failRate: 0.1 });
+  expect(a.queryTypes).toEqual([{ type: 'A', count: 40 }]);
+});
+
+it('fits into an item also when somebody asks for very long names and many types', () => {
+  const long = (i: number) => `${String(i).padStart(6, '0')}${'\\255'.repeat(240)}.example.com`;
+  const many = Array.from({ length: 3000 }, (_, i) => resolver(long(i), { clientIp: `10.0.${i >> 8}.${i & 255}`, srcId: `i-${i}`, qtype: `TYPE${i}`, count: i + 1, rcode: 'NXDOMAIN', answerIps: [`52.0.${i >> 8}.${i & 255}`] }));
+  const a = aggregateDns(many, { flows: many.map((r) => flow(r.answerIps[0])) });
+  expect(Buffer.byteLength(JSON.stringify(a))).toBeLessThan(380_000);
+  expect(a.resolution.links.length).toBeGreaterThan(50);
+  expect(Math.max(...a.resolution.links.map((l) => l.value))).toBe(3000);
+  expect(a.failures.reduce((s, f) => s + f.nxdomain, 0)).toBe(3000 * 3001 / 2);
+});

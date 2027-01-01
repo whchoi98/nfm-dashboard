@@ -125,11 +125,15 @@ describe('DNS', () => {
     expect(text('toplist-dns-failures')).toContain('NXDOMAIN 2.5K, SERVFAIL 0');
   });
 
-  it('marks the failure rate of a resolver only when there were failures', () => {
+  it('marks the failure rate of a resolver like the operations home does', () => {
     const stat = { latencyP50: 1, latencyP95: 2, latencySampleCount: 9, count: 9 };
-    show(DnsTab, dns({ bySource: { coredns: { ...stat, failRate: 0 }, resolver: { ...stat, failRate: 0.065 } } }));
-    const rows = within(screen.getByTestId('dns-resolver-compare')).getAllByRole('row').slice(1);
-    expect(rows.map((r) => within(r).getAllByRole('cell').at(-1)!.textContent)).toEqual(['0.0%', '주의6.5%']);
+    const marks = (coredns: number, resolver: number) => {
+      cleanup();
+      show(DnsTab, dns({ bySource: { coredns: { ...stat, failRate: coredns }, resolver: { ...stat, failRate: resolver } } }));
+      return within(screen.getByTestId('dns-resolver-compare')).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').at(-1)!.textContent);
+    };
+    expect(marks(0, 0.006)).toEqual(['0.0%', '0.6%']);
+    expect(marks(0.02, 0.065)).toEqual(['주의2.0%', '위험6.5%']);
   });
 
   const stat = { latencyP50: 1, latencyP95: 2, latencySampleCount: 9, failRate: 0, count: 9 };
@@ -147,9 +151,21 @@ describe('DNS', () => {
   it('says how long and when the queries were counted', () => {
     show(DnsTab, dns({ minutes: 16, cycleTs: new Date(Date.now() - 200_000).toISOString() }));
     expect(text('dns-window')).toBe('16분 동안의 쿼리, 3분 전 집계');
+    expect(text('dns-searched')).toContain('실패로 세지 않습니다');
     cleanup();
     show(DnsTab, dns());
     expect(screen.queryByTestId('dns-window')).toBeNull();
+    // Figures of an older collector count them.
+    expect(screen.queryByTestId('dns-searched')).toBeNull();
+  });
+
+  it('lists only sources with failures, and says so when there are none', () => {
+    const source = (key: string, nxdomain: number) => ({ key, label: key, nxdomain, servfail: 0, total: 10, failRate: nxdomain / 10 });
+    show(DnsTab, dns({ failures: [source('shop', 1), source('cart', 0)] }));
+    expect(within(screen.getByTestId('toplist-dns-failures')).getAllByRole('listitem')).toHaveLength(1);
+    cleanup();
+    show(DnsTab, dns({ failures: [source('cart', 0)] }));
+    for (const id of ['widget-dns-failures', 'widget-dns-nxdomain', 'widget-dns-rcode']) expect(text(id)).toContain('DNS 실패가 없습니다');
   });
 
   it('says what the Resolver log lacks, and shows no value that it cannot have', () => {
@@ -197,9 +213,9 @@ describe('DNS', () => {
     it('shows every cluster side by side, also the one without a log', () => {
       show(DnsTab, dns({ clusters: ['blue', 'green'], byCluster }), 'ko', 'all', THREE);
       expect(rows()).toEqual([
-        ['blue', '9K', '주의50.0%', '2.0 ms', 'CoreDNS'],
-        ['green', '40', '0.0%', '—', 'Route 53 Resolver'],
-        ['클러스터 밖의 인스턴스', '7', '0.0%', '—', 'Route 53 Resolver'],
+        ['blue', '위험50.0%', '9K', '2.00 ms', 'CoreDNS'],
+        ['green', '0.0%', '40', '—', 'Route 53 Resolver'],
+        ['클러스터 밖의 인스턴스', '0.0%', '7', '—', 'Route 53 Resolver'],
         ['red', '—', '—', '—', '로그 없음'],
       ]);
     });

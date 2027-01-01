@@ -12,6 +12,7 @@ import {
   kpiStatus,
   dnsCovers, dnsFromResolver, dnsState,
   dnsFailureRows,
+  dnsFailStatus,
   dnsFleetFailRate,
   trafficByMonitor,
 } from './overview-metrics';
@@ -191,6 +192,11 @@ describe('DNS helpers', () => {
   const dns = (failures: ReturnType<typeof failure>[], enabled = true): DnsAggregate => ({
     enabled, failures, topDomains: [], queryTypes: [], resolution: { nodes: [], links: [] }, nameFlow: [],
     latency: { p50: 0, p90: 0, p95: 0, max: 0, count: 0 } });
+
+  it('dnsFailStatus warns from 1% on and is critical from 5% on', () => {
+    expect([0, 0.0099, 0.01, 0.0499, 0.05, 1].map(dnsFailStatus)).toEqual(['ok', 'ok', 'warn', 'warn', 'danger', 'danger']);
+    expect(dnsFailStatus(null)).toBeUndefined();
+  });
 
   it('dnsFleetFailRate is failures over queries, null when off or without queries', () => {
     expect(dnsFleetFailRate(dns([failure('shop', 3, 1, 100)]))).toBeCloseTo(0.04, 6);

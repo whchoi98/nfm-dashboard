@@ -290,6 +290,12 @@ export function dnsFleetFailRate(dns: DnsAggregate | null): number | null {
   return fails / total;
 }
 
+/** The one judgement of a DNS failure rate (0..1), for the home and the DNS tab. */
+export function dnsFailStatus(rate: number | null | undefined): 'ok' | 'warn' | 'danger' | undefined {
+  if (rate == null) return undefined;
+  return rate >= 0.05 ? 'danger' : rate >= 0.01 ? 'warn' : 'ok';
+}
+
 /**
  * Whether the DNS figures hold the queries of a cluster: not every cluster has a query log. An older
  * collector does not say which ones do.

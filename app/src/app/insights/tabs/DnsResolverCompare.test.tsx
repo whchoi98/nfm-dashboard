@@ -26,10 +26,10 @@ describe('ResolverCompare', () => {
     expect(screen.getAllByText(/coredns/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/resolver/i).length).toBeGreaterThan(0);
     // coredns has real latency samples -> renders the formatted ms value.
-    expect(screen.getByText('2.0 ms')).toBeTruthy();
+    expect(screen.getByText('2.00 ms')).toBeTruthy();
   });
 
-  it('never renders "0.0 ms" for a source with latencySampleCount 0 — shows noLatency text and a real fail-rate', () => {
+  it('never renders "0.00 ms" for a source with latencySampleCount 0 — shows noLatency text and a real fail-rate', () => {
     wrap(
       <ResolverCompare
         bySource={{
@@ -39,7 +39,7 @@ describe('ResolverCompare', () => {
       />,
     );
     const panel = screen.getByTestId('dns-resolver-compare');
-    expect(panel.textContent).not.toContain('0.0 ms');
+    expect(panel.textContent).not.toContain('0.00 ms');
     // noLatency placeholder text renders (ko default locale).
     const noLatencyCells = screen.getAllByText('지연 데이터 없음');
     expect(noLatencyCells.length).toBeGreaterThan(0);
@@ -47,7 +47,7 @@ describe('ResolverCompare', () => {
     expect(screen.getByText('20.0%')).toBeTruthy();
   });
 
-  it('renders "0.0 ms" for a genuine zero-latency measurement (sampleCount > 0) — guard is on sample count, not the value', () => {
+  it('renders "0.00 ms" for a genuine zero-latency measurement (sampleCount > 0) — guard is on sample count, not the value', () => {
     wrap(
       <ResolverCompare
         bySource={{
@@ -60,8 +60,8 @@ describe('ResolverCompare', () => {
     // resolver has real samples (latencySampleCount === 40) even though the
     // measured P50/P95 happen to be 0 — that is a genuine 0ms and must
     // render, not fall back to the noLatency placeholder. Both the P50 and
-    // P95 cells render "0.0 ms".
-    expect(screen.getAllByText('0.0 ms').length).toBe(2);
+    // P95 cells render "0.00 ms".
+    expect(screen.getAllByText('0.00 ms').length).toBe(2);
     // The noLatency placeholder must NOT appear anywhere in this panel —
     // if the component's guard regressed from `latencySampleCount === 0` to
     // `value === 0`, resolver's zero P50/P95 would wrongly hit this branch.

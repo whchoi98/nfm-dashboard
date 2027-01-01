@@ -1,7 +1,7 @@
 // The figures of an answer in words. The chat window, the saved files and the text that the model
 // reads all come from here, so a number looks the same in all of them.
 import {
-  entityLabel, formatBytes, formatDateTime, formatInteger, formatMicros, formatNumber, formatRate, formatUsd,
+  entityLabel, formatBytes, formatDateTime, formatInteger, formatMicros, formatMillis, formatNumber, formatRate, formatUsd,
 } from '../format';
 import { anomalyValuesText, type Measured } from '../analytics/anomalies';
 import { signalText } from '../analytics/signal-text';
@@ -24,7 +24,7 @@ const NUMBERS: Partial<Record<FigureUnit, (v: number, t: T, lang: Lang) => strin
   perGb: (v) => formatNumber(v),
   rate: (v) => formatRate(v),
   micros: (v) => formatMicros(v),
-  millis: (v) => `${formatNumber(v)} ms`,
+  millis: formatMillis,
   usd: (v, t) => formatUsd(v, t),
   share: (v) => `${formatNumber(v * 100)}%`,
   change: (v, t) => (v === 0 ? t('insights.movers.flat')

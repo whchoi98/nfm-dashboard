@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  calendarDay, calendarMonth, clockTime, formatBytes, formatCount, formatDate, formatDateTime, formatInteger, formatMicros,
+  calendarDay, calendarMonth, clockTime, formatBytes, formatCount, formatDate, formatDateTime, formatInteger, formatMicros, formatMillis,
   formatNumber, formatRate, formatUsd, formatUsdExact, koreanMinute, weekdayNames,
 } from './format';
 import type { Lang } from './i18n/lang';
@@ -49,6 +49,12 @@ describe('formatCount', () => {
   it('compacts millions and billions', () => {
     expect(formatCount(1_234_567)).toBe('1.2M');
     expect(formatCount(2_000_000_000)).toBe('2B');
+  });
+});
+
+describe('formatMillis', () => {
+  it('keeps decimals of short times, which whole numbers would show as 0 ms', () => {
+    expect([0, 0.1365, 2, 9.994, 10, 41.6, 1800].map(formatMillis)).toEqual(['0.00 ms', '0.14 ms', '2.00 ms', '9.99 ms', '10 ms', '42 ms', '1800 ms']);
   });
 });
 

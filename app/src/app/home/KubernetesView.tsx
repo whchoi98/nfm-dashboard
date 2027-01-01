@@ -7,23 +7,16 @@ import { useClusters } from '@/components/ClusterContext';
 import type { RankRow } from '@/lib/analytics/entity-ranking';
 import { lensQuery, type AnalyticsFilters } from '@/lib/analytics/filters';
 import type { MoversResult } from '@/lib/analytics/movers';
-import { formatBytes, formatCount, timeAgo } from '@/lib/format';
+import { formatBytes, formatCount, formatMillis, timeAgo } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { dnsCovers, dnsFailureRows, dnsFleetFailRate, dnsFromResolver, dnsState } from '@/lib/overview-metrics';
+import { dnsCovers, dnsFailStatus, dnsFailureRows, dnsFleetFailRate, dnsFromResolver, dnsState } from '@/lib/overview-metrics';
 import type { DnsAggregate } from '@/lib/types';
 import { usePolling } from '@/lib/use-polling';
 import { networkWithFilters, topologyHref, withQuery } from './links';
 import RankCard, { useExcludedNote } from './RankCard';
 import ServiceChanges, { moverFocus } from './ServiceChanges';
-import SummaryCard, { statusFor } from './SummaryCard';
+import SummaryCard from './SummaryCard';
 import type { ViewProps } from './ViewContent';
-
-// Fleet DNS failure-fraction thresholds (0..1 scale).
-const DNS_FAIL_WARN = 0.01;
-const DNS_FAIL_DANGER = 0.05;
-
-/** Resolver answers are often under 1 ms, which whole numbers would show as 0 ms. */
-const dnsMillis = (ms: number) => `${ms < 10 ? ms.toFixed(2) : Math.round(ms)} ms`;
 
 export default function KubernetesView({ data, error, filters }: ViewProps<'kubernetes'> & { filters: AnalyticsFilters }) {
   const { t } = useLanguage();
@@ -41,14 +34,14 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
   const dnsValue = (format: (d: DnsAggregate) => string) =>
     off ? t('overview.summary.dnsOff') : dns.data ? format(dns.data) : dns.error ? '—' : '…';
   const failRate = off ? null : dnsFleetFailRate(dns.data);
-  // Of all clusters together only those with a query log count. They are named when that is not every one.
-  const logged = clusters.length > 1 && dns.data?.clusters && clusters.some((c) => !dnsCovers(dns.data!, c)) ? dns.data.clusters : null;
+  // Of all clusters together only those with a query log count; the DNS tab names them.
+  const logged = dns.data ? clusters.filter((c) => dnsCovers(dns.data!, c)).length : 0;
   const ago = dns.data?.cycleTs ? timeAgo(dns.data.cycleTs, t) : null;
   const dnsBasis =
     state === 'uncollected' ? undefined
     : !ago ? t('home.basis.fleetLatestUnknown')
     : cluster !== 'all' ? t(dnsFromResolver(dns.data!) ? 'home.basis.clusterResolver' : 'home.basis.clusterLatest', { name: cluster, ago })
-    : logged ? t('home.basis.clustersLatest', { names: logged.join(', '), ago })
+    : clusters.length > 1 && logged < clusters.length ? t('home.basis.clustersLatest', { n: logged, total: clusters.length, ago })
     : t('home.basis.fleetLatest', { ago });
 
   const failures = dns.data && !off ? dnsFailureRows(dns.data) : null;
@@ -79,7 +72,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
           href="/insights?tab=dns"
           label={t('overview.summary.dns')}
           value={dnsValue(() => (failRate != null ? `${(failRate * 100).toFixed(1)}%` : '—'))}
-          status={statusFor(failRate, DNS_FAIL_WARN, DNS_FAIL_DANGER)}
+          status={dnsFailStatus(failRate)}
           basis={dnsBasis}
           error={dns.error !== null}
         />
@@ -87,7 +80,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
           testId="summary-card-dns-p95"
           href="/insights?tab=dns"
           label={t('home.dns.p95')}
-          value={dnsValue((d) => (d.latency.count > 0 ? dnsMillis(d.latency.p95) : dnsFromResolver(d) ? t('dns.resolverCompare.noLatency') : '—'))}
+          value={dnsValue((d) => (d.latency.count > 0 ? formatMillis(d.latency.p95) : dnsFromResolver(d) ? t('dns.resolverCompare.noLatency') : '—'))}
           basis={dnsBasis}
           error={dns.error !== null}
         />
