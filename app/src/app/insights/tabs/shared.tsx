@@ -8,6 +8,8 @@ import { breachSeverity, type Counts } from '@/lib/analytics/reliability';
 /** Every hub tab receives the global filters and derives its lens query from them. */
 export interface TabProps {
   filters: AnalyticsFilters;
+  /** Chooses a cluster as the filter above the tabs does. */
+  onCluster?: (cluster: string) => void;
 }
 
 /**

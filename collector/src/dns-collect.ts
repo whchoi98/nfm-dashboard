@@ -1,93 +1,130 @@
-import { CloudWatchLogsClient, StartQueryCommand, GetQueryResultsCommand,
-  StopQueryCommand } from '@aws-sdk/client-cloudwatch-logs';
-import { parseCoreDns, parseResolver, type DnsRecord } from './dns-parse.js';
-import { aggregateDns, type DnsAggregate } from './dns.js';
+import { CloudWatchLogsClient, GetQueryResultsCommand, StartQueryCommand, StopQueryCommand } from '@aws-sdk/client-cloudwatch-logs';
+import { PutCommand, type DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { aggregateDns, failRateOf, latencyOf, type DnsAggregate, type DnsClusterStat } from './dns.js';
+import { CORE_LINE, coreRecord, latencyStep, resolverRecord, type DnsRecord, type LatencyStep, type Row } from './dns-parse.js';
+import type { ClusterNodes } from './onboard.js';
 import type { FlowEdge } from './types.js';
 
 export interface CollectDnsOpts {
+  /** The configured clusters; what other instances ask counts for the whole only. */
+  clusters: string[];
+  nodes: ClusterNodes;
   coreDnsGroups: string[]; resolverGroup: string;
   startTime: number; endTime: number;          // epoch seconds (Logs Insights)
-  flows?: FlowEdge[];                          // for nameFlow correlation
-  pollDelayMs?: number; maxPolls?: number; recordCap?: number;
+  flows?: FlowEdge[];                          // names their addresses
+  pollDelayMs?: number; maxPolls?: number;
 }
+export interface DnsResult { all: DnsAggregate; clusters: Map<string, DnsAggregate> }
 
-// Container Insights application logs are JSON with the raw line embedded; `like /IN /`
-// matches the coredns query line whether @message is raw or JSON-wrapped.
-const CORE_QUERY = 'fields @message | filter @message like /IN / | limit 5000';
-const RESOLVER_QUERY = 'fields @message | limit 5000';
+// The log service counts, so that every query of the time is in the figures: one cluster can write a
+// million lines in 16 minutes, and an answer has at most 10,000 rows.
+const MAX_ROWS = 10000;
+const CORE_LINES = `filter @message like / IN / | parse @message /${CORE_LINE.source}/`;
+const CORE_COUNT = `${CORE_LINES} | filter ispresent(rcode) | stats count(*) as n by client, name, type, rcode | sort n desc`;
+// 20 steps for each factor of e are about 5 % wide, fine enough for a percentile.
+const CORE_LATENCY = `${CORE_LINES} | filter ispresent(dur) | stats count(*) as n, avg(dur) as mean, max(dur) as top by floor(log(dur * 1000000 + 1) * 20) as step`;
+const RESOLVER_COUNT = 'stats count(*) as n, latest(@message) as message by query_name, query_type, rcode, srcaddr, srcids.instance as instance, vpc_id | sort n desc';
+/** The response times come from the last minutes: enough queries, and a third of the log to read. */
+const LATENCY_SECONDS = 300;
+const TTL_SECONDS = 7 * 86400;
 
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const logError = (msg: string, more: object) => console.error(JSON.stringify({ level: 'error', msg, ...more }));
 
-async function runInsights(logs: CloudWatchLogsClient, logGroupName: string, queryString: string,
-    o: { startTime: number; endTime: number; pollDelayMs: number; maxPolls: number }): Promise<string[]> {
-  const { queryId } = await logs.send(new StartQueryCommand({ logGroupName, queryString,
-    startTime: o.startTime, endTime: o.endTime, limit: 5000 }));
-  if (!queryId) return [];
-  for (let i = 0; i < o.maxPolls; i++) {
-    const res = await logs.send(new GetQueryResultsCommand({ queryId }));
-    if (res.status === 'Complete')
-      return (res.results ?? [])
-        .map(row => row.find(f => f.field === '@message')?.value)
-        .filter((v): v is string => typeof v === 'string');
-    if (res.status === 'Failed' || res.status === 'Cancelled' || res.status === 'Timeout') {
-      console.error(JSON.stringify({ level: 'error', msg: 'insights query terminal',
-        group: logGroupName, status: res.status }));
-      return [];
+/** The rows, or null when the log service gave no answer. A log group that does not exist has no rows. */
+async function runInsights(logs: CloudWatchLogsClient, group: string, query: string,
+  o: { startTime: number; endTime: number; pollDelayMs: number; maxPolls: number }): Promise<Row[] | null> {
+  try {
+    const { queryId } = await logs.send(new StartQueryCommand({ logGroupName: group, queryString: query, startTime: o.startTime, endTime: o.endTime, limit: MAX_ROWS }));
+    for (let i = 0; i < o.maxPolls; i++) {
+      const res = await logs.send(new GetQueryResultsCommand({ queryId }));
+      if (res.status === 'Complete') {
+        const rows = (res.results ?? []).map((row) => Object.fromEntries(row.map(({ field, value }) => [field, value])));
+        if (rows.length === MAX_ROWS) console.warn(JSON.stringify({ level: 'warn', msg: 'dns rows cut off', group, rows: MAX_ROWS }));
+        return rows;
+      }
+      if (res.status !== 'Running' && res.status !== 'Scheduled') {
+        logError('insights query terminal', { group, status: res.status });
+        return null;
+      }
+      if (i < o.maxPolls - 1 && o.pollDelayMs > 0) await sleep(o.pollDelayMs);
     }
-    if (i < o.maxPolls - 1 && o.pollDelayMs > 0) await sleep(o.pollDelayMs);
+    await logs.send(new StopQueryCommand({ queryId })).catch(() => {});
+    logError('insights query poll cap reached', { group });
+    return null;
+  } catch (e) {
+    const { name, message } = e as Error;
+    logError('insights query failed', { group, error: name, detail: message });
+    return name === 'ResourceNotFoundException' ? [] : null;
   }
-  await logs.send(new StopQueryCommand({ queryId })).catch(() => {});
-  console.error(JSON.stringify({ level: 'error', msg: 'insights query poll cap reached',
-    group: logGroupName }));
-  return [];
-}
-
-function parseCore(msg: string): DnsRecord | null {
-  const direct = parseCoreDns(msg);
-  if (direct) return direct;
-  // Container Insights wraps stdout lines as {"log": "...", "kubernetes": {...}}
-  try { const log = (JSON.parse(msg) as { log?: unknown }).log;
-    return typeof log === 'string' ? parseCoreDns(log.trim()) : null; }
-  catch { return null; }
-}
-
-function parseResolverMsg(msg: string): DnsRecord | null {
-  try { return parseResolver(JSON.parse(msg)); } catch { return null; }
 }
 
 /** The cluster of a Container Insights log group, `/aws/containerinsights/<cluster>/application`. */
 const clusterOfGroup = (group: string) => /^\/aws\/containerinsights\/([^/]+)\//.exec(group)?.[1];
+const isSet = <T>(value: T | null): value is T => value !== null;
 
-/** `clusters`: those whose CoreDNS log had queries in this time. */
-export async function collectDns(logs: CloudWatchLogsClient, opts: CollectDnsOpts): Promise<DnsAggregate & { clusters: string[] }> {
-  const o = { startTime: opts.startTime, endTime: opts.endTime,
-    pollDelayMs: opts.pollDelayMs ?? 2000, maxPolls: opts.maxPolls ?? 30 };
-  const recordCap = opts.recordCap ?? 20000;
-  // Resolver group FIRST: records are capped in job order, and the resolver log is the
-  // only source of nameFlow — CoreDNS volume must never starve it out of the cap.
-  const jobs: { group: string; query: string; parse: (msg: string) => DnsRecord | null }[] = [
-    ...(opts.resolverGroup ? [{ group: opts.resolverGroup, query: RESOLVER_QUERY,
-      parse: parseResolverMsg }] : []),
-    ...opts.coreDnsGroups.map(group => ({ group, query: CORE_QUERY, parse: parseCore }))];
-  const perGroup = await Promise.all(jobs.map(async j => ({
-    ...j, messages: await runInsights(logs, j.group, j.query, o).catch(e => {
-      console.error(JSON.stringify({ level: 'error', msg: 'insights query failed',
-        group: j.group, error: (e as Error).name, detail: (e as Error).message }));
-      return [] as string[]; }) })));
-  const records: DnsRecord[] = [];
-  let truncated = false;
-  for (const { messages, parse } of perGroup) {
-    for (const msg of messages) {
-      if (records.length >= recordCap) { truncated = true; break; }
-      const rec = parse(msg);
-      if (rec) records.push(rec);
-    }
-    if (truncated) break;
+/**
+ * The DNS queries of each cluster and of all together, or null when one query got no answer.
+ *
+ * A cluster has the log of its CoreDNS or that of the Route 53 Resolver, which sees only what CoreDNS
+ * passes on. Where both exist, only CoreDNS counts: otherwise a query that was passed on counts twice.
+ */
+export async function collectDns(logs: CloudWatchLogsClient, opts: CollectDnsOpts): Promise<DnsResult | null> {
+  const { clusters, nodes, flows, startTime, endTime } = opts;
+  const o = { startTime, endTime, pollDelayMs: opts.pollDelayMs ?? 2000, maxPolls: opts.maxPolls ?? 30 };
+  const [resolverRows, ...cores] = await Promise.all([
+    opts.resolverGroup ? runInsights(logs, opts.resolverGroup, RESOLVER_COUNT, o) : [],
+    ...opts.coreDnsGroups.map(async (group) => {
+      const [counted, latency] = await Promise.all([runInsights(logs, group, CORE_COUNT, o),
+        runInsights(logs, group, CORE_LATENCY, { ...o, startTime: Math.max(startTime, endTime - LATENCY_SECONDS) })]);
+      return { cluster: clusterOfGroup(group), counted, latency };
+    }),
+  ]);
+  if (!resolverRows || cores.some((core) => !core.counted || !core.latency)) return null;
+
+  const clusterOf = (instance: string | undefined) => {
+    const cluster = nodes.get(instance ?? '')?.cluster;
+    return cluster && clusters.includes(cluster) ? cluster : undefined;
+  };
+  const resolver = resolverRows.map((row) => resolverRecord(row, clusterOf(row.instance))).filter(isSet);
+  const loggedVpcs = new Set(resolverRows.map((row) => row.vpc_id));
+  const isLogged = (cluster: string) => [...nodes.values()].some((node) => node.cluster === cluster && !!node.vpc && loggedVpcs.has(node.vpc));
+
+  const minutes = Math.round((endTime - startTime) / 60);
+  const marked = clusters.length > 1;
+  const counted: DnsRecord[] = [], logged: DnsRecord[] = [], latency: LatencyStep[] = [];
+  const byCluster: DnsClusterStat[] = [], items = new Map<string, DnsAggregate>();
+  const take = (cluster: string | null, source: DnsRecord['source'], records: DnsRecord[], steps: LatencyStep[], both: DnsRecord[]) => {
+    counted.push(...records); logged.push(...both); latency.push(...steps);
+    byCluster.push({ cluster, source, ...failRateOf(records), p95: steps.length ? latencyOf(steps).p95 : null });
+  };
+  for (const cluster of [...clusters].sort()) {
+    const own = cores.filter((core) => core.cluster === cluster);
+    const core = own.flatMap((c) => c.counted!.map((row) => coreRecord(row, cluster))).filter(isSet);
+    const steps = own.flatMap((c) => c.latency!.map(latencyStep)).filter(isSet);
+    const asked = resolver.filter((record) => record.cluster === cluster);
+    if (!core.length && !isLogged(cluster)) continue;
+    const records = core.length ? core : asked;
+    take(cluster, core.length ? 'coredns' : 'resolver', records, steps, [...core, ...asked]);
+    items.set(cluster, { ...aggregateDns(records, { latency: steps, logged: [...core, ...asked] }), minutes });
   }
-  if (truncated) console.warn(JSON.stringify({ level: 'warn',
-    msg: 'dns records truncated', cap: recordCap }));
-  console.log(JSON.stringify({ level: 'info', msg: 'dns collected', records: records.length,
-    groups: perGroup.map(g => ({ group: g.group, messages: g.messages.length })) }));
-  const clusters = perGroup.flatMap(g => (g.messages.length ? clusterOfGroup(g.group) ?? [] : [])).sort();
-  return { ...aggregateDns(records, opts.flows ?? []), clusters };
+  const others = resolver.filter((record) => !record.cluster);
+  if (others.length) take(null, 'resolver', others, [], others);
+
+  const all = { ...aggregateDns(counted, { latency, logged, flows, marked }), minutes, clusters: [...items.keys()], byCluster };
+  console.log(JSON.stringify({ level: 'info', msg: 'dns collected', resolverRows: resolverRows.length, byCluster }));
+  return { all, clusters: items };
+}
+
+/** One item per cluster and one for all. Without any query the stored figures stay. */
+export async function storeDns(ddb: DynamoDBDocumentClient, table: string, { all, clusters }: DnsResult, now: Date): Promise<void> {
+  if (!all.enabled) {
+    console.log(JSON.stringify({ level: 'info', msg: 'no dns query, the stored figures stay' }));
+    return;
+  }
+  const put = (sk: string, dns: DnsAggregate, ttl?: number) => ddb.send(new PutCommand({ TableName: table,
+    Item: { pk: 'DNS#latest', sk, dns, cycleTs: now.toISOString(), ...(ttl && { ttl }) } }));
+  const ttl = Math.floor(now.getTime() / 1000) + TTL_SECONDS;
+  await Promise.all([...clusters].map(([cluster, dns]) => put(cluster, dns, ttl)));
+  await put('all', all);
 }

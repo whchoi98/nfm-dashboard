@@ -612,7 +612,7 @@ describe('one of several clusters', () => {
   });
 
   it('has no DNS figures when only other clusters have a query log', async () => {
-    replies['/api/analytics/dns'] = { ...dnsOn, clusters: ['green'], cycleTs: new Date(Date.now() - 200_000).toISOString() };
+    replies['/api/analytics/dns'] = { ...dnsOn, enabled: false, clusters: ['green'], cycleTs: new Date(Date.now() - 200_000).toISOString() };
     await renderHome('/?view=kubernetes&cluster=blue', TWO);
     for (const id of DNS) {
       expect(text(id)).toContain('DNS 수집 안 함');
@@ -629,17 +629,43 @@ describe('one of several clusters', () => {
     for (const id of DNS) expect(text(id)).toContain('green, 3분 전 집계');
     cleanup();
     replies['/api/analytics/dns'] = { ...dnsOn, clusters: TWO, cycleTs };
-    await renderHome('/?view=kubernetes&cluster=blue', TWO);
-    for (const id of DNS) expect(text(id)).toContain('DNS 로그가 있는 모든 클러스터, 3분 전 집계');
+    await renderHome('/?view=kubernetes', TWO);
+    for (const id of DNS) expect(text(id)).toContain('전체, 3분 전 집계');
   });
 
-  it('says so too when the collector does not tell whose queries it has read', async () => {
-    replies['/api/analytics/dns'] = { ...dnsOn, cycleTs: new Date(Date.now() - 200_000).toISOString() };
+  it('has the DNS figures of the chosen cluster', async () => {
+    replies['/api/analytics/dns'] = { ...dnsOn, clusters: TWO, cycleTs: new Date(Date.now() - 200_000).toISOString() };
     await renderHome('/?view=kubernetes&cluster=blue', TWO);
-    for (const id of DNS) expect(text(id)).toContain('DNS 로그가 있는 모든 클러스터, 3분 전 집계');
-    cleanup();
-    await renderHome('/?view=kubernetes&cluster=all', TWO);
-    for (const id of DNS) expect(text(id)).toContain('전체, 3분 전 집계');
+    expect(requested('/api/analytics/dns')).toEqual(['/api/analytics/dns?cluster=blue']);
+    for (const id of DNS) expect(text(id)).toContain('blue 클러스터, 3분 전 집계');
+    expect(text('summary-card-dns')).toContain('6.0%');
+  });
+
+  it('names the Resolver log, which has no response times', async () => {
+    const source = { latencyP50: 0, latencyP95: 0, latencySampleCount: 0, failRate: 0, count: 0 };
+    replies['/api/analytics/dns'] = { ...dnsOn, clusters: TWO, latency: { p50: 0, p90: 0, p95: 0, max: 0, count: 0 },
+      bySource: { coredns: source, resolver: { ...source, count: 200 } }, cycleTs: new Date(Date.now() - 200_000).toISOString() };
+    await renderHome('/?view=kubernetes&cluster=blue', TWO);
+    for (const id of DNS) expect(text(id)).toContain('blue 클러스터의 Route 53 Resolver 로그, 3분 전 집계');
+    expect(text('summary-card-dns-p95')).toContain('지연 데이터 없음');
+  });
+
+  it('tells a DNS log without a query from no log', async () => {
+    replies['/api/analytics/dns'] = { ...dnsOn, enabled: false, failures: [], latency: { p95: 0, count: 0 }, clusters: TWO, minutes: 16,
+      cycleTs: new Date(Date.now() - 200_000).toISOString() };
+    await renderHome('/?view=kubernetes&cluster=blue', TWO);
+    for (const id of DNS) expect(text(id)).not.toContain('DNS 수집 안 함');
+    for (const id of DNS.slice(0, 2)) expect(text(id)).toContain('—');
+    expect(text('rank-dns-failures')).toContain('최근 16분 동안 기록된 DNS 쿼리가 없습니다');
+  });
+
+  it('leads from a DNS source to its namespace, without choosing a cluster for the page to come back to', async () => {
+    replies['/api/analytics/dns'] = { ...dnsOn, clusters: TWO, failures: [
+      { key: 'shop@green', label: 'shop@green', nxdomain: 6, servfail: 0, total: 100, failRate: 0.06 },
+      { key: '10.0.1.5@blue', label: '10.0.1.5@blue', nxdomain: 3, servfail: 1, total: 50, failRate: 0.08 }] };
+    await renderHome('/?view=kubernetes', TWO);
+    expect(href('rank-dns-failures', 'shop@green')).toBe('/network?namespace=shop&range=1h');
+    expect(href('rank-dns-failures', '10.0.1.5@blue')).toBe('/insights?tab=dns');
   });
 
   it('leads from a service, a namespace and a path to the chosen cluster', async () => {

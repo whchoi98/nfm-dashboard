@@ -1,144 +1,135 @@
-import { it, expect, beforeEach } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 import { mockClient } from 'aws-sdk-client-mock';
-import { CloudWatchLogsClient, StartQueryCommand, GetQueryResultsCommand,
-  StopQueryCommand } from '@aws-sdk/client-cloudwatch-logs';
-import { collectDns } from './dns-collect.js';
+import { CloudWatchLogsClient, GetQueryResultsCommand, StartQueryCommand, StopQueryCommand } from '@aws-sdk/client-cloudwatch-logs';
+import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { collectDns, storeDns, type CollectDnsOpts } from './dns-collect.js';
+import type { FlowEdge } from './types.js';
 
-const cw = mockClient(CloudWatchLogsClient);
-beforeEach(() => cw.reset());
+const cw = mockClient(CloudWatchLogsClient), ddb = mockClient(DynamoDBDocumentClient);
+beforeEach(() => { cw.reset(); ddb.reset(); });
 
-const CORE_LINE = '[INFO] 10.0.1.5:1 - 1 "A IN api.shop.svc.cluster.local. udp 1 false 1" NOERROR qr 1 0.0003s';
-const baseOpts = { coreDnsGroups: ['/aws/containerinsights/c/application'],
-  resolverGroup: '/nfm-dashboard/resolver-dns', startTime: 0, endTime: 1, pollDelayMs: 0 };
+const RESOLVER = '/nfm-dashboard/resolver-dns';
+const coreGroup = (cluster: string) => `/aws/containerinsights/${cluster}/application`;
+type Rows = Record<string, string>[];
+const coreRow = (name: string, n: number, rcode = 'NOERROR') => ({ client: '10.0.1.5', name: `${name}.`, type: 'A', rcode, n: String(n) });
+const resolverRow = (name: string, n: number, instance: string, vpc: string, rcode = 'NOERROR', answers: string[] = []) => ({
+  query_name: `${name}.`, query_type: 'A', rcode, srcaddr: '10.100.1.20', instance, vpc_id: vpc, n: String(n), message: JSON.stringify({ answers: answers.map((Rdata) => ({ Rdata })) }) });
 
-it('runs insights, parses coredns messages, aggregates', async () => {
-  cw.on(StartQueryCommand).resolves({ queryId: 'q1' });
-  cw.on(GetQueryResultsCommand).resolves({ status: 'Complete', results: [
-    [{ field: '@message', value: CORE_LINE }],
-  ] });
-  const agg = await collectDns(new CloudWatchLogsClient({}), baseOpts);
-  expect(agg.enabled).toBe(true);
-  expect(agg.topDomains[0].name).toBe('api.shop.svc.cluster.local');
-});
-
-it('says which clusters have a log of DNS queries', async () => {
-  cw.on(StartQueryCommand).callsFake(({ logGroupName }) => {
-    if (logGroupName === '/aws/containerinsights/missing/application') throw new Error('ResourceNotFoundException');
-    return { queryId: logGroupName };
+/** What each log group answers to the counting query; its response times come as one step. */
+function logs(groups: Record<string, Rows | Error | string>) {
+  cw.on(StartQueryCommand).callsFake(({ logGroupName, queryString }) => {
+    const rows = groups[logGroupName];
+    if (rows === undefined) throw Object.assign(new Error('no such group'), { name: 'ResourceNotFoundException' });
+    if (rows instanceof Error) throw rows;
+    return { queryId: `${queryString.includes('avg(dur)') ? 'latency' : 'count'} ${logGroupName}` };
   });
-  cw.on(GetQueryResultsCommand).callsFake(({ queryId }) => ({ status: 'Complete',
-    results: queryId === '/aws/containerinsights/silent/application' ? [] : [[{ field: '@message', value: CORE_LINE }]] }));
-  const agg = await collectDns(new CloudWatchLogsClient({}), { ...baseOpts,
-    coreDnsGroups: ['two', 'silent', 'missing', 'one'].map((c) => `/aws/containerinsights/${c}/application`) });
-  expect(agg.clusters).toEqual(['one', 'two']);
+  cw.on(GetQueryResultsCommand).callsFake(({ queryId }) => {
+    const [what, group] = queryId.split(' ');
+    const rows = groups[group];
+    if (typeof rows === 'string') return { status: rows };
+    const found = what === 'latency' ? ((rows as Rows).length ? [{ step: '1', n: '10', mean: '0.002', top: '0.003' }] : []) : rows as Rows;
+    return { status: 'Complete', results: found.map((row) => [...Object.entries(row).map(([field, value]) => ({ field, value })), { field: '@ptr', value: 'x' }]) };
+  });
+}
+const NODES = new Map([['i-blue', { cluster: 'blue', vpc: 'vpc-1' }], ['i-green', { cluster: 'green', vpc: 'vpc-2' }], ['i-red', { cluster: 'red', vpc: 'vpc-2' }]]);
+const collect = (over: Partial<CollectDnsOpts> = {}) => collectDns(new CloudWatchLogsClient({}), {
+  clusters: ['blue', 'green', 'red'], nodes: NODES, coreDnsGroups: [coreGroup('blue')], resolverGroup: RESOLVER, startTime: 0, endTime: 960, pollDelayMs: 0, ...over });
+
+it('gives each cluster its own queries: those of its CoreDNS, else what its nodes asked the Resolver', async () => {
+  logs({ [coreGroup('blue')]: [coreRow('api.shop.svc.cluster.local', 900), coreRow('x.com', 100, 'NXDOMAIN')],
+    [RESOLVER]: [resolverRow('x.com', 40, 'i-blue', 'vpc-1', 'NXDOMAIN'), resolverRow('y.com', 30, 'i-green', 'vpc-2'), resolverRow('z.com', 20, 'i-red', 'vpc-2')] });
+  const dns = (await collect())!;
+  const domains = (cluster: string) => dns.clusters.get(cluster)!.topDomains.map((d) => `${d.name} ${d.count}`);
+  expect([...dns.clusters.keys()]).toEqual(['blue', 'green', 'red']);
+  expect(domains('blue')).toEqual(['api.shop.svc.cluster.local 900', 'x.com 100']);
+  expect([domains('green'), domains('red')]).toEqual([['y.com 30'], ['z.com 20']]);
+  expect(dns.clusters.get('blue')).toMatchObject({ enabled: true, minutes: 16, latency: { p50: 2, count: 10 }, bySource: { coredns: { count: 1000 }, resolver: { count: 40, failRate: 1 } } });
+  expect(dns.clusters.get('green')).toMatchObject({ enabled: true, latency: { count: 0 }, bySource: { coredns: { count: 0 }, resolver: { count: 30 } } });
 });
 
-it('unwraps Container Insights JSON-wrapped coredns lines via the log field', async () => {
-  cw.on(StartQueryCommand).resolves({ queryId: 'q1' });
-  cw.on(GetQueryResultsCommand).resolves({ status: 'Complete', results: [] });
-  cw.on(StartQueryCommand, { logGroupName: '/aws/containerinsights/c/application' })
-    .resolves({ queryId: 'qc' });
-  cw.on(GetQueryResultsCommand, { queryId: 'qc' }).resolves({ status: 'Complete', results: [
-    [{ field: '@message', value: JSON.stringify({ log: CORE_LINE, stream: 'stdout',
-      kubernetes: { container_name: 'coredns' } }) }],
-  ] });
-  const agg = await collectDns(new CloudWatchLogsClient({}), baseOpts);
-  expect(agg.enabled).toBe(true);
-  expect(agg.topDomains[0].name).toBe('api.shop.svc.cluster.local');
+it('adds the clusters up without counting a forwarded query twice', async () => {
+  logs({ [coreGroup('blue')]: [coreRow('x.com', 100, 'NXDOMAIN')],
+    [RESOLVER]: [resolverRow('x.com', 40, 'i-blue', 'vpc-1', 'NXDOMAIN'), resolverRow('x.com', 30, 'i-green', 'vpc-2'), resolverRow('x.com', 7, 'i-alone', 'vpc-2')] });
+  const { all } = (await collect())!;
+  expect(all.topDomains).toEqual([{ name: 'x.com', count: 137, internal: false }]);
+  expect(all.clusters).toEqual(['blue', 'green', 'red']);
+  expect(all.byCluster).toEqual([
+    { cluster: 'blue', source: 'coredns', count: 100, failRate: 1, p95: 2 },
+    { cluster: 'green', source: 'resolver', count: 30, failRate: 0, p95: null },
+    // Its VPC is logged and it asked nothing, which is not the same as not collected.
+    { cluster: 'red', source: 'resolver', count: 0, failRate: null, p95: null },
+    { cluster: null, source: 'resolver', count: 7, failRate: 0, p95: null },
+  ]);
+  expect(all.failures.map((f) => f.key).sort()).toEqual(['10.0.1.5@blue', '10.100.1.20', '10.100.1.20@green']);
 });
 
-it('parses resolver messages as JSON and correlates answers to flows', async () => {
-  cw.on(StartQueryCommand).resolves({ queryId: 'qc' });
-  cw.on(GetQueryResultsCommand).resolves({ status: 'Complete', results: [] });
-  cw.on(StartQueryCommand, { logGroupName: '/nfm-dashboard/resolver-dns' })
-    .resolves({ queryId: 'qr' });
-  cw.on(GetQueryResultsCommand, { queryId: 'qr' }).resolves({ status: 'Complete', results: [
-    [{ field: '@message', value: JSON.stringify({ query_name: 'ddb.amazonaws.com.',
-      query_type: 'A', rcode: 'NOERROR', srcaddr: '10.100.1.20',
-      answers: [{ Rdata: '52.1.2.3', Type: 'A' }] }) }],
-  ] });
-  const flows = [{ edgeHash: 'e1', a: { ip: '10.100.1.20' }, b: { ip: '52.1.2.3' } }] as any;
-  const agg = await collectDns(new CloudWatchLogsClient({}), { ...baseOpts, flows });
-  expect(agg.enabled).toBe(true);
-  expect(agg.topDomains[0].name).toBe('ddb.amazonaws.com');
-  expect(agg.nameFlow).toContainEqual({ ip: '52.1.2.3', name: 'ddb.amazonaws.com' });
+it('leaves out a cluster of which no log tells anything', async () => {
+  logs({ [coreGroup('blue')]: [], [RESOLVER]: [resolverRow('y.com', 30, 'i-green', 'vpc-2')] });
+  const dns = (await collect())!;
+  expect(dns.all.clusters).toEqual(['green', 'red']);
+  expect(dns.clusters.has('blue')).toBe(false);
 });
 
-it('polls while Running until Complete', async () => {
-  cw.on(StartQueryCommand).resolves({ queryId: 'q1' });
-  cw.on(GetQueryResultsCommand)
-    .resolvesOnce({ status: 'Running' })
-    .resolvesOnce({ status: 'Running' })
-    .resolves({ status: 'Complete', results: [[{ field: '@message', value: CORE_LINE }]] });
-  const agg = await collectDns(new CloudWatchLogsClient({}),
-    { ...baseOpts, coreDnsGroups: ['/aws/containerinsights/c/application'], resolverGroup: '' });
-  expect(agg.enabled).toBe(true);
-  expect(cw.commandCalls(StopQueryCommand).length).toBe(0);
+it('uses the Resolver for a cluster whose CoreDNS log is gone or silent', async () => {
+  const resolver = [resolverRow('x.com', 40, 'i-blue', 'vpc-1')];
+  logs({ [RESOLVER]: resolver });
+  expect((await collect())!.all.byCluster![0]).toMatchObject({ cluster: 'blue', source: 'resolver', count: 40 });
+  logs({ [coreGroup('blue')]: [], [RESOLVER]: resolver });
+  expect((await collect())!.all.byCluster![0]).toMatchObject({ cluster: 'blue', source: 'resolver', count: 40 });
 });
 
-it('stops the query after maxPolls and returns what it has', async () => {
-  cw.on(StartQueryCommand).resolves({ queryId: 'q1' });
+it('names the addresses of the flows for the whole only', async () => {
+  logs({ [RESOLVER]: [resolverRow('ddb.amazonaws.com', 1, 'i-green', 'vpc-2', 'NOERROR', ['52.1.2.3'])] });
+  const flows = [{ edgeHash: 'e1', a: { ip: '10.100.1.20' }, b: { ip: '52.1.2.3' } }] as FlowEdge[];
+  const dns = (await collect({ flows }))!;
+  expect(dns.all.nameFlow).toEqual([{ ip: '52.1.2.3', name: 'ddb.amazonaws.com' }]);
+  expect(dns.clusters.get('green')!.nameFlow).toEqual([]);
+});
+
+it('has no result when a query got no answer, so that a part is never shown as the whole', async () => {
+  const resolver = [resolverRow('y.com', 30, 'i-green', 'vpc-2')];
+  for (const broken of ['Failed', 'Timeout', new Error('Throttling')]) {
+    logs({ [coreGroup('blue')]: broken, [RESOLVER]: resolver });
+    expect(await collect()).toBeNull();
+    logs({ [coreGroup('blue')]: [coreRow('x.com', 1)], [RESOLVER]: broken });
+    expect(await collect()).toBeNull();
+  }
+});
+
+it('counts in the log service, and reads the response times of the last five minutes', async () => {
+  logs({ [coreGroup('blue')]: [coreRow('x.com', 1)], [RESOLVER]: [] });
+  await collect();
+  const asked = cw.commandCalls(StartQueryCommand).map((c) => c.args[0].input);
+  expect(asked.every((q) => q.queryString!.includes('stats count(*) as n') && q.limit === 10000 && q.endTime === 960)).toBe(true);
+  expect(asked.map((q) => [q.logGroupName, q.startTime])).toEqual([[RESOLVER, 0], [coreGroup('blue'), 0], [coreGroup('blue'), 660]]);
+});
+
+it('polls until the answer is complete, and stops a query that takes too long', async () => {
+  cw.on(StartQueryCommand).resolves({ queryId: 'q' });
+  cw.on(GetQueryResultsCommand).resolvesOnce({ status: 'Running' }).resolvesOnce({ status: 'Running' }).resolves({ status: 'Complete', results: [] });
+  expect(await collect({ coreDnsGroups: [] })).not.toBeNull();
+  expect(cw.commandCalls(StopQueryCommand)).toHaveLength(0);
   cw.on(GetQueryResultsCommand).resolves({ status: 'Running' });
   cw.on(StopQueryCommand).resolves({ success: true });
-  const agg = await collectDns(new CloudWatchLogsClient({}),
-    { ...baseOpts, coreDnsGroups: ['/aws/containerinsights/c/application'], resolverGroup: '',
-      maxPolls: 3 });
-  expect(agg.enabled).toBe(false);
-  expect(cw.commandCalls(GetQueryResultsCommand).length).toBe(3);
-  expect(cw.commandCalls(StopQueryCommand).length).toBe(1);
+  expect(await collect({ coreDnsGroups: [], maxPolls: 3 })).toBeNull();
+  expect(cw.commandCalls(StopQueryCommand)).toHaveLength(1);
 });
 
-it('a Failed query on one group does not break the others', async () => {
-  cw.on(StartQueryCommand, { logGroupName: '/aws/containerinsights/bad/application' })
-    .resolves({ queryId: 'qbad' });
-  cw.on(StartQueryCommand, { logGroupName: '/aws/containerinsights/good/application' })
-    .resolves({ queryId: 'qgood' });
-  cw.on(StartQueryCommand, { logGroupName: '/nfm-dashboard/resolver-dns' })
-    .rejects(new Error('ResourceNotFoundException'));
-  cw.on(GetQueryResultsCommand, { queryId: 'qbad' }).resolves({ status: 'Failed' });
-  cw.on(GetQueryResultsCommand, { queryId: 'qgood' }).resolves({ status: 'Complete',
-    results: [[{ field: '@message', value: CORE_LINE }]] });
-  const agg = await collectDns(new CloudWatchLogsClient({}), { ...baseOpts,
-    coreDnsGroups: ['/aws/containerinsights/bad/application', '/aws/containerinsights/good/application'] });
-  expect(agg.enabled).toBe(true);
-  expect(agg.topDomains[0].name).toBe('api.shop.svc.cluster.local');
+it('stores one item per cluster, and the whole last because it names the others', async () => {
+  logs({ [RESOLVER]: [resolverRow('y.com', 30, 'i-green', 'vpc-2')] });
+  ddb.on(PutCommand).resolves({});
+  const now = new Date('2027-01-01T00:00:00Z');
+  await storeDns(DynamoDBDocumentClient.from(new DynamoDBClient({})), 'meta', (await collect())!, now);
+  const items = ddb.commandCalls(PutCommand).map((c) => c.args[0].input.Item!);
+  expect(items.map((i) => [i.pk, i.sk])).toEqual([['DNS#latest', 'green'], ['DNS#latest', 'red'], ['DNS#latest', 'all']]);
+  expect(items[0]).toMatchObject({ cycleTs: now.toISOString(), dns: { topDomains: [{ name: 'y.com', count: 30 }] } });
+  // A cluster that is not collected any more disappears; the whole stays as the last good one.
+  expect(items.map((i) => i.ttl)).toEqual([now.getTime() / 1000 + 7 * 86400, now.getTime() / 1000 + 7 * 86400, undefined]);
 });
 
-it('resolver records survive the cap even when coredns volume alone would exceed it', async () => {
-  const RESOLVER_MSG = JSON.stringify({ query_name: 'ddb.amazonaws.com.', query_type: 'A',
-    rcode: 'NOERROR', srcaddr: '10.100.1.20', answers: [{ Rdata: '52.1.2.3', Type: 'A' }] });
-  cw.on(StartQueryCommand, { logGroupName: '/aws/containerinsights/c/application' })
-    .resolves({ queryId: 'qc' });
-  cw.on(StartQueryCommand, { logGroupName: '/nfm-dashboard/resolver-dns' })
-    .resolves({ queryId: 'qr' });
-  cw.on(GetQueryResultsCommand, { queryId: 'qc' }).resolves({ status: 'Complete', results: [
-    [{ field: '@message', value: CORE_LINE }],
-    [{ field: '@message', value: CORE_LINE }],
-    [{ field: '@message', value: CORE_LINE }],
-  ] });
-  cw.on(GetQueryResultsCommand, { queryId: 'qr' }).resolves({ status: 'Complete', results: [
-    [{ field: '@message', value: RESOLVER_MSG }],
-  ] });
-  const flows = [{ edgeHash: 'e1', a: { ip: '10.100.1.20' }, b: { ip: '52.1.2.3' } }] as any;
-  // cap = 2: coredns alone (3 records) would fill it — resolver must be processed first
-  const agg = await collectDns(new CloudWatchLogsClient({}),
-    { ...baseOpts, flows, recordCap: 2 });
-  expect(agg.enabled).toBe(true);
-  expect(agg.nameFlow).toContainEqual({ ip: '52.1.2.3', name: 'ddb.amazonaws.com' });
-  expect(agg.topDomains.map(d => d.name)).toContain('ddb.amazonaws.com');
-});
-
-it('caps total parsed records and skips unparseable messages', async () => {
-  cw.on(StartQueryCommand).resolves({ queryId: 'q1' });
-  cw.on(GetQueryResultsCommand).resolves({ status: 'Complete', results: [
-    [{ field: '@message', value: 'not a dns line at all' }],
-    [{ field: '@message', value: CORE_LINE }],
-    [{ field: '@message', value: CORE_LINE }],
-    [{ field: '@message', value: CORE_LINE }],
-  ] });
-  const agg = await collectDns(new CloudWatchLogsClient({}),
-    { ...baseOpts, coreDnsGroups: ['/aws/containerinsights/c/application'], resolverGroup: '',
-      recordCap: 2 });
-  expect(agg.enabled).toBe(true);
-  expect(agg.topDomains[0].count).toBe(2);
+it('keeps the stored figures when no log had a query', async () => {
+  logs({ [RESOLVER]: [] });
+  await storeDns(DynamoDBDocumentClient.from(new DynamoDBClient({})), 'meta', (await collect())!, new Date());
+  expect(ddb.commandCalls(PutCommand)).toHaveLength(0);
 });

@@ -44,11 +44,13 @@ export interface CycleStats { started: number; succeeded: number; failed: number
   throttled: number; rows: number; }
 export interface CollectionStatus { cycleTs: string; stats: CycleStats; }
 
-// DNS aggregate written by the collector under DNS#latest/all (collector/src/dns.ts)
+// DNS aggregate written by the collector under DNS#latest/all and DNS#latest/<cluster> (collector/src/dns.ts)
 // latencySampleCount = number of duration samples that fed latencyP50/P95: Route53 Resolver query
 // logs carry no per-query latency, so bySource.resolver.latencySampleCount is always 0 in production —
 // this field lets the UI distinguish "no latency data" from a genuine 0ms measurement.
 export interface DnsSourceStat { latencyP50: number; latencyP95: number; latencySampleCount: number; failRate: number; count: number }
+/** One cluster, or null for the instances outside of them. `p95` is null without response times, `failRate` without a query. */
+export interface DnsClusterStat { cluster: string | null; source: 'coredns' | 'resolver'; count: number; failRate: number | null; p95: number | null }
 export interface DnsAggregate { enabled: boolean;
   topDomains: { name: string; count: number; internal: boolean }[];
   failures: { key: string; label: string; nxdomain: number; servfail: number; total: number; failRate: number }[];
@@ -58,6 +60,10 @@ export interface DnsAggregate { enabled: boolean;
   nameFlow: { ip: string; name: string }[];
   /** The clusters whose DNS queries are logged. Missing in what an older collector wrote. */
   clusters?: string[];
+  /** Their figures side by side, only in the aggregate of all clusters. */
+  byCluster?: DnsClusterStat[];
+  /** How long the counted time is. */
+  minutes?: number;
   /** The collection cycle that stored this aggregate; null when there is none. */
   cycleTs?: string | null;
   // Optional: older DNS#latest items (written before this field existed) won't have it —

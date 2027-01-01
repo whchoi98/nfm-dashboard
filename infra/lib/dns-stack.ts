@@ -6,7 +6,20 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as path from 'node:path';
 
-const VPC_ID = 'vpc-0dfa5610180dfa628'; // cc-on-bedrock-vpc
+/**
+ * The VPC of every cluster in `nfmMonitors` (cdk.json). The Resolver logs by VPC, and the collector
+ * gives a query to a cluster by the node that sent it, so clusters may share a VPC.
+ */
+export const CLUSTER_VPCS: Record<string, string> = {
+  GPU01: 'vpc-0dfa5610180dfa628',
+  eksworkshop: 'vpc-0151a6dcd10c1c738',
+  'icn-eks-01': 'vpc-02639535ebfce45b3',
+  'eks-test-01': 'vpc-02639535ebfce45b3',
+  'mesh-test-c1': 'vpc-011e2b2d5846d08ec',
+  'mesh-test-c2': 'vpc-0f619df3e29ce4483',
+  'mesh-test-c3': 'vpc-0dc1d10b10e3e9c51',
+  'ow-on-gpu': 'vpc-0168fb7a4591b6e11',
+};
 
 export class DnsStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: cdk.StackProps) {
@@ -17,8 +30,14 @@ export class DnsStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY });
     const cfg = new r53r.CfnResolverQueryLoggingConfig(this, 'ResolverQlc', {
       name: 'nfm-dashboard-resolver', destinationArn: lg.logGroupArn });
-    new r53r.CfnResolverQueryLoggingConfigAssociation(this, 'ResolverQlcAssoc', {
-      resolverQueryLogConfigId: cfg.attrId, resourceId: VPC_ID });
+    const logged = new Set<string>();
+    for (const [cluster, vpc] of Object.entries(CLUSTER_VPCS)) {
+      if (logged.has(vpc)) continue;
+      logged.add(vpc);
+      // The first one exists since July 2026 and keeps its name.
+      new r53r.CfnResolverQueryLoggingConfigAssociation(this, logged.size === 1 ? 'ResolverQlcAssoc' : `ResolverQlcAssoc-${cluster}`, {
+        resolverQueryLogConfigId: cfg.attrId, resourceId: vpc });
+    }
     new cdk.CfnOutput(this, 'ResolverLogGroup', { value: lg.logGroupName });
 
     // CoreDNS `log` plugin enablement on all EKS clusters (reversible: Delete restores).
@@ -35,7 +54,7 @@ export class DnsStack extends cdk.Stack {
       'eks:DeleteAccessEntry',   // Delete path: best-effort access-entry cleanup
       'sts:GetCallerIdentity'], resources: ['*'] }));
     const cr = new cdk.CustomResource(this, 'CorednsLog', {
-      serviceToken: fn.functionArn, properties: { Version: '1' } }); // Version 변경 시 재실행
+      serviceToken: fn.functionArn, properties: { Version: '1' } }); // a new Version runs it again, for all clusters
     cr.node.addDependency(fn.role!);   // IAM policy must exist before the CR invokes the fn
   }
 }

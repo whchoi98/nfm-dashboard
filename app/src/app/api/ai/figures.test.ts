@@ -773,19 +773,39 @@ describe('with several clusters', () => {
     expect(one.tables[0].rows[0][0]).not.toHaveProperty('cluster');
   });
 
-  it('dns: says when the cluster has no logs, and when the values are those of several', async () => {
-    vi.mocked(ddb.getDns).mockResolvedValue({ ...DNS, clusters: ['one'] });
-    expect(await shown('dns', 'DNS', { view: { cluster: 'one' } })).toMatchObject({ cluster: 'one', notes: [], href: '/insights?tab=dns&cluster=one' });
+  it('dns: the chosen cluster, and all of them side by side', async () => {
+    vi.stubEnv('MONITORS', 'nfm-eks-one=one,nfm-eks-two=two,nfm-eks-quiet=quiet');
+    const source = { latencyP50: 0, latencyP95: 0, latencySampleCount: 0, failRate: 0.5, count: 9 };
+    const bySource = { coredns: { ...source, failRate: 0, count: 0 }, resolver: source };
+    const items: Record<string, DnsAggregate | undefined> = {
+      all: { ...DNS, clusters: ['one', 'quiet'], byCluster: [
+        { cluster: 'one', source: 'resolver', count: 9, failRate: 0.5, p95: null }, { cluster: 'quiet', source: 'resolver', count: 0, failRate: null, p95: null },
+        { cluster: null, source: 'resolver', count: 4, failRate: 0, p95: null }] },
+      one: { ...DNS, latency: { p50: 0, p90: 0, p95: 0, max: 0, count: 0 }, bySource },
+      quiet: { ...DNS, enabled: false, failures: [], topDomains: [], minutes: 16 },
+    };
+    vi.mocked(ddb.getDns).mockImplementation(async (cluster = 'all') => items[cluster] ?? null);
+    const one = await shown('dns', 'DNS', { view: { cluster: 'one' } });
+    expect(one).toMatchObject({ cluster: 'one', notes: [{ key: 'dns.resolverOnly' }], href: '/insights?tab=dns&cluster=one' });
+    // CoreDNS has no failure rate without a query, and the Resolver log no response time.
+    expect(one.facts.map((f) => f.labelKey)).toEqual(['chat.figures.f.collected', 'chat.figures.f.resolverFailRate']);
     expect(await shown('dns', 'DNS', { view: { cluster: 'two' } })).toMatchObject({ cluster: 'two', facts: [], tables: [], notes: [{ key: 'dns.notCollected' }] });
-    vi.mocked(ddb.getDns).mockResolvedValue({ ...DNS, clusters: ['one', 'two'] });
-    expect(await shown('dns', 'DNS', { view: { cluster: 'one' } })).toMatchObject({ cluster: null, notes: [{ key: 'chat.figures.dnsMerged' }] });
-    expect((await shown('dns')).notes).toEqual([]);
+    expect(await shown('dns', 'DNS', { view: { cluster: 'quiet' } })).toMatchObject({ cluster: 'quiet', tables: [], notes: [{ key: 'dns.noQueries', params: { minutes: 16 } }] });
+    const all = await shown('dns');
+    expect(all.notes).toEqual([]);
+    expect(all.tables[0]).toMatchObject({ titleKey: 'chat.figures.t.dnsClusters', rows: [['one', 9, 0.5, 'Route 53 Resolver'], ['quiet', 0, null, 'Route 53 Resolver']] });
   });
 
   it('collection: a monitor that is asked for is listed, whatever cluster the page has chosen', async () => {
     const monitor = async (cluster: string) => shown('collection', '모니터', { focus: ['nfm-eks-two'], view: { cluster }, exact: true });
     expect(await monitor('one')).toMatchObject({ cluster: null, tables: [{ total: 2, rows: [['nfm-eks-two'], ['nfm-eks-one']].map((r) => expect.arrayContaining(r)) }] });
     expect(await monitor('two')).toMatchObject({ cluster: 'two', tables: [{ total: 1 }] });
+  });
+
+  it('collection: a monitor without metrics has no values, which is not the same as no traffic', async () => {
+    vi.stubEnv('MONITORS', 'nfm-eks-one=one,nfm-eks-two=two,nfm-eks-silent=silent');
+    const figures = await shown('collection', '상태');
+    expect(figures.tables[0].rows.find((r) => r[0] === 'nfm-eks-silent')).toEqual(['nfm-eks-silent', null, null, null, null]);
   });
 
   it('collection: the monitors of the cluster; the collection itself is one for all', async () => {

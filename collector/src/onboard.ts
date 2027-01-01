@@ -10,6 +10,25 @@ export interface Coverage {
   eksClusters: Record<string, number>;
 }
 
+/** Instance id to the cluster and the VPC of a node. */
+export type ClusterNodes = Map<string, { cluster: string; vpc?: string }>;
+
+/** The nodes of all clusters, also those that have just stopped. Needs no IAM call, unlike the discovery below. */
+export async function clusterNodes(ec2: EC2Client): Promise<ClusterNodes> {
+  const nodes: ClusterNodes = new Map();
+  let nextToken: string | undefined;
+  do {
+    const res = await ec2.send(new DescribeInstancesCommand({ NextToken: nextToken,
+      Filters: [{ Name: 'tag-key', Values: [`${CLUSTER_TAG}*`] }] }));
+    nextToken = res.NextToken;
+    for (const inst of (res.Reservations ?? []).flatMap(r => r.Instances ?? [])) {
+      const tag = inst.Tags?.find(t => t.Key?.startsWith(CLUSTER_TAG))?.Key;
+      if (inst.InstanceId && tag) nodes.set(inst.InstanceId, { cluster: tag.slice(CLUSTER_TAG.length), vpc: inst.VpcId });
+    }
+  } while (nextToken);
+  return nodes;
+}
+
 // Resolves the IAM role name backing an instance profile. Instance profile name and role name
 // are not guaranteed to match, so this must be looked up via GetInstanceProfile rather than
 // assumed from the profile ARN. Cached per profile name across the run to avoid redundant calls.

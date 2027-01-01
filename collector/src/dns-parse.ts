@@ -1,21 +1,42 @@
-export interface DnsRecord { source: 'coredns'|'resolver'; ts?: string; clientIp?: string;
-  srcId?: string; name: string; qtype: string; rcode: string; durationMs?: number; answerIps: string[]; }
+/** Queries of one client for one name, with the same type and the same answer code. */
+export interface DnsRecord {
+  source: 'coredns' | 'resolver'; cluster?: string; clientIp?: string; srcId?: string;
+  name: string; qtype: string; rcode: string; count: number; answerIps: string[];
+}
+/** One step of the response times: `count` queries that took about `ms`, the slowest of them `max`. */
+export interface LatencyStep { ms: number; max: number; count: number }
+/** A row of a Logs Insights answer. */
+export type Row = Record<string, string | undefined>;
 
-const CORE_RE = /^\[[A-Z]+\]\s+([0-9.]+):\d+\s+-\s+\d+\s+"(\S+)\s+\S+\s+(\S+?)\.?\s+\S+\s+\d+\s+\S+\s+\d+"\s+(\S+)\s+\S+\s+\d+\s+([\d.]+)s/;
+/**
+ * A query line of CoreDNS. The same expression is part of the Logs Insights query, where Container
+ * Insights has the line inside of JSON: that is why a quotation mark may have a backslash before it.
+ */
+export const CORE_LINE = /\] (?<client>[0-9.]+):\d+ - \d+ \\?"(?<type>\S+) \S+ (?<name>\S+) \S+ \d+ \S+ \d+\\?" (?<rcode>\S+) \S+ \d+ (?<dur>[0-9.]+)s/;
 
-export function parseCoreDns(line: string): DnsRecord | null {
-  const m = CORE_RE.exec(line);
-  if (!m) return null;
-  const [, clientIp, qtype, name, rcode, dur] = m;
-  return { source: 'coredns', clientIp, name: name.replace(/\.$/, ''), qtype, rcode,
-    durationMs: Number(dur) * 1000, answerIps: [] };
+const hostName = (name: string) => name.replace(/\.$/, '');
+
+export function coreRecord(row: Row, cluster?: string): DnsRecord | null {
+  if (!row.name || !row.rcode) return null;
+  return { source: 'coredns', cluster, clientIp: row.client, name: hostName(row.name), qtype: row.type ?? '?',
+    rcode: row.rcode, count: Number(row.n), answerIps: [] };
 }
 
-export function parseResolver(rec: unknown): DnsRecord | null {
-  const r = rec as Record<string, any>;
-  if (!r || typeof r.query_name !== 'string') return null;
-  return { source: 'resolver', ts: r.query_timestamp, clientIp: r.srcaddr,
-    srcId: r.srcids?.instance ?? r.srcids?.[0]?.instance,
-    name: String(r.query_name).replace(/\.$/, ''), qtype: r.query_type ?? '?',
-    rcode: r.rcode ?? '?', answerIps: Array.isArray(r.answers) ? r.answers.map((a: any) => a.Rdata).filter(Boolean) : [] };
+export function resolverRecord(row: Row, cluster?: string): DnsRecord | null {
+  if (!row.query_name) return null;
+  return { source: 'resolver', cluster, clientIp: row.srcaddr, srcId: row.instance, name: hostName(row.query_name),
+    qtype: row.query_type ?? '?', rcode: row.rcode ?? '?', count: Number(row.n), answerIps: answers(row.message) };
+}
+
+function answers(message: string | undefined): string[] {
+  try {
+    const list = (JSON.parse(message ?? '') as { answers?: { Rdata?: string }[] }).answers;
+    return Array.isArray(list) ? list.flatMap((answer) => answer?.Rdata || []) : [];
+  } catch { return []; }
+}
+
+/** The log has seconds. */
+export function latencyStep(row: Row): LatencyStep | null {
+  if (!row.mean || !row.top) return null;
+  return { ms: Number(row.mean) * 1000, max: Number(row.top) * 1000, count: Number(row.n) };
 }

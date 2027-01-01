@@ -130,7 +130,7 @@ function InsightsHub() {
       {/* Shared crosshair context for the active tab's timeseries widgets. */}
       <HoverSyncProvider>
         {/* A tab fetches on mount, so mount it only once the saved filters are known. */}
-        {ready ? <ActiveComp filters={filters} /> : <HubFallback />}
+        {ready ? <ActiveComp filters={filters} onCluster={(c) => setFilter('cluster', c)} /> : <HubFallback />}
       </HoverSyncProvider>
     </div>
   );

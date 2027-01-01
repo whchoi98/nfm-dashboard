@@ -1,6 +1,6 @@
 // What the insight tabs show on given data: marks only for problems, a status once, no box in a box.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Lang } from '@/lib/i18n/lang';
@@ -19,7 +19,8 @@ import ReliabilityTab from './ReliabilityTab';
 import ScorecardTab from './ScorecardTab';
 
 let poll: { data: unknown; error: string | null; loading: boolean };
-vi.mock('@/lib/use-polling', () => ({ usePolling: () => poll }));
+const asked: (string | null)[] = [];
+vi.mock('@/lib/use-polling', () => ({ usePolling: (url: string | null) => { asked.push(url); return poll; } }));
 
 const show = (
   Tab: React.ComponentType<{ filters: typeof DEFAULT_FILTERS }>, data: unknown, lang: Lang = 'ko', cluster = 'all', clusters: string[] = [],
@@ -131,38 +132,103 @@ describe('DNS', () => {
     expect(rows.map((r) => within(r).getAllByRole('cell').at(-1)!.textContent)).toEqual(['0.0%', '주의6.5%']);
   });
 
+  const stat = { latencyP50: 1, latencyP95: 2, latencySampleCount: 9, failRate: 0, count: 9 };
+  const none = { latencyP50: 0, latencyP95: 0, latencySampleCount: 0, failRate: 0, count: 0 };
+  const fromResolver = (over: Partial<DnsAggregate> = {}) => dns({
+    latency: { p50: 0, p90: 0, p95: 0, max: 0, count: 0 }, bySource: { coredns: none, resolver: { ...stat, latencySampleCount: 0 } }, ...over });
+
+  it('says of a source without queries that it has none, never 0%', () => {
+    show(DnsTab, fromResolver());
+    const [coredns, resolver] = within(screen.getByTestId('dns-resolver-compare')).getAllByRole('row').slice(1);
+    expect(coredns.textContent).toBe('CoreDNS기록 없음');
+    expect(resolver.textContent).toBe('Route 53 Resolver지연 데이터 없음0.0%');
+  });
+
+  it('says how long and when the queries were counted', () => {
+    show(DnsTab, dns({ minutes: 16, cycleTs: new Date(Date.now() - 200_000).toISOString() }));
+    expect(text('dns-window')).toBe('16분 동안의 쿼리, 3분 전 집계');
+    cleanup();
+    show(DnsTab, dns());
+    expect(screen.queryByTestId('dns-window')).toBeNull();
+  });
+
+  it('says what the Resolver log lacks, and shows no value that it cannot have', () => {
+    show(DnsTab, fromResolver({ topDomains: [{ name: 'x.com', count: 9, internal: false }] }));
+    expect(text('dns-resolver-only')).toContain('CoreDNS가 캐시로 답한 쿼리');
+    expect(text('widget-dns-latency')).toContain('지연 데이터 없음');
+    // No name inside the cluster is in this log, so 0% internal would be no finding.
+    expect(screen.queryByTestId('widget-dns-intext')).toBeNull();
+    cleanup();
+    show(DnsTab, dns({ bySource: { coredns: stat, resolver: stat } }));
+    expect(screen.queryByTestId('dns-resolver-only')).toBeNull();
+    expect(screen.getByTestId('widget-dns-intext')).toBeTruthy();
+  });
+
   describe('with several clusters', () => {
-    const TWO = ['blue', 'green'];
-    const from = () => screen.queryByTestId('dns-clusters')?.textContent ?? null;
+    const THREE = ['blue', 'green', 'red'];
+    const byCluster = [
+      { cluster: 'blue', source: 'coredns' as const, count: 9000, failRate: 0.5, p95: 2 },
+      { cluster: 'green', source: 'resolver' as const, count: 40, failRate: 0, p95: null },
+      { cluster: null, source: 'resolver' as const, count: 7, failRate: 0, p95: null },
+    ];
+    const rows = () => within(screen.getByTestId('dns-by-cluster')).getAllByRole('row').slice(1).map((r) => [...r.children].map((c) => c.textContent));
+
+    it('asks for the chosen cluster', () => {
+      show(DnsTab, dns(), 'ko', 'all', THREE);
+      expect(asked.at(-1)).toBe('/api/analytics/dns');
+      cleanup();
+      show(DnsTab, dns(), 'ko', 'green', THREE);
+      expect(asked.at(-1)).toBe('/api/analytics/dns?cluster=green');
+    });
 
     it('has no figures of a cluster without a query log, and names those that have one', () => {
-      show(DnsTab, dns({ clusters: ['green'] }), 'ko', 'blue', TWO);
-      expect(text('widget-dns-uncollected')).toContain('이 클러스터의 DNS 쿼리 로그는 수집하지 않습니다');
+      show(DnsTab, dns({ enabled: false, clusters: ['green'] }), 'ko', 'blue', THREE);
+      expect(text('widget-dns-uncollected')).toContain('이 클러스터의 DNS 쿼리 로그가 없습니다');
       expect(text('widget-dns-uncollected')).toContain('DNS 쿼리 로그를 수집하는 클러스터: green');
       expect(screen.queryByTestId('widget-dns-latency')).toBeNull();
     });
 
-    it('says whose queries it shows', () => {
-      show(DnsTab, dns({ clusters: ['green'] }), 'ko', 'all', TWO);
-      expect(from()).toBe('DNS 쿼리 로그를 수집하는 클러스터: green');
-      cleanup();
-      show(DnsTab, dns({ clusters: ['green'] }), 'ko', 'green', TWO);
-      expect(from()).toBeNull();
-      expect(screen.getByTestId('widget-dns-latency')).toBeTruthy();
-      cleanup();
-      show(DnsTab, dns({ clusters: TWO }), 'ko', 'green', TWO);
-      expect(from()).toBe('DNS 쿼리 로그를 수집하는 클러스터: blue, green. 이 탭의 값은 클러스터별로 나누지 않고 합한 것입니다');
-      cleanup();
-      show(DnsTab, dns({ clusters: ['green'] }), 'ko', 'all', ['green']);
-      expect(from()).toBeNull();
+    it('tells a log without a query from no log', () => {
+      show(DnsTab, dns({ enabled: false, clusters: ['blue'], minutes: 16 }), 'ko', 'blue', THREE);
+      expect(text('widget-dns-quiet')).toContain('최근 16분 동안 기록된 DNS 쿼리가 없습니다');
+      expect(screen.queryByTestId('widget-dns-disabled')).toBeNull();
     });
 
-    it('says that the figures are not those of the chosen cluster when the collector does not tell whose they are', () => {
-      show(DnsTab, dns(), 'ko', 'green', TWO);
-      expect(from()).toBe('이 탭의 값은 클러스터별로 나누지 않고 합한 것입니다');
+    it('shows every cluster side by side, also the one without a log', () => {
+      show(DnsTab, dns({ clusters: ['blue', 'green'], byCluster }), 'ko', 'all', THREE);
+      expect(rows()).toEqual([
+        ['blue', '9K', '주의50.0%', '2.0 ms', 'CoreDNS'],
+        ['green', '40', '0.0%', '—', 'Route 53 Resolver'],
+        ['클러스터 밖의 인스턴스', '7', '0.0%', '—', 'Route 53 Resolver'],
+        ['red', '—', '—', '—', '로그 없음'],
+      ]);
+    });
+
+    it('sorts the clusters by any column, those without a value last', () => {
+      show(DnsTab, dns({ clusters: ['blue', 'green'], byCluster }), 'ko', 'all', THREE);
+      fireEvent.click(within(screen.getByTestId('dns-by-cluster')).getByTestId('sort-header-cluster'));
+      expect(rows().map((r) => r[0])).toEqual(['red', 'green', 'blue', '클러스터 밖의 인스턴스']);
+      fireEvent.click(within(screen.getByTestId('dns-by-cluster')).getByTestId('sort-header-count'));
+      expect(rows().map((r) => r[0])).toEqual(['blue', 'green', '클러스터 밖의 인스턴스', 'red']);
+    });
+
+    it('opens a cluster from its row', () => {
+      const onCluster = vi.fn();
+      poll = { data: dns({ clusters: ['blue', 'green'], byCluster }), error: null, loading: false };
+      render(<LanguageProvider initialLang="ko"><ClusterProvider clusters={THREE}><DnsTab filters={DEFAULT_FILTERS} onCluster={onCluster} /></ClusterProvider></LanguageProvider>);
+      const table = within(screen.getByTestId('dns-by-cluster'));
+      fireEvent.click(table.getByRole('button', { name: 'green' }));
+      expect(onCluster).toHaveBeenCalledWith('green');
+      expect(table.queryByRole('button', { name: 'red' })).toBeNull();
+      expect(table.queryByRole('button', { name: '클러스터 밖의 인스턴스' })).toBeNull();
+    });
+
+    it('has no table of clusters for a chosen one or for a single one', () => {
+      show(DnsTab, dns({ clusters: ['blue', 'green'] }), 'ko', 'green', THREE);
+      expect(screen.queryByTestId('dns-by-cluster')).toBeNull();
       cleanup();
-      show(DnsTab, dns(), 'ko', 'all', TWO);
-      expect(from()).toBeNull();
+      show(DnsTab, dns({ clusters: ['blue'], byCluster }), 'ko', 'all', ['blue']);
+      expect(screen.queryByTestId('dns-by-cluster')).toBeNull();
     });
   });
 

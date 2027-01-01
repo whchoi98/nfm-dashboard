@@ -57,7 +57,8 @@ function Spark({ values }: { values: number[] }) {
 
 export default function MonitorsPage() {
   const { t } = useLanguage();
-  const { cluster, setCluster, ready } = useClusterChoice();
+  // The overview of every monitor: a cluster chosen on another page does not count here.
+  const { cluster, setCluster, ready } = useClusterChoice({ shared: false });
   const { data, error, loading } = usePolling<{ monitors: MonitorListItem[] }>(
     ready ? withQuery('/api/monitors', { cluster: cluster === 'all' ? undefined : cluster }) : null,
   );
@@ -65,7 +66,7 @@ export default function MonitorsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader page="monitors" title={t('monitors.title')} actions={<AnalyzeButton topic="monitors" />} />
+      <PageHeader page="monitors" title={t('monitors.title')} actions={<AnalyzeButton topic="monitors" view={{ cluster }} />} />
 
       <div className="flex empty:hidden"><ClusterSelect value={cluster} onChange={setCluster} /></div>
 
@@ -75,6 +76,14 @@ export default function MonitorsPage() {
           className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
         >
           {monitors.map((m) => {
+            // Without metrics there is no page of its own to open either.
+            if (m.noData) return (
+              <div key={m.name} data-testid="monitor-card" className="ui-card">
+                <p className="min-w-0 truncate text-sm font-semibold" title={m.name}>{m.name}</p>
+                <p className="mt-1 truncate text-xs text-muted" title={m.cluster ?? undefined}>{m.cluster}</p>
+                <div className="mt-2"><StatusMark status="unknown" label={t('monitors.noData')} /></div>
+              </div>
+            );
             const retransRate = ratePerGb(m.retransmissions, m.dataTransferred);
             const timeoutRate = ratePerGb(m.timeouts, m.dataTransferred);
             return (

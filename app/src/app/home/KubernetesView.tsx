@@ -9,10 +9,10 @@ import { lensQuery, type AnalyticsFilters } from '@/lib/analytics/filters';
 import type { MoversResult } from '@/lib/analytics/movers';
 import { formatBytes, formatCount, timeAgo } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { dnsCovers, dnsFailureRows, dnsFleetFailRate } from '@/lib/overview-metrics';
+import { dnsCovers, dnsFailureRows, dnsFleetFailRate, dnsFromResolver, dnsState } from '@/lib/overview-metrics';
 import type { DnsAggregate } from '@/lib/types';
 import { usePolling } from '@/lib/use-polling';
-import { networkWithFilters, topologyHref } from './links';
+import { networkWithFilters, topologyHref, withQuery } from './links';
 import RankCard, { useExcludedNote } from './RankCard';
 import ServiceChanges, { moverFocus } from './ServiceChanges';
 import SummaryCard, { statusFor } from './SummaryCard';
@@ -32,26 +32,27 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
   const movers = usePolling<MoversResult>(
     `/api/analytics/movers${lensQuery({ ...filters, range: '1h' })}&named=1`,
   );
-  const dns = usePolling<DnsAggregate>('/api/analytics/dns');
+  const { cluster } = filters;
+  const dns = usePolling<DnsAggregate>(withQuery('/api/analytics/dns', { cluster: cluster === 'all' ? undefined : cluster }));
   const clusters = useClusters();
-  const off = dns.data !== null && (!dns.data.enabled || !dnsCovers(dns.data, filters.cluster));
+  const state = dns.data && dnsState(dns.data, cluster);
+  const off = state === 'off' || state === 'uncollected';
 
   const dnsValue = (format: (d: DnsAggregate) => string) =>
     off ? t('overview.summary.dnsOff') : dns.data ? format(dns.data) : dns.error ? '—' : '…';
   const failRate = off ? null : dnsFleetFailRate(dns.data);
-  // The figures are those of every cluster with a query log together. They are named when that is not all.
+  // Of all clusters together only those with a query log count. They are named when that is not every one.
   const logged = clusters.length > 1 && dns.data?.clusters && clusters.some((c) => !dnsCovers(dns.data!, c)) ? dns.data.clusters : null;
-  // Of a chosen cluster that is a sum too, unless only its own queries are logged.
-  const merged = clusters.length > 1 && filters.cluster !== 'all' && dns.data?.clusters?.length !== 1;
   const ago = dns.data?.cycleTs ? timeAgo(dns.data.cycleTs, t) : null;
   const dnsBasis =
-    off && dns.data?.enabled ? undefined
+    state === 'uncollected' ? undefined
     : !ago ? t('home.basis.fleetLatestUnknown')
+    : cluster !== 'all' ? t(dnsFromResolver(dns.data!) ? 'home.basis.clusterResolver' : 'home.basis.clusterLatest', { name: cluster, ago })
     : logged ? t('home.basis.clustersLatest', { names: logged.join(', '), ago })
-    : t(merged ? 'home.basis.dnsMergedLatest' : 'home.basis.fleetLatest', { ago });
+    : t('home.basis.fleetLatest', { ago });
 
   const failures = dns.data && !off ? dnsFailureRows(dns.data) : null;
-  const clientIps = new Set(failures?.filter((f) => f.isClientIp).map((f) => f.key));
+  const sources = new Map(failures?.map((f) => [f.key, f]));
   const failureRows: RankRow[] | null = failures?.map((f) => ({
     key: f.key,
     name: f.label,
@@ -63,8 +64,9 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
   })) ?? null;
   const failureHref = (row: RankRow) => {
     if (row.key === 'unknown') return null;
+    const { name, isClientIp } = sources.get(row.key)!;
     // Most client IPs have no NFM flow to search for; the DNS tab lists their response codes.
-    return clientIps.has(row.key) ? '/insights?tab=dns' : networkWithFilters(filters, { namespace: row.key });
+    return isClientIp ? '/insights?tab=dns' : networkWithFilters(filters, { namespace: name });
   };
 
   const changes = movers.data?.dataTransferred ?? [];
@@ -85,7 +87,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
           testId="summary-card-dns-p95"
           href="/insights?tab=dns"
           label={t('home.dns.p95')}
-          value={dnsValue((d) => (d.latency.count > 0 ? dnsMillis(d.latency.p95) : '—'))}
+          value={dnsValue((d) => (d.latency.count > 0 ? dnsMillis(d.latency.p95) : dnsFromResolver(d) ? t('dns.resolverCompare.noLatency') : '—'))}
           basis={dnsBasis}
           error={dns.error !== null}
         />
@@ -137,7 +139,8 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
             formatTotal={formatCount}
             hrefOf={failureHref}
             // No source at all means no query was read.
-            emptyLabel={dns.data?.failures.length ? t('home.empty.dnsFailures') : undefined}
+            emptyLabel={dns.data?.failures.length ? t('home.empty.dnsFailures')
+              : state === 'quiet' ? t('dns.noQueries', { minutes: dns.data?.minutes ?? 0 }) : undefined}
           />
         )}
       </div>

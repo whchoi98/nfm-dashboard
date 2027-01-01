@@ -69,6 +69,14 @@ describe('buildMonitorList', () => {
     expect(buildMonitorList({})).toEqual([]);
   });
 
+  it('keeps a configured monitor without metrics, which is the one to look at, last and marked', () => {
+    const config = parseMonitorConfig('m2=eks-blue,silent=eks-green,vpc=');
+    const list = buildMonitorList(METRICS, { m2: 'eks-blue', silent: 'eks-green' }, config);
+    expect(list.map((m) => [m.name, m.cluster, m.noData])).toEqual([
+      ['m1', undefined, undefined], ['m2', 'eks-blue', undefined], ['silent', 'eks-green', true], ['vpc', undefined, true]]);
+    expect(list[2].nhi).toBeNull();
+  });
+
   it('carries retransmissions and timeouts sums', () => {
     const metrics = {
       'DataTransferred:m1': series('DataTransferred', 'm1', [1e9, 1e9]),

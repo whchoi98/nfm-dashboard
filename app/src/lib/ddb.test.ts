@@ -190,6 +190,11 @@ describe('getDns', () => {
     await expect(getDns()).resolves.toEqual({ enabled: true, cycleTs });
   });
 
+  it('reads the item of one cluster', async () => {
+    ddbMock.on(GetCommand, { Key: { pk: 'DNS#latest', sk: 'blue' } }).resolves({ Item: { dns: { enabled: true } } });
+    await expect(getDns('blue')).resolves.toEqual({ enabled: true, cycleTs: null });
+  });
+
   it('returns null when the item is missing', async () => {
     ddbMock.on(GetCommand).resolves({});
     await expect(getDns()).resolves.toBeNull();

@@ -159,10 +159,10 @@ export async function getWorkloadInsights():
   return { rows: (res.Item.rows as WiResult[] | undefined) ?? [], cycleTs: res.Item.cycleTs };
 }
 
-/** DNS aggregate precomputed by the collector under DNS#latest/all. */
-export async function getDns(): Promise<DnsAggregate | null> {
+/** DNS aggregate precomputed by the collector: of all clusters together, or of one. */
+export async function getDns(cluster = 'all'): Promise<DnsAggregate | null> {
   const res = await ddb().send(new GetCommand({ TableName: TABLE_META,
-    Key: { pk: 'DNS#latest', sk: 'all' } }));
+    Key: { pk: 'DNS#latest', sk: cluster } }));
   const dns = res.Item?.dns as DnsAggregate | undefined;
   // The collector keeps the previous aggregate on an empty result, so its own time matters.
   return dns ? { ...dns, cycleTs: res.Item?.cycleTs ?? null } : null;

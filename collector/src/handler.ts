@@ -7,9 +7,9 @@ import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { runQueryMatrix } from './nfm-query.js';
 import { buildTopology, writeCycle } from './storage.js';
 import { categoriesForCycle } from './categories.js';
-import { discoverOnboarding } from './onboard.js';
+import { clusterNodes, discoverOnboarding } from './onboard.js';
 import { collectWorkloadInsights } from './wi-query.js';
-import { collectDns } from './dns-collect.js';
+import { collectDns, storeDns } from './dns-collect.js';
 import { runRollupStep } from './rollup-store.js';
 import type { MetricName } from './types.js';
 
@@ -53,17 +53,14 @@ export const handler = async () => {
   // DNS pass every DNS_COLLECT_EVERY cycles (~15 min at rate(5 minutes)).
   if (cycle % (Number(process.env.DNS_COLLECT_EVERY) || 3) === 0) {
     const nowSec = Math.floor(now.getTime() / 1000);
-    const dns = await collectDns(cwlogs, {
+    // All or nothing: after a failed step the stored figures stay, and the rollup below still runs.
+    await clusterNodes(ec2).then(nodes => collectDns(cwlogs, {
+      clusters: [...new Set(Object.values(monitorToCluster))], nodes,
       coreDnsGroups: (process.env.DNS_CORE_GROUPS ?? '').split(',').map(s => s.trim()).filter(Boolean),
       resolverGroup: process.env.DNS_RESOLVER_GROUP ?? '/nfm-dashboard/resolver-dns',
-      startTime: nowSec - 16 * 60, endTime: nowSec, flows: edges })
-      .catch(err => { console.error('dns failed', err); return undefined; });
-    // Keep-last-good: a transient empty Insights result (enabled:false) must not
-    // overwrite a good snapshot and blank the DNS lens until the next pass.
-    if (dns?.enabled) await ddb.send(new PutCommand({ TableName: process.env.TABLE_META!,
-      Item: { pk: 'DNS#latest', sk: 'all', dns, cycleTs: now.toISOString() } }));
-    else if (dns) console.log(JSON.stringify({ level: 'info',
-      msg: 'dns aggregate empty — keeping last-good DNS#latest' }));
+      startTime: nowSec - 16 * 60, endTime: nowSec, flows: edges }))
+      .then(dns => dns && storeDns(ddb, process.env.TABLE_META!, dns, now))
+      .catch(err => { console.error('dns failed', err); });
   }
   // Hour-close rollup (spec 2026-07-15-hourly-rollups): idempotent, <=6 hours
   // per cycle newest-first, auto-backfills from raw rows still inside the 7d

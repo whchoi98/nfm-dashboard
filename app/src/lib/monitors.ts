@@ -15,6 +15,8 @@ export interface MonitorListItem {
   retransmissions: number;
   timeouts: number;
   spark: number[];
+  /** Configured, but CloudWatch has no metric of it in the window. */
+  noData?: true;
 }
 
 export interface MonitorTraffic {
@@ -94,13 +96,14 @@ export function metricsOf(metrics: Record<string, NfmSeries>, config: MonitorCon
   return Object.fromEntries(Object.entries(metrics).filter(([, s]) => names.has(s.monitor)));
 }
 
-/** /api/monitors payload: one row per monitor, sorted by dataTransferred desc. */
+/** /api/monitors payload: one row per monitor, sorted by dataTransferred desc. A `configured` one without metrics is last. */
 export function buildMonitorList(
   metrics: Record<string, NfmSeries>,
   clusters: Record<string, string> = {},
+  configured: MonitorConfig[] = [],
 ): MonitorListItem[] {
-  const names = [...new Set(Object.values(metrics).map((s) => s.monitor))];
-  return names
+  const measured = new Set(Object.values(metrics).map((s) => s.monitor));
+  return [...new Set([...measured, ...configured.map((m) => m.name)])]
     .map((name) => {
       const data = metrics[`DataTransferred:${name}`];
       const item: MonitorListItem = {
@@ -112,9 +115,10 @@ export function buildMonitorList(
         spark: data?.values ?? [],
       };
       if (clusters[name]) item.cluster = clusters[name];
+      if (!measured.has(name)) item.noData = true;
       return item;
     })
-    .sort((a, b) => b.dataTransferred - a.dataTransferred);
+    .sort((a, b) => Number(!!a.noData) - Number(!!b.noData) || b.dataTransferred - a.dataTransferred);
 }
 
 /** Traffic-summary reducer: avg / sum / sum / min (+ p50/p95); RTT null without samples. */

@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
+import { CHAT_ASK_EVENT } from '@/lib/chat-launcher';
 import ko from '@/lib/i18n/translations/ko.json';
 import MonitorsPage from './page';
 
@@ -71,4 +72,32 @@ it('asks for the monitors of the chosen cluster', () => {
   expect(screen.getByLabelText<HTMLSelectElement>('클러스터').value).toBe('blue');
   window.sessionStorage.clear();
   window.history.replaceState(null, '', '/');
+});
+
+it('opens with the monitors of all clusters, whatever was chosen on another page', () => {
+  window.sessionStorage.setItem('nfm-analytics-filters', JSON.stringify({ cluster: 'blue' }));
+  asked.length = 0;
+  reply = { data: { monitors: [monitor('calm', { cluster: 'blue' })] }, error: null, loading: false };
+  render(<LanguageProvider><ClusterProvider clusters={['blue', 'green']}><MonitorsPage /></ClusterProvider></LanguageProvider>);
+  expect(asked.at(-1)).toBe('/api/monitors');
+  const select = screen.getByLabelText<HTMLSelectElement>('클러스터');
+  expect(select.value).toBe('all');
+  // A choice made here stays here, and the analysis is about what this page shows.
+  const sent = vi.fn();
+  window.addEventListener(CHAT_ASK_EVENT, sent);
+  fireEvent.click(screen.getByTestId('page-analyze'));
+  fireEvent.change(select, { target: { value: 'green' } });
+  fireEvent.click(screen.getByTestId('page-analyze'));
+  window.removeEventListener(CHAT_ASK_EVENT, sent);
+  expect(sent.mock.calls.map(([e]) => (e as CustomEvent).detail.hint.view)).toEqual([{ cluster: 'all' }, { cluster: 'green' }]);
+  expect(JSON.parse(window.sessionStorage.getItem('nfm-analytics-filters')!)).toEqual({ cluster: 'blue' });
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
+
+it('says that a monitor has no data instead of 0 B and a normal state', () => {
+  show({ data: { monitors: [monitor('silent', { nhi: null, dataTransferred: 0, retransmissions: 0, noData: true })] } });
+  const card = screen.getByTestId('monitor-card');
+  expect(card.textContent).toContain('최근 1시간 자료 없음');
+  expect(card.textContent).not.toMatch(/0 B|정상|\/GB/);
 });

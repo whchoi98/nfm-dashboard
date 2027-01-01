@@ -3,7 +3,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { EC2Client, DescribeInstancesCommand, CreateTagsCommand } from '@aws-sdk/client-ec2';
 import { IAMClient, ListAttachedRolePoliciesCommand, AttachRolePolicyCommand,
   GetInstanceProfileCommand } from '@aws-sdk/client-iam';
-import { discoverOnboarding } from './onboard.js';
+import { clusterNodes, discoverOnboarding } from './onboard.js';
 
 const ec2 = mockClient(EC2Client), iam = mockClient(IAMClient);
 beforeEach(() => { ec2.reset(); iam.reset(); });
@@ -79,4 +79,17 @@ it('counts the nodes per cluster', async () => {
   ec2.on(DescribeInstancesCommand).resolves({ Reservations: [{ Instances: [node('i-1', 'one'), node('i-2', 'two')] }, { Instances: [node('i-3', 'one')] }] });
   const { eksNodeCount, eksClusters } = await discoverOnboarding(new EC2Client({}), new IAMClient({}));
   expect({ eksNodeCount, eksClusters }).toEqual({ eksNodeCount: 3, eksClusters: { one: 2, two: 1 } });
+});
+
+it('clusterNodes: the cluster and the VPC of every node, over all pages', async () => {
+  const node = (id: string, cluster: string, vpc?: string) => ({ InstanceId: id, VpcId: vpc, Tags: [{ Key: 'Name', Value: id }, { Key: `kubernetes.io/cluster/${cluster}`, Value: 'owned' }] });
+  ec2.on(DescribeInstancesCommand).resolvesOnce({ NextToken: 'more', Reservations: [{ Instances: [node('i-1', 'one', 'vpc-1')] }] })
+    .resolves({ Reservations: [{ Instances: [node('i-2', 'two', 'vpc-1')] }, { Instances: [node('i-gone', 'one')] }] });
+  expect(Object.fromEntries(await clusterNodes(new EC2Client({})))).toEqual({
+    'i-1': { cluster: 'one', vpc: 'vpc-1' }, 'i-2': { cluster: 'two', vpc: 'vpc-1' }, 'i-gone': { cluster: 'one', vpc: undefined } });
+  const asked = ec2.commandCalls(DescribeInstancesCommand).map((c) => c.args[0].input);
+  // No filter for the state: a node that has just stopped asked during these minutes as well.
+  expect(asked[0].Filters).toEqual([{ Name: 'tag-key', Values: ['kubernetes.io/cluster/*'] }]);
+  expect(asked[1].NextToken).toBe('more');
+  expect(ec2.commandCalls(CreateTagsCommand)).toHaveLength(0);
 });

@@ -1,66 +1,108 @@
-import type { DnsRecord } from './dns-parse.js';
+import type { DnsRecord, LatencyStep } from './dns-parse.js';
 import type { FlowEdge } from './types.js';
+
 export interface DnsSourceStat { latencyP50: number; latencyP95: number; latencySampleCount: number; failRate: number; count: number }
-export interface DnsAggregate { enabled: boolean;
+/** `p95` is null without response times, `failRate` without a query. */
+export interface DnsClusterStat { cluster: string | null; source: 'coredns' | 'resolver'; count: number; failRate: number | null; p95: number | null }
+export interface DnsAggregate {
+  enabled: boolean;
   topDomains: { name: string; count: number; internal: boolean }[];
   failures: { key: string; label: string; nxdomain: number; servfail: number; total: number; failRate: number }[];
   latency: { p50: number; p90: number; p95: number; max: number; count: number };
   queryTypes: { type: string; count: number }[];
   resolution: { nodes: { name: string }[]; links: { source: number; target: number; value: number }[] };
   nameFlow: { ip: string; name: string }[];
-  bySource: { coredns: DnsSourceStat; resolver: DnsSourceStat }; }
+  bySource: { coredns: DnsSourceStat; resolver: DnsSourceStat };
+  /** How long the counted time is. */
+  minutes?: number;
+  /** Only in the item of all clusters: those of which a log tells something, and their figures. */
+  clusters?: string[];
+  byCluster?: DnsClusterStat[];
+}
+export interface AggregateOpts {
+  flows?: FlowEdge[];
+  latency?: LatencyStep[];
+  /** What both logs have, for the comparison of the sources; `records` are those that count. */
+  logged?: DnsRecord[];
+  /** Adds the cluster to what is only unique inside of it: a namespace and the address of a Pod. */
+  marked?: boolean;
+}
 
-const emptySourceStat = (): DnsSourceStat => ({ latencyP50: 0, latencyP95: 0, latencySampleCount: 0, failRate: 0, count: 0 });
+/** An item of DynamoDB holds 400 KB. */
+const MAX_FAILURES = 500, MAX_LINKS = 1000, MAX_DOMAINS = 50;
+const UNKNOWN = 'unknown';
 
-const internalName = (n: string) => n.endsWith('.cluster.local') || n.endsWith('.internal');
-const nsOf = (n: string) => { const m = /^[^.]+\.([^.]+)\.svc\.cluster\.local$/.exec(n); return m ? m[1] : null; };
-function pct(sorted: number[], p: number) { if (!sorted.length) return 0;
-  return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))]; }
+const internalName = (name: string) => name.endsWith('.cluster.local') || name.endsWith('.internal');
+const namespaceOf = (name: string) => /^[^.]+\.([^.]+)\.svc\.cluster\.local$/.exec(name)?.[1];
+const isFailed = (record: DnsRecord) => record.rcode === 'NXDOMAIN' || record.rcode === 'SERVFAIL';
+const sum = (records: DnsRecord[]) => records.reduce((total, r) => total + r.count, 0);
 
-export function aggregateDns(records: DnsRecord[], flows: FlowEdge[] = []): DnsAggregate {
-  if (!records.length) return { enabled: false, topDomains: [], failures: [], queryTypes: [],
-    latency: { p50: 0, p90: 0, p95: 0, max: 0, count: 0 }, resolution: { nodes: [], links: [] }, nameFlow: [],
-    bySource: { coredns: emptySourceStat(), resolver: emptySourceStat() } };
-  const byName = new Map<string, number>(), byType = new Map<string, number>();
-  const fail = new Map<string, { nxdomain: number; servfail: number; total: number }>();
-  const durs: number[] = []; const resNodes = new Map<string, number>(); const links = new Map<string, number>();
-  const bySrc: Record<'coredns' | 'resolver', { durs: number[]; total: number; failed: number }> = {
-    coredns: { durs: [], total: 0, failed: 0 }, resolver: { durs: [], total: 0, failed: 0 },
+/** Queries and the share that failed, null without a query. */
+export function failRateOf(records: DnsRecord[]): { count: number; failRate: number | null } {
+  const count = sum(records);
+  return { count, failRate: count ? sum(records.filter(isFailed)) / count : null };
+}
+
+export function latencyOf(steps: LatencyStep[]): DnsAggregate['latency'] {
+  const sorted = [...steps].sort((a, b) => a.ms - b.ms);
+  const count = sorted.reduce((total, step) => total + step.count, 0);
+  const at = (percent: number) => {
+    let left = Math.min(count - 1, Math.floor((percent / 100) * count));
+    for (const step of sorted) { if (left < step.count) return step.ms; left -= step.count; }
+    return 0;
+  };
+  return { p50: at(50), p90: at(90), p95: at(95), max: sorted.reduce((top, step) => Math.max(top, step.max), 0), count };
+}
+
+const add = (map: Map<string, number>, key: string, value: number) => map.set(key, (map.get(key) ?? 0) + value);
+
+export function aggregateDns(records: DnsRecord[], { flows = [], latency = [], logged = records, marked = false }: AggregateOpts = {}): DnsAggregate {
+  const byName = new Map<string, number>(), byType = new Map<string, number>(), links = new Map<string, number>();
+  const failures = new Map<string, { nxdomain: number; servfail: number; total: number }>();
+  const addFailures = (key: string, more: { nxdomain: number; servfail: number; total: number }) => {
+    const f = failures.get(key) ?? { nxdomain: 0, servfail: 0, total: 0 };
+    failures.set(key, { nxdomain: f.nxdomain + more.nxdomain, servfail: f.servfail + more.servfail, total: f.total + more.total });
   };
   for (const r of records) {
-    byName.set(r.name, (byName.get(r.name) ?? 0) + 1);
-    byType.set(r.qtype, (byType.get(r.qtype) ?? 0) + 1);
-    const key = nsOf(r.name) ?? r.clientIp ?? 'unknown';
-    const f = fail.get(key) ?? { nxdomain: 0, servfail: 0, total: 0 };
-    f.total++; if (r.rcode === 'NXDOMAIN') f.nxdomain++; if (r.rcode === 'SERVFAIL') f.servfail++;
-    fail.set(key, f);
-    if (typeof r.durationMs === 'number') durs.push(r.durationMs);
-    const s = bySrc[r.source]; s.total++;
-    if (r.rcode === 'NXDOMAIN' || r.rcode === 'SERVFAIL') s.failed++;
-    if (typeof r.durationMs === 'number') s.durs.push(r.durationMs);
-    const src = r.srcId ?? r.clientIp ?? 'unknown';
-    for (const id of [src, r.name]) if (!resNodes.has(id)) resNodes.set(id, resNodes.size);
-    const lk = `${resNodes.get(src)}>${resNodes.get(r.name)}`;
-    links.set(lk, (links.get(lk) ?? 0) + 1);
+    const mark = (name: string | undefined) => (name && marked && r.cluster ? `${name}@${r.cluster}` : name);
+    add(byName, r.name, r.count);
+    add(byType, r.qtype, r.count);
+    addFailures(mark(namespaceOf(r.name) ?? r.clientIp) ?? UNKNOWN,
+      { nxdomain: r.rcode === 'NXDOMAIN' ? r.count : 0, servfail: r.rcode === 'SERVFAIL' ? r.count : 0, total: r.count });
+    add(links, `${r.srcId ?? mark(r.clientIp) ?? UNKNOWN} ${r.name}`, r.count);
   }
-  durs.sort((a, b) => a - b);
-  const stat = (b: { durs: number[]; total: number; failed: number }): DnsSourceStat => {
-    const d = [...b.durs].sort((x, y) => x - y);
-    return { latencyP50: pct(d, 50), latencyP95: pct(d, 95), latencySampleCount: d.length,
-      failRate: b.total ? b.failed / b.total : 0, count: b.total };
+
+  const failed = (f: { nxdomain: number; servfail: number }) => f.nxdomain + f.servfail;
+  const rest = [...failures].sort(([, a], [, b]) => failed(b) - failed(a) || b.total - a.total).slice(MAX_FAILURES);
+  for (const [key] of rest) failures.delete(key);
+  for (const [, f] of rest) addFailures(UNKNOWN, f);
+
+  const nodes = new Map<string, number>();
+  const node = (name: string) => { if (!nodes.has(name)) nodes.set(name, nodes.size); return nodes.get(name)!; };
+  const drawn = [...links].sort(([, a], [, b]) => b - a).slice(0, MAX_LINKS).map(([pair, value]) => {
+    const space = pair.indexOf(' ');
+    return { source: node(pair.slice(0, space)), target: node(pair.slice(space + 1)), value };
+  });
+
+  const flowIps = new Set(flows.flatMap((flow) => [flow.a?.ip, flow.b?.ip]));
+  const names = new Map<string, string>();
+  for (const r of records) if (r.source === 'resolver') for (const ip of r.answerIps) if (flowIps.has(ip)) names.set(ip, r.name);
+
+  const times = latencyOf(latency);
+  const source = (which: DnsRecord['source']): DnsSourceStat => {
+    const { count, failRate } = failRateOf(logged.filter((r) => r.source === which));
+    const has = which === 'coredns';
+    return { latencyP50: has ? times.p50 : 0, latencyP95: has ? times.p95 : 0, latencySampleCount: has ? times.count : 0, failRate: failRate ?? 0, count };
   };
-  const flowIps = new Set(flows.flatMap(fl => [fl.a?.ip, fl.b?.ip].filter(Boolean) as string[]));
-  const nameFlowSet = new Map<string, string>();
-  for (const r of records) if (r.source === 'resolver') for (const ip of r.answerIps) if (flowIps.has(ip)) nameFlowSet.set(ip, r.name);
-  return { enabled: true,
+  return {
+    enabled: records.length > 0,
     topDomains: [...byName].map(([name, count]) => ({ name, count, internal: internalName(name) }))
-      .sort((a, b) => b.count - a.count).slice(0, 50),
-    failures: [...fail].map(([key, f]) => ({ key, label: key, ...f, failRate: (f.nxdomain + f.servfail) / f.total }))
-      .sort((a, b) => b.failRate - a.failRate),
-    latency: { p50: pct(durs, 50), p90: pct(durs, 90), p95: pct(durs, 95), max: durs.at(-1) ?? 0, count: durs.length },
+      .sort((a, b) => b.count - a.count).slice(0, MAX_DOMAINS),
+    failures: [...failures].map(([key, f]) => ({ key, label: key, ...f, failRate: failed(f) / f.total })).sort((a, b) => b.failRate - a.failRate),
+    latency: times,
     queryTypes: [...byType].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count),
-    resolution: { nodes: [...resNodes.keys()].map(name => ({ name })),
-      links: [...links].map(([k, value]) => { const [s, t] = k.split('>').map(Number); return { source: s, target: t, value }; }) },
-    nameFlow: [...nameFlowSet].map(([ip, name]) => ({ ip, name })),
-    bySource: { coredns: stat(bySrc.coredns), resolver: stat(bySrc.resolver) } };
+    resolution: { nodes: [...nodes.keys()].map((name) => ({ name })), links: drawn },
+    nameFlow: [...names].map(([ip, name]) => ({ ip, name })),
+    bySource: { coredns: source('coredns'), resolver: source('resolver') },
+  };
 }

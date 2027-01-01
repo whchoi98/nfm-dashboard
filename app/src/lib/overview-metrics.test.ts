@@ -10,7 +10,7 @@ import {
   errorRateSeries,
   halfWindowDeltaPct,
   kpiStatus,
-  dnsCovers,
+  dnsCovers, dnsFromResolver, dnsState,
   dnsFailureRows,
   dnsFleetFailRate,
   trafficByMonitor,
@@ -210,6 +210,12 @@ describe('DNS helpers', () => {
     expect(rows[2].failRate).toBeCloseTo(0.5, 6);
   });
 
+  it('dnsFailureRows takes the cluster from the name of a source', () => {
+    const rows = dnsFailureRows(dns([failure('10.0.1.5@blue', 5, 0, 10), failure('shop@green', 2, 0, 4), failure('unknown', 1, 0, 4)]));
+    expect(rows.map((r) => [r.label, r.name, r.cluster, r.isClientIp])).toEqual([
+      ['10.0.1.5@blue', '10.0.1.5', 'blue', true], ['shop@green', 'shop', 'green', false], ['unknown', 'unknown', null, false]]);
+  });
+
   it('dnsFailureRows keeps at most `limit` rows, 8 by default', () => {
     const many = dns(Array.from({ length: 12 }, (_, i) => failure(`ns${i}`, i + 1, 0, 20)));
     expect(dnsFailureRows(many)).toHaveLength(8);
@@ -351,4 +357,17 @@ it('dnsCovers: a cluster whose queries are not logged is not covered; an older c
   const dns = (clusters?: string[]) => ({ enabled: true, clusters }) as DnsAggregate;
   expect([dnsCovers(dns(['blue']), 'blue'), dnsCovers(dns(['blue']), 'green'), dnsCovers(dns([]), 'blue')]).toEqual([true, false, false]);
   expect([dnsCovers(dns(['blue']), 'all'), dnsCovers(dns(), 'green')]).toEqual([true, true]);
+});
+
+it('dnsState: no log at all, none of the cluster, a log without a query, and figures', () => {
+  const dns = (enabled: boolean, clusters?: string[]) => ({ enabled, clusters }) as DnsAggregate;
+  expect([dnsState(dns(false), 'all'), dnsState(dns(false), 'blue')]).toEqual(['off', 'off']);
+  expect(dnsState(dns(false, ['green']), 'blue')).toBe('uncollected');
+  expect(dnsState(dns(false, ['blue']), 'blue')).toBe('quiet');
+  expect([dnsState(dns(true, ['blue']), 'blue'), dnsState(dns(true, ['blue']), 'all')]).toEqual(['data', 'data']);
+});
+
+it('dnsFromResolver: the figures are those of the Resolver log alone', () => {
+  const dns = (coredns: number, resolver: number) => ({ bySource: { coredns: { count: coredns }, resolver: { count: resolver } } }) as DnsAggregate;
+  expect([dnsFromResolver(dns(0, 9)), dnsFromResolver(dns(5, 9)), dnsFromResolver(dns(0, 0)), dnsFromResolver({} as DnsAggregate)]).toEqual([true, false, false, false]);
 });

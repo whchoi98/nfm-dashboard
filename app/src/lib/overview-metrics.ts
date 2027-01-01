@@ -8,6 +8,7 @@ import type { NfmSeries } from './cw-metrics';
 import type { CollectionStatus, Coverage, DnsAggregate, FlowEdge } from './types';
 import { MIN_EVENTS, percentile, ratePerGb, type Series } from './analytics/aggregate';
 import { GRAIN_SWITCH_BUCKETS } from './analytics/filters';
+import { splitCluster } from './cluster-name';
 import { isClusterMonitor, isVpcMonitor } from './count-once';
 import type { MonitorConfig } from './monitors';
 
@@ -296,9 +297,24 @@ export function dnsFleetFailRate(dns: DnsAggregate | null): number | null {
 export const dnsCovers = (dns: DnsAggregate, cluster: string): boolean =>
   cluster === 'all' || !dns.clusters || dns.clusters.includes(cluster);
 
+/** `off`: no query log at all. `uncollected`: none of this cluster. `quiet`: a log without a query in the counted time. */
+export type DnsState = 'off' | 'uncollected' | 'quiet' | 'data';
+export function dnsState(dns: DnsAggregate, cluster: string): DnsState {
+  if (!dnsCovers(dns, cluster)) return 'uncollected';
+  if (dns.enabled) return 'data';
+  return cluster !== 'all' && dns.clusters ? 'quiet' : 'off';
+}
+
+/** The Resolver log alone: without the answers from the cache of CoreDNS, names inside the cluster and response times. */
+export const dnsFromResolver = ({ bySource }: DnsAggregate): boolean =>
+  !!bySource && bySource.coredns.count === 0 && bySource.resolver.count > 0;
+
 export interface DnsFailureRow {
   key: string;
   label: string;
+  /** The namespace or the address, and its cluster where the figures are those of several. */
+  name: string;
+  cluster: string | null;
   isClientIp: boolean;
   failures: number;
   failRate: number; // 0..1
@@ -313,8 +329,11 @@ export const isIpAddress = (v: string) => IP_ADDRESS.test(v);
  */
 export function dnsFailureRows(dns: DnsAggregate, limit = 8): DnsFailureRow[] {
   return dns.failures
-    .map((f) => ({ key: f.key, label: f.label, isClientIp: isIpAddress(f.key),
-      failures: f.nxdomain + f.servfail, failRate: f.failRate }))
+    .map((f) => {
+      const source = splitCluster(f.key);
+      return { key: f.key, label: f.label, ...source, isClientIp: isIpAddress(source.name),
+        failures: f.nxdomain + f.servfail, failRate: f.failRate };
+    })
     .filter((r) => r.failures > 0)
     .sort((a, b) => b.failures - a.failures || a.key.localeCompare(b.key))
     .slice(0, limit);

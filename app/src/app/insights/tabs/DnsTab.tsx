@@ -1,13 +1,12 @@
 'use client';
-// DNS tab (Task 4b): renders the precomputed DNS#latest aggregate — the route
-// takes NO lens query (the aggregate is independent of range/namespace/category
-// filters). When resolver query logging is off, or the chosen cluster has none, a
-// single guidance card replaces the grid.
+// DNS tab: the last aggregate of the collector, of all clusters or of the chosen one. Range, namespace
+// and category do not change it. Without a query log a single card says so in place of the grid.
 import { useMemo } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { useClusters } from '@/components/ClusterContext';
-import { dnsCovers } from '@/lib/overview-metrics';
+import { withQuery } from '@/app/home/links';
+import { dnsFromResolver, dnsState } from '@/lib/overview-metrics';
 import { capSankeyLinks, SANKEY_MAX_LINKS } from '@/lib/analytics/dependencies';
 import {
   internalExternalSplit,
@@ -15,9 +14,10 @@ import {
   topNxdomainSources,
   topResolvers,
 } from '@/lib/analytics/dns-insights';
-import type { DnsAggregate, DnsSourceStat } from '@/lib/types';
-import type { T } from '@/lib/i18n/translate';
-import { formatCount } from '@/lib/format';
+import type { DnsAggregate, DnsClusterStat, DnsSourceStat } from '@/lib/types';
+import { formatCount, timeAgo } from '@/lib/format';
+import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
+import { SortableHeader } from '@/components/SortableHeader';
 import { Card } from '@/components/ui/Controls';
 import Widget from '@/components/analytics/Widget';
 import Toplist, { type ToplistRow } from '@/components/analytics/Toplist';
@@ -43,8 +43,7 @@ const numCls = 'whitespace-nowrap py-1.5 pl-3 text-right tabular-nums';
  * that case (would present fabricated data). Instead one `noLatency` cell
  * stands for both latencies whenever `latencySampleCount === 0`,
  * source-by-source (so coredns keeps rendering real numbers even if resolver
- * has none). The fail-rate column is always real for both sources and
- * always renders.
+ * has none). A source without a query has no fail rate either: one cell says so.
  */
 export function ResolverCompare({ bySource }: { bySource: DnsAggregate['bySource'] }) {
   const { t } = useLanguage();
@@ -80,20 +79,26 @@ export function ResolverCompare({ bySource }: { bySource: DnsAggregate['bySource
           {rows.map(({ key, stat }) => (
             <tr key={key}>
               <td className="py-1.5 font-medium">{t(`dns.source.${key}`)}</td>
-              {stat.latencySampleCount === 0 ? (
-                <td colSpan={2} className="py-1.5 pl-3 text-right text-muted">{t('dns.resolverCompare.noLatency')}</td>
+              {stat.count === 0 ? (
+                <td colSpan={3} className="py-1.5 pl-3 text-right text-muted">{t('dns.resolverCompare.noQueries')}</td>
               ) : (
                 <>
-                  <td className={numCls}>{formatMs(stat.latencyP50)}</td>
-                  <td className={numCls}>{formatMs(stat.latencyP95)}</td>
+                  {stat.latencySampleCount === 0 ? (
+                    <td colSpan={2} className="py-1.5 pl-3 text-right text-muted">{t('dns.resolverCompare.noLatency')}</td>
+                  ) : (
+                    <>
+                      <td className={numCls}>{formatMs(stat.latencyP50)}</td>
+                      <td className={numCls}>{formatMs(stat.latencyP95)}</td>
+                    </>
+                  )}
+                  <td className={numCls}>
+                    <span className="inline-flex items-center gap-2">
+                      {stat.failRate > 0 ? <StatusMark status="warn" label={t(STATUS_WORD.warn)} /> : null}
+                      {formatPct(stat.failRate)}
+                    </span>
+                  </td>
                 </>
               )}
-              <td className={numCls}>
-                <span className="inline-flex items-center gap-2">
-                  {stat.failRate > 0 ? <StatusMark status="warn" label={t(STATUS_WORD.warn)} /> : null}
-                  {formatPct(stat.failRate)}
-                </span>
-              </td>
             </tr>
           ))}
         </tbody>
@@ -103,22 +108,71 @@ export function ResolverCompare({ bySource }: { bySource: DnsAggregate['bySource
   );
 }
 
-/** Whose queries the figures are, when that is not plain: the aggregate has no figures per cluster. */
-function clustersNote(t: T, dns: DnsAggregate, cluster: string, configured: string[]): string | null {
-  if (configured.length < 2) return null;
-  // An older collector does not say whose queries it has read.
-  if (!dns.clusters) return cluster === 'all' ? null : t('dns.merged');
-  if (!dns.clusters.length) return null;
-  const names = t('dns.clusters', { names: dns.clusters.join(', ') });
-  if (cluster === 'all' || !dnsCovers(dns, cluster)) return names;
-  return dns.clusters.length > 1 ? `${names}. ${t('dns.merged')}` : null;
+interface ClusterLine { name: string; stat: DnsClusterStat | null }
+const CLUSTER_COLUMNS: SortColumn<ClusterLine>[] = [
+  { key: 'cluster', type: 'string', accessor: ({ stat, name }) => (stat && stat.cluster === null ? null : name) },
+  { key: 'count', type: 'number', accessor: ({ stat }) => stat?.count },
+  { key: 'failRate', type: 'number', accessor: ({ stat }) => stat?.failRate },
+  { key: 'p95', type: 'number', accessor: ({ stat }) => stat?.p95 },
+  { key: 'source', type: 'string', accessor: ({ stat }) => stat?.source },
+];
+
+/** Every cluster with its figures; one without a query log stays in the list and says so. */
+function ByCluster({ stats, clusters, onCluster }: { stats: DnsClusterStat[]; clusters: string[]; onCluster?: (cluster: string) => void }) {
+  const { t } = useLanguage();
+  const lines: ClusterLine[] = [
+    ...stats.map((stat) => ({ name: stat.cluster ?? t('dns.byCluster.outside'), stat })),
+    ...clusters.filter((c) => !stats.some((s) => s.cluster === c)).map((name) => ({ name, stat: null })),
+  ];
+  const { sorted, sort, onSort } = useSortableRows(lines, CLUSTER_COLUMNS, { key: 'count', dir: 'desc' });
+  const header = (key: string, label: string, align?: 'right') =>
+    <SortableHeader label={t(label)} columnKey={key} sort={sort} onSort={onSort} align={align} className="pr-4 last:pr-0" />;
+  const value = (v: number | null | undefined, format: (v: number) => string) => (v == null ? '—' : format(v));
+  return (
+    <div className="overflow-x-auto" data-testid="dns-by-cluster">
+      <table className="ui-table-dense w-full min-w-max whitespace-nowrap">
+        <thead>
+          <tr>
+            {header('cluster', 'filter.cluster')}
+            {header('count', 'dns.byCluster.queries', 'right')}
+            {header('failRate', 'dns.resolverCompare.failRate', 'right')}
+            {header('p95', 'dns.byCluster.p95', 'right')}
+            {header('source', 'dns.byCluster.source')}
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map(({ name, stat }) => (
+            <tr key={name}>
+              <td className="py-1.5 pr-4 font-medium">
+                {stat?.cluster && onCluster ? (
+                  <button type="button" className="underline-offset-2 hover:underline" onClick={() => onCluster(stat.cluster!)}>{name}</button>
+                ) : name}
+              </td>
+              <td className={`${numCls} pr-4`}>{value(stat?.count, formatCount)}</td>
+              <td className={`${numCls} pr-4`}>
+                <span className="inline-flex items-center gap-2">
+                  {stat?.failRate ? <StatusMark status="warn" label={t(STATUS_WORD.warn)} /> : null}
+                  {value(stat?.failRate, formatPct)}
+                </span>
+              </td>
+              <td className={`${numCls} pr-4`}>{value(stat?.p95, formatMs)}</td>
+              <td className="py-1.5 text-muted">{stat ? t(`dns.source.${stat.source}`) : t('dns.byCluster.none')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 whitespace-normal break-keep text-xs text-muted">{t('dns.byCluster.note')}</p>
+    </div>
+  );
 }
 
-// Of the filters only the cluster concerns the aggregate: whether it has a query log at all.
-export default function DnsTab({ filters: { cluster } }: TabProps) {
+// Of the filters only the cluster concerns the aggregate.
+export default function DnsTab({ filters: { cluster }, onCluster }: TabProps) {
   const { t } = useLanguage();
   const configured = useClusters();
-  const { data, error, loading } = usePolling<DnsAggregate>('/api/analytics/dns');
+  const { data, error, loading } = usePolling<DnsAggregate>(
+    withQuery('/api/analytics/dns', { cluster: cluster === 'all' ? undefined : cluster }),
+  );
   const firstLoad = loading && !data;
 
   // Toplist contract: rows pre-sorted desc by value.
@@ -219,8 +273,20 @@ export default function DnsTab({ filters: { cluster } }: TabProps) {
     );
   }
 
+  const state = data ? dnsState(data, cluster) : 'off';
+  if (state === 'uncollected' || state === 'quiet') {
+    return (
+      <Widget title={t('insights.dns.title')} testId={`widget-dns-${state}`}>
+        <div className="flex min-h-24 flex-col items-center justify-center gap-1 px-4 text-center text-sm text-muted">
+          <p>{state === 'quiet' ? t('dns.noQueries', { minutes: data!.minutes ?? 0 }) : t('dns.notCollected')}</p>
+          {state === 'uncollected' && data!.clusters?.length ? <p>{t('dns.clusters', { names: data!.clusters.join(', ') })}</p> : null}
+        </div>
+      </Widget>
+    );
+  }
+
   // Error / logging-disabled collapse to a single guidance card.
-  if (!data?.enabled) {
+  if (!data || state === 'off') {
     return (
       <div className="grid grid-cols-1 gap-4">
         <Widget title={t('insights.dns.title')} testId="widget-dns-disabled">
@@ -234,25 +300,24 @@ export default function DnsTab({ filters: { cluster } }: TabProps) {
     );
   }
 
-  const note = clustersNote(t, data, cluster, configured);
-  if (!dnsCovers(data, cluster)) {
-    return (
-      <Widget title={t('insights.dns.title')} testId="widget-dns-uncollected">
-        <div className="flex min-h-24 flex-col items-center justify-center gap-1 px-4 text-center text-sm text-muted">
-          <p>{t('dns.notCollected')}</p>
-          {note ? <p>{note}</p> : null}
-        </div>
-      </Widget>
-    );
-  }
-
   const lat = data.latency;
+  const resolverOnly = dnsFromResolver(data);
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {note ? <p data-testid="dns-clusters" className="col-span-full text-xs text-muted">{note}</p> : null}
+      <div className="col-span-full flex flex-col gap-1 break-keep text-xs text-muted empty:hidden">
+        {data.minutes && data.cycleTs ? (
+          <p data-testid="dns-window">{t('dns.window', { minutes: data.minutes, ago: timeAgo(data.cycleTs, t) })}</p>
+        ) : null}
+        {resolverOnly ? <p data-testid="dns-resolver-only">{t('dns.resolverOnly')}</p> : null}
+      </div>
+      {cluster === 'all' && configured.length > 1 && data.byCluster ? (
+        <Widget title={t('dns.byCluster.title')} testId="widget-dns-by-cluster" className="col-span-full">
+          <ByCluster stats={data.byCluster} clusters={configured} onCluster={onCluster} />
+        </Widget>
+      ) : null}
       <Widget title={t('insights.dns.latency')} testId="widget-dns-latency">
-        <LensState loading={firstLoad} error={error} empty={lat.count === 0}>
+        <LensState loading={firstLoad} error={error} empty={lat.count === 0} emptyLabel={resolverOnly ? t('dns.resolverCompare.noLatency') : undefined}>
           <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-3">
             <StatDelta label={t('insights.latency.p50')} value={formatMs(lat.p50)} testId="stat-dns-p50" />
             <StatDelta label={t('insights.latency.p90')} value={formatMs(lat.p90)} testId="stat-dns-p90" />
@@ -305,7 +370,7 @@ export default function DnsTab({ filters: { cluster } }: TabProps) {
         </LensState>
       </Widget>
 
-      <Widget title={t('insights.dns.internalExternal')} testId="widget-dns-intext">
+      {resolverOnly ? null : <Widget title={t('insights.dns.internalExternal')} testId="widget-dns-intext">
         <LensState
           loading={firstLoad}
           error={error}
@@ -332,7 +397,7 @@ export default function DnsTab({ filters: { cluster } }: TabProps) {
             </span>
           </div>
         </LensState>
-      </Widget>
+      </Widget>}
 
       <Widget title={t('insights.dns.nxdomainSources')} testId="widget-dns-nxdomain">
         <LensState loading={firstLoad} error={error}>

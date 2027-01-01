@@ -16,7 +16,7 @@ import {
 import type { ChatView, FigureKind, Figures, FiguresEvent, FigureTable, FigureUnit } from '@/lib/chat/types';
 import { splitCluster } from '@/lib/cluster-name';
 import { clusterNames, parseMonitorConfig, type MonitorListItem, type MonitorRttPayload } from '@/lib/monitors';
-import { dnsCovers } from '@/lib/overview-metrics';
+import { dnsFromResolver, dnsState } from '@/lib/overview-metrics';
 import type { MapCard, MapMetrics, TopologyMap } from '@/lib/topology-map/build';
 import { isOtherVpc } from '@/lib/topology-map/card-text';
 import { workloadName } from '@/lib/topology-map/names';
@@ -357,26 +357,31 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
 
 async function dnsFigures(ctx: Context): Promise<Part | null> {
   const { cluster } = ctx.filters;
-  const answer = await ctx.read<DnsAggregate>(dns);
-  const { enabled, failures, topDomains, latency: ms, bySource, cycleTs } = answer;
+  const answer = await ctx.read<DnsAggregate>(dns, withQuery('', { cluster: active(cluster) ?? undefined }));
+  const { failures, topDomains, latency: ms, bySource, cycleTs, minutes } = answer;
   const href = withQuery('/insights', { tab: 'dns', cluster: clusterParam(ctx) });
-  if (!dnsCovers(answer, cluster)) {
-    return { period: 'latest', namespace: null, category: null, facts: [], tables: [], notes: [{ key: 'dns.notCollected' }], href };
+  const state = dnsState(answer, cluster);
+  if (state === 'uncollected' || state === 'quiet') {
+    return { period: 'latest', namespace: null, category: null, facts: [], tables: [], href,
+      notes: [state === 'quiet' ? { key: 'dns.noQueries', params: { minutes: minutes ?? 0 } } : { key: 'dns.notCollected' }] };
   }
-  if (!enabled || (failures.length === 0 && topDomains.length === 0)) return null;
+  if (state === 'off' || (failures.length === 0 && topDomains.length === 0)) return null;
   const failed = (f: DnsAggregate['failures'][number]) => f.nxdomain + f.servfail;
-  // The queries of all clusters with a log are one sum, which an older collector does not say.
-  const isSum = cluster !== 'all' && answer.clusters?.length !== 1;
+  const clusters = (answer.byCluster ?? []).filter((c) => c.cluster !== null);
   return {
-    period: 'latest', namespace: null, category: null, ...(isSum ? { cluster: null, notes: [{ key: 'chat.figures.dnsMerged' }] } : {}),
+    period: 'latest', namespace: null, category: null, notes: dnsFromResolver(answer) ? [{ key: 'dns.resolverOnly' }] : [],
     facts: [
       { labelKey: 'chat.figures.f.collected', unit: 'time', value: cycleTs ?? null },
       ...(ms.count ? [{ labelKey: 'chat.figures.f.dnsP50', unit: 'millis' as const, value: ms.p50 },
         { labelKey: 'chat.figures.f.dnsP95', unit: 'millis' as const, value: ms.p95 }] : []),
-      ...(bySource ? [{ labelKey: 'chat.figures.f.coreDnsFailRate', unit: 'share' as const, value: bySource.coredns.failRate },
-        { labelKey: 'chat.figures.f.resolverFailRate', unit: 'share' as const, value: bySource.resolver.failRate }] : []),
+      ...(bySource?.coredns.count ? [{ labelKey: 'chat.figures.f.coreDnsFailRate', unit: 'share' as const, value: bySource.coredns.failRate }] : []),
+      ...(bySource?.resolver.count ? [{ labelKey: 'chat.figures.f.resolverFailRate', unit: 'share' as const, value: bySource.resolver.failRate }] : []),
     ],
     tables: [
+      ...(clusters.length > 1 ? [table('dnsClusters', [...clusters].sort(byNumber((c) => c.count)), [
+        [column('filter.cluster', 'text'), (c) => c.cluster], [column('chat.figures.c.queries', 'count'), (c) => c.count],
+        [column('insights.dns.failRate', 'share'), (c) => c.failRate],
+        [column('dns.byCluster.source', 'text'), (c) => (c.source === 'coredns' ? 'CoreDNS' : 'Route 53 Resolver')]], false, 10)] : []),
       table('dnsFailures', [...failures].sort(byNumber(failed, (f) => f.failRate)), [
         [column('chat.figures.c.source', 'label'), (f) => f.label], [column('chat.figures.c.failures', 'count'), failed],
         [column('chat.figures.c.queries', 'count'), (f) => f.total], [column('insights.dns.failRate', 'share'), (f) => f.failRate]]),
@@ -393,6 +398,7 @@ async function collectionFigures(ctx: Context): Promise<Part | null> {
     read<StatusPayload>(status), read<{ monitors: MonitorListItem[] }>(monitors, withQuery('', { cluster: active(cluster) ?? undefined })),
   ]);
   if (!cycleTs) return null;
+  const measured = (m: MonitorListItem, value: number) => (m.noData ? null : value);
   return {
     period: 'latest', namespace: null, category: null, sources: ['dynamodb', 'cloudwatch'],
     facts: [
@@ -403,7 +409,7 @@ async function collectionFigures(ctx: Context): Promise<Part | null> {
     // The monitor that is meant, then the degraded ones: they can have little traffic.
     tables: [table('monitorsHour', [...list.monitors].sort(byNumber((m) => Number(focus.includes(m.name)), (m) => m.nhi ?? 0)), [
       [column('chat.figures.c.monitor', 'text'), (m) => m.name], [column('chat.figures.c.health', 'health'), (m) => m.nhi],
-      [BYTES, (m) => m.dataTransferred], [RETRANS, (m) => m.retransmissions], [TIMEOUTS, (m) => m.timeouts]])],
+      [BYTES, (m) => measured(m, m.dataTransferred)], [RETRANS, (m) => measured(m, m.retransmissions)], [TIMEOUTS, (m) => measured(m, m.timeouts)]])],
     notes: [{ key: 'chat.figures.overlap' }, ...(cluster === 'all' ? [] : [{ key: 'chat.figures.collectionAll' }])],
     href: withQuery('/monitors', { cluster: clusterParam(ctx) }),
   };
