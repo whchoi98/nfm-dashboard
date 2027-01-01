@@ -1,8 +1,13 @@
 // @vitest-environment node
 // The AI question with everything of ours in place: only the AWS clients and fetch are replaced.
 import { getEventListeners } from 'node:events';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+
+setFlagsFromString('--expose_gc');
+const collectGarbage = runInNewContext('gc') as () => void;
 
 type Send = (command: { input: Record<string, unknown> }, options?: { abortSignal?: AbortSignal }) => Promise<unknown>;
 const bedrock = vi.hoisted(() => ({ stream: vi.fn<Send>(), once: vi.fn<Send>() }));
@@ -152,6 +157,21 @@ describe.each(['the request is aborted', 'the stream is cancelled'])('a question
     await settle();
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(bedrock.stream).toHaveBeenCalledTimes(1);
+    expectSilence();
+  });
+
+  it('while the model answers, after the memory was cleaned up', async () => {
+    bedrock.stream.mockImplementationOnce(async (_command, options) => ({ stream: (async function* () {
+      yield answers[0];
+      await new Promise((resolve) => options?.abortSignal?.addEventListener('abort', resolve));
+    })() }));
+    await start();
+    await until('chunk');
+    await settle(); // nothing but the route itself holds the request any more
+    collectGarbage();
+    await stop();
+    await settle();
+    expect(aborted(bedrock.stream.mock.calls[0])).toBe(true);
     expectSilence();
   });
 

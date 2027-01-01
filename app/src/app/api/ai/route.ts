@@ -30,6 +30,10 @@ const AFTER_TOOLS: Message[] = [
 /** Model calls per question, so a model that only calls tools ends. */
 const MAX_TURNS = 8;
 
+// The signal of a request ends with it: once the garbage collector has taken the request, an abort of
+// the browser does not arrive any more. So each one is held here until its answer is complete.
+const answering = new Set<Request>();
+
 export async function POST(req: NextRequest) {
   let body: { messages?: ChatMessage[]; lang?: 'ko' | 'en'; view?: unknown; hint?: unknown; detail?: unknown };
   try {
@@ -62,6 +66,7 @@ export async function POST(req: NextRequest) {
       const ka = setInterval(() => send('status', { stage: 'keepalive' }), 15000);
       const endKeepalive = () => clearInterval(ka);
       stopped.addEventListener('abort', endKeepalive);
+      answering.add(req);
       const t0 = Date.now();
       const usedTools: string[] = [];
       let modelUsed = MODEL_ID;
@@ -240,6 +245,7 @@ export async function POST(req: NextRequest) {
       } finally {
         reportUsage('chat', modelUsed, usage, { form, kind, tools: usedTools.length, ended });
         endKeepalive();
+        answering.delete(req);
         stopped.removeEventListener('abort', endKeepalive); // it would keep the conversation in memory
         if (!closed) { try { controller.close(); } catch { /* already closed */ } }
       }
