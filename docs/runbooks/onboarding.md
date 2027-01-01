@@ -88,7 +88,9 @@ aws eks describe-addon --region $R --cluster-name $C --addon-name aws-network-fl
 Without the toleration, nodes with a taint (GPU nodes, for example) have no agent and
 their traffic is missing. `CREATE_FAILED` with `InsufficientNumberOfReplicas` means
 that some nodes have no CPU or memory left for the agent. The agents that run deliver
-data all the same; free some room on the full nodes to get the rest.
+data all the same; free some room on the full nodes to get the rest. In this state
+`update-addon` is refused (`ResourceInUseException`), so another CPU request needs the
+add-on to be deleted and created again.
 
 ### 2. Create the monitor
 ```bash
@@ -270,7 +272,8 @@ aws eks describe-addon --region $R --cluster-name $C --addon-name aws-network-fl
 toleration이 없으면 taint가 있는 노드(예를 들면 GPU 노드)에 에이전트가 없고 그 노드의
 통신이 빠진다. `CREATE_FAILED`와 `InsufficientNumberOfReplicas`는 일부 노드에 에이전트를
 실행할 CPU나 메모리가 없다는 뜻이다. 실행 중인 에이전트는 그대로 자료를 보낸다. 나머지는
-가득 찬 노드에 자리를 만들어야 실행된다.
+가득 찬 노드에 자리를 만들어야 실행된다. 이 상태에서는 `update-addon`이
+`ResourceInUseException`으로 거절되므로 CPU 요청을 바꾸려면 애드온을 삭제하고 다시 만들어야 한다.
 
 ### 2. 모니터 생성
 ```bash

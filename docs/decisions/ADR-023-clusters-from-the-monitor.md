@@ -47,7 +47,7 @@ Approach 1.
 - The first deployment with two or more clusters renames the targets of the open incidents. The problem starts again under the new name. The old entry gets no more data: it is shown as stopped after 30 minutes and ends after 24 hours, and a missing service stays active for these 24 hours. Until then each of these problems is listed twice.
 - The names of two places come from the last topology snapshot, which has no cluster: the topology matrix and the search. Pods of the same name, as in a StatefulSet, are one entry there.
 - A flow without any pod name between two collected clusters is counted once, for the first of them.
-- A collection asks for more: 108 queries instead of 60, and 252 instead of 140 in every third one. In proportion to the 24.6 s of today that is about 45 s and 105 s, with a limit of 270 s. It has to be measured after the deployment.
+- A collection asks for more: 108 queries instead of 60, and 252 instead of 140 in every third one. In proportion to the 24.6 s before the change that would be about 45 s and 105 s. The first three collections after the deployment of 2027-01-01 took 14 s and 23 s with 108 queries and 39 s with 252, without a failed or throttled query; the limit is 270 s.
 - The onboarding stack touches the clusters of the list only. Before, a new run would have installed the agent on every cluster of the account.
 - A new cluster needs an agent, a monitor and an entry in the list: [runbook](../runbooks/onboarding.md).
 
@@ -95,6 +95,6 @@ Approach 1.
 - 클러스터가 둘 이상인 설정을 처음 배포하면 진행 중인 이상의 대상 이름이 바뀝니다. 문제는 새 이름으로 다시 시작합니다. 이전 항목은 데이터가 더 들어오지 않으므로 30분 뒤 멈춤으로 표시되고 24시간 뒤 종료되며, 사라진 서비스 항목은 그 24시간 동안 진행 중으로 남습니다. 그때까지 이 문제들은 목록에 두 번씩 나옵니다.
 - 토폴로지 행렬과 검색은 이름을 마지막 토폴로지 스냅샷에서 읽으며 여기에는 클러스터가 없습니다. StatefulSet처럼 이름이 같은 Pod는 두 곳에서 하나로 표시됩니다.
 - 수집 중인 두 클러스터 사이의 플로우에 Pod 이름이 하나도 없으면 첫 번째 클러스터의 것으로 한 번만 셉니다.
-- 수집할 때 조회가 60건에서 108건으로, 세 번마다 140건에서 252건으로 늘어납니다. 지금의 24.6초에 비례하면 약 45초와 105초이고 제한은 270초입니다. 배포한 뒤 측정해야 합니다.
+- 수집할 때 조회가 60건에서 108건으로, 세 번마다 140건에서 252건으로 늘어납니다. 변경 전의 24.6초에 비례하면 약 45초와 105초가 됩니다. 2027-01-01 배포 뒤 처음 세 번의 수집은 조회 108건에 14초와 23초, 252건에 39초가 걸렸고 실패하거나 제한된 조회는 없었습니다. 제한은 270초입니다.
 - 온보딩 스택은 목록에 있는 클러스터만 처리합니다. 전에는 다시 실행하면 계정의 모든 클러스터에 에이전트를 설치했습니다.
 - 클러스터를 추가하려면 에이전트, 모니터, 목록의 항목이 필요합니다([런북](../runbooks/onboarding.md)).
