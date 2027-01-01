@@ -23,6 +23,15 @@ NFM Dashboard is an AWS-native network observability dashboard built on CloudWat
 
 ### Architecture
 
+The dashboard draws its own structure on the page `/system`, here with the collection flow selected. Parts that this flow does not use are pale, and "Not available" marks a part without a recorded value.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/system-map/system-map-en_dark.png">
+  <img src="docs/images/system-map/system-map-en_light.png" alt="Browser, CloudFront, ALB, app in EKS pods; Cognito, Decider, Bedrock, AgentCore Gateway with its network, NFM and flow query tools, CloudWatch, Athena; NFM agent, Network Flow Monitor, DNS logs and Scheduler to the collector Lambda, DynamoDB; transform Lambda, Firehose, S3 archive; judge Lambda, SNS">
+</picture>
+
+The same structure as text, with the names of the resources:
+
 ```text
 User (desktop / iPhone)
    │ HTTPS
@@ -356,6 +365,15 @@ NFM Dashboard는 CloudWatch Network Flow Monitor 기반의 AWS 네이티브 네�
 - LLM: `global.anthropic.claude-sonnet-5-6` (Bedrock 교차 리전 글로벌 추론 프로파일, 폴백: `global.anthropic.claude-sonnet-5-5`)
 
 ### 아키텍처
+
+대시보드의 `/system` 화면이 보여 주는 시스템 구조이며 수집 흐름을 선택한 상태입니다. 이 흐름에 쓰지 않는 구성 요소는 옅게 표시하고 기록된 값이 없는 구성 요소는 "확인할 수 없음"으로 표시합니다.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/system-map/system-map-ko_dark.png">
+  <img src="docs/images/system-map/system-map-ko_light.png" alt="브라우저, CloudFront, ALB, EKS Pod의 앱; Cognito, Decider, Bedrock, 네트워크 도구와 NFM 도구와 흐름 조회 도구를 연결하는 AgentCore Gateway, CloudWatch, Athena; NFM 에이전트, Network Flow Monitor, DNS 로그, 스케줄러에서 수집 Lambda와 DynamoDB로; 변환 Lambda, Firehose, S3 보관소; 판정 Lambda, SNS">
+</picture>
+
+같은 구조를 리소스 이름과 함께 글자로 적으면 다음과 같습니다.
 
 ```text
 User (desktop / iPhone)
