@@ -17,7 +17,7 @@ export class NfmOnboardingStack extends cdk.Stack {
     fn.addToRolePolicy(new iam.PolicyStatement({ actions: [
       'networkflowmonitor:ListScopes', 'networkflowmonitor:CreateScope', 'networkflowmonitor:GetScope',
       'networkflowmonitor:ListMonitors', 'networkflowmonitor:CreateMonitor',
-      'eks:ListClusters', 'eks:ListAddons', 'eks:CreateAddon', 'eks:DescribeAddon',
+      'eks:ListAddons', 'eks:CreateAddon', 'eks:DescribeAddon',
       'eks:ListPodIdentityAssociations', 'eks:CreatePodIdentityAssociation',
       'ec2:DescribeVpcs', 'iam:CreateServiceLinkedRole'], resources: ['*'] }));
     // 2) Role writes scoped to the per-cluster agent roles this Lambda itself creates.
@@ -29,9 +29,11 @@ export class NfmOnboardingStack extends cdk.Stack {
       resources: [`arn:aws:iam::${this.account}:role/nfm-agent-*`],
       conditions: { ArnEquals: { 'iam:PolicyARN':
         'arn:aws:iam::aws:policy/CloudWatchNetworkFlowMonitorAgentPublishPolicy' } } }));
-    const cr = new cdk.CustomResource(this, 'Onboarding', { serviceToken: fn.functionArn,
-      properties: { Version: '1' } });   // Version 값 변경 시 재실행
-    new cdk.CfnOutput(this, 'MonitorsEnv', { value: cr.getAttString('MonitorsEnv') });
+    // 수집 설정에 있는 클러스터만 처리. 목록이나 Version 값이 바뀌면 재실행
+    const monitors: string = this.node.tryGetContext('nfmMonitors') ?? '';
+    const clusters = monitors.split(',').map(m => m.split('=')[1]).filter(Boolean);
+    new cdk.CustomResource(this, 'Onboarding', { serviceToken: fn.functionArn,
+      properties: { Version: '1', Clusters: clusters } });
 
     new ssm.CfnAssociation(this, 'AgentInstall', {
       name: 'AWS-ConfigureAWSPackage',

@@ -192,7 +192,7 @@ describe('deploy-eks.sh', () => {
     expect(all).toBe(diffed);
     expect(all).toContain(`image: ${ACCOUNT}.dkr.ecr.ap-northeast-2.amazonaws.com/nfm-dashboard-app:good\n`);
     expect(all).toContain('value: "https://nfm.example.test"');
-    expect(all).toContain('value: "nfm-eks-ekscluster01-iptables=ekscluster01-iptables,');
+    expect(all).toContain('value: "nfm-eks-eksworkshop=eksworkshop=nfm-vpc-all,');
     expect(all).not.toContain('${');
     for (const call of r.calls.filter((c) => c.startsWith('kubectl'))) {
       expect(call).toMatch(/^kubectl --context icn-eks-01 /);

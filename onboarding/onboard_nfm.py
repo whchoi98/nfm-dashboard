@@ -1,4 +1,7 @@
-"""NFM onboarding custom resource: scope, monitors, EKS add-ons, pod identity. Idempotent."""
+"""NFM onboarding custom resource: scope, monitors, EKS add-ons, pod identity. Idempotent.
+
+Only the clusters that the stack passes (`nfmMonitors` in infra/cdk.json) are touched: an account
+has clusters of other teams too, and every node with an agent costs money."""
 import json, os, time, urllib.request
 import boto3
 
@@ -8,11 +11,6 @@ REGION = os.environ.get("AWS_REGION", "ap-northeast-2")
 ACCOUNT = os.environ.get("AWS_ACCOUNT_ID", "123456789012")
 PUBLISH_POLICY = "arn:aws:iam::aws:policy/CloudWatchNetworkFlowMonitorAgentPublishPolicy"
 NFM_NS, NFM_SA = "amazon-network-flow-monitor", "aws-network-flow-monitor-agent-service-account"
-
-
-def monitors_env(clusters):
-    parts = [f"nfm-eks-{c}={c}" for c in clusters]
-    return ",".join(parts + ["nfm-vpc-all="])
 
 
 def desired_monitors(clusters, vpc_ids):
@@ -92,19 +90,17 @@ def _wait_addon(eks, cluster, name, attempts=60):
         time.sleep(10)
 
 
-def run():
+def run(clusters):
     nfm = boto3.client("networkflowmonitor", region_name=REGION)
     eks = boto3.client("eks", region_name=REGION)
     iam = boto3.client("iam")
     ec2 = boto3.client("ec2", region_name=REGION)
-    clusters = eks.list_clusters()["clusters"]
     vpc_ids = [v["VpcId"] for v in ec2.describe_vpcs()["Vpcs"]]
     scope_arn = ensure_scope(nfm)
     for c in clusters:
         ensure_eks(eks, iam, c)
     ensure_monitors(nfm, scope_arn, clusters, vpc_ids)
-    return {"MonitorsEnv": monitors_env(clusters), "ScopeArn": scope_arn,
-            "Clusters": ",".join(clusters)}
+    return {"ScopeArn": scope_arn}
 
 
 def send_cfn(event, context, status, data=None, reason=""):
@@ -123,7 +119,7 @@ def handler(event, context):
             send_cfn(event, context, "SUCCESS")
             return
         # Controller adjustment 6: run() on both Create and Update requests.
-        send_cfn(event, context, "SUCCESS", run())
+        send_cfn(event, context, "SUCCESS", run(event["ResourceProperties"]["Clusters"]))
     except Exception as e:                      # noqa: BLE001
         try:
             send_cfn(event, context, "FAILED", reason=str(e))

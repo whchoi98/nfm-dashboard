@@ -44,8 +44,7 @@ it('DataStack collector has DNS env + Logs Insights IAM', () => {
     Environment: { Variables: Match.objectLike({
       DNS_COLLECT_EVERY: '3', EXTENDED_CATEGORY_EVERY: '3',
       DNS_RESOLVER_GROUP: '/nfm-dashboard/resolver-dns',
-      DNS_CORE_GROUPS: Match.stringLikeRegexp(
-        'containerinsights/ekscluster01-iptables/application.*eksworkshop/application') }) } });
+      DNS_CORE_GROUPS: '/aws/containerinsights/eksworkshop/application' }) } });
   t.hasResourceProperties('AWS::IAM::Policy', { PolicyDocument: { Statement: Match.arrayWith([
     Match.objectLike({ Action: 'logs:StartQuery', Resource: Match.arrayWith([
       'arn:aws:logs:ap-northeast-2:123456789012:log-group:/aws/containerinsights/*']) }),

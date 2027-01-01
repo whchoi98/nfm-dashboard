@@ -2,7 +2,7 @@
   "app": "npx tsx bin/nfm-dashboard.ts",
   "context": {
     "originTarget": "eks",
-    "nfmMonitors": "nfm-eks-ekscluster01-iptables=ekscluster01-iptables,nfm-eks-ekscluster01-ipvs=ekscluster01-ipvs,nfm-eks-ekscluster01-nftables=ekscluster01-nftables,nfm-eks-eksworkshop=eksworkshop,nfm-vpc-all=",
+    "nfmMonitors": "nfm-eks-eksworkshop=eksworkshop=nfm-vpc-all,nfm-eks-GPU01=GPU01=nfm-vpc-all,nfm-eks-icn-eks-01=icn-eks-01,nfm-eks-eks-test-01=eks-test-01,nfm-eks-mesh-test-c1=mesh-test-c1,nfm-eks-mesh-test-c2=mesh-test-c2,nfm-eks-mesh-test-c3=mesh-test-c3,nfm-eks-ow-on-gpu=ow-on-gpu,nfm-vpc-all=",
     "@aws-cdk/core:bootstrapQualifier": "hnb659fds"
   }
 }

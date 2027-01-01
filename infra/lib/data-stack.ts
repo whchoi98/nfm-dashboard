@@ -45,8 +45,8 @@ export class DataStack extends cdk.Stack {
       environment: { TABLE_FLOWS: this.flows.tableName, TABLE_META: this.meta.tableName,
         MONITORS: this.node.tryGetContext('nfmMonitors') ?? '', CONCURRENCY: '5',
         EXTENDED_CATEGORY_EVERY: '3', DNS_COLLECT_EVERY: '3',
-        DNS_CORE_GROUPS: ['ekscluster01-iptables', 'ekscluster01-ipvs', 'ekscluster01-nftables',
-          'eksworkshop'].map(c => `/aws/containerinsights/${c}/application`).join(','),
+        // Only clusters whose CoreDNS logs its queries (docs/runbooks/onboarding.md).
+        DNS_CORE_GROUPS: ['eksworkshop'].map(c => `/aws/containerinsights/${c}/application`).join(','),
         DNS_RESOLVER_GROUP: '/nfm-dashboard/resolver-dns' } });
     // Read + write: the hour-close rollup step Queries FLOW# partitions back
     // out of the flows table to merge them into HFLOW rows (ADR-009).
