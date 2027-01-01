@@ -26,7 +26,7 @@ Presentational React components for the dashboard: chart primitives, topology ma
 - All visible strings through `t()` (`app/src/lib/i18n`), added to both `ko.json` and `en.json`.
 - Tests co-located (`*.test.tsx`); chart tests split into `charts-recharts.test.tsx` / `charts-custom.test.tsx`.
 
-## Sortable tables (Phase 15)
+## Sortable tables
 - Click-to-sort data tables use a shared primitive: `app/src/lib/use-sortable.ts` (`useSortableRows<T>` hook +
   `compareBy` comparator, type-aware string/number/boolean, null/undefined always sort LAST regardless of
   direction) + `SortableHeader.tsx` (renders the `<th>` with `aria-sort` + a lucide ArrowUp/ArrowDown shown only
@@ -36,10 +36,10 @@ Presentational React components for the dashboard: chart primitives, topology ma
 - `FlowTable.tsx` is the reference consumer (`FLOW_COLUMNS`); it preserves default value-desc first render, CSV
   export of the `sorted` view, and the mobile card list rendering `sorted`.
 
-## Sortable ranked lists (Phase 16)
-- `analytics/Toplist.tsx` has an opt-in `sortable` prop (off by default — output is byte-identical to pre-Phase-16
-  when off). When on it reuses `useSortableRows` and renders a compact `<ul>`-friendly header toggle
+## Sortable ranked lists
+- `analytics/Toplist.tsx` has an opt-in `sortable` prop (off by default; the
+  output is then the plain list). When on it reuses `useSortableRows` and renders a compact `<ul>`-friendly header toggle
   (`ToplistSortButton`, `aria-pressed`/`aria-label` in place of the table-only `aria-sort`), sorting the RAW
   `label`/`value` fields and keeping the caller's incoming value-desc order until first click.
-- Enabled on ~18 ranked lists (cost / DNS / hotspots / pareto / scorecard / movers / slowest / efficiency, etc.);
+- Enabled on the full ranked lists;
   compact teasers stay fixed top-N (leave `sortable` off).

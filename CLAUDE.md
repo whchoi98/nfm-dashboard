@@ -12,7 +12,7 @@ Live: https://dv4r4bnlhlpcx.cloudfront.net (Cognito login). AWS account `<ACCOUN
 - `collector`: AWS Lambda (esbuild → `dist/handler.mjs` + `dist/archive-transform.mjs`), AWS SDK v3 (incl. `@aws-sdk/client-firehose`, `@aws-sdk/util-dynamodb`)
 - `infra`: AWS CDK v2 (TypeScript)
 - AI: Amazon Bedrock (Converse API) + AgentCore gateway (MCP over SigV4)
-- Data (hot): DynamoDB (`nfm-dashboard-flows`, `nfm-dashboard-meta`, 7-day TTL) + CloudWatch metrics
+- Data (hot): DynamoDB (`nfm-dashboard-flows`, `nfm-dashboard-meta`, 7-day TTL; `nfm-incidents`, 400 days) + CloudWatch metrics
 - Data (cold/analytics): DynamoDB Stream → archive-transform Lambda → Kinesis Firehose (Parquet via Glue schema) → S3 Parquet archive → Glue Data Catalog + Athena. Deliberate DDB-hot / Athena-cold tiering; the archive persists flows past the 7-day TTL for arbitrary-date-range history.
 
 ## Project Structure

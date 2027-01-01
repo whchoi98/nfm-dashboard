@@ -15,7 +15,7 @@ An AWS-native network observability dashboard with an AI chatbot and LLM diagnos
 
 ## Overview
 
-NFM Dashboard is an AWS-native network observability dashboard built on CloudWatch Network Flow Monitor. It onboards NFM across the whole account/region (4 EKS clusters + standalone EC2), collects flow data every 5 minutes, and identifies EKS Pod-to-Pod communication in detail, including the traversed network path. It also ships an AI chatbot and LLM diagnosis powered by Bedrock and 27 MCP tools behind an AgentCore Gateway. The UI is organized as a grouped left-sidebar layout with an operations home that has a view for each operator role, analytics ranges up to 7 days, and a History page that queries an S3/Parquet flow archive through Athena for arbitrary date ranges beyond the 7-day DynamoDB retention.
+NFM Dashboard is an AWS-native network observability dashboard built on CloudWatch Network Flow Monitor. It onboards NFM for the EKS clusters listed in `nfmMonitors` (`infra/cdk.json`) and for standalone EC2, collects flow data every 5 minutes, and identifies EKS Pod-to-Pod communication in detail, including the traversed network path. It also ships an AI chatbot and LLM diagnosis powered by Bedrock and 27 MCP tools behind an AgentCore Gateway. The UI is organized as a grouped left-sidebar layout with an operations home that has a view for each operator role, analytics ranges up to 7 days, and a History page that queries an S3/Parquet flow archive through Athena for arbitrary date ranges beyond the 7-day DynamoDB retention.
 
 - Account & Region: `<ACCOUNT_ID>` / `ap-northeast-2`
 - Live URL: https://nfm.whchoi.net or https://dv4r4bnlhlpcx.cloudfront.net (Cognito login required — initial admin `admin@whchoi.net`)
@@ -36,7 +36,7 @@ CloudFront VPC origin
 ALB (internal, icn-vpc-01)
    ▼ :3000 (node SG accepts it only from the ALB SG)
 EKS pods ×2 (arm64, cluster icn-eks-01, k8s/nfm-dashboard.yaml)
- └─ Next.js 16 full stack (20 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
+ └─ Next.js 16 full stack (UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
      ├─ /api/kpis /home /attention /status /flows /topology /paths /insights /agents /system /incidents   ← DynamoDB · CloudWatch reads
      ├─ /api/ai        ← agent loop: Bedrock ConverseStream + nfm-gateway (MCP, SigV4) [SSE]
      ├─ /api/diagnose  ← DDB context injection + ConverseStream diagnosis / regenerate [SSE]
@@ -72,7 +72,7 @@ NFM onboarding (NfmDash-Onboarding):
 - **Pod-to-Pod observability UI** — core pages: the operations home, the topology map of namespaces with the connections to check, flow tables/cards, pod-pair paths (pod → node → subnet → AZ → VPC with traversedConstructs and SNAT/DNAT), Workload Insights, diagnosis, and agent coverage.
 - **AI chatbot with 27 MCP tools** — Agent loop over Bedrock ConverseStream calling the `nfm-gateway` AgentCore Gateway (MCP, SigV4) with token-level SSE streaming, available as a floating chat or a standalone popup window.
 - **LLM diagnosis** — Streams a diagnosis built from the latest topology plus anomalous flows (top retransmissions/timeouts) as injected context, with a Regenerate button.
-- **Left-sidebar navigation** — A grouped left sidebar (`Sidebar.tsx`, 6 groups: Overview / Network / Analysis / Operations / Business / Tools) exposes all 20 pages, paired with a slim top bar (`Topbar.tsx` — collection time, quick jump with `Ctrl+K`/`Cmd+K`, refresh, language, theme) and full-width content (no max-width cap); mobile keeps the tab bar (`MobileTabs.tsx`). `nav.ts` exports `NAV_GROUPS` (source) plus `NAV_ITEMS` (flatMap).
+- **Left-sidebar navigation** — A grouped left sidebar (`Sidebar.tsx`, 6 groups: Overview / Network / Analysis / Operations / Business / Tools) exposes the pages of the menu, paired with a slim top bar (`Topbar.tsx` — collection time, quick jump with `Ctrl+K`/`Cmd+K`, refresh, language, theme) and full-width content (no max-width cap); mobile keeps the tab bar (`MobileTabs.tsx`). `nav.ts` exports `NAV_GROUPS` (source) plus `NAV_ITEMS` (flatMap).
 - **Operations home** — `/` answers what to check now: a "needs attention now" list (the last hour against the hour before, CloudWatch alarms, degraded monitors) and four CloudWatch KPIs that follow the range, then summaries and rankings for the chosen role (infrastructure, network or Kubernetes). Fed by `/api/kpis`, `/api/home`, `/api/attention`, `/api/alerts`, `/api/analytics/scorecard`, `/api/analytics/dns` and `/api/analytics/movers`.
 - **Incidents and messages** — A Lambda judges every collection with the rules of the operations home and keeps each problem for 400 days with its start, its end and how often it came back. `/incidents` lists them, with a first analysis of the AI, an owner, notes and a mark for known problems. Critical problems that last can be sent by email; everything else is only recorded, with the reason (ADR-021, [runbook](docs/runbooks/incidents.md)).
 - **System map** — `/system` draws the AWS services behind the dashboard with the state of each: the last collection and its archive without a click, the measured times of one page load, and the steps of one AI question while it is answered. A value that could not be read is shown as "Not available", never as normal. The end of the page introduces what each part does. The structure is data (`app/src/lib/system-map/map.ts`, ADR-013). Fed by `/api/system`, `/api/system/trace` and `/api/ai`.
@@ -99,7 +99,7 @@ NFM onboarding (NfmDash-Onboarding):
 - Python 3.13 (Lambda runtime — local pytest works on 3.9+), `boto3`, `pytest`
 - Docker — **arm64 image builds** (arm64 build host or buildx emulation)
 - AWS CLI v2 (Secrets Manager / SNS / CloudFormation lookups)
-- Existing infrastructure assumptions: `cc-on-bedrock-vpc` (`vpc-0dfa5610180dfa628`, reuses NAT GW/VPC endpoints), 4 EKS clusters, Bedrock `global.anthropic.claude-sonnet-5-6` access, AgentCore available in ap-northeast-2
+- Existing infrastructure assumptions: `cc-on-bedrock-vpc` (`vpc-0dfa5610180dfa628`, reuses NAT GW/VPC endpoints), the EKS clusters listed in `nfmMonitors`, Bedrock `global.anthropic.claude-sonnet-5-6` access, AgentCore available in ap-northeast-2
 
 ## Installation
 
@@ -136,7 +136,7 @@ npm -w collector run build
 npx -w infra cdk deploy NfmDash-Data -c imageTag=$TAG --require-approval never
 ```
 
-**3. NFM onboarding stack** (Scope → 5 monitors → EKS add-on ×4 → SSM Association → EC2 tagging/IAM)
+**3. NFM onboarding stack** (Scope, one monitor per cluster and `nfm-vpc-all`, the EKS add-on per cluster, the SSM Association, EC2 tagging and IAM)
 
 ```bash
 npx -w infra cdk deploy NfmDash-Onboarding -c imageTag=$TAG --require-approval never
@@ -175,7 +175,7 @@ bash scripts/smoke.sh
 ## Usage
 
 1. **Sign in**: https://dv4r4bnlhlpcx.cloudfront.net redirects to `/login` → "Sign in" → log in on the Cognito Hosted UI with `admin@whchoi.net` and the stored password.
-2. **Pages**: `/` (operations home: needs attention now, 4 KPIs + NHI, role views) · `/system` (services behind the dashboard and the state of collection, page load and AI question) · `/clusters` (every EKS cluster side by side) · `/incidents` (problems of the last 400 days with owner and notes) · `/topology` (namespace map, connections to check, matrix) · `/flows` (flow table/cards) · `/paths` (pod-pair paths: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights` (Workload Insights) · `/diagnose` · `/agents` (agent coverage).
+2. **Pages**: `/` (operations home: needs attention now, 4 KPIs + NHI, role views) · `/system` (services behind the dashboard and the state of collection, page load and AI question) · `/clusters` (every EKS cluster side by side) · `/incidents` (problems of the last 400 days with owner and notes) · `/topology` (namespace map, connections to check, matrix) · `/flows` (flow table/cards) · `/paths` (pod-pair paths: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights` (Workload Insights) · `/diagnose` · `/agents` (agent coverage) · `/network`, `/workload`, `/monitors`, `/history` (traffic analysis and the archive) · `/alerts`, `/anomalies` (signals) · `/cost`, `/reports` (cost and reports) · `/search`, `/settings`, `/releases`.
 3. **AI chat**: Click the floating button at the bottom right and type a question. The agent calls the gateway's 27 MCP tools (NFM queries, stored data, VPC/TGW/reachability) with token-level SSE streaming. The popup icon detaches the chat into a separate window/sheet.
 4. **LLM diagnosis**: `/diagnose` — streams a diagnosis using the latest topology plus anomalous flows (top retransmissions/timeouts) as context; the **Regenerate** button reruns it.
 5. **Language/theme**: Toggle Korean/English in the top bar (stored in the `nfm-lang` cookie, bilingual including SSE status messages) and light/dark theme. Responsive on iPhone web (Safari).
@@ -212,7 +212,7 @@ Other runtime settings (not env vars):
 
 ## Project Structure
 
-npm workspaces monorepo (`infra`, `app`, `collector`, `judge`) plus Python directories (`tools`, `onboarding`).
+npm workspaces monorepo (`infra`, `app`, `collector`, `judge`) plus Python directories (`tools`, `onboarding`) and Kubernetes manifests (`k8s`).
 
 ```text
 nfm-dashboard/
@@ -235,8 +235,10 @@ nfm-dashboard/
   tools/       # 3 Gateway MCP tool Lambdas (Python 3.13) + create_gateway.py
                #   (creates the Gateway/targets)
   onboarding/  # NFM onboarding CFN Custom Resource Lambda (Python 3.13)
+  k8s/         # Manifests of the dashboard pods and the Decider (cluster icn-eks-01)
   e2e/         # Playwright smoke tests (against the live URL)
-  scripts/     # save-cognito-secret.sh, build-push.sh, setup-gateway.sh, smoke.sh
+  scripts/     # save-cognito-secret.sh, build-push.sh, setup-gateway.sh, smoke.sh,
+               #   deploy-eks.sh, deploy-decider.sh
   docs/        # Design specs (docs/superpowers/specs/), execution plans, SnowUI design reference
 ```
 
@@ -278,6 +280,7 @@ Next.js API routes (Cognito JWT required; served by the app pods):
 | `/api/incidents`, `/api/incidents/<id>` | Incidents of a period and one incident with its timeline; `PATCH` takes it, adds a note or marks it as known |
 | `/api/ai` | Agent loop: Bedrock ConverseStream + `nfm-gateway` (MCP, SigV4), SSE streaming |
 | `/api/diagnose` | DDB context injection + ConverseStream diagnosis / regenerate, SSE streaming |
+| `/api/clusters`, `/api/monitors`, `/api/network`, `/api/analytics/*`, `/api/alerts`, `/api/anomalies` | Cluster comparison, monitors, network analytics, analysis lenses (DNS among them), alerts and anomalies |
 | `/api/history` | On-demand Athena query over the S3/Parquet flow archive (arbitrary date range, injection-guarded SQL via `app/src/lib/athena.ts`) |
 | `/api/reports/period` | The operations report of a closed week, month or chosen dates, added up by Athena |
 | `POST /api/nfm/refresh` | Manual Collector Lambda invoke |
@@ -314,7 +317,7 @@ Proprietary — no open-source license file is included in this repository; all 
   ```
 
 - **E2E smoke**: `bash scripts/smoke.sh` (all specs) / `bash scripts/smoke.sh -g login` (filtered). Verifies login-to-KPI, a real chat SSE response, and no horizontal scrolling on an iPhone viewport against the live URL.
-- **Collection cycle**: EventBridge Scheduler every 5 minutes. Up to 60 NFM queries per cycle (5 monitors × 4 metrics × 3 categories) plus Workload Insights, concurrency 5 with exponential backoff, partial failures tolerated. Data TTL is 7 days. Collection status is visible in `nfm-dashboard-meta` and on the `/agents` page.
+- **Collection cycle**: EventBridge Scheduler every 5 minutes. Each monitor in `nfmMonitors` costs 12 NFM queries per cycle and 28 in every third cycle, plus Workload Insights, concurrency 5 with exponential backoff, partial failures tolerated. Data TTL is 7 days. Collection status is visible in `nfm-dashboard-meta` and on the `/agents` page.
 - **Redeploy**: after app changes, capture `TAG=$(git rev-parse --short HEAD)`, then `bash scripts/build-push.sh "$TAG"` → `bash scripts/deploy-eks.sh --dry-run "$TAG"` → `bash scripts/deploy-eks.sh "$TAG"`. Tags are immutable, so pod restarts never swap the image. See the [deploy runbook](docs/runbooks/deploy.md).
 - **Cost notes** (rough): always-on cost is the node capacity of two pods (two c6g.large as of 2026-12-30) + internal ALB + NAT GW traffic, and until the cutover ends also 1 ECS Fargate task (1 vCPU/4GB, arm64) + public ALB. Usage-based cost is DynamoDB on-demand, Collector/tool Lambdas (5-minute cycle), CloudFront, NFM queries, and Bedrock tokens when chat/diagnosis is used. Bedrock cost is 0 when unused.
 
@@ -325,7 +328,7 @@ Proprietary — no open-source license file is included in this repository; all 
 
 ## Known Limitations
 
-- **Single account/single region**: NFM allows 1 Scope per account/region (fixed quota). Multi-account/multi-region, custom domains (Route53), and AgentCore Runtime/Memory are out of scope.
+- **Single account/single region**: NFM allows 1 Scope per account/region (fixed quota). Multi-account/multi-region, and AgentCore Runtime/Memory are out of scope.
 - **Gateway lives outside CFN**: `nfm-gateway` is created by `scripts/setup-gateway.sh` (boto3) — deleting the stacks does not delete it, so clean it up via the script/console as well.
 - **Every cdk command needs `-c imageTag`**: the App stack validates the tag at synth time (see the Deployment Guide above). Even cdk commands touching only non-App stacks need a placeholder — e.g. the `deploy:data` npm script passes `-c imageTag=unused`. A pre-existing ECR repo in the account may be MUTABLE (new ones are created IMMUTABLE) — deployments pin SHA tags, so there is no practical impact.
 - **Cognito tokens are valid for 8 hours**: re-login is required after expiry. The initial user is only `admin@whchoi.net` (create additional users via the console/CLI).
@@ -346,7 +349,7 @@ Proprietary — no open-source license file is included in this repository; all 
 
 ## 개요
 
-NFM Dashboard는 CloudWatch Network Flow Monitor 기반의 AWS 네이티브 네트워크 관측 대시보드입니다. 계정/리전 전체(EKS 클러스터 4개 + 독립형 EC2)에 NFM을 온보딩하고, 5분마다 플로우 데이터를 수집하며, 통과하는 네트워크 경로를 포함해 EKS Pod-to-Pod 통신을 상세히 식별합니다. 또한 Bedrock과 AgentCore Gateway 뒤의 27개 MCP 도구로 구동되는 AI 챗봇과 LLM 진단을 제공합니다. UI는 그룹화된 좌측 사이드바 레이아웃으로 구성되며, 담당자 관점별 운영 홈, 최대 7일 분석 범위, 그리고 7일 DynamoDB 보존 기간을 넘어 임의 기간을 Athena로 조회하는 S3/Parquet 플로우 아카이브 기반 History 페이지를 제공합니다.
+NFM Dashboard는 CloudWatch Network Flow Monitor 기반의 AWS 네이티브 네트워크 관측 대시보드입니다. `nfmMonitors`(`infra/cdk.json`)에 적은 EKS 클러스터와 독립형 EC2에 NFM을 온보딩하고, 5분마다 플로우 데이터를 수집하며, 통과하는 네트워크 경로를 포함해 EKS Pod-to-Pod 통신을 상세히 식별합니다. 또한 Bedrock과 AgentCore Gateway 뒤의 27개 MCP 도구로 구동되는 AI 챗봇과 LLM 진단을 제공합니다. UI는 그룹화된 좌측 사이드바 레이아웃으로 구성되며, 담당자 관점별 운영 홈, 최대 7일 분석 범위, 그리고 7일 DynamoDB 보존 기간을 넘어 임의 기간을 Athena로 조회하는 S3/Parquet 플로우 아카이브 기반 History 페이지를 제공합니다.
 
 - 계정 & 리전: `<ACCOUNT_ID>` / `ap-northeast-2`
 - 라이브 URL: https://nfm.whchoi.net 또는 https://dv4r4bnlhlpcx.cloudfront.net (Cognito 로그인 필요 — 초기 관리자 `admin@whchoi.net`)
@@ -367,7 +370,7 @@ CloudFront VPC origin
 ALB (internal, icn-vpc-01)
    ▼ :3000 (node SG accepts it only from the ALB SG)
 EKS pods ×2 (arm64, cluster icn-eks-01, k8s/nfm-dashboard.yaml)
- └─ Next.js 16 full stack (20 UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
+ └─ Next.js 16 full stack (UI pages + FloatingChat + i18n ko/en, Cognito JWT verification)
      ├─ /api/kpis /home /attention /status /flows /topology /paths /insights /agents /system /incidents   ← DynamoDB · CloudWatch reads
      ├─ /api/ai        ← agent loop: Bedrock ConverseStream + nfm-gateway (MCP, SigV4) [SSE]
      ├─ /api/diagnose  ← DDB context injection + ConverseStream diagnosis / regenerate [SSE]
@@ -403,7 +406,7 @@ NFM onboarding (NfmDash-Onboarding):
 - **Pod-to-Pod 관측 UI** — 핵심 페이지: 운영 홈, 확인할 연결을 함께 표시하는 네임스페이스 토폴로지 지도, 플로우 테이블/카드, pod-쌍 경로(pod → node → subnet → AZ → VPC, traversedConstructs 및 SNAT/DNAT 포함), Workload Insights, 진단, 에이전트 커버리지.
 - **27개 MCP 도구 AI 챗봇** — Bedrock ConverseStream 기반 에이전트 루프가 `nfm-gateway` AgentCore Gateway(MCP, SigV4)를 호출하며 토큰 단위 SSE 스트리밍을 제공하고, 플로팅 챗 또는 독립 팝업 창으로 사용할 수 있습니다.
 - **LLM 진단** — 최신 토폴로지와 이상 플로우(상위 재전송/타임아웃)를 주입 컨텍스트로 삼아 진단을 스트리밍하며, 재생성(Regenerate) 버튼을 제공합니다.
-- **좌측 사이드바 내비게이션** — 그룹화된 좌측 사이드바(`Sidebar.tsx`, 6개 그룹: Overview / Network / Analysis / Operations / Business / Tools)가 20개 페이지를 모두 노출하며, 슬림한 상단 바(`Topbar.tsx` — 수집 시각, `Ctrl+K`/`Cmd+K` 빠른 이동, 새로고침, 언어, 테마)와 전체 폭 콘텐츠(max-width 제한 없음)를 함께 제공합니다. 모바일은 탭 바(`MobileTabs.tsx`)를 유지합니다. `nav.ts`는 `NAV_GROUPS`(소스)와 `NAV_ITEMS`(flatMap)를 내보냅니다.
+- **좌측 사이드바 내비게이션** — 그룹화된 좌측 사이드바(`Sidebar.tsx`, 6개 그룹: Overview / Network / Analysis / Operations / Business / Tools)가 메뉴의 페이지를 모두 노출하며, 슬림한 상단 바(`Topbar.tsx` — 수집 시각, `Ctrl+K`/`Cmd+K` 빠른 이동, 새로고침, 언어, 테마)와 전체 폭 콘텐츠(max-width 제한 없음)를 함께 제공합니다. 모바일은 탭 바(`MobileTabs.tsx`)를 유지합니다. `nav.ts`는 `NAV_GROUPS`(소스)와 `NAV_ITEMS`(flatMap)를 내보냅니다.
 - **운영 홈** — `/`에서 지금 확인할 것(최근 1시간과 직전 1시간 비교, CloudWatch 경보, 상태가 나빠진 모니터)과 기간을 따르는 CloudWatch 핵심 지표 네 개를 보여 주고 그 아래에 고른 관점(인프라, 네트워크, 쿠버네티스)의 요약과 순위를 표시합니다. `/api/kpis`, `/api/home`, `/api/attention`, `/api/alerts`, `/api/analytics/scorecard`, `/api/analytics/dns`, `/api/analytics/movers`를 사용합니다.
 - **이상 이력과 메시지** — Lambda가 수집마다 운영 홈의 규칙으로 판정하고 문제마다 시작, 종료, 다시 나타난 횟수를 400일 동안 보관합니다. `/incidents`에서 목록과 AI 1차 분석을 보고 담당자, 메모, 알고 있는 문제 표시를 남깁니다. 이어지는 "위험"은 메일로 보낼 수 있고 나머지는 이유와 함께 기록만 합니다(ADR-021, [런북](docs/runbooks/incidents.md)).
 - **시스템 구조** — `/system`은 대시보드를 이루는 AWS 서비스를 그리고 서비스마다 상태를 표시합니다. 마지막 수집과 보관 상태는 버튼을 누르지 않아도 표시하고 버튼을 누르면 화면 조회 한 번의 시간을 재거나 AI 질문 하나의 진행 과정을 보여 줍니다. 읽지 못한 값은 정상으로 표시하지 않고 "확인할 수 없음"으로 표시합니다. 화면 하단에는 구성 요소마다 하는 일을 소개합니다. 구조는 데이터로 정의합니다(`app/src/lib/system-map/map.ts`, ADR-013). `/api/system`, `/api/system/trace`, `/api/ai`를 사용합니다.
@@ -430,7 +433,7 @@ NFM onboarding (NfmDash-Onboarding):
 - Python 3.13(Lambda 런타임 — 로컬 pytest는 3.9+에서 동작), `boto3`, `pytest`
 - Docker — **arm64 이미지 빌드**(arm64 빌드 호스트 또는 buildx 에뮬레이션)
 - AWS CLI v2(Secrets Manager / SNS / CloudFormation 조회)
-- 기존 인프라 전제: `cc-on-bedrock-vpc`(`vpc-0dfa5610180dfa628`, NAT GW/VPC 엔드포인트 재사용), EKS 클러스터 4개, Bedrock `global.anthropic.claude-sonnet-5-6` 접근 권한, ap-northeast-2의 AgentCore 사용 가능
+- 기존 인프라 전제: `cc-on-bedrock-vpc`(`vpc-0dfa5610180dfa628`, NAT GW/VPC 엔드포인트 재사용), `nfmMonitors`에 적은 EKS 클러스터, Bedrock `global.anthropic.claude-sonnet-5-6` 접근 권한, ap-northeast-2의 AgentCore 사용 가능
 
 ## 설치
 
@@ -467,7 +470,7 @@ npm -w collector run build
 npx -w infra cdk deploy NfmDash-Data -c imageTag=$TAG --require-approval never
 ```
 
-**3. NFM 온보딩 스택** (Scope → 모니터 5개 → EKS 애드온 ×4 → SSM Association → EC2 태깅/IAM)
+**3. NFM 온보딩 스택** (Scope, 클러스터별 모니터와 `nfm-vpc-all`, 클러스터별 EKS 애드온, SSM Association, EC2 태깅과 IAM)
 
 ```bash
 npx -w infra cdk deploy NfmDash-Onboarding -c imageTag=$TAG --require-approval never
@@ -506,7 +509,7 @@ bash scripts/smoke.sh
 ## 사용법
 
 1. **로그인**: https://dv4r4bnlhlpcx.cloudfront.net 은 `/login`으로 리다이렉트 → "Sign in" → Cognito Hosted UI에서 `admin@whchoi.net`과 저장된 비밀번호로 로그인.
-2. **페이지**: `/`(운영 홈: 지금 확인할 것, KPI 4개 + NHI, 관점별 화면) · `/system`(대시보드를 이루는 서비스와 수집, 화면 조회, AI 질문의 상태) · `/clusters`(모든 EKS 클러스터 비교) · `/incidents`(최근 400일의 문제와 담당자, 메모) · `/topology`(네임스페이스 지도, 확인할 연결, 매트릭스) · `/flows`(플로우 테이블/카드) · `/paths`(pod-쌍 경로: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights`(Workload Insights) · `/diagnose` · `/agents`(에이전트 커버리지).
+2. **페이지**: `/`(운영 홈: 지금 확인할 것, KPI 4개 + NHI, 관점별 화면) · `/system`(대시보드를 이루는 서비스와 수집, 화면 조회, AI 질문의 상태) · `/clusters`(모든 EKS 클러스터 비교) · `/incidents`(최근 400일의 문제와 담당자, 메모) · `/topology`(네임스페이스 지도, 확인할 연결, 매트릭스) · `/flows`(플로우 테이블/카드) · `/paths`(pod-쌍 경로: pod → node → subnet → AZ → VPC + traversedConstructs + SNAT/DNAT) · `/insights`(Workload Insights) · `/diagnose` · `/agents`(에이전트 커버리지) · `/network`, `/workload`, `/monitors`, `/history`(트래픽 분석과 아카이브) · `/alerts`, `/anomalies`(신호) · `/cost`, `/reports`(비용과 리포트) · `/search`, `/settings`, `/releases`.
 3. **AI 챗**: 우측 하단 플로팅 버튼을 클릭하고 질문을 입력합니다. 에이전트가 게이트웨이의 27개 MCP 도구(NFM 쿼리, 저장 데이터, VPC/TGW/도달성)를 토큰 단위 SSE 스트리밍으로 호출합니다. 팝업 아이콘은 챗을 별도 창/시트로 분리합니다.
 4. **LLM 진단**: `/diagnose` — 최신 토폴로지와 이상 플로우(상위 재전송/타임아웃)를 컨텍스트로 진단을 스트리밍하며, **Regenerate** 버튼으로 다시 실행합니다.
 5. **언어/테마**: 상단 바에서 한국어/영어(쿠키 `nfm-lang`에 저장, SSE 상태 메시지 포함 이중 언어)와 라이트/다크 테마를 전환합니다. iPhone 웹(Safari) 반응형.
@@ -543,7 +546,7 @@ bash scripts/smoke.sh
 
 ## 프로젝트 구조
 
-npm workspaces 모노레포(`infra`, `app`, `collector`, `judge`) + Python 디렉터리(`tools`, `onboarding`).
+npm workspaces 모노레포(`infra`, `app`, `collector`, `judge`) + Python 디렉터리(`tools`, `onboarding`)와 Kubernetes 매니페스트(`k8s`).
 
 ```text
 nfm-dashboard/
@@ -566,8 +569,10 @@ nfm-dashboard/
   tools/       # Gateway MCP 도구 Lambda 3개 (Python 3.13) + create_gateway.py
                #   (Gateway/타깃 생성)
   onboarding/  # NFM 온보딩 CFN Custom Resource Lambda (Python 3.13)
+  k8s/         # 대시보드 Pod와 Decider의 매니페스트 (클러스터 icn-eks-01)
   e2e/         # Playwright 스모크 테스트 (라이브 URL 대상)
-  scripts/     # save-cognito-secret.sh, build-push.sh, setup-gateway.sh, smoke.sh
+  scripts/     # save-cognito-secret.sh, build-push.sh, setup-gateway.sh, smoke.sh,
+               #   deploy-eks.sh, deploy-decider.sh
   docs/        # 설계 스펙 (docs/superpowers/specs/), 실행 계획, SnowUI 디자인 참조
 ```
 
@@ -609,6 +614,7 @@ Next.js API 라우트(Cognito JWT 필요, 앱 Pod가 서빙):
 | `/api/incidents`, `/api/incidents/<id>` | 기간별 이상 목록과 이상 하나의 경과. `PATCH`로 맡기, 메모, 알고 있는 문제 표시 |
 | `/api/ai` | 에이전트 루프: Bedrock ConverseStream + `nfm-gateway`(MCP, SigV4), SSE 스트리밍 |
 | `/api/diagnose` | DDB 컨텍스트 주입 + ConverseStream 진단 / 재생성, SSE 스트리밍 |
+| `/api/clusters`, `/api/monitors`, `/api/network`, `/api/analytics/*`, `/api/alerts`, `/api/anomalies` | 클러스터 비교, 모니터, 네트워크 분석, 분석 렌즈(DNS 포함), 알림과 이상 징후 |
 | `/api/history` | S3/Parquet 플로우 아카이브에 대한 온디맨드 Athena 쿼리(임의 기간, `app/src/lib/athena.ts`의 인젝션 방어 SQL) |
 | `/api/reports/period` | 끝난 주, 달 또는 직접 고른 기간의 운영 리포트. Athena가 집계 |
 | `POST /api/nfm/refresh` | Collector Lambda 수동 호출 |
@@ -645,7 +651,7 @@ Proprietary — 이 저장소에는 오픈소스 라이선스 파일이 포함�
   ```
 
 - **E2E 스모크**: `bash scripts/smoke.sh`(전체) / `bash scripts/smoke.sh -g login`(필터링). 라이브 URL 대상으로 로그인→KPI, 실제 챗 SSE 응답, iPhone 뷰포트 가로 스크롤 없음을 검증합니다.
-- **수집 주기**: EventBridge Scheduler가 5분마다. 주기당 최대 60개 NFM 쿼리(모니터 5개 × 지표 4개 × 카테고리 3개) + Workload Insights, 동시성 5 + 지수 백오프, 부분 실패 허용. 데이터 TTL은 7일. 수집 상태는 `nfm-dashboard-meta`와 `/agents` 페이지에서 확인 가능합니다.
+- **수집 주기**: EventBridge Scheduler가 5분마다 실행합니다. `nfmMonitors`의 모니터마다 주기당 NFM 쿼리 12개, 세 번째 주기에는 28개를 실행하고 Workload Insights를 함께 조회합니다. 동시성은 5이고 지수 백오프를 쓰며 부분 실패를 허용합니다. 데이터 TTL은 7일입니다. 수집 상태는 `nfm-dashboard-meta`와 `/agents` 페이지에서 확인합니다.
 - **재배포**: 앱 변경 후 `TAG=$(git rev-parse --short HEAD)`를 캡처한 뒤 `bash scripts/build-push.sh "$TAG"` → `bash scripts/deploy-eks.sh --dry-run "$TAG"` → `bash scripts/deploy-eks.sh "$TAG"`. 태그는 불변이므로 Pod 재시작이 이미지를 바꾸지 않습니다. [배포 런북](docs/runbooks/deploy.md) 참고.
 - **비용 참고**(대략): 상시 비용은 Pod 2개가 쓰는 노드(2026-12-30 기준 c6g.large 2대) + 내부 ALB + NAT GW 트래픽이며, 전환이 끝날 때까지 ECS Fargate 태스크 1개(1 vCPU/4GB, arm64)와 공개 ALB도 더해집니다. 사용량 기반 비용은 DynamoDB 온디맨드, Collector/도구 Lambda(5분 주기), CloudFront, NFM 쿼리, 그리고 챗/진단 사용 시 Bedrock 토큰. 미사용 시 Bedrock 비용은 0입니다.
 
@@ -656,7 +662,7 @@ Proprietary — 이 저장소에는 오픈소스 라이선스 파일이 포함�
 
 ## 알려진 제한
 
-- **단일 계정/단일 리전**: NFM은 계정/리전당 Scope 1개를 허용합니다(고정 쿼터). 다중 계정/다중 리전, 커스텀 도메인(Route53), AgentCore Runtime/Memory는 범위 밖입니다.
+- **단일 계정/단일 리전**: NFM은 계정/리전당 Scope 1개를 허용합니다(고정 쿼터). 다중 계정/다중 리전, AgentCore Runtime/Memory는 범위 밖입니다.
 - **Gateway는 CFN 외부**: `nfm-gateway`는 `scripts/setup-gateway.sh`(boto3)가 생성합니다 — 스택 삭제로는 삭제되지 않으므로 스크립트/콘솔로 정리해야 합니다.
 - **모든 cdk 명령에 `-c imageTag` 필요**: App 스택이 synth 시점에 태그를 검증합니다(위 배포 가이드 참조). App 이외 스택만 다루는 cdk 명령에도 placeholder가 필요합니다 — 예: `deploy:data` npm 스크립트는 `-c imageTag=unused`를 전달. 계정의 기존 ECR 리포지토리는 MUTABLE일 수 있으나(신규는 IMMUTABLE로 생성) 배포가 SHA 태그를 고정하므로 실질적 영향은 없습니다.
 - **Cognito 토큰 8시간 유효**: 만료 후 재로그인이 필요합니다. 초기 사용자는 `admin@whchoi.net` 뿐입니다(추가 사용자는 콘솔/CLI로 생성).

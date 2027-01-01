@@ -10,5 +10,5 @@ Python scripts that onboard clusters/accounts into the observability pipeline: r
 ## Rules
 - Reversibility: `enable_coredns_log.py` must preserve the ability to restore the original CoreDNS config (backup annotation) — do not make one-way changes.
 - These scripts touch live cluster/AWS config; run deliberately, not as part of a build. Region `ap-northeast-2`, account `<ACCOUNT_ID>`.
-- Tests co-located (`test_*.py` / pytest).
+- Tests co-located (`test_*.py`): `cd onboarding && python3 -m pytest -q`.
 - Operational context for what the collector then does with this data lives in `collector/CLAUDE.md` and `docs/reference/data.md`.

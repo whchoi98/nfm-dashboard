@@ -18,3 +18,9 @@ coverage/
 
 # CDK context cache (account + VPC lookup values) — regenerated locally on synth
 infra/cdk.context.json
+
+# Architecture figure: copies of the drawing kit, its icon path and the review images (docs/images/architecture/)
+docs/images/architecture/infokit.py
+docs/images/architecture/buildkit.py
+docs/images/architecture/.aws-icon-bundle
+docs/images/architecture/build/*@1x.png

@@ -9,10 +9,9 @@ Python tools backing the Bedrock AgentCore gateway. Three MCP tool Lambdas expos
 - `network_mcp.py` — MCP tools for network reachability / path analysis
 - `create_gateway.py` — one-time AgentCore gateway + target provisioning (also driven by `scripts/setup-gateway.sh`)
 - `requirements-dev.txt` — dev/test deps
-- `prompts/` — tool prompt assets (if present)
 
 ## Rules
 - Read-only: these tools query AWS + DynamoDB; they never mutate operational data.
 - Keep tool input/output schemas aligned with what the chatbot backend (`app/src/lib`) expects; the gateway target config in `create_gateway.py` must match the deployed tool signatures.
 - Region `ap-northeast-2`, account `<ACCOUNT_ID>`; the gateway URL lives in SSM SecureString `/nfm-dashboard/gateway-url`.
-- Tests co-located (`test_*.py` / pytest); dev deps in `requirements-dev.txt`.
+- Tests co-located (`test_*.py`): `cd tools && python3 -m pytest -q`; dev deps in `requirements-dev.txt`.
