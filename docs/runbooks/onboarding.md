@@ -56,7 +56,7 @@ Not for: shipping app or collector code — use `docs/runbooks/deploy.md`.
 - AWS credentials for account `<ACCOUNT_ID>` with CDK / CloudFormation / Lambda
   / EKS / IAM / Network Flow Monitor access.
 - Node.js + repo dependencies installed (`npm ci` at repo root); working
-  directory `/home/ec2-user/my-project/nfm-dashboard`.
+  directory `/home/ec2-user/my-project/dashboards/nfm-dashboard`.
 - `kubectl` + a kubeconfig for the target cluster **for verification only**
   (step 3). The custom resources do **not** need an operator kubeconfig — they
   self-grant transient k8s admin via EKS Access Entries
@@ -268,7 +268,7 @@ judge, 대시보드 Pod, 온보딩 스택이 모두 이 목록 하나를 읽는�
 - CDK / CloudFormation / Lambda / EKS / IAM / Network Flow Monitor 접근 권한이
   있는 계정 `<ACCOUNT_ID>`의 AWS 자격 증명.
 - Node.js + 저장소 의존성 설치(저장소 루트에서 `npm ci`); 작업 디렉터리
-  `/home/ec2-user/my-project/nfm-dashboard`.
+  `/home/ec2-user/my-project/dashboards/nfm-dashboard`.
 - **검증 용도로만** 대상 클러스터의 `kubectl` + kubeconfig(3단계). 커스텀
   리소스는 운영자 kubeconfig가 **필요 없다** — EKS Access Entries
   (`AmazonEKSClusterAdminPolicy`)로 일시적 k8s admin을 스스로 부여하고 presigned

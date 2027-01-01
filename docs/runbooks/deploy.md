@@ -21,9 +21,9 @@ Users see a new image only after `bash scripts/deploy-eks.sh <image-tag>`. The E
 [EKS cutover](eks-cutover.md); its image stays `a40ef7e` until then. The pods run `49f1e23`
 (v0.22.0) since 2027-01-01, so moving the origin back to ECS also brings back v0.11.
 
-> **Warning:** until `feat/eks-migration` is merged, deploy `NfmDash-App` and
-> `NfmDash-Ops` only from that branch. Other branches have neither the alias, the
-> certificate nor `originTarget`: a deployment from there removes the
+> **Warning:** deploy `NfmDash-App` and `NfmDash-Ops` only from a branch whose
+> `infra/cdk.json` has `originTarget` (`main` has it since 2027-01-01). An older branch
+> has neither the alias nor the certificate: a deployment from there removes the
 > `nfm.whchoi.net` alias and moves the origin back to ECS.
 
 ## When to Use
@@ -36,7 +36,7 @@ Users see a new image only after `bash scripts/deploy-eks.sh <image-tag>`. The E
 - AWS credentials for account `<ACCOUNT_ID>` with CDK/ECR/ECS/CloudFormation access.
 - Docker (buildx, `linux/arm64` — the app image is arm64).
 - Node.js + repo dependencies installed (`npm ci` at repo root).
-- Working directory: repo root, `/home/ec2-user/my-project/nfm-dashboard`.
+- Working directory: repo root, `/home/ec2-user/my-project/dashboards/nfm-dashboard`.
 - **ECR is tag-IMMUTABLE**: a re-push of an existing SHA tag is rejected by
   design. **A new commit = a new tag.** To rebuild the same commit you must pass
   a fresh tag. Pick the deploy tag now (default is the current git short SHA):
@@ -129,7 +129,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://dv4r4bnlhlpcx.cloudfront.net/  
 
 ### 4. Smoke
 ```bash
-bash scripts/smoke.sh          # live E2E; expect 9 passed (9/9)
+bash scripts/smoke.sh          # live E2E; expect every test to pass
 ```
 The script resolves `APP_URL` from the `NfmDash-App` stack output and pulls the
 Cognito admin password from Secrets Manager at runtime (never on disk).
@@ -139,7 +139,7 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 - [ ] (App) Two pods are `READY 1/1`.
 - [ ] ALB `HealthyHostCount` is 2.
 - [ ] CloudFront `/login` → `200` and `/` → `302` (auth on) / `200` (`authDisabled` toggle).
-- [ ] `bash scripts/smoke.sh` → 9/9 passing.
+- [ ] `bash scripts/smoke.sh` → every test passes.
 - [ ] No new `NfmDash-Ops` alarm (collector-errors / no-healthy-hosts / alb-5xx) in ALARM.
 
 ## Rollback
@@ -151,8 +151,9 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
   (The pods are replaced one after the other; verify again per step 3–4.)
 - **Data / other stacks**: `git checkout <previous-commit>` the infra change,
   rebuild the collector if it changed (`npm -w collector run build`), and
-  redeploy the stack. Note the flows/meta tables and the S3 archive bucket are
-  `RETAIN` — a stack rollback does not delete ingested data.
+  redeploy the stack. Such a rollback keeps the ingested data.
+- **Never delete `NfmDash-Data` to start over.** The flows and meta tables have
+  `RemovalPolicy.DESTROY` and go with the stack. Only the S3 archive bucket is `RETAIN`.
 - If a deploy fails mid-rollout, CloudFormation auto-rolls-back to the previous
   template; confirm the stack returns to `UPDATE_COMPLETE`/`UPDATE_ROLLBACK_COMPLETE`
   and re-run the smoke test.
@@ -181,9 +182,9 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
 동작하며, 그때까지 ECS의 이미지는 `a40ef7e`로 둔다. Pod는 2027-01-01부터 `49f1e23`(v0.22.0)로
 동작하므로, 원본을 ECS로 되돌리면 화면도 v0.11로 돌아간다.
 
-> **주의:** `feat/eks-migration`이 병합될 때까지 `NfmDash-App`과 `NfmDash-Ops`는
-> 그 브랜치에서만 배포한다. 다른 브랜치에는 별칭, 인증서, `originTarget`이 없어
-> 거기서 배포하면 `nfm.whchoi.net` 별칭이 지워지고 원본이 ECS로 돌아간다.
+> **주의:** `NfmDash-App`과 `NfmDash-Ops`는 `infra/cdk.json`에 `originTarget`이 있는
+> 브랜치에서만 배포한다(`main`에는 2027-01-01부터 있다). 그보다 오래된 브랜치에는 별칭과
+> 인증서가 없어 거기서 배포하면 `nfm.whchoi.net` 별칭이 지워지고 원본이 ECS로 돌아간다.
 
 ## 사용 시점
 - 앱(Next.js) 변경 배포 → 이미지 재빌드 + 푸시, `scripts/deploy-eks.sh` 실행.
@@ -196,7 +197,7 @@ Cognito admin password from Secrets Manager at runtime (never on disk).
   자격 증명.
 - Docker(buildx, `linux/arm64` — 앱 이미지는 arm64).
 - Node.js + 저장소 의존성 설치(저장소 루트에서 `npm ci`).
-- 작업 디렉터리: 저장소 루트, `/home/ec2-user/my-project/nfm-dashboard`.
+- 작업 디렉터리: 저장소 루트, `/home/ec2-user/my-project/dashboards/nfm-dashboard`.
 - **ECR은 태그 IMMUTABLE**: 기존 SHA 태그의 재푸시는 설계상 거부된다.
   **새 커밋 = 새 태그.** 동일 커밋을 재빌드하려면 새 태그를 넘겨야 한다. 지금
   배포 태그를 정한다(기본값은 현재 git short SHA):
@@ -288,7 +289,7 @@ curl -s -o /dev/null -w "%{http_code}\n" https://dv4r4bnlhlpcx.cloudfront.net/  
 
 ### 4. 스모크
 ```bash
-bash scripts/smoke.sh          # 라이브 E2E; 9 passed(9/9) 기대
+bash scripts/smoke.sh          # 라이브 E2E; 모든 테스트 통과 기대
 ```
 스크립트는 `NfmDash-App` 스택 출력에서 `APP_URL`을 해석하고, 런타임에 Secrets
 Manager에서 Cognito 관리자 비밀번호를 가져온다(디스크에 저장하지 않음).
@@ -298,7 +299,7 @@ Manager에서 Cognito 관리자 비밀번호를 가져온다(디스크에 저장
 - [ ] (앱) Pod 2개가 `READY 1/1`.
 - [ ] ALB `HealthyHostCount`가 2.
 - [ ] CloudFront `/login` → `200`, `/` → `302`(인증 ON) / `200`(`authDisabled` 토글).
-- [ ] `bash scripts/smoke.sh` → 9/9 통과.
+- [ ] `bash scripts/smoke.sh` → 모든 테스트 통과.
 - [ ] `NfmDash-Ops` 알람(collector-errors / no-healthy-hosts / alb-5xx) 신규 ALARM 없음.
 
 ## 롤백
@@ -310,8 +311,9 @@ Manager에서 Cognito 관리자 비밀번호를 가져온다(디스크에 저장
   (Pod를 하나씩 교체한다. 3~4단계로 재검증.)
 - **Data / 기타 스택**: 인프라 변경을 `git checkout <이전-커밋>` 하고, 컬렉터가
   변경되었다면 재빌드(`npm -w collector run build`) 후 스택을 재배포한다.
-  flows/meta 테이블과 S3 아카이브 버킷은 `RETAIN`이므로 스택 롤백으로 수집된
-  데이터는 삭제되지 않는다.
+  이 롤백으로는 수집된 데이터가 삭제되지 않는다.
+- **다시 시작하려고 `NfmDash-Data`를 삭제하지 않는다.** flows와 meta 테이블은
+  `RemovalPolicy.DESTROY`라서 스택과 함께 삭제된다. `RETAIN`은 S3 아카이브 버킷뿐이다.
 - 배포가 롤아웃 도중 실패하면 CloudFormation이 이전 템플릿으로 자동 롤백한다.
   스택이 `UPDATE_COMPLETE`/`UPDATE_ROLLBACK_COMPLETE`로 돌아왔는지 확인하고
   스모크 테스트를 다시 실행한다.

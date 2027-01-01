@@ -27,7 +27,7 @@ For each step: tell the approver what changes and how to undo it, get approval, 
 | 6 | 12 | ECS and the public ALB deleted | should be none |
 
 ## Facts that apply to every step
-- **From step 1a on, `NfmDash-App` and `NfmDash-Ops` are deployed only from this branch (`feat/eks-migration`) until it is merged.** Other branches, such as `feat/operator-home`, have neither the alias, the certificate nor `originTarget`: a deployment of `NfmDash-App` from there removes the alias and moves the origin back to ECS.
+- **`NfmDash-App` and `NfmDash-Ops` are deployed only from a branch that contains `feat/eks-migration`.** `main` contains it since 2027-01-01. An older branch has neither the alias, the certificate nor `originTarget`: a deployment of `NfmDash-App` from there removes the alias and moves the origin back to ECS.
 - **Rollbacks run from the last executed step backwards.** Before the rollback of a step, roll back every later step that was executed. One exception: to undo steps 4 and 5, move the origin back first (step 4, users are affected) and the alarms afterwards (step 5). `NfmDash-App` and `NfmDash-Ops` do not depend on each other.
 - Every `smoke.sh` run has `--trace off`: a trace of a failed login would hold the password. Remove `e2e/.auth.json` (it holds the session cookie) and `e2e/test-results/*/error-context.md` when a step is done, also when you stop halfway. Playwright writes `error-context.md` for a failed test even without a trace, and it can hold the password. A failed `fill` also prints the value in the terminal: do not copy the output of a failed login anywhere before you have checked it.
 - Every `cdk diff` here has `--method=template`, which compares templates only. By default the CLI builds a change set and also lists resources that change only through a reference, so a normal result would look like a reason to stop. Those resources are judged in the change set.
@@ -77,7 +77,7 @@ aws cloudformation delete-change-set --stack-name <Stack> --change-set-name <nam
 ### Step 1: alias, certificate and login address (Task 7)
 Two deployments, each with its own change set: **1a** records the alias, certificate and Cognito addresses, **1b** changes the login address. One deployment for both is not safe: the ECS service has a circuit breaker, and if the new task does not stabilize, CloudFormation rolls the whole stack back to the previous template. That template has no alias and no certificate, so the rollback would remove them from the live distribution. `--disable-rollback` does not help, because the task definition is replaced.
 
-**Agree first** with the owner of the other branch when `feat/eks-migration` is merged: until then `NfmDash-App` and `NfmDash-Ops` are deployed only from it.
+**Agreed before this step:** `NfmDash-App` and `NfmDash-Ops` were deployed only from `feat/eks-migration` until it was merged. That is done since 2027-01-01.
 
 **Check first (read only).** The alias and the certificate exist on the live distribution but not in the deployed template. They must be the only difference; add anything else to CDK first.
 
@@ -867,7 +867,7 @@ CloudFront 배포판과 도메인은 그대로 두고 운영을 ECS Fargate에�
 | 6 | 12 | ECS와 공개 ALB 삭제 | 없어야 함 |
 
 ## 모든 단계에 적용되는 사실
-- **1a단계부터 이 브랜치가 병합될 때까지 `NfmDash-App`과 `NfmDash-Ops`는 이 브랜치(`feat/eks-migration`)에서만 배포합니다.** `feat/operator-home` 같은 다른 브랜치에는 별칭, 인증서, `originTarget`이 없습니다. 거기서 `NfmDash-App`을 배포하면 별칭이 지워지고 원본이 ECS로 돌아갑니다.
+- **`NfmDash-App`과 `NfmDash-Ops`는 `feat/eks-migration`을 포함한 브랜치에서만 배포합니다.** `main`은 2027-01-01부터 포함합니다. 그보다 오래된 브랜치에는 별칭, 인증서, `originTarget`이 없습니다. 거기서 `NfmDash-App`을 배포하면 별칭이 지워지고 원본이 ECS로 돌아갑니다.
 - **되돌리기는 마지막에 실행한 단계부터 거꾸로 합니다.** 어떤 단계를 되돌리기 전에 그 뒤에 실행한 단계를 모두 먼저 되돌립니다. 예외가 하나 있습니다. 4단계와 5단계를 되돌릴 때는 사용자에게 영향이 있는 원본(4단계)을 먼저 되돌리고 경보(5단계)를 나중에 옮깁니다. `NfmDash-App`과 `NfmDash-Ops`는 서로 의존하지 않습니다.
 - `smoke.sh`는 항상 `--trace off`로 실행합니다. 실패한 로그인의 trace에는 비밀번호가 남습니다. 단계를 마치면(중간에 멈춘 경우에도) 세션 쿠키가 든 `e2e/.auth.json`과 `e2e/test-results/*/error-context.md`를 삭제합니다. Playwright는 trace를 꺼도 실패한 테스트의 `error-context.md`를 남기며 이 파일에 비밀번호가 들어갈 수 있습니다. `fill`이 실패하면 터미널에도 값이 출력됩니다. 실패한 로그인의 출력은 확인하기 전에 어디에도 복사하지 않습니다.
 - 이 문서의 `cdk diff`는 모두 `--method=template`으로 템플릿만 비교합니다. CLI는 기본으로 변경 세트를 만들어 참조 때문에만 바뀌는 리소스도 함께 보여 주므로, 정상 결과가 멈춰야 하는 결과처럼 보입니다. 그런 리소스는 변경 세트에서 판단합니다.
@@ -917,7 +917,7 @@ aws cloudformation delete-change-set --stack-name <Stack> --change-set-name <nam
 ### 1단계: 별칭, 인증서, 로그인 주소 (Task 7)
 변경 세트를 따로 쓰는 배포 두 번으로 나눕니다. **1a**는 별칭, 인증서, Cognito 주소를 반영하고 **1b**는 로그인 주소를 바꿉니다. 한 번에 배포하면 안전하지 않습니다. ECS 서비스에 circuit breaker가 켜져 있어 새 태스크가 안정되지 않으면 CloudFormation이 스택 전체를 이전 템플릿으로 롤백합니다. 이전 템플릿에는 별칭과 인증서가 없어 운영 배포판에서 지워집니다. 작업 정의가 교체 대상이라 `--disable-rollback`도 쓸 수 없습니다.
 
-**먼저 합의할 것:** 다른 브랜치의 담당자와 `feat/eks-migration`을 언제 병합할지 정합니다. 그때까지 `NfmDash-App`과 `NfmDash-Ops`는 이 브랜치에서만 배포합니다.
+**이 단계 전에 합의한 것:** `feat/eks-migration`을 병합할 때까지 `NfmDash-App`과 `NfmDash-Ops`를 그 브랜치에서만 배포하기로 했습니다. 병합은 2027-01-01에 끝났습니다.
 
 **먼저 확인(조회만).** 별칭과 인증서는 운영 배포판에만 있고 배포된 템플릿에는 없습니다. 차이가 이 두 가지뿐이어야 하며 다른 항목이 있으면 CDK에 먼저 추가합니다.
 

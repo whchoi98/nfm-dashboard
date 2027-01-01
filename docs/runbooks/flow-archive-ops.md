@@ -35,7 +35,7 @@ AWS account `<ACCOUNT_ID>`, region `ap-northeast-2`. See `docs/decisions/ADR-001
 ## Prerequisites
 - AWS credentials for account `<ACCOUNT_ID>` with read access to Lambda,
   Firehose, S3, Glue, Athena, and CloudWatch Logs in `ap-northeast-2`.
-- AWS CLI v2. Working directory: repo root, `/home/ec2-user/my-project/nfm-dashboard`.
+- AWS CLI v2. Working directory: repo root, `/home/ec2-user/my-project/dashboards/nfm-dashboard`.
 
 ## Procedure
 
@@ -127,7 +127,8 @@ Query via the app: `/api/history` → `app/src/lib/athena.ts`
 (`buildHistorySql` + `runHistoryQuery`) runs on the `nfm-dashboard` workgroup.
 It is injection-guarded — `from`/`to` must match `YYYY-MM-DD`, string filters
 must match `[A-Za-z0-9._/-]+` — filters on `dt BETWEEN from AND to`
-(+ optional `monitor` / `namespace` / `metric`), orders by `bucket DESC`, and
+(+ optional `cluster` / `monitor` / `namespace` / `metric`; a cluster stands for its
+monitors), orders by `bucket DESC`, and
 clamps `LIMIT` to 1000 (max 5000).
 
 Ad-hoc from the CLI (same workgroup; results land in the Athena results bucket):
@@ -208,7 +209,7 @@ AWS 계정 `<ACCOUNT_ID>`, 리전 `ap-northeast-2`. 계층화 근거는
 ## 사전 요구 사항
 - 계정 `<ACCOUNT_ID>`에서 `ap-northeast-2`의 Lambda, Firehose, S3, Glue, Athena,
   CloudWatch Logs 읽기 권한이 있는 AWS 자격 증명.
-- AWS CLI v2. 작업 디렉터리: 저장소 루트, `/home/ec2-user/my-project/nfm-dashboard`.
+- AWS CLI v2. 작업 디렉터리: 저장소 루트, `/home/ec2-user/my-project/dashboards/nfm-dashboard`.
 
 ## 절차
 
@@ -299,7 +300,7 @@ Glue 테이블은 `dt`에 대해 **파티션 프로젝션**을 사용하므로
 (`buildHistorySql` + `runHistoryQuery`)가 `nfm-dashboard` 워크그룹에서 실행된다.
 인젝션 방어됨 — `from`/`to`는 `YYYY-MM-DD`와 일치해야 하고 문자열 필터는
 `[A-Za-z0-9._/-]+`와 일치해야 함 — `dt BETWEEN from AND to`
-(+ 선택적 `monitor` / `namespace` / `metric`)로 필터링하고 `bucket DESC`로
+(+ 선택적 `cluster` / `monitor` / `namespace` / `metric`, 클러스터는 그 모니터로 조회)로 필터링하고 `bucket DESC`로
 정렬하며 `LIMIT`을 1000(최대 5000)으로 제한한다.
 
 CLI 애드혹(동일 워크그룹, 결과는 Athena 결과 버킷에 저장):
