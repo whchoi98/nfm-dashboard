@@ -76,9 +76,10 @@ export const parseMonitorsEnv = (env?: string): Record<string, string> =>
 export const clusterNames = (env?: string): string[] =>
   [...new Set(Object.values(parseMonitorsEnv(env)))].sort();
 
-/** The cluster to put on names (countOnce): with a single cluster there is nothing to tell apart. */
-export function clusterNamer(env?: string): (monitor: string) => string | undefined {
-  const clusters = clusterNames(env).length > 1 ? new Map(Object.entries(parseMonitorsEnv(env))) : new Map<string, string>();
+/** The cluster to put on names (countOnce); undefined with a single cluster, where there is nothing to tell apart. */
+export function clusterNamer(env?: string): ((monitor: string) => string | undefined) | undefined {
+  if (clusterNames(env).length < 2) return undefined;
+  const clusters = new Map(Object.entries(parseMonitorsEnv(env)));
   return (monitor) => clusters.get(monitor);
 }
 

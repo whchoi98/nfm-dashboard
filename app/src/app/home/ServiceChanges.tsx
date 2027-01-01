@@ -16,9 +16,12 @@ export function moverFocus(key: string): string | null {
 
 export default function ServiceChanges({
   movers,
+  cluster,
   onSelect,
 }: {
   movers: Mover[];
+  /** The chosen cluster or 'all'. */
+  cluster: string;
   onSelect?: (label: string) => void;
 }) {
   const { t } = useLanguage();
@@ -40,7 +43,7 @@ export default function ServiceChanges({
         {movers.map((m) => (
           <li key={m.key} className="border-t border-[var(--ui-border-soft)] py-1.5">
             {moverFocus(m.key) ? (
-              <Link href={topologyHref(m.key)} title={m.label} className="block truncate font-medium underline-offset-2 hover:underline">
+              <Link href={topologyHref(m.key, cluster)} title={m.label} className="block truncate font-medium underline-offset-2 hover:underline">
                 {m.label}
               </Link>
             ) : (

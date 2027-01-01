@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AlertEvent } from '../alerts';
-import type { FlowEdge } from '../types';
+import type { EndpointInfo, FlowEdge } from '../types';
 import {
   ATTENTION_MIN_BYTES, attentionItems, buildAttentionView, MISSING_MIN_BYTES,
   type AlertsPayload, type AttentionItem,
@@ -16,7 +16,7 @@ function flow(over: Partial<FlowEdge>): FlowEdge {
   } as FlowEdge;
 }
 
-const svc = (name: string, ns = 'shop') => ({ podNamespace: ns, serviceName: name });
+const svc = (name: string, ns = 'shop', more: EndpointInfo = {}): EndpointInfo => ({ podNamespace: ns, serviceName: name, ...more });
 const bytes = (a: FlowEdge['a'], value: number) => flow({ value, a, b: a });
 const retrans = (a: FlowEdge['a'], value: number) =>
   flow({ metric: 'RETRANSMISSIONS', unit: 'Count', value, a, b: a });
@@ -53,6 +53,13 @@ describe('attentionItems', () => {
     );
     expect(Object.fromEntries(items.map((i) => [i.name, i.clusters])))
       .toEqual({ 'shop/cart': ['one'], 'i-1': ['one', 'two'], 'shop/old': undefined });
+  });
+
+  it('takes the cluster of a name from the name: the monitor of one cluster also sees the other end', () => {
+    const between = { monitor: 'm1', a: svc('cart', 'shop', { cluster: 'one' }), b: svc('api', 'shop', { cluster: 'two' }) };
+    const items = attentionItems([flow({ ...between, value: 1e9 }), flow({ ...between, metric: 'RETRANSMISSIONS', value: 15 })], [],
+      { ...OPTS, clusterOf: () => 'one' });
+    expect(Object.fromEntries(items.map((i) => [i.name, i.clusters]))).toEqual({ 'shop/cart@one': ['one'], 'shop/api@two': ['two'] });
   });
 
   it('reports a spike with its relative change', () => {

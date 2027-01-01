@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndpointInfo, FlowEdge } from '../types';
 import { detectAnomalies } from './anomalies';
 import { attentionItems } from './attention';
 import { compositeConditions } from './composite-conditions';
 import { lackingMonitors, notComparable } from './comparison';
+
+beforeEach(() => { vi.stubEnv('MONITORS', 'nfm-eks-one=one,nfm-eks-two=two,nfm-vpc-all='); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 const OPTS = { retransThreshold: 10, timeoutThreshold: 5, sigma: 3 };
 const pod = (name: string, cluster?: string): EndpointInfo => ({ podNamespace: 'shop', serviceName: name, ...(cluster && { cluster }) });
@@ -73,8 +76,42 @@ describe('a cluster whose monitor lacks parts of a window', () => {
   });
 });
 
-describe('one cluster monitor', () => {
-  it('is judged with the whole window as before, whatever it lacks', () => {
+describe('names without a cluster', () => {
+  // The query of the cluster failed for two buckets, and no other bucket knows these pods.
+  const failed = [...old, ...rows('nfm-eks-two', 'before', first(10), pod('cart', 'two'), 50e6), ...rows('nfm-eks-two', 'now', all, pod('cart', 'two'), 50e6),
+    ...rows('nfm-vpc-all', 'before', [10, 11], pod('cart'), 50e6)];
+
+  it('are not compared when the same name also has one, although no monitor lacks much', () => {
+    const skip = notComparable(pairOf(failed), 12);
+    expect(lackingMonitors(pairOf(failed), 12)).toEqual([]);
+    expect([skip('shop/cart'), skip('shop/cart@two'), skip('shop/cart@one')]).toEqual([true, false, false]);
+    expect(attention(failed)).toEqual([]);
+  });
+
+  it('are compared when they stand alone: a cluster that only the monitor of all VPCs sees', () => {
+    expect(attention([...old, ...rows('nfm-vpc-all', 'before', all, pod('gone'), 50e6), ...rows('nfm-vpc-all', 'now', all, pod('mail'), 50e6)]))
+      .toEqual([['shop/gone', ['missing']]]);
+  });
+});
+
+describe('a flow between two clusters', () => {
+  it('leaves the end of the other cluster comparable', () => {
+    const flows = [...old, ...rows('nfm-eks-two', 'now', first(3), pod('cart', 'two'), 50e6), { ...rows('nfm-eks-two', 'now', [3], pod('cart', 'two'), 50e6)[0], b: pod('api', 'one') }];
+    const skip = notComparable(pairOf(flows), 12);
+    expect([skip('shop/cart@two'), skip('shop/api@one')]).toEqual([true, false]);
+  });
+});
+
+describe('the only cluster monitor that reports', () => {
+  const silent = [...old.filter((f) => f.bucket.startsWith('before')), ...rows('nfm-vpc-all', 'before', all, pod('mail'), 50e6), ...rows('nfm-vpc-all', 'now', all, pod('mail'), 50e6)];
+
+  it('is judged on its own when several clusters are collected: silence is no loss of its services', () => {
+    expect(lackingMonitors(pairOf(silent), 12)).toEqual(['nfm-eks-one']);
+    expect(attention(silent)).toEqual([]);
+  });
+
+  it('is judged with the whole window where one cluster is collected, whatever it lacks', () => {
+    vi.stubEnv('MONITORS', 'nfm-eks-one=one,nfm-vpc-all=');
     const flows = [...rows('nfm-vpc-all', 'before', all, pod('cart'), 1), ...rows('nfm-vpc-all', 'now', all, pod('cart'), 1),
       ...rows('nfm-eks-one', 'before', first(3), pod('cart'), 50e6)];
     expect(lackingMonitors(pairOf(flows), 12)).toEqual([]);

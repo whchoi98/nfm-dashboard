@@ -189,6 +189,13 @@ describe('readPairs with clusters that lack data', () => {
     expect(read([], prior, [])).toEqual({ 'w:shop/a w:shop/b': [4e9, 0.04] });
   });
 
+  it('a name without a cluster that also has one is two names of one pair, whatever lacks data', () => {
+    const current = [row('w:shop/a@blue', 'w:shop/b@blue', 5e9, 'blue'), row('w:shop/a', 'i:1', 1e9, 'green'), row('w:shop/c', 'i:1', 1e9, '')];
+    expect(read(current, [row('w:shop/a@blue', 'w:shop/b@blue', 4e9, 'blue')], [])).toEqual({
+      'w:shop/a@blue w:shop/b@blue': [4e9, 0.04], 'w:shop/a i:1': [null, null], 'w:shop/c i:1': [0, 0],
+    });
+  });
+
   it('with one chosen cluster all pairs are of it', () => {
     expect(read([row('w:shop/a', 'w:shop/b', 5e9)], [row('w:shop/a', 'w:shop/b', 1e9)], ['blue'])).toEqual({ 'w:shop/a w:shop/b': [null, null] });
   });

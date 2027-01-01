@@ -87,7 +87,7 @@ function tallies(flows: FlowEdge[], keyOf: KeyOf, clusterOf: ClusterOf): Map<str
       }
       // Where the events are says where the problem is; the traffic only decides without any.
       const weight = f.metric === 'DATA_TRANSFERRED' ? Math.min(f.value / 1e12, 0.5) : f.value;
-      const cluster = clusterOf(f.monitor);
+      const cluster = end.cluster ?? clusterOf(f.monitor);
       if (cluster) add(t.clusters, cluster, weight);
       if (end.vpcId) add(t.vpcs, end.vpcId, weight);
     }

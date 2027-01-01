@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Clock, Repeat, TrendingUp, X, type LucideIcon } from 'lucide-react';
+import { linkCluster, topologyHref, withQuery } from '@/app/home/links';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import StatusMark from '@/components/cards/StatusMark';
@@ -17,9 +18,12 @@ const KIND_ICON: Record<AnomalyKind, LucideIcon> = {
 
 export default function AnomalyDetailPanel({
   anomaly,
+  cluster,
   onClose,
 }: {
   anomaly: Anomaly;
+  /** The chosen cluster or 'all'. */
+  cluster: string;
   onClose: () => void;
 }) {
   const { t } = useLanguage();
@@ -100,14 +104,14 @@ export default function AnomalyDetailPanel({
 
         <div className="mt-auto flex flex-col gap-2">
           <Link
-            href={namespace ? `/topology?focus=${encodeURIComponent(anomaly.label)}` : '/topology'}
+            href={namespace ? topologyHref(anomaly.label, cluster) : '/topology'}
             data-testid="anomaly-link-topology"
             className="rounded-lg bg-ink px-3 py-2 text-center text-sm font-medium text-white hover:opacity-90 dark:bg-white dark:text-ink"
           >
             {t('anomalies.detail.openTopology')}
           </Link>
           <Link
-            href={namespace ? `/network?ns=${encodeURIComponent(namespace)}` : '/network'}
+            href={namespace ? withQuery('/network', { ns: namespace, cluster: linkCluster(cluster, anomaly.label) }) : '/network'}
             data-testid="anomaly-link-network"
             className="rounded-lg border border-black/10 px-3 py-2 text-center text-sm font-medium hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10"
           >

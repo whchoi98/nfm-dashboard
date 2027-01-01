@@ -17,7 +17,7 @@ describe('home links', () => {
   });
 
   it('topologyHref and searchHref encode their value', () => {
-    expect(topologyHref('shop/cart svc', '1h')).toBe('/topology?focus=shop%2Fcart%20svc&range=1h');
+    expect(topologyHref('shop/cart svc')).toBe('/topology?focus=shop%2Fcart%20svc');
     expect(topologyHref('cart')).toBe('/topology?focus=cart');
     expect(searchHref('10.0.1.5&x')).toBe('/search?q=10.0.1.5%26x');
   });
@@ -32,6 +32,18 @@ describe('home links', () => {
     for (const kind of ['service', 'pod', 'instance', 'ip'] as const) {
       expect(attentionHref({ ...item, kind })).toBeNull();
     }
+  });
+});
+
+describe('the cluster of a link', () => {
+  it('is the one of the name, else the chosen one', () => {
+    expect(topologyHref('shop/cart', 'blue')).toBe('/topology?focus=shop%2Fcart&cluster=blue');
+    expect(topologyHref('shop/cart@green', 'blue')).toBe('/topology?focus=shop%2Fcart%40green&cluster=green');
+    expect(networkWithFilters({ ...DEFAULT_FILTERS, range: '1h', cluster: 'blue' }, { namespace: 'shop' })).toBe('/network?namespace=shop&range=1h&cluster=blue');
+  });
+
+  it('stays open while all clusters are shown: a link must not hide the others afterwards', () => {
+    expect(topologyHref('shop/cart@green', 'all')).toBe('/topology?focus=shop%2Fcart%40green');
   });
 });
 

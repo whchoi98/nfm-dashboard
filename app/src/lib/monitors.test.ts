@@ -170,8 +170,8 @@ describe('the monitors of the configuration', () => {
   });
 
   it('names clusters only where there are several', () => {
-    const several = clusterNamer(ENV);
+    const several = clusterNamer(ENV)!;
     expect([several('nfm-eks-a'), several('nfm-eks-b'), several('nfm-vpc-all'), several('other')]).toEqual(['a', 'b', undefined, undefined]);
-    expect(clusterNamer('nfm-eks-a=a,nfm-vpc-all=')('nfm-eks-a')).toBeUndefined();
+    expect(clusterNamer('nfm-eks-a=a,nfm-vpc-all=')).toBeUndefined();
   });
 });

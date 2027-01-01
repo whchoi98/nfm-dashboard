@@ -343,6 +343,16 @@ describe('the panel', () => {
     expect(heard[0].question).toContain('2026-12-31 13:05');
   });
 
+  it('leads to the cluster of the incident, also while another one is chosen', async () => {
+    one = answer(detail({ targets: [target('shop/cart@green')] }));
+    const href = async () => (await openPanel()).getByRole('link', { name: '토폴로지에서 보기' }).getAttribute('href');
+    expect(await href()).toBe('/topology?focus=shop%2Fcart%40green');
+    cleanup();
+    sessionStorage.setItem('nfm-analytics-filters', JSON.stringify({ cluster: 'blue' }));
+    expect(await href()).toBe('/topology?focus=shop%2Fcart%40green&cluster=green');
+    sessionStorage.clear();
+  });
+
   it('leads to the map, for an address to the search and for a monitor to the monitor', async () => {
     one = answer(detail({ targets: [target('shop/other', { told: false }), target('shop/cart')] }));
     const p = await openPanel();

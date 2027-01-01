@@ -14,10 +14,10 @@ const retrans: Anomaly = {
   metric: 'RETRANSMISSIONS', value: 12.3, baseline: 10, severity: 'critical',
 };
 
-const renderPanel = (anomaly: Anomaly, onClose = vi.fn()) => {
+const renderPanel = (anomaly: Anomaly, onClose = vi.fn(), cluster = 'all') => {
   render(
     <LanguageProvider>
-      <AnomalyDetailPanel anomaly={anomaly} onClose={onClose} />
+      <AnomalyDetailPanel anomaly={anomaly} cluster={cluster} onClose={onClose} />
     </LanguageProvider>,
   );
   return onClose;
@@ -62,6 +62,12 @@ describe('AnomalyDetailPanel', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+});
+
+it('leads to the chosen cluster', () => {
+  renderPanel(retrans, vi.fn(), 'blue');
+  expect(screen.getByTestId('anomaly-link-topology').getAttribute('href')).toBe('/topology?focus=ecommerce%2Fcart-svc&cluster=blue');
+  expect(screen.getByTestId('anomaly-link-network').getAttribute('href')).toBe('/network?ns=ecommerce&cluster=blue');
 });
 
 it('an address without a namespace is not sent to /network or /topology as one', () => {

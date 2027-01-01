@@ -115,6 +115,30 @@ describe('buildTopologyMap', () => {
     expect(card(map, 'ns:/shop/cart').box.cluster).toBeNull();
   });
 
+  describe('between two clusters', () => {
+    const inCluster = (e: EndpointInfo, cluster: string) => ({ ...e, cluster });
+    const api = pod('pay', 'api', 'api-0', '10.2.0.1', 'vpc-b');
+    const local = flow(inCluster(api, 'blue'), inCluster(pod('pay', 'db', 'db-0', '10.2.0.2', 'vpc-b'), 'blue'), 1, { monitor: 'nfm-eks-blue' });
+    const expected = ['ns:blue/pay/api', 'ns:blue/pay/db', 'ns:demo/shop/cart'];
+
+    it('puts each end into its own cluster, not into that of the monitor', () => {
+      expect(ids(build([flow(inCluster(api, 'blue'), inCluster(cart, 'demo')), local]))).toEqual(expected);
+    });
+
+    it('does the same for the address of a pod that only its own cluster names', () => {
+      expect(ids(build([flow(bare('10.2.0.1', 'vpc-b'), inCluster(cart, 'demo')), local]))).toEqual(expected);
+      // The monitor of all VPCs names the pod as well, without its cluster, and comes first here.
+      const vpc = flow(api, api, 1, { monitor: 'nfm-vpc-all' });
+      expect(ids(build([vpc, flow(bare('10.2.0.1', 'vpc-b'), inCluster(cart, 'demo')), local]))).toEqual(expected);
+    });
+
+    it('leaves the cluster of an address open when nobody says it', () => {
+      const unknown = flow(pod('pay', 'job', 'job-0', '10.3.0.1', 'vpc-c'), cart, 1, { monitor: 'nfm-vpc-all' });
+      const map = build([unknown, flow(bare('10.3.0.1', 'vpc-c'), inCluster(cart, 'demo'))]);
+      expect(ids(map)).toEqual(['ns:/pay/job', 'ns:demo/shop/cart']);
+    });
+  });
+
   it('works without any Kubernetes name', () => {
     const a = bare('10.0.0.1', 'vpc-a', { instanceId: 'i-1', az: 'az-a' });
     const map = build([flow(a, bare('10.0.0.2'))]);

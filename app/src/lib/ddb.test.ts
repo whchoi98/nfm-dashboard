@@ -1058,6 +1058,38 @@ describe('the flows of one cluster', () => {
   });
 });
 
+describe('a cluster whose query failed for one bucket', () => {
+  const prevMonitors = process.env.MONITORS;
+  beforeEach(() => {
+    process.env.MONITORS = 'nfm-vpc-all=,nfm-eks-one=one=nfm-vpc-all,nfm-eks-two=two';
+    vi.useFakeTimers();
+    ddbMock.on(QueryCommand).callsFake((input) => {
+      const [, bucket, monitor] = ((input.ExpressionAttributeValues ?? {})[':pk'] as string).split('#');
+      // Of the first bucket only the monitor of all VPCs has the flow, without the cluster of its pod.
+      if (monitor === 'nfm-eks-two' || (monitor === 'nfm-eks-one' && bucket.endsWith(':55:00Z'))) return { Items: [] };
+      return { Items: [{ edgeHash: 'e', bucket, monitor, metric: 'DATA_TRANSFERRED', category: 'INTER_AZ', value: 10,
+        a: { ip: '10.9.0.1' }, b: { ip: '10.1.0.1', podNamespace: 'db', podName: 'store-0' } }] };
+    });
+  });
+  afterEach(() => {
+    if (prevMonitors === undefined) delete process.env.MONITORS;
+    else process.env.MONITORS = prevMonitors;
+  });
+  const brief = (flows: FlowEdge[]) => flows.map((f) => [f.bucket.slice(11, 16), f.monitor, f.b.cluster]);
+
+  it('keeps its names in a window', async () => {
+    vi.setSystemTime(new Date('2026-09-21T02:02:00Z'));
+    expect(brief(await getFlowsWindow(2))).toEqual([['02:00', 'nfm-eks-one', 'one'], ['01:55', 'nfm-vpc-all', 'one']]);
+    expect(brief(await getFlowsWindow(2, { everyMonitor: true }))).toContainEqual(['01:55', 'nfm-vpc-all', undefined]);
+  });
+
+  it('keeps them in a pair, also when the other half knows the pod', async () => {
+    vi.setSystemTime(new Date('2026-09-21T04:02:00Z'));
+    const { current, prior } = await getFlowsWindowPair(1);
+    expect([brief(current), brief(prior)]).toEqual([[['04:00', 'nfm-eks-one', 'one']], [['03:55', 'nfm-vpc-all', 'one']]]);
+  });
+});
+
 describe('port 0', () => {
   // NFM reports 0 where it does not know the port.
   const row = (targetPort: number) => ({ edgeHash: `e${targetPort}`, bucket: 'b', monitor: 'm', metric: 'DATA_TRANSFERRED', category: 'INTRA_AZ', value: 1, a: {}, b: {}, targetPort });

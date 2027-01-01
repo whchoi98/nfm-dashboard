@@ -85,6 +85,9 @@ export default function KpiRow({
       {data && !data.metricsAvailable ? (
         <p className="text-xs text-muted">{t('home.kpi.unavailable')}</p>
       ) : null}
+      {data?.notCompared?.length ? (
+        <p className="text-xs text-muted">{t('home.kpi.notCompared', { names: data.notCompared.join(', ') })}</p>
+      ) : null}
     </section>
   );
 }

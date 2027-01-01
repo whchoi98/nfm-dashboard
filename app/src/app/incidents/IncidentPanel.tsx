@@ -10,6 +10,7 @@ import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import StatusMark from '@/components/cards/StatusMark';
 import { SecondaryButton } from '@/components/ui/Controls';
 import { formatBytes, formatRate, koreanMinute } from '@/lib/format';
+import { useClusterChoice } from '@/lib/hooks/useClusterChoice';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { HOUR_BUCKETS } from '@/lib/incidents/observe';
 import { eventText, incidentName, kindsText, RATES } from '@/lib/incidents/text';
@@ -145,10 +146,10 @@ function TimelineLine({ entry, incident }: { entry: TimelineEntry; incident: Inc
 }
 
 /** The page that shows a target as it is now. */
-function targetLink({ kind, name }: IncidentTarget): { href: string; label: string } {
+function targetLink({ kind, name }: IncidentTarget, cluster: string): { href: string; label: string } {
   if (kind === 'monitor') return { href: `/monitors/${encodeURIComponent(name)}`, label: 'incidents.act.openMonitor' };
   // Instances and addresses are not on the map.
-  return kind === 'service' || kind === 'pod' ? { href: topologyHref(name), label: 'anomalies.detail.openTopology' }
+  return kind === 'service' || kind === 'pod' ? { href: topologyHref(name, cluster), label: 'anomalies.detail.openTopology' }
     : { href: searchHref(name), label: 'home.attention.openSearch' };
 }
 
@@ -156,6 +157,7 @@ type Failed = { place: 'note' | 'actions'; text: string };
 
 export default function IncidentPanel({ id, onClose, onWritten }: { id: string; onClose: () => void; onWritten: () => void }) {
   const { t, lang } = useLanguage();
+  const { cluster } = useClusterChoice();
   const url = `/api/incidents/${encodeURIComponent(id)}`;
   const { data, error, refresh } = usePolling<IncidentDetail>(url);
   // The answer to a write holds until the next one of the poll.
@@ -208,7 +210,7 @@ export default function IncidentPanel({ id, onClose, onWritten }: { id: string; 
 
   const incident = detail?.incident;
   const question = incident ? questionAbout(t, incident, Date.now()) : null;
-  const link = incident?.targets[0] ? targetLink(incident.targets.find((x) => x.told) ?? incident.targets[0]) : null;
+  const link = incident?.targets[0] ? targetLink(incident.targets.find((x) => x.told) ?? incident.targets[0], cluster) : null;
   const others = incident ? incident.targets.length - 1 : 0;
   const name = incident ? incidentName(incident) : t('nav.incidents');
   const title = others > 0 ? t('incidents.moreTargets', { names: name, n: others }) : name;

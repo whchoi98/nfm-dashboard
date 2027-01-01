@@ -35,7 +35,7 @@ export function flowAggregates(flows: FlowEdge[], n = 8): FlowAggregates {
 
   // /api/flows says the cluster of the names when there are several (nameClusters).
   const clusters = new Map(flows.map((f) => [f.monitor, f.a.cluster ?? f.b.cluster] as const).filter(([, cluster]) => cluster));
-  for (const f of countOnce(flows, (monitor) => clusters.get(monitor))) {
+  for (const f of countOnce(flows, clusters.size ? (monitor) => clusters.get(monitor) : undefined)) {
     if (f.metric !== 'DATA_TRANSFERRED') continue;
     const label = endpointLabel(f.a);
     byTalker.set(label, (byTalker.get(label) ?? 0) + f.value);

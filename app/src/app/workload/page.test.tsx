@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { clickAnalyze } from '@/components/chat/test-click';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import WorkloadPage from './page';
 
@@ -48,4 +49,19 @@ it('asks the chat about the chosen category', () => {
   expect(clickAnalyze()?.hint).toMatchObject({ kind: 'contributors', view: { category: 'all' } });
   fireEvent.change(screen.getByRole('combobox'), { target: { value: 'INTER_AZ' } });
   expect(clickAnalyze()?.hint).toMatchObject({ kind: 'contributors', view: { category: 'INTER_AZ' } });
+});
+
+it('says that it shows all clusters while one is chosen', () => {
+  const at = (query: string, clusters: string[]) => {
+    cleanup();
+    sessionStorage.clear();
+    window.history.replaceState(null, '', `/${query}`);
+    render(<LanguageProvider><ClusterProvider clusters={clusters}><WorkloadPage /></ClusterProvider></LanguageProvider>);
+    return screen.queryByText('이 페이지의 값은 클러스터를 선택해도 모든 클러스터 기준입니다') !== null;
+  };
+  expect(at('?cluster=blue', ['blue', 'green'])).toBe(true);
+  expect(at('', ['blue', 'green'])).toBe(false);
+  expect(at('?cluster=blue', ['blue'])).toBe(false);
+  window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
 });

@@ -100,22 +100,36 @@ describe('with clusters', () => {
     }
   });
 
-  it('several together: a named end carries the cluster of its monitor', () => {
+  // What these queries answer was checked with Athena over a few rows of every kind, so the tests hold the parts.
+  it('several together: a named end carries the cluster of the monitor that names it', () => {
     const { pairs: sql, ...others } = queries(several);
-    expect(sql).toContain("coalesce(min(CASE monitor WHEN 'nfm-eks-blue' THEN 'blue' WHEN 'nfm-eks-green' THEN 'green' END), '') cluster");
+    expect(sql).toContain("coalesce(CASE monitor WHEN 'nfm-eks-blue' THEN 'blue' WHEN 'nfm-eks-green' THEN 'green' END, '') cluster");
     for (const s of ['a', 'b']) {
-      expect(sql).toContain(`WHEN ${s}_svc <> '' THEN 'w:' || ${s}_ns || '/' || ${s}_svc || if(edges.cluster = '', '', '@' || edges.cluster)`);
+      expect(sql).toContain(`max(if(${s}_pod_name <> '' OR ${s}_service_name <> '', cluster, '')) ${s}_cluster`);
+      expect(sql).toContain(`WHEN ${s}_svc <> '' THEN 'w:' || ${s}_ns || '/' || ${s}_svc || if(${s}_cluster = '', '', '@' || ${s}_cluster)`);
       // The service of a pod is that of the same cluster.
-      expect(sql).toContain(`${s}_known.cluster = edges.cluster AND ${s}_known.ns = ${s}_ns AND ${s}_known.pod = ${s}_pod`);
+      expect(sql).toContain(`${s}_known.cluster = ${s}_cluster AND ${s}_known.ns = ${s}_ns AND ${s}_known.pod = ${s}_pod`);
     }
     for (const text of Object.values({ sql, ...others })) expect(text).not.toContain('monitor IN');
   });
 
-  it('several together: pods of the same name in two clusters are two flows, told apart by their addresses', () => {
+  it('several together: a flow is its two addresses and the port, as each cluster names only its own end', () => {
     const { daily, namespaces, pairs: sql } = queries(several);
     for (const text of [daily, namespaces, sql]) {
-      expect(text).toMatch(/GROUP BY bucket, metric, category, edge_hash, if\(concat\(coalesce\(a_pod_name, ''\), coalesce\(b_pod_name, ''\)\) = '', '', concat\(coalesce\(a_ip, ''\), '\|', coalesce\(b_ip, ''\)\)\)/);
+      expect(text).toContain("if(placed, concat(coalesce(CAST(target_port AS varchar), ''), '|', least(a_place, b_place), '|', greatest(a_place, b_place)), edge_hash) edge");
+      expect(text).toContain("concat(coalesce(a_vpc_id, ''), '/', coalesce(a_ip, '')) a_place");
+      // Both reports have the same end on the same side.
+      expect(text).toContain('if(placed AND a_place > b_place, b_pod_namespace, a_pod_namespace) a_pod_namespace');
+      expect(text).toContain('if(placed AND a_place > b_place, a_pod_namespace, b_pod_namespace) b_pod_namespace');
+      expect(text).toMatch(/GROUP BY bucket, metric, category, edge\b/);
     }
+  });
+
+  it('several together: pairs of one namespace are chosen after both reports are one flow', () => {
+    const sql = pairsSql(week, 'shop', several);
+    expect(sql).toContain("GROUP BY bucket, metric, category, edge HAVING (max(a_pod_namespace) = 'shop' OR max(b_pod_namespace) = 'shop')");
+    expect(sql).not.toContain("(a_pod_namespace = 'shop'");
+    expect(pairsSql(week, 'shop')).toContain("(a_pod_namespace = 'shop' OR b_pod_namespace = 'shop') GROUP BY");
   });
 
   it('the coverage also has the buckets of each monitor before the period', () => {

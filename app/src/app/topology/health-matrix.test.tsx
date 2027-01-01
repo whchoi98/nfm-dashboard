@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/topology/AdjacencyMatrix', () => ({
   default: ({ flows }: { flows?: unknown[] }) => <p data-testid="matrix-flows">{flows?.length}</p>,
 }));
-let flows: { flows: unknown[] } | null;
+let flows: { flows: unknown[]; total?: number } | null;
 const topology = { nodes: [], edges: [], generatedAt: '2026-12-30T12:00:00Z' };
 vi.mock('@/lib/use-polling', () => ({
   // The map, which the page opens with, has no answer here.
@@ -37,4 +37,19 @@ it('keeps the last bucket on screen while the next one loads', () => {
   flows = null;
   rerender(view());
   expect(screen.getByTestId('matrix-flows').textContent).toBe('2');
+});
+
+it('says from how many of the reports the matrix is made when there are too many', () => {
+  const open = () => {
+    render(<LanguageProvider><TopologyPage /></LanguageProvider>);
+    fireEvent.click(screen.getByTestId('topology-view-matrix'));
+    fireEvent.click(screen.getByTestId('topology-matrix-mode-health'));
+  };
+  flows = { flows: [{}, {}], total: 1500 };
+  open();
+  expect(screen.getByTestId('matrix-cut').textContent).toBe('이 5분 구간의 보고 1,500건 중 2건으로 만든 매트릭스입니다');
+  cleanup();
+  flows = { flows: [{}, {}] };
+  open();
+  expect(screen.queryByTestId('matrix-cut')).toBeNull();
 });

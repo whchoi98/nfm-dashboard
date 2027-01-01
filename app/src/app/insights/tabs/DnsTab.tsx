@@ -105,7 +105,10 @@ export function ResolverCompare({ bySource }: { bySource: DnsAggregate['bySource
 
 /** Whose queries the figures are, when that is not plain: the aggregate has no figures per cluster. */
 function clustersNote(t: T, dns: DnsAggregate, cluster: string, configured: string[]): string | null {
-  if (configured.length < 2 || !dns.clusters?.length) return null;
+  if (configured.length < 2) return null;
+  // An older collector does not say whose queries it has read.
+  if (!dns.clusters) return cluster === 'all' ? null : t('dns.merged');
+  if (!dns.clusters.length) return null;
   const names = t('dns.clusters', { names: dns.clusters.join(', ') });
   if (cluster === 'all' || !dnsCovers(dns, cluster)) return names;
   return dns.clusters.length > 1 ? `${names}. ${t('dns.merged')}` : null;

@@ -17,6 +17,7 @@ import Toplist from '@/components/analytics/Toplist';
 import { CategoryChip } from '@/components/FlowTable';
 import { SortableHeader } from '@/components/SortableHeader';
 import { Card, Select, TextInput } from '@/components/ui/Controls';
+import AllClustersNote from '@/components/AllClustersNote';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { LensState } from '@/app/insights/tabs/shared';
@@ -199,6 +200,7 @@ export default function WorkloadPage() {
           </>
         )}
       />
+      <AllClustersNote />
 
       {error || results.length === 0 ? (
         <Card>

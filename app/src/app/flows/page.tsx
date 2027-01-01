@@ -104,18 +104,18 @@ function FlowsContent() {
     return `/api/flows?${p.toString()}${clusterQuery(cluster)}`;
   }, [effectiveBucket, monitor, applied, limit, cluster, ready]);
 
-  const { data, error, loading } = usePolling<{ flows: FlowEdge[] }>(url);
-  const answered = useMemo(() => (data ? data.flows ?? [] : null), [data]);
+  const { data, error, loading } = usePolling<{ flows: FlowEdge[]; total?: number }>(url);
+  const answered = useMemo(() => (data ? { flows: data.flows ?? [], total: data.total } : null), [data]);
   // Following the latest bucket changes the url every 5 minutes. The rows of the last answer
   // stay until the next one, so that an open detail and the chosen sort survive; a changed
   // filter is another request and never shows them.
   const request = JSON.stringify([bucket, monitor, applied.ns, applied.pod, limit, cluster]);
-  const [held, setHeld] = useState<{ request: string; rows: FlowEdge[] | null }>({ request, rows: null });
+  const [held, setHeld] = useState<{ request: string; rows: { flows: FlowEdge[]; total?: number } | null }>({ request, rows: null });
   if (held.request !== request || (answered && held.rows !== answered)) {
     setHeld({ request, rows: answered });
   }
   const rows = answered ?? (held.request === request ? held.rows : null);
-  const flows = useMemo(() => rows ?? [], [rows]);
+  const flows = useMemo(() => rows?.flows ?? [], [rows]);
   // Until a new request answers, "no flows" is not known yet.
   const pending = loading && !rows;
 
@@ -245,7 +245,9 @@ function FlowsContent() {
         title={t('flows.tableTitle')}
         action={
           <span className="shrink-0 text-xs text-muted">
-            {pending ? t('common.loading') : t('flows.count', { n: flows.length })}
+            {pending ? t('common.loading')
+              : rows?.total ? t('flows.countOf', { n: flows.length, total: rows.total })
+              : t('flows.count', { n: flows.length })}
           </span>
         }
       >

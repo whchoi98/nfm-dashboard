@@ -41,12 +41,14 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
   const failRate = off ? null : dnsFleetFailRate(dns.data);
   // The figures are those of every cluster with a query log together. They are named when that is not all.
   const logged = clusters.length > 1 && dns.data?.clusters && clusters.some((c) => !dnsCovers(dns.data!, c)) ? dns.data.clusters : null;
+  // Of a chosen cluster that is a sum too, unless only its own queries are logged.
+  const merged = clusters.length > 1 && filters.cluster !== 'all' && dns.data?.clusters?.length !== 1;
   const ago = dns.data?.cycleTs ? timeAgo(dns.data.cycleTs, t) : null;
   const dnsBasis =
     off && dns.data?.enabled ? undefined
     : !ago ? t('home.basis.fleetLatestUnknown')
     : logged ? t('home.basis.clustersLatest', { names: logged.join(', '), ago })
-    : t('home.basis.fleetLatest', { ago });
+    : t(merged ? 'home.basis.dnsMergedLatest' : 'home.basis.fleetLatest', { ago });
 
   const failures = dns.data && !off ? dnsFailureRows(dns.data) : null;
   const clientIps = new Set(failures?.filter((f) => f.isClientIp).map((f) => f.key));
@@ -111,8 +113,9 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
             {/* The chart has no per-row switch: no mark is clickable if one would do nothing. */}
             <ServiceChanges
               movers={changes}
+              cluster={filters.cluster}
               onSelect={
-                changes.every((m) => moverFocus(m.key)) ? (key) => router.push(topologyHref(key)) : undefined
+                changes.every((m) => moverFocus(m.key)) ? (key) => router.push(topologyHref(key, filters.cluster)) : undefined
               }
             />
           </LensState>

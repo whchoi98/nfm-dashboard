@@ -209,6 +209,12 @@ describe('the detail of a card', () => {
     expect(within(detail({ kind: 'card', id: s3.id })).getByRole('link', { name: '네트워크 분석' }).getAttribute('href'))
       .toBe('/network?category=all&range=24h');
   });
+
+  it('leads to the network page of the chosen cluster', () => {
+    const filters = { range: '24h' as const, namespace: 'all', category: 'all', cluster: 'demo', metric: 'DATA_TRANSFERRED' as const };
+    expect(within(detail({ kind: 'card', id: api.id }, { filters })).getByRole('link', { name: '네트워크 분석' }).getAttribute('href'))
+      .toBe('/network?namespace=checkout&category=all&range=24h&cluster=demo');
+  });
 });
 
 describe('the detail of a link', () => {

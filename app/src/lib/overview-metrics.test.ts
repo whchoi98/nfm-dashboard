@@ -276,6 +276,45 @@ describe('buildOverviewKpis at hour grain', () => {
   });
 });
 
+describe('the change of the KPIs over several clusters', () => {
+  const at = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => new Date(Date.parse(T[0]) + (from + i) * 300_000).toISOString());
+  const steady = (monitor: string, from: number, to: number, v: number) => ({
+    [`DataTransferred:${monitor}`]: series('DataTransferred', monitor, at(from, to), at(from, to).map(() => v)),
+    [`Timeouts:${monitor}`]: series('Timeouts', monitor, at(from, to), at(from, to).map(() => v / 10)),
+  });
+  const config = parseMonitorConfig('nfm-eks-one=one,nfm-eks-two=two,nfm-eks-in=in=nfm-vpc-all,nfm-vpc-all=');
+  const of = (metrics: Record<string, NfmSeries>, monitors = config) => {
+    const { kpis, notCompared } = buildOverviewKpis(metrics, { monitors });
+    return [kpis.dataTransferred.value, kpis.dataTransferred.deltaPct, kpis.timeouts.deltaPct, notCompared];
+  };
+
+  it('leaves out a cluster that has just started or stopped, and says which', () => {
+    expect(of({ ...steady('nfm-eks-one', 0, 12, 100), ...steady('nfm-eks-two', 7, 12, 900) })).toEqual([475, 0, 0, ['two']]);
+    expect(of({ ...steady('nfm-eks-one', 0, 12, 100), ...steady('nfm-eks-two', 0, 8, 900) })).toEqual([700, 0, 0, ['two']]);
+  });
+
+  it('keeps one whose newest value is late, and one inside the VPC monitor, which has its traffic anyway', () => {
+    const two = of({ ...steady('nfm-eks-one', 0, 12, 100), ...steady('nfm-eks-two', 0, 11, 100) });
+    expect(two[3]).toBeUndefined();
+    expect(of({ ...steady('nfm-vpc-all', 0, 12, 500), ...steady('nfm-eks-in', 9, 12, 400) })).toEqual([500, 0, 0, undefined]);
+    // 15 minutes are three values, of which one is the newest.
+    expect(of({ ...steady('nfm-eks-one', 0, 3, 100), ...steady('nfm-eks-two', 0, 2, 100) })[3]).toBeUndefined();
+    expect(of({ ...steady('nfm-eks-one', 0, 3, 100), ...steady('nfm-eks-two', 1, 3, 100) })[3]).toEqual(['two']);
+  });
+
+  it('has no change when no cluster is left, and its own when one is looked at alone', () => {
+    expect(of({ ...steady('nfm-eks-one', 0, 7, 100), ...steady('nfm-eks-two', 5, 12, 900) })).toEqual([expect.any(Number), null, null, ['one', 'two']]);
+    expect(of(steady('nfm-eks-two', 7, 12, 900))).toEqual([900, 0, 0, undefined]);
+  });
+
+  it('changes nothing where one cluster is collected', () => {
+    const one = parseMonitorConfig('nfm-eks-one=one,nfm-vpc-all=');
+    const metrics = { ...steady('nfm-vpc-all', 0, 12, 100), ...steady('nfm-eks-one', 6, 12, 300) };
+    expect(of(metrics, one)).toEqual([250, 300, 300, undefined]);
+    expect(buildOverviewKpis(metrics, { monitors: one })).not.toHaveProperty('notCompared');
+  });
+});
+
 describe('kpiStatus', () => {
   it('scales the 1 h thresholds to the range', () => {
     expect(kpiStatus(1_000, 1_000, 10_000, 12)).toBe('warn');

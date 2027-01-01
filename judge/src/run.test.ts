@@ -34,6 +34,8 @@ class World {
   steps: string[] = [];
   buckets: string[] = [];
   copies = 1;
+  /** Buckets of which only the monitor of all VPCs has the flows, as the query of the cluster failed. */
+  lost = new Set<string>();
   signals: AbortSignal[] = [];
   /** What a test replaces. */
   publish: Deps['publish'] = async (message) => { this.sent.push(message); };
@@ -54,7 +56,8 @@ class World {
         const once = this.pairs.flatMap(([a, b]) => [
           flow('DATA_TRANSFERRED', a, b, bucket, 1e9 / 12), ...(this.bad.has(bucket) ? [flow('RETRANSMISSIONS', a, b, bucket, 20)] : [])]);
         if (isThird(Date.parse(bucket)) && Date.parse(bucket) < this.rare.until) once.push(flow('DATA_TRANSFERRED', this.rare.pair[0], this.rare.pair[1], bucket, 1e9));
-        return Array.from({ length: this.copies }, (_, i) => once.map((f) => ({ ...f, monitor: i ? 'nfm-vpc-all' : f.monitor }))).flat();
+        const copies = Array.from({ length: this.copies }, (_, i) => once.map((f) => ({ ...f, monitor: i ? 'nfm-vpc-all' : f.monitor })));
+        return (this.lost.has(bucket) ? copies.slice(1) : copies).flat();
       }, clusterOf)),
       health: step('health', () => this.health()),
       analyze: step('analyze', (incident: Incident, signal: AbortSignal) => { this.signals.push(signal); return this.analyze(incident, signal); }),
@@ -131,6 +134,19 @@ describe('a new collection', () => {
     await w.cycle();
     expect(w.incident().targets.map((x) => x.key).sort()).toEqual(['service:shop/cart@one', 'service:shop/redis@one']);
     expect(w.incident().clusters).toEqual(['one']);
+  });
+
+  it('misses no service of a cluster whose query failed for one bucket', async () => {
+    vi.stubEnv('MONITORS', 'nfm-eks-one=one,nfm-eks-two=two,nfm-vpc-all=');
+    w.bad.clear();
+    w.copies = 2;
+    w.time += 5 * MIN;
+    w.lost.add(bucketAt(w.time));
+    w.collect(1);
+    await w.run();
+    // Two hours, until the bucket has left the windows.
+    await w.cycle(25);
+    expect(w.events()).toEqual([]);
   });
 
   it('is stored before anybody hears of it, and the metrics come last', async () => {

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import AgentsPage from './page';
@@ -70,4 +71,20 @@ it('keeps the last answer below the message when a later read fails', () => {
   const text = show({ error: 'boom' }).textContent!;
   expect(text).toContain(ko['common.error']);
   expect(text).toContain('61');
+});
+
+it('says that it shows all clusters while one is chosen', () => {
+  reply = { data: data(), error: null, loading: false };
+  const at = (query: string, clusters: string[]) => {
+    cleanup();
+    sessionStorage.clear();
+    window.history.replaceState(null, '', `/${query}`);
+    render(<LanguageProvider><ClusterProvider clusters={clusters}><AgentsPage /></ClusterProvider></LanguageProvider>);
+    return screen.queryByText('이 페이지의 값은 클러스터를 선택해도 모든 클러스터 기준입니다') !== null;
+  };
+  expect(at('?cluster=blue', ['blue', 'green'])).toBe(true);
+  expect(at('', ['blue', 'green'])).toBe(false);
+  expect(at('?cluster=blue', ['blue'])).toBe(false);
+  window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
 });

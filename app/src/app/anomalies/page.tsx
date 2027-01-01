@@ -169,7 +169,7 @@ function AnomaliesPageInner() {
       </Widget>
 
       {selected && (
-        <AnomalyDetailPanel anomaly={selected} onClose={() => setSelectedId(null)} />
+        <AnomalyDetailPanel anomaly={selected} cluster={filters.cluster} onClose={() => setSelectedId(null)} />
       )}
     </div>
   );

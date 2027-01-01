@@ -169,15 +169,15 @@ export default function MatrixView() {
     const id = setInterval(() => setFlowBucket(compute()), 30000);
     return () => clearInterval(id);
   }, [flowsActive]);
-  const { data: flowsData } = usePolling<{ flows: FlowEdge[] }>(
+  const { data: flowsData } = usePolling<{ flows: FlowEdge[]; total?: number }>(
     `/api/flows?bucket=${encodeURIComponent(flowBucket)}&limit=1000${clusterQuery(choice.cluster)}`,
     30000,
     flowsActive && !!flowBucket,
   );
   // Each new bucket is a new url without data for a moment: keep the last matrix until then.
-  const lastFlows = useRef<{ cluster: string; flows: FlowEdge[] }>({ cluster, flows: [] });
-  if (flowsData || lastFlows.current.cluster !== cluster) lastFlows.current = { cluster, flows: flowsData?.flows ?? [] };
-  const healthFlows = lastFlows.current.flows;
+  const lastFlows = useRef<{ cluster: string; flows: FlowEdge[]; total?: number }>({ cluster, flows: [] });
+  if (flowsData || lastFlows.current.cluster !== cluster) lastFlows.current = { cluster, flows: flowsData?.flows ?? [], total: flowsData?.total };
+  const { flows: healthFlows, total: healthTotal } = lastFlows.current;
 
   const clusters = useMemo(
     // The ones to choose elsewhere, and a chosen one, are listed also when the snapshot does not have them.
@@ -303,6 +303,9 @@ export default function MatrixView() {
                 flows={matrixMode === 'health' ? healthFlows : undefined}
                 healthLevel={healthLevel}
               />
+              {matrixMode === 'health' && healthTotal ? (
+                <p data-testid="matrix-cut" className="text-xs text-muted">{t('topology.matrixCut', { n: healthFlows.length, total: healthTotal })}</p>
+              ) : null}
             </div>
           ) : (
             <div className="flex h-96 items-center justify-center text-sm text-muted">

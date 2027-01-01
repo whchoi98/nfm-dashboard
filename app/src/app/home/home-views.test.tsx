@@ -630,7 +630,22 @@ describe('one of several clusters', () => {
     cleanup();
     replies['/api/analytics/dns'] = { ...dnsOn, clusters: TWO, cycleTs };
     await renderHome('/?view=kubernetes&cluster=blue', TWO);
+    for (const id of DNS) expect(text(id)).toContain('DNS 로그가 있는 모든 클러스터, 3분 전 집계');
+  });
+
+  it('says so too when the collector does not tell whose queries it has read', async () => {
+    replies['/api/analytics/dns'] = { ...dnsOn, cycleTs: new Date(Date.now() - 200_000).toISOString() };
+    await renderHome('/?view=kubernetes&cluster=blue', TWO);
+    for (const id of DNS) expect(text(id)).toContain('DNS 로그가 있는 모든 클러스터, 3분 전 집계');
+    cleanup();
+    await renderHome('/?view=kubernetes&cluster=all', TWO);
     for (const id of DNS) expect(text(id)).toContain('전체, 3분 전 집계');
+  });
+
+  it('leads from a service, a namespace and a path to the chosen cluster', async () => {
+    await renderHome('/?view=kubernetes&cluster=blue&range=24h', TWO);
+    expect(href('service-changes', 'shop/cart')).toBe('/topology?focus=shop%2Fcart&cluster=blue');
+    expect(href('rank-namespaces', 'shop')).toBe('/network?namespace=shop&range=24h&cluster=blue');
   });
 
   it('says that the collection and the coverage are those of all clusters', async () => {

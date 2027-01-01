@@ -1,7 +1,7 @@
 // One run of the judge (ADR-021), once a minute: judges a collection that nobody has judged yet and
 // the health of the monitors, stores what changed, and only then sends it. A run that is cut off is
 // made up for by the next one, since every step starts from what is stored.
-import { countOnce } from '../../app/src/lib/count-once';
+import { countOnce, knownClusters } from '../../app/src/lib/count-once';
 import { mapPool, recentBuckets } from '../../app/src/lib/ddb';
 import { translator } from '../../app/src/lib/i18n/translate';
 import { deliver, summaryDue } from '../../app/src/lib/incidents/delivery';
@@ -59,11 +59,18 @@ export type Look = Seen & { at: string };
 /** Each flow once and under the names of the pages, with the cluster where several are collected. */
 export const named = (flows: FlowEdge[]) => countOnce(flows, clusterNamer(process.env.MONITORS));
 
+/** The two hours out of their buckets, the newest first, as `getFlowsWindowPair` has them for the pages. */
+function hoursOf(buckets: FlowEdge[][]): { current: FlowEdge[]; prior: FlowEdge[] } {
+  const hours = [buckets.slice(0, HOUR_BUCKETS).flat(), buckets.slice(HOUR_BUCKETS).flat()];
+  const [current, prior] = clusterNamer(process.env.MONITORS) ? knownClusters(hours) : hours;
+  return { current, prior };
+}
+
 /** Reads the two hours that end with a collection, by its own buckets and not by those of the clock. */
 export async function look(cycleTs: string, read: (bucket: string) => Promise<FlowEdge[]>, clusterOf: Deps['clusterOf']): Promise<Look> {
   const buckets = recentBuckets(2 * HOUR_BUCKETS, Date.parse(cycleTs));
   const flows = await mapPool(buckets, READ_AT_ONCE, async (bucket) => named(await read(bucket)));
-  return { at: buckets[0], ...observe({ current: flows.slice(0, HOUR_BUCKETS).flat(), prior: flows.slice(HOUR_BUCKETS).flat() }, buckets[0], clusterOf) };
+  return { at: buckets[0], ...observe(hoursOf(flows), buckets[0], clusterOf) };
 }
 
 const isComplete = ({ stats }: CollectionStatus) => stats.failed === 0 && stats.succeeded > 0;

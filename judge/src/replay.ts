@@ -46,7 +46,7 @@ async function observePart(cycles: string[]): Promise<void> {
     for (const next of cycles.slice(i, i + AHEAD)) void read(recentBuckets(1, Date.parse(next))[0]);
     const buckets = recentBuckets(24, Date.parse(cycleTs));
     const seen = await look(cycleTs, async (bucket) => (await read(bucket)).flows, () => null);
-    const keys = new Set((await Promise.all(buckets.slice(0, 12).map(read))).flatMap((b) => [...b.keys]));
+    const keys = new Set((await Promise.all(buckets.map(read))).flatMap((b) => [...b.keys]));
     const { at, observations, observed, compared } = seen;
     process.send!({ cycleTs, at, observations, observed, compared, traffic: [...keys].map((key) => [key, seen.bytes(key)]) } satisfies Sent);
     for (const bucket of kept.keys()) if (bucket < buckets.at(-1)!) kept.delete(bucket);

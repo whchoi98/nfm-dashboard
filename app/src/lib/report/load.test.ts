@@ -140,7 +140,7 @@ describe('with clusters', () => {
   it('all of them: the names carry the cluster', async () => {
     await loadReport(week, null);
     expect(sqls().some((sql) => sql.includes('monitor IN'))).toBe(false);
-    expect(sqls().filter((sql) => sql.includes("WHEN 'nfm-eks-green' THEN 'green' END"))).toHaveLength(2);
+    expect(sqls().filter((sql) => sql.includes("WHEN 'nfm-eks-green' THEN 'green' END"))).toHaveLength(4); // all but the coverage
   });
 
   it('a single configured cluster changes no query', async () => {

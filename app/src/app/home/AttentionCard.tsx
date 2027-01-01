@@ -187,7 +187,7 @@ export default function AttentionCard({
         ) : null}
       </div>
 
-      {opened ? <AttentionPanel item={opened} onClose={close} /> : null}
+      {opened ? <AttentionPanel item={opened} cluster={cluster} onClose={close} /> : null}
     </section>
   );
 }

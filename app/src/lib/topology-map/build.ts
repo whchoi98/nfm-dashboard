@@ -40,7 +40,7 @@ const zero = (): MapMetrics => ({ bytes: 0, retransmissions: 0, timeouts: 0 });
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** A workload that pods were seen in. */
-interface Workload { namespace: string; workload: string; pod: string }
+interface Workload { namespace: string; workload: string; pod: string; cluster: string | null }
 
 interface Place {
   id: string;
@@ -72,12 +72,17 @@ function identify(flows: FlowEdge[], clusterOf: (monitor: string) => string | nu
   const workloadOf = (e: EndpointInfo): string | null =>
     e.serviceName || (e.podName ? services.get(podKey(e)) || workloadName(e.podName) : null);
 
+  // With several clusters a name says its own (count-once.ts), and the monitor of one also sees the far end
+  // of a flow to another. With one cluster, or one chosen, no name has any and the monitor says it.
+  const several = flows.some((f) => f.a.cluster || f.b.cluster);
+  const clusterAt = (f: FlowEdge, own: string | null | undefined) => (several ? own ?? null : clusterOf(f.monitor));
+
   const clusters = new Map<string, Set<string>>();
   const pods = new Map<string, Workload>();
   const order = (w: Workload) => `${w.namespace}/${w.workload}/${w.pod}`;
   for (const f of flows) {
-    const cluster = clusterOf(f.monitor);
     for (const e of [f.a, f.b]) {
+      const cluster = clusterAt(f, e.cluster);
       const workload = workloadOf(e);
       if (!workload) continue;
       const namespace = e.podNamespace || '';
@@ -87,17 +92,18 @@ function identify(flows: FlowEdge[], clusterOf: (monitor: string) => string | nu
       }
       const address = ipKey(e);
       if (!e.podName || !address) continue;
-      const pod = { namespace, workload, pod: e.podName };
+      const pod = { namespace, workload, pod: e.podName, cluster };
       const known = pods.get(address);
-      if (!known || order(pod) < order(known)) pods.set(address, pod);
+      const isSooner = !known || order(pod) < order(known);
+      if (isSooner || (!known.cluster && order(pod) === order(known))) pods.set(address, pod);
     }
   }
 
-  const workloadPlace = (f: FlowEdge, e: EndpointInfo, namespace: string, workload: string,
+  const workloadPlace = (f: FlowEdge, e: EndpointInfo, own: string | null | undefined, namespace: string, workload: string,
     member: string | null): Place => {
     // Another monitor (of all VPCs) reports no cluster: take the one of the workload's other flows.
     const known = clusters.get(workloadKey(e.vpcId, namespace, workload));
-    const cluster = clusterOf(f.monitor) ?? (known?.size === 1 ? [...known][0] : null);
+    const cluster = clusterAt(f, own) ?? (known?.size === 1 ? [...known][0] : null);
     return {
       id: `ns:${cluster ?? ''}/${namespace}/${workload}`,
       box: { kind: 'namespace', name: namespace || null, cluster },
@@ -123,11 +129,11 @@ function identify(flows: FlowEdge[], clusterOf: (monitor: string) => string | nu
     // 1: a Kubernetes name.
     if (named) {
       const member = e.podName || (pod?.workload === named ? pod.pod : e.ip || e.instanceId || null);
-      return workloadPlace(f, e, e.podNamespace || '', named, member);
+      return workloadPlace(f, e, e.cluster, e.podNamespace || '', named, member);
     }
     // 2: the address of a named pod. Not with an instance ID: pods on the host network
     // share the node's address, and one of them would get all the traffic of the node.
-    if (!e.instanceId && pod) return workloadPlace(f, e, pod.namespace, pod.workload, pod.pod);
+    if (!e.instanceId && pod) return workloadPlace(f, e, pod.cluster, pod.namespace, pod.workload, pod.pod);
     // 3: an instance in a VPC where pods were seen.
     if (e.instanceId && e.vpcId && clusterVpcs.has(e.vpcId)) {
       return {

@@ -2,6 +2,7 @@
 import { BILLED_CATEGORIES, bytesToUsd } from '../analytics/cost';
 import { percentile } from '../analytics/aggregate';
 import { CATEGORY_ORDER } from '../chart-tokens';
+import { splitCluster } from '../cluster-name';
 import type { NfmSeries } from '../cw-metrics';
 import type { DestCategory } from '../types';
 import { addDays, startMs, type Days, type Period } from './period';
@@ -111,7 +112,7 @@ export interface PairDay extends Counts {
 /** A pair with what the action items need besides the tables. */
 export interface PairRecord extends Pair {
   pods: number; days: PairDay[];
-  /** With several clusters: those of its flows, '' for a flow that no cluster monitor reported. */
+  /** With several clusters: those whose monitors reported its flows, '' when none did. */
   clusters?: string[];
 }
 
@@ -128,11 +129,15 @@ const BILLED = [...BILLED_CATEGORIES]; // in the order of the columns of pairsSq
 
 /**
  * Whether the prior value of a pair says something: not with a cluster that lacks data, and then not for a
- * Kubernetes name without a cluster either. The monitor of all VPCs reports those until the cluster has one of
- * its own, so they come and go with it (as `notComparable` of the other pages).
+ * Kubernetes name without a cluster either, nor when the same name also has one (`named`). The monitor of all
+ * VPCs reports those while the cluster has no report of its own, so they come and go with it (as
+ * `notComparable` of the other pages).
  */
-const isCompared = ({ a, b, clusters }: PairRecord, lacking: string[]) => lacking.length === 0
-  || (clusters !== undefined && !clusters.some((c) => lacking.includes(c) || (c === '' && (a.startsWith('w:') || b.startsWith('w:')))));
+function isCompared({ a, b, clusters }: PairRecord, lacking: string[], named: Set<string>): boolean {
+  if (clusters === undefined) return lacking.length === 0;
+  const isBare = (end: string) => end.startsWith('w:') && !splitCluster(end).cluster;
+  return !clusters.some((c) => lacking.includes(c)) && ![a, b].some((end) => isBare(end) && (lacking.length > 0 || named.has(end)));
+}
 
 /** The pairs of the two periods as one list. `prior` is null when there is no prior period, `lacking` is that of the coverage. */
 export function readPairs(current: Rows, prior: Rows | null, period: Period, lacking: string[] = []): PairRecord[] {
@@ -163,9 +168,10 @@ export function readPairs(current: Rows, prior: Rows | null, period: Period, lac
   };
   read(current, 'current');
   if (period.prior && prior) read(prior, 'prior');
+  const named = new Set([...pairs.values()].flatMap(({ a, b }) => [a, b]).map(splitCluster).flatMap(({ name, cluster }) => (cluster ? [name] : [])));
   return [...pairs.values()].map((pair) => {
     pair.days.sort((x, y) => byText(x.day, y.day));
-    return isCompared(pair, lacking) ? pair : { ...pair, prior: null, usd: { ...pair.usd, prior: null } };
+    return isCompared(pair, lacking, named) ? pair : { ...pair, prior: null, usd: { ...pair.usd, prior: null } };
   });
 }
 

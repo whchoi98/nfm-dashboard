@@ -44,6 +44,23 @@ it('looks through enough rows of a pod to fill the list of one cluster', async (
   expect(byPod).toHaveBeenLastCalledWith('db', 'mysql-0', 1000);
 });
 
+it('cuts the rows of a bucket so that every monitor is in them, with all values of a flow, and says how many there are', async () => {
+  vi.stubEnv('MONITORS', 'nfm-eks-blue=blue,nfm-eks-green=green,nfm-vpc-all');
+  const edge = (monitor: string, edgeHash: string) =>
+    (['DATA_TRANSFERRED', 'RETRANSMISSIONS'] as const).map((metric): FlowEdge => ({ ...flow(monitor), edgeHash, metric }));
+  byBucket.mockResolvedValue([...['1', '2', '3', '4'].flatMap((h) => edge('nfm-eks-blue', h)), ...edge('nfm-eks-green', '5'), ...edge('nfm-vpc-all', '6')]);
+  const { body } = await get('?bucket=b&limit=9');
+  expect(body.total).toBe(12);
+  expect(body.flows.map((f: FlowEdge) => `${f.monitor.slice(4)} ${f.edgeHash} ${f.metric[0]}`)).toEqual([
+    'eks-blue 1 D', 'eks-blue 1 R', 'eks-blue 2 D', 'eks-blue 2 R', 'eks-green 5 D', 'eks-green 5 R', 'vpc-all 6 D', 'vpc-all 6 R']);
+  expect((await get('?bucket=b&limit=12')).body).not.toHaveProperty('total');
+});
+
+it('cuts at the limit as before while there is only one cluster', async () => {
+  vi.stubEnv('MONITORS', 'nfm-eks-blue=blue,nfm-vpc-all');
+  expect((await get('?bucket=b&limit=2')).body).toEqual({ flows: rows.slice(0, 2) });
+});
+
 it('refuses half of a pod name', async () => {
   expect((await get('?pod=mysql-0')).status).toBe(400);
 });

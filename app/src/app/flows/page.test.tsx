@@ -178,3 +178,11 @@ it('asks for the flows of the chosen cluster, also of a pod, and drops the monit
   rerender(<LanguageProvider initialLang="ko">{page}</LanguageProvider>);
   expect(flowsUrl()).toBe('/api/flows?limit=200&ns=shop&pod=cart-1&cluster=green');
 });
+
+it('says how many rows there are when the limit cuts them', () => {
+  const two = (answered as { data: { flows: unknown[] } }).data.flows;
+  const cut = { ...answered, data: { flows: two, total: 1234 } };
+  answer = (url) => (url.startsWith('/api/flows') ? cut : loading);
+  render(view());
+  expect(screen.getByText(`전체 1,234건 중 ${two.length}건 표시`)).toBeTruthy();
+});

@@ -22,6 +22,8 @@ export interface OverviewKpis {
   rttP50: number | null;
   rttP95: number | null;
   nhi: number | null;
+  /** Clusters without enough data in the range, which the changes leave out; absent when there are none. */
+  notCompared?: string[];
 }
 
 /** /api/kpis: the KPIs of the selected range, in numbers and codes only. */
@@ -142,17 +144,41 @@ export function halfWindowDeltaPct(values: number[]): number | null {
   return ((mean(values.slice(mid)) - prior) / prior) * 100;
 }
 
-/** `values` feed the KPI value; `spark` (the same, or less the open hour) the trend. */
+/** `values` feed the KPI value; `spark` (the same, or less the open hour) the trend, `compared` its change. */
 function kpiOf(
   values: number[],
   spark: number[],
+  compared: number[],
   reduce: (xs: number[]) => number,
 ): OverviewKpi {
   return {
     value: values.length ? reduce(values) : null,
-    deltaPct: halfWindowDeltaPct(spark),
+    deltaPct: halfWindowDeltaPct(compared),
     spark,
   };
+}
+
+/** The part of the points that a monitor must have in each half of the range to count in a change. */
+const ENOUGH = 0.8;
+
+/**
+ * The monitors of clusters that have just started or stopped: the change between the halves of the range
+ * would show the monitor and not the traffic. A cluster inside another monitor needs no look, as that one
+ * has its traffic. Up to 3 h the newest value may still be missing.
+ */
+function unsteadyMonitors(metrics: Record<string, NfmSeries>, config: MonitorConfig[], hourly: boolean): MonitorConfig[] {
+  if (config.filter((m) => m.cluster).length < 2) return [];
+  const traffic = new Map(Object.values(metrics).filter((s) => s.metric === 'DataTransferred').map((s) => [s.monitor, new Set(s.timestamps)]));
+  const axis = [...new Set([...traffic.values()].flatMap((times) => [...times]))].sort();
+  const mid = Math.floor(axis.length / 2);
+  const [earlier, later] = [axis.slice(0, mid), axis.slice(mid)];
+  return config.filter((m) => {
+    const times = m.cluster && !m.within ? traffic.get(m.name) : undefined;
+    if (!times) return false;
+    const has = (points: string[]) => points.filter((t) => times.has(t)).length;
+    return has(earlier) < earlier.length * ENOUGH
+      || has(later) + (hourly || times.has(later.at(-1)!) ? 0 : 1) < later.length * ENOUGH;
+  });
 }
 
 export interface ErrorRatePoint { t: string; retransRate: number; timeoutRate: number; }
@@ -208,13 +234,17 @@ export function errorRateSeries(
  * KPI block: 4 KPIs + pooled RTT percentiles + worst-latest NHI. With `hourly`
  * the points are hours and the one in progress is left out of the trends and
  * the DataTransferred mean. It stays in the event sums, and in RTT, where part
- * of an hour is still a valid sample. `monitors` says which monitors overlap.
+ * of an hour is still a valid sample. `monitors` says which monitors overlap,
+ * and which clusters the changes leave out (`notCompared`).
  */
 export function buildOverviewKpis(
   metrics: Record<string, NfmSeries>,
   opts: { hourly?: boolean; now?: number; monitors?: MonitorConfig[] } = {},
 ): OverviewKpis {
   const closed = opts.hourly ? closedHours(metrics, opts.now ?? Date.now()) : metrics;
+  const unsteady = unsteadyMonitors(closed, opts.monitors ?? [], opts.hourly ?? false);
+  const left = new Set(unsteady.map((m) => m.name));
+  const steady = left.size ? Object.fromEntries(Object.entries(closed).filter(([, s]) => !left.has(s.monitor))) : closed;
   const kpi = (
     metric: string,
     combine: 'sum' | 'min',
@@ -223,6 +253,7 @@ export function buildOverviewKpis(
   ) => kpiOf(
     combineAcrossMonitors(source, metric, combine, opts.monitors),
     combineAcrossMonitors(closed, metric, combine, opts.monitors),
+    combineAcrossMonitors(steady, metric, combine, opts.monitors),
     reduce,
   );
   // Percentiles pool every raw RTT sample (per monitor+bucket), matching the
@@ -245,6 +276,7 @@ export function buildOverviewKpis(
     rttP50: rttPool.length ? percentile(rttPool, 50) : null,
     rttP95: rttPool.length ? percentile(rttPool, 95) : null,
     nhi: nhiLatest.length ? Math.max(...nhiLatest) : null,
+    ...(unsteady.length ? { notCompared: unsteady.map((m) => m.cluster!).sort() } : {}),
   };
 }
 

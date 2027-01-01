@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EndpointInfo, FlowEdge } from '../types';
 import { observe } from './observe';
+
+afterEach(() => { vi.unstubAllEnvs(); });
 
 const M = 300_000;
 const T0 = Date.parse('2026-12-31T04:00:00Z');
@@ -36,6 +38,12 @@ describe('observe', () => {
       key: 'service:shop/cart', kind: 'service', namespace: 'shop', severity: 'critical', buckets: 2, first: bucket(3), last: bucket(7),
       rates: { retrans: { value: expect.closeTo(30, 5), bar: 10 } }, clusters: ['one'], vpcs: ['vpc-1'],
     });
+  });
+
+  it('takes the cluster of a name from the name: the monitor of one cluster also sees the other end', () => {
+    const [here, there] = [svc('cart', { cluster: 'one' }), svc('api', { cluster: 'two' })];
+    const s = seen([flow('RETRANSMISSIONS', here, there, 1, 30)], [...traffic(here, there), ...traffic(here, there, -12)]);
+    expect([of(s, 'shop/cart@one').clusters, of(s, 'shop/api@two').clusters]).toEqual([['one'], ['two']]);
   });
 
   it('names only critical kinds: a warning has none, a composite is a retransmission', () => {
@@ -106,6 +114,7 @@ describe('observe', () => {
 });
 
 it('does not compare a cluster whose monitor has just started', () => {
+  vi.stubEnv('MONITORS', 'nfm-eks-one=one,nfm-eks-two=two');
   const at = (name: string) => [svc('cart', { cluster: name }), svc('redis', { cluster: name })] as const;
   const of2 = (name: string, from: number) => traffic(...at(name), from, { monitor: `nfm-eks-${name}`, edgeHash: 'same' });
   const s = seen([...of2('one', 0), ...of2('one', -12), ...of2('two', 0), ...of2('two', -12).slice(-3)], []);

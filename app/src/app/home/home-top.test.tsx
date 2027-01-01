@@ -711,6 +711,29 @@ describe('one of several clusters', () => {
     expect(card().textContent).not.toContain('비교하지 않');
   });
 
+  it('names the clusters that the changes of the KPIs leave out', async () => {
+    replies['/api/kpis'] = kpis(12, { notCompared: ['green', 'red'] });
+    await renderHome(TWO);
+    expect(screen.getByTestId('kpi-row').textContent).toContain('선택한 기간의 데이터가 부족해 증감에서 제외한 클러스터: green, red');
+    cleanup();
+    replies['/api/kpis'] = kpis(12);
+    await renderHome(TWO);
+    expect(screen.getByTestId('kpi-row').textContent).not.toContain('제외한 클러스터');
+  });
+
+  it('leads to the chosen cluster, and narrows nothing while all are shown', async () => {
+    const hrefs = async () => {
+      await act(async () => fireEvent.click(within(rows().find((r) => r.textContent!.includes('shop/cart'))!).getAllByRole('button')[0]));
+      return within(screen.getByRole('dialog')).getAllByRole('link').map((a) => a.getAttribute('href'));
+    };
+    await renderHome(TWO);
+    expect(await hrefs()).toEqual(['/topology?focus=shop%2Fcart%40blue', '/network?namespace=shop&category=all&range=1h']);
+    cleanup();
+    at('/?cluster=blue');
+    await renderHome(TWO);
+    expect(await hrefs()).toEqual(['/topology?focus=shop%2Fcart&cluster=blue', '/network?namespace=shop&category=all&range=1h&cluster=blue']);
+  });
+
   it('keeps a cluster that is not configured any more, says so and leads out of it', async () => {
     at('/?cluster=old');
     await renderHome(['blue']);

@@ -156,6 +156,14 @@ describe('DNS', () => {
       show(DnsTab, dns({ clusters: ['green'] }), 'ko', 'all', ['green']);
       expect(from()).toBeNull();
     });
+
+    it('says that the figures are not those of the chosen cluster when the collector does not tell whose they are', () => {
+      show(DnsTab, dns(), 'ko', 'green', TWO);
+      expect(from()).toBe('이 탭의 값은 클러스터별로 나누지 않고 합한 것입니다');
+      cleanup();
+      show(DnsTab, dns(), 'ko', 'all', TWO);
+      expect(from()).toBeNull();
+    });
   });
 
   it('loads with the common skeleton, never with the notice that logging is off', () => {

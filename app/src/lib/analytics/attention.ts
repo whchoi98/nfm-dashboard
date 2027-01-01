@@ -176,11 +176,11 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Att
 
   if (opts.clusterOf) {
     for (const f of [...current, ...prior]) {
-      const cluster = opts.clusterOf(f.monitor);
-      if (!cluster) continue;
+      const sawIt = opts.clusterOf(f.monitor);
       for (const e of [f.a, f.b]) {
         const item = items.get(own(e) ?? '');
-        if (item && !item.clusters?.includes(cluster)) item.clusters = [...(item.clusters ?? []), cluster].sort();
+        const cluster = e.cluster ?? sawIt;
+        if (item && cluster && !item.clusters?.includes(cluster)) item.clusters = [...(item.clusters ?? []), cluster].sort();
       }
     }
   }

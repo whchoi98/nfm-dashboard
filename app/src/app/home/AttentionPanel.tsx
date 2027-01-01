@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { X } from 'lucide-react';
 import type { AttentionItem } from '@/lib/analytics/attention';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { networkHref, searchHref, topologyHref } from './links';
+import { linkCluster, networkHref, searchHref, topologyHref } from './links';
 import { Severity, signalName, signalValues } from './signals';
 
 const primaryCls =
@@ -15,9 +15,12 @@ const secondaryCls =
 
 export default function AttentionPanel({
   item,
+  cluster,
   onClose,
 }: {
   item: AttentionItem;
+  /** The chosen cluster or 'all'. */
+  cluster: string;
   onClose: () => void;
 }) {
   const { t } = useLanguage();
@@ -93,13 +96,13 @@ export default function AttentionPanel({
 
         <div className="mt-auto flex flex-col gap-2">
           <Link
-            href={onTopology ? topologyHref(item.name) : searchHref(item.name)}
+            href={onTopology ? topologyHref(item.name, cluster) : searchHref(item.name)}
             className={primaryCls}
           >
             {t(onTopology ? 'anomalies.detail.openTopology' : 'home.attention.openSearch')}
           </Link>
           {item.namespace ? (
-            <Link href={networkHref({ namespace: item.namespace, category: 'all', range: '1h' })} className={secondaryCls}>
+            <Link href={networkHref({ namespace: item.namespace, category: 'all', range: '1h', cluster: linkCluster(cluster, item.name) })} className={secondaryCls}>
               {t('anomalies.detail.openNetwork')}
             </Link>
           ) : null}

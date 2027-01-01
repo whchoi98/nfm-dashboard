@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
-import { networkHref, pathsHref } from '@/app/home/links';
+import { linkCluster, networkHref, pathsHref } from '@/app/home/links';
 import { Card } from '@/components/ui/Controls';
 import { MIN_EVENTS } from '@/lib/analytics/aggregate';
 import type { AnalyticsFilters } from '@/lib/analytics/filters';
@@ -278,7 +278,7 @@ export function MapDetail({
         ) : null}
         {link ? <Link href={pathsHref(link.topEdge)} className={actionCls}>{t('topology.viewPath')}</Link> : null}
         <Link
-          href={networkHref({ namespace: namespaceOf(shown), category: filters.category, range: filters.range })}
+          href={networkHref({ namespace: namespaceOf(shown), category: filters.category, range: filters.range, cluster: linkCluster(filters.cluster) })}
           className={actionCls}
         >
           {t('nav.network')}

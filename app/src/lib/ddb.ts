@@ -1,11 +1,11 @@
 import { Agent as HttpsAgent } from 'node:https';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { clusterMonitorsFirst, countOnce } from './count-once';
+import { clusterMonitorsFirst, countOnce, knownClusters } from './count-once';
 import { listMonitorNames } from './cw-metrics';
 import { GRAIN_SWITCH_BUCKETS, MAX_BUCKETS } from './analytics/filters';
 import { dropOldParts, isKept, isKeptForGood, isRawComplete, partRows, type PartRows, type PartWanted } from './flow-parts';
-import { parseMonitorConfig } from './monitors';
+import { clusterNamer, parseMonitorConfig } from './monitors';
 import type { CollectionStatus, Coverage, CycleStats, DnsAggregate, FlowEdge, TopologySnapshot,
   WiResult } from './types';
 
@@ -273,6 +273,12 @@ function rowsOf({ reports, once }: PartRows, { cluster, everyMonitor }: FlowsWin
 }
 const joined = (parts: PartRows[]): PartRows =>
   ({ reports: parts.flatMap((p) => p.reports), once: parts.flatMap((p) => p.once) });
+/** The windows of one question, a name with the cluster that any of them knows (only with several clusters). */
+function named(...windows: PartRows[]): PartRows[] {
+  if (!clusterNamer(process.env.MONITORS)) return windows;
+  const once = knownClusters(windows.map((w) => w.once));
+  return windows.map((w, i) => ({ ...w, once: once[i] }));
+}
 const cacheSuffix = (read: PartRead) => (read.paths ? '' : ':nopaths');
 
 const wantedPart = (p: WindowPart, read: PartRead, monitors: string[], version: string, complete = false): PartWanted =>
@@ -444,7 +450,7 @@ export function lensCacheKey(route: string, url: string): string {
 export async function getFlowsWindow(n = 12, options?: FlowsWindowOptions): Promise<FlowEdge[]> {
   const read = partRead(n, options);
   const rows = await cachedFetch(`w:${n}${cacheSuffix(read)}`, async () =>
-    joined(await fetchParts(windowPlan(n, await windowEnd()).parts, read)));
+    named(joined(await fetchParts(windowPlan(n, await windowEnd()).parts, read)))[0]);
   return rowsOf(rows, options);
 }
 
@@ -480,7 +486,8 @@ export async function getFlowsWindowPair(
   const pair = await cachedFetch(`p:${n}${cacheSuffix(read)}`, async () => {
     const plan = windowPairPlan(n, await windowEnd());
     const perPart = await fetchParts([...plan.current, ...plan.prior], read);
-    return { current: joined(perPart.slice(0, plan.current.length)), prior: joined(perPart.slice(plan.current.length)) };
+    const [current, prior] = named(joined(perPart.slice(0, plan.current.length)), joined(perPart.slice(plan.current.length)));
+    return { current, prior };
   });
   return { current: rowsOf(pair.current, options), prior: rowsOf(pair.prior, options) };
 }
