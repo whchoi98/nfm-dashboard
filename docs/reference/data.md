@@ -48,7 +48,7 @@ The index `byMonth` (`month` = `MONTH#<yyyy-mm>`, `start`) serves the lists.
 ### 4. Code Pointers
 <!-- TODO: 3-7 entries; paths must be valid (checked by /sync-docs) -->
 - `app/src/lib/ddb.ts` — `recentBuckets()` doc comment: the bucket formula `Math.floor(t/300000)*300000 → ISO (no ms)` MUST match the collector exactly; meta key example `pk: 'TOPO#latest', sk: 'snapshot'`
-- `collector/src/handler.ts` — same bucket formula; query window `now-7min → now-2min`; monitor→cluster map from `MONITORS` env. `COVERAGE#latest.eksClusters` holds the running nodes per cluster (from the tag `kubernetes.io/cluster/<name>`), and `DNS#latest.clusters` the clusters whose CoreDNS log had queries
+- `collector/src/handler.ts` — same bucket formula; query window `now-7min → now-2min`; monitor→cluster map from `MONITORS` env. `COVERAGE#latest.eksClusters` holds the running nodes per cluster (from the tag `kubernetes.io/cluster/<name>`), and `DNS#latest` has one item per cluster (`sk` is its name, TTL 7 days) and `all`, with `clusters` (those with a query log), `byCluster` (queries, failure rate, p95 and log of each) and `minutes`, the counted time (ADR-024)
 - `collector/src/types.ts` and `app/src/lib/types.ts` — shared shapes (`FlowEdge`, `TopologySnapshot`, `DnsAggregate`, `Coverage`, …) kept aligned by hand
 - `app/src/lib/cw-metrics.ts` — CloudWatch side of the data layer (NFM monitor metrics)
 
@@ -103,7 +103,7 @@ collector Lambda가 5분마다 CloudWatch Network Flow Monitor를 조회해 flow
 ### 4. 코드 포인터
 <!-- TODO: 3-7개 항목; 경로는 실재해야 함 (/sync-docs가 점검) -->
 - `app/src/lib/ddb.ts` — `recentBuckets()` 주석: 버킷 공식 `Math.floor(t/300000)*300000 → ISO(ms 제거)`는 collector와 반드시 일치해야 함; meta 키 예시 `pk: 'TOPO#latest', sk: 'snapshot'`
-- `collector/src/handler.ts` — 동일한 버킷 공식; 쿼리 윈도우 `now-7분 → now-2분`; `MONITORS` env로 모니터→클러스터 매핑. `COVERAGE#latest.eksClusters`는 클러스터별 실행 중인 노드 수(태그 `kubernetes.io/cluster/<name>` 기준), `DNS#latest.clusters`는 CoreDNS 로그에 조회가 있던 클러스터
+- `collector/src/handler.ts` — 동일한 버킷 공식; 쿼리 윈도우 `now-7분 → now-2분`; `MONITORS` env로 모니터→클러스터 매핑. `COVERAGE#latest.eksClusters`는 클러스터별 실행 중인 노드 수(태그 `kubernetes.io/cluster/<name>` 기준), `DNS#latest`에는 클러스터마다 항목 하나(`sk`가 클러스터 이름, TTL 7일)와 `all`이 있고, `all`에는 `clusters`(쿼리 로그가 있는 클러스터), `byCluster`(클러스터별 쿼리 수, 실패율, p95, 로그 종류), 집계한 시간 `minutes`가 있다(ADR-024)
 - `collector/src/types.ts`, `app/src/lib/types.ts` — 공유 타입(`FlowEdge`, `TopologySnapshot`, `DnsAggregate`, `Coverage` 등) 수동 동기화
 - `app/src/lib/cw-metrics.ts` — 데이터 계층의 CloudWatch 측(NFM 모니터 메트릭)
 

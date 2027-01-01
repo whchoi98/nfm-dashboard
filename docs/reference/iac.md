@@ -24,7 +24,7 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 | AgentCore stack | `infra/lib/agentcore-stack.ts` | `NfmDash-AgentCore`: MCP tool Lambdas (Python 3.13, arm64) + gateway IAM role |
 | App stack | `infra/lib/app-stack.ts` | `NfmDash-App`: Fargate + ALB + CloudFront + Cognito runtime; `authDisabled` context toggles the login gate; currently OFF (login enforced), ADR-005 |
 | Ops stack | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: CloudWatch alarms |
-| DNS stack | `infra/lib/dns-stack.ts` | `NfmDash-Dns`: DNS resources |
+| DNS stack | `infra/lib/dns-stack.ts` | `NfmDash-Dns`: Route 53 Resolver query log for the VPC of every cluster (`CLUSTER_VPCS`, ADR-024) and the CoreDNS log script, which runs only when its `Version` changes |
 | Config / tests | `infra/cdk.json`, `infra/cdk.context.json`, `infra/test/` | CDK config, cached context, stack tests (vitest) |
 
 ### 3. Key Decisions
@@ -67,7 +67,7 @@ All AWS resources are defined in the `infra` workspace with AWS CDK v2 (TypeScri
 | AgentCore 스택 | `infra/lib/agentcore-stack.ts` | `NfmDash-AgentCore`: MCP 툴 Lambda(Python 3.13, arm64) + 게이트웨이 IAM 롤 |
 | App 스택 | `infra/lib/app-stack.ts` | `NfmDash-App`: Fargate + ALB + CloudFront + Cognito 런타임; `authDisabled` 컨텍스트가 로그인 게이트를 토글; 현재는 OFF(로그인 강제), ADR-005 |
 | Ops 스택 | `infra/lib/ops-alarms.ts` | `NfmDash-Ops`: CloudWatch 알람 |
-| DNS 스택 | `infra/lib/dns-stack.ts` | `NfmDash-Dns`: DNS 리소스 |
+| DNS 스택 | `infra/lib/dns-stack.ts` | `NfmDash-Dns`: 클러스터별 VPC의 Route 53 Resolver 쿼리 로그(`CLUSTER_VPCS`, ADR-024)와 `Version`이 바뀔 때만 실행되는 CoreDNS 로그 스크립트 |
 | 설정/테스트 | `infra/cdk.json`, `infra/cdk.context.json`, `infra/test/` | CDK 설정, 컨텍스트 캐시, 스택 테스트(vitest) |
 
 ### 3. 주요 결정

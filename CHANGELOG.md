@@ -17,6 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2027-01-01
+
+### Added
+- Every EKS cluster has its own DNS figures. Until now only one cluster had them. The DNS tab of the insights compares all clusters by failure rate, number of queries and response time, and names the log behind the figures. Choose a cluster there to open its own figures. The operations home and the AI assistant answer for the chosen cluster as well.
+- For a cluster without a CoreDNS query log the figures come from the Route 53 Resolver log. The page says what this log lacks: queries that CoreDNS answered from its cache, names inside the cluster and response times.
+
+### Changed
+- The monitors page always opens with the monitors of all clusters, also when you have chosen one cluster on another page. A cluster chosen there applies to this page only. A monitor without data of the last hour stays in the list and says so. Before, it showed 0 or was missing.
+- The DNS figures count every query of the last 16 minutes. Before, they came from the newest 5,000 log lines, which are only a few seconds of a busy cluster.
+- The DNS failure rate leaves out the names that a Pod tries first with the search domains of its cluster added. An NXDOMAIN answer is normal there. A name that does not exist at all still counts as a failure.
+- The DNS tab marks a failure rate like the operations home: a warning from 1% on, critical from 5% on.
+
 ## [0.21.0] - 2027-01-01
 
 ### Added
@@ -466,6 +478,18 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다. 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.22.0] - 2027-01-01
+
+### Added
+- 모든 EKS 클러스터의 DNS 값을 따로 볼 수 있습니다. 지금까지는 한 클러스터의 값만 있었습니다. 인사이트의 DNS 탭은 실패율, 쿼리 수, 응답 시간으로 모든 클러스터를 비교하고 어떤 로그로 집계했는지 표시합니다. 표에서 클러스터를 선택하면 그 클러스터의 값이 열립니다. 운영 홈과 AI 어시스턴트도 선택한 클러스터의 값으로 답합니다.
+- CoreDNS 쿼리 로그가 없는 클러스터는 Route 53 Resolver 로그로 집계합니다. 이 로그에 없는 것(CoreDNS가 캐시로 답한 쿼리, 클러스터 내부 이름, 응답 시간)은 화면에 적습니다.
+
+### Changed
+- 모니터 화면은 다른 화면에서 클러스터를 선택했더라도 언제나 모든 클러스터의 모니터로 열립니다. 이 화면에서 선택한 클러스터는 이 화면에만 적용됩니다. 최근 1시간의 자료가 없는 모니터도 목록에 남고 자료가 없다고 표시합니다. 이전에는 0으로 표시하거나 목록에서 빠졌습니다.
+- DNS 값은 최근 16분의 모든 쿼리를 셉니다. 이전에는 최근 로그 5,000줄만 읽어서 쿼리가 많은 클러스터에서는 몇 초 동안의 값이었습니다.
+- DNS 실패율에서 Pod가 클러스터의 검색 도메인을 붙여 먼저 시도한 이름을 뺍니다. 이때의 NXDOMAIN은 정상입니다. 어디에도 없는 이름은 계속 실패로 셉니다.
+- DNS 탭의 실패율 표시가 운영 홈과 같아졌습니다. 1%부터 주의, 5%부터 위험입니다.
 
 ## [0.21.0] - 2027-01-01
 

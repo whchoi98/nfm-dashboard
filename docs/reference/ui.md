@@ -24,6 +24,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | Page widgets | `app/src/components/{cards,analytics,monitors}/` | Status and collection cards, analytics views, monitor widgets. `analytics/ClusterSelect.tsx` is the one cluster control: nothing with fewer than two clusters, and a chosen cluster that is not configured stays in the list with that remark |
 | Shared pieces | `app/src/components/{FlowTable,SortableHeader,HopPath,Markdown,CodeBlock}.tsx`, `app/src/components/ui/Controls.tsx` (sortable tables via `SortableHeader` + `lib/use-sortable.ts`) | Tables, hop paths, markdown rendering, controls |
 | Anomaly detail panel | `app/src/components/analytics/AnomalyDetailPanel.tsx` | Right-hand slide-over on `/anomalies` opened by selecting a row; basic detail + topology/network deep-link buttons; `role=dialog`/`aria-modal`, closes on Escape/backdrop |
+| DNS by cluster | `app/src/app/insights/tabs/DnsTab.tsx` (`ByCluster`) | Failure rate, queries, p95 and log of each cluster; a cluster without a log stays as a row; the name opens its figures. Failure rates get their mark from `dnsFailStatus` (`overview-metrics.ts`), on the home too |
 | DNS resolver-compare panel | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver side-by-side latency (p50/p95) + fail-rate; resolver latency renders "no data" (not 0 ms) when `latencySampleCount === 0`, since Resolver query logs carry no per-query latency; awaiting-data state when `bySource` is absent |
 | Alerts composite-conditions section | `app/src/app/alerts/page.tsx` (`CompositeConditions`) | Dashboard signal (not a CloudWatch alarm) listing service entities breaching ≥2 signals at once (high retransmission rate + a large window-over-window volume drop), each with one severity mark |
 | App installation | `app/src/components/{InstallCard,ServiceWorker}.tsx` | Card in the settings with the install button or, where the browser has none (iPhone, iPad), the steps; registration of `/sw.js` (ADR-015) |
@@ -67,6 +68,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | `clockTime(at)` | 15:45 | 15:45 |
 | `formatInteger(n, lang)` | 15,552 | 15,552 |
 | `formatNumber(n, decimals = 1)`, `formatRate(perGb)` | 15,552.6, 15,552.6/GB | the same |
+| `formatMillis(ms)` | 0.14 ms, 42 ms | 0.14 ms, 42 ms |
 | `formatUsd(n, t)` below one cent, else | 0.01달러 미만, $1,234.56 | less than $0.01, $1,234.56 |
 
 - `t()` adds the thousands separators to a parameter that is a number, so pass the number itself. Text parameters stay as they are.
@@ -111,6 +113,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | 페이지 위젯 | `app/src/components/{cards,analytics,monitors}/` | 상태와 수집 카드, 분석 뷰, 모니터 위젯. 클러스터 선택은 `analytics/ClusterSelect.tsx` 하나만 쓴다. 클러스터가 둘보다 적으면 표시하지 않고, 선택한 클러스터가 설정에 없으면 그 사실을 적어 목록에 남긴다 |
 | 공용 컴포넌트 | `app/src/components/{FlowTable,SortableHeader,HopPath,Markdown,CodeBlock}.tsx`, `app/src/components/ui/Controls.tsx` (sortable tables via `SortableHeader` + `lib/use-sortable.ts`) | 테이블, hop 경로, 마크다운 렌더링, 컨트롤 |
 | 이상 탐지 상세 패널 | `app/src/components/analytics/AnomalyDetailPanel.tsx` | `/anomalies`에서 행 선택 시 열리는 우측 슬라이드 오버; 기본 상세 정보 + 토폴로지/네트워크 딥링크 버튼; `role=dialog`/`aria-modal`, Escape/배경 클릭으로 닫힘 |
+| 클러스터별 DNS | `app/src/app/insights/tabs/DnsTab.tsx` (`ByCluster`) | 클러스터별 실패율, 쿼리 수, p95, 로그 종류; 로그가 없는 클러스터도 행으로 남고 이름을 선택하면 그 클러스터의 값이 열림. 실패율의 상태는 홈과 같은 `dnsFailStatus`(`overview-metrics.ts`)로 정함 |
 | DNS resolver 비교 패널 | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver 지연(p50/p95) + 실패율 나란히 비교; Resolver 쿼리 로그에는 쿼리별 지연이 없으므로 `latencySampleCount === 0`이면 지연을 0 ms가 아닌 "데이터 없음"으로 표기; `bySource` 부재 시 데이터 대기 상태 |
 | Alerts 복합 조건 섹션 | `app/src/app/alerts/page.tsx` (`CompositeConditions`) | CloudWatch 알람이 아닌 대시보드 신호로, 동시에 2개 이상 신호(높은 재전송률 + 윈도우 대비 큰 트래픽 급감)를 위반한 서비스 엔티티를 심각도와 함께 나열 |
 | 앱 설치 | `app/src/components/{InstallCard,ServiceWorker}.tsx` | 설정 화면의 설치 카드. 설치 버튼을 표시하고, 브라우저에 설치 기능이 없으면(iPhone, iPad) 방법을 안내함. `/sw.js` 등록(ADR-015) |
@@ -154,6 +157,7 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | `clockTime(at)` | 15:45 | 15:45 |
 | `formatInteger(n, lang)` | 15,552 | 15,552 |
 | `formatNumber(n, decimals = 1)`, `formatRate(perGb)` | 15,552.6, 15,552.6/GB | 같음 |
+| `formatMillis(ms)` | 0.14 ms, 42 ms | 0.14 ms, 42 ms |
 | `formatUsd(n, t)`, 앞은 0.01달러보다 작을 때 | 0.01달러 미만, $1,234.56 | less than $0.01, $1,234.56 |
 
 - `t()`는 숫자로 받은 인자에 천 단위 구분을 붙이므로 숫자를 그대로 넘긴다. 글자로 넘긴 인자는 바꾸지 않는다.

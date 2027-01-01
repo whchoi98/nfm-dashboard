@@ -40,7 +40,8 @@ touches only the clusters on the list.
 
 > **The DNS script is different:** `enable_coredns_log.py` still goes through **all**
 > clusters of the account. A new run of `NfmDash-Dns` changes CoreDNS on every one of
-> them. Do not use it to add a single cluster; see step 5.
+> them. Do not use it to add a single cluster; see step 5. A deployment of the stack runs
+> it only when the `Version` of the custom resource `CorednsLog` changes.
 
 ## When to Use
 - A new EKS cluster was created in account `<ACCOUNT_ID>` and its pod-to-pod
@@ -133,12 +134,34 @@ already. Deploy it only after the monitors of **all** clusters on the list exist
 > CloudFormation would call that old code, which installs the agent on every one of
 > them. With all monitors in place there is nothing left to do and nothing to fail.
 
-### 5. DNS figures (optional)
-The DNS cards need the CoreDNS plugin `log` on the cluster and its log group in
-CloudWatch. Add `log` to the Corefile of that cluster only, after its owner agreed, and
-keep the old Corefile in the annotation `nfm-dashboard/corefile-backup`, as the script
-does. Then add the log group to `DNS_CORE_GROUPS` in `infra/lib/data-stack.ts` and deploy
-`NfmDash-Data`. Without this the DNS cards say of the cluster that it is not collected.
+### 5. DNS figures
+Enter the cluster with its VPC in `CLUSTER_VPCS` in `infra/lib/dns-stack.ts` (a test fails
+while it is missing) and deploy the association of the Route 53 Resolver query log
+(ADR-024). Nothing changes in the cluster. Read the diff first: one
+`AWS::Route53Resolver::ResolverQueryLoggingConfigAssociation` is new, and the custom
+resource `CorednsLog` must not change (new code of its function `CorednsLogFn` is fine, it
+does not run). A VPC that already has an association needs no new one. The collector gets the
+same list (`DNS_RESOLVER_CLUSTERS`), so make the entry before step 4, or deploy
+`NfmDash-Data` again after this step.
+```bash
+cd infra
+aws eks describe-cluster --region ap-northeast-2 --name <cluster> --query cluster.resourcesVpcConfig.vpcId --output text   # the VPC
+npx cdk diff NfmDash-Dns --exclusively --method=template -c imageTag=unused
+npx cdk deploy NfmDash-Dns --exclusively --require-approval never -c imageTag=unused
+```
+The collector tells the clusters of a VPC apart by the node that asked, so the nodes need
+the tag `kubernetes.io/cluster/<cluster>`, which EKS sets. The figures follow within
+15 minutes. They lack answers from the cache of CoreDNS, names inside the cluster and
+response times.
+
+**Only if those are needed**, turn on the CoreDNS log of that one cluster. It writes a line
+for each query, at 0.76 USD per GB in Seoul. Look at the rate first
+(`sum(rate(coredns_dns_requests_total[5m]))`, or the metrics port 9153 of the CoreDNS
+pods): a query is about 0.8 KB, so 100 a second are about 210 GB or 160 USD a month, and a
+Pod that asks for a missing name in a loop makes that many times more. Add `log` to the
+Corefile of the cluster after its owner agreed, keep the old Corefile in the annotation
+`nfm-dashboard/corefile-backup`, add the log group to `DNS_CORE_GROUPS` in
+`infra/lib/data-stack.ts` and deploy `NfmDash-Data`. Set a retention on the log group.
 
 ### 6. Check
 Open **Clusters** in the dashboard. The cluster is `OK` once data of the last 15 minutes
@@ -151,14 +174,17 @@ Enter the clusters in `nfmMonitors`, then deploy `NfmDash-Onboarding`. It create
 scope, one monitor for each cluster and `nfm-vpc-all` (the first 25 VPCs), both add-ons,
 the roles and the Pod Identity associations. It runs again when the list or its
 `Version` changes. It also installs the agent daily on EC2 instances tagged
-`NfmAgent=managed` (SSM association `nfm-dashboard-agent-install`). `NfmDash-Dns` turns on
-CoreDNS logging for all clusters of the account.
+`NfmAgent=managed` (SSM association `nfm-dashboard-agent-install`). `NfmDash-Dns` connects
+the VPCs of `CLUSTER_VPCS` to the Resolver query log. Its first deployment also turns on
+CoreDNS logging for **all** clusters of the account; take the custom resource `CorednsLog`
+out first if the costs of step 5 are not wanted.
 
 ## Verification
 - [ ] `nfm-eks-<cluster>` is `ACTIVE` and has an entry in `nfmMonitors`.
 - [ ] `eks-pod-identity-agent` + `aws-network-flow-monitoring-agent` add-ons present; `nfm-agent-<cluster>` role exists.
 - [ ] The Clusters page shows the cluster as `OK`, and the home reports no failed queries.
-- [ ] Only with step 5: the `Corefile` contains `log`, the annotation `nfm-dashboard/corefile-backup` is set, and the DNS cards name the cluster.
+- [ ] The table on the DNS tab of the insights shows a log for the cluster, and not `No log`.
+- [ ] Only with the CoreDNS log: the `Corefile` contains `log` and the annotation `nfm-dashboard/corefile-backup` is set.
 
 ## Rollback
 - **CoreDNS logging (reversible):** deleting the `CorednsLog` custom resource
@@ -189,7 +215,7 @@ CoreDNS logging for all clusters of the account.
   both, or the monitor keeps one of the 20 places.
 - Related docs: `onboarding/CLAUDE.md`, `infra/CLAUDE.md`, `collector/CLAUDE.md`,
   `docs/reference/data.md` (what the collector does with the flows/DNS).
-- Last verified: 2026-12-31 (agents on six clusters); steps 2 to 4 follow with v0.21.0
+- Last verified: 2027-01-01 (steps 1 to 4 with eight clusters, v0.21.0); step 5 follows with v0.22.0
 
 ---
 
@@ -226,7 +252,8 @@ judge, 대시보드 Pod, 온보딩 스택이 모두 이 목록 하나를 읽는�
 
 > **DNS 스크립트는 다르다:** `enable_coredns_log.py`는 지금도 계정의 **모든**
 > 클러스터를 처리한다. `NfmDash-Dns`를 다시 실행하면 모든 클러스터의 CoreDNS가
-> 바뀐다. 클러스터 하나를 추가할 때는 쓰지 말고 5단계를 따른다.
+> 바뀐다. 클러스터 하나를 추가할 때는 쓰지 말고 5단계를 따른다. 스택을 배포해도 커스텀
+> 리소스 `CorednsLog`의 `Version`이 바뀔 때만 실행된다.
 
 ## 사용 시점
 - 계정 `<ACCOUNT_ID>`에 새 EKS 클러스터가 생성되어 그 pod-to-pod 플로우 + DNS를
@@ -316,12 +343,30 @@ npx cdk deploy NfmDash-Data --exclusively --require-approval never -c imageTag=u
 > 이전 코드를 호출하고, 그 코드는 모든 클러스터에 에이전트를 설치한다. 모니터가 모두 있으면
 > 할 일이 없으므로 실패할 일도 없다.
 
-### 5. DNS 지표(선택)
-DNS 카드에는 클러스터의 CoreDNS `log` 플러그인과 CloudWatch 로그 그룹이 필요하다. 담당자가
-동의하면 그 클러스터의 Corefile에만 `log`를 추가하고, 스크립트처럼 이전 Corefile을
-`nfm-dashboard/corefile-backup` 어노테이션에 남긴다. 그다음 `infra/lib/data-stack.ts`의
-`DNS_CORE_GROUPS`에 로그 그룹을 추가하고 `NfmDash-Data`를 배포한다. 이 단계를 생략하면 DNS
-카드는 그 클러스터를 수집하지 않는다고 표시한다.
+### 5. DNS 지표
+`infra/lib/dns-stack.ts`의 `CLUSTER_VPCS`에 클러스터와 VPC를 적고(없으면 시험이 실패한다)
+Route 53 Resolver 쿼리 로그의 연결을 배포한다(ADR-024). 클러스터는 바뀌지 않는다. 먼저 diff를
+읽는다. `AWS::Route53Resolver::ResolverQueryLoggingConfigAssociation` 하나가 새로 생기고 커스텀
+리소스 `CorednsLog`는 바뀌지 않아야 한다(함수 `CorednsLogFn`의 코드만 바뀌는 것은 실행되지 않으므로
+괜찮다). 이미 연결된 VPC에는 새 연결이 필요 없다. 컬렉터도 같은 목록(`DNS_RESOLVER_CLUSTERS`)을
+받으므로 4단계 전에 목록에 적거나 이 단계 뒤에 `NfmDash-Data`를 다시 배포한다.
+```bash
+cd infra
+aws eks describe-cluster --region ap-northeast-2 --name <cluster> --query cluster.resourcesVpcConfig.vpcId --output text   # the VPC
+npx cdk diff NfmDash-Dns --exclusively --method=template -c imageTag=unused
+npx cdk deploy NfmDash-Dns --exclusively --require-approval never -c imageTag=unused
+```
+컬렉터는 쿼리를 보낸 노드로 같은 VPC의 클러스터를 구분하므로 노드에 EKS가 붙이는
+`kubernetes.io/cluster/<cluster>` 태그가 있어야 한다. 값은 15분 안에 나온다. CoreDNS가 캐시로
+답한 쿼리, 클러스터 내부 이름, 응답 시간은 없다.
+
+**이 값이 꼭 필요할 때만** 그 클러스터의 CoreDNS 로그를 켠다. 쿼리마다 로그가 한 줄 쌓이고
+서울 리전에서 1 GB에 0.76 USD다. 먼저 쿼리 수를 확인한다
+(`sum(rate(coredns_dns_requests_total[5m]))` 또는 CoreDNS Pod의 지표 포트 9153). 쿼리 한 건이
+약 0.8 KB이므로 초당 100건이면 한 달에 약 210 GB, 160 USD이고, 없는 이름을 반복해서 묻는 Pod가
+있으면 그 몇 배가 된다. 담당자가 동의하면 그 클러스터의 Corefile에 `log`를 추가하고 이전
+Corefile을 `nfm-dashboard/corefile-backup` 어노테이션에 남긴다. `infra/lib/data-stack.ts`의
+`DNS_CORE_GROUPS`에 로그 그룹을 추가해 `NfmDash-Data`를 배포하고 로그 그룹의 보존 기간을 정한다.
 
 ### 6. 확인
 대시보드의 **클러스터** 메뉴를 연다. 최근 15분의 자료가 있으면 `정상`이다. `자료 없음`은
@@ -332,14 +377,16 @@ DNS 카드에는 클러스터의 CoreDNS `log` 플러그인과 CloudWatch 로그
 `nfmMonitors`에 클러스터를 넣고 `NfmDash-Onboarding`을 배포한다. scope, 클러스터별 모니터와
 `nfm-vpc-all`(VPC 25개까지), 애드온 두 개, 역할, Pod Identity 연결을 만든다. 목록이나
 `Version`이 바뀌면 다시 실행된다. `NfmAgent=managed` 태그가 있는 EC2 인스턴스에 에이전트를
-매일 설치하는 SSM 연결(`nfm-dashboard-agent-install`)도 만든다. `NfmDash-Dns`는 계정의 모든
-클러스터에서 CoreDNS 로그를 켠다.
+매일 설치하는 SSM 연결(`nfm-dashboard-agent-install`)도 만든다. `NfmDash-Dns`는 `CLUSTER_VPCS`의
+VPC를 Resolver 쿼리 로그에 연결한다. 이 스택은 처음 배포할 때 계정의 **모든** 클러스터에서
+CoreDNS 로그도 켠다. 5단계에 적은 비용을 원하지 않으면 `CorednsLog` 커스텀 리소스를 먼저 뺀다.
 
 ## 검증
 - [ ] `nfm-eks-<cluster>`가 `ACTIVE`이고 `nfmMonitors`에 항목이 있음.
 - [ ] `eks-pod-identity-agent` + `aws-network-flow-monitoring-agent` 애드온 존재; `nfm-agent-<cluster>` 역할 존재.
 - [ ] 클러스터 메뉴에서 `정상`이고 운영 홈에 실패한 조회가 없음.
-- [ ] 5단계를 한 경우만: `Corefile`에 `log`가 있고 `nfm-dashboard/corefile-backup` 어노테이션이 설정되었으며 DNS 카드에 그 클러스터의 이름이 있음.
+- [ ] 인사이트의 DNS 탭에 있는 표에서 그 클러스터의 로그가 `로그 없음`이 아님.
+- [ ] CoreDNS 로그를 켠 경우만: `Corefile`에 `log`가 있고 `nfm-dashboard/corefile-backup` 어노테이션이 설정됨.
 
 ## 롤백
 - **CoreDNS 로깅(되돌리기 가능):** `CorednsLog` 커스텀 리소스를 삭제하면
@@ -370,4 +417,4 @@ DNS 카드에는 클러스터의 CoreDNS `log` 플러그인과 CloudWatch 로그
   모니터가 20개 한도의 한 자리를 계속 차지한다.
 - 관련 문서: `onboarding/CLAUDE.md`, `infra/CLAUDE.md`, `collector/CLAUDE.md`,
   `docs/reference/data.md`(컬렉터가 플로우/DNS로 하는 일).
-- 최종 검증일: 2026-12-31(클러스터 여섯 개의 에이전트). 2단계부터 4단계까지는 v0.21.0에서 확인 예정
+- 최종 검증일: 2027-01-01(클러스터 여덟 개로 1단계부터 4단계까지, v0.21.0). 5단계는 v0.22.0에서 확인 예정

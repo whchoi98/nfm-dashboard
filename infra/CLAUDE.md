@@ -19,7 +19,7 @@ Production runs on EKS (`NfmDash-Eks`, `k8s/`) behind the distribution of `NfmDa
 - `lib/decider-stack.ts` — `NfmDash-Decider` (ADR-018): bucket and ECR repository for copies of the model and image, pod role, alarm on questions without an answer of the Decider. It imports and exports nothing; the GPU node comes from Karpenter (`k8s/decider.yaml`)
 - `lib/incidents-stack.ts` — `NfmDash-Incidents` (ADR-021): table `nfm-incidents` (kept when the stack is deleted), judge Lambda from `judge/dist` with a role of its own, schedule every minute, topic, two alarms on `nfm-dashboard-alarms`. Reserved concurrency 1 and no retries are part of the logic: two runs at a time would send a message twice. Context `incidentSending` (`on` | `off`, default `off`). It imports and exports nothing
 - `lib/ops-alarms.ts` — CloudWatch alarms on the collector and on the ALB/target group of the selected origin
-- `lib/dns-stack.ts` — DNS resources
+- `lib/dns-stack.ts` — the Route 53 Resolver query log and its association with the VPC of every cluster (`CLUSTER_VPCS`, one per VPC; the test compares it with `nfmMonitors`), and `CorednsLog`, which turns on the CoreDNS log of **all** clusters of the account when its `Version` changes: leave it (ADR-024)
 - `cdk.json`, `cdk.context.json` — CDK config/context; `nfmMonitors` is the one list of monitors (`name=cluster=containing monitor`) for the collector, the judge, the pods (`scripts/deploy-eks.sh` reads it) and onboarding; `test/` — stack tests (vitest)
 
 ## Rules
