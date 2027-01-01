@@ -215,7 +215,7 @@ out first if the costs of step 5 are not wanted.
   both, or the monitor keeps one of the 20 places.
 - Related docs: `onboarding/CLAUDE.md`, `infra/CLAUDE.md`, `collector/CLAUDE.md`,
   `docs/reference/data.md` (what the collector does with the flows/DNS).
-- Last verified: 2027-01-01 (steps 1 to 4 with eight clusters, v0.21.0); step 5 follows with v0.22.0
+- Last verified: 2027-01-01 (steps 1 to 4 with v0.21.0, step 5 with v0.22.0, eight clusters)
 
 ---
 
@@ -417,4 +417,4 @@ CoreDNS 로그도 켠다. 5단계에 적은 비용을 원하지 않으면 `Cored
   모니터가 20개 한도의 한 자리를 계속 차지한다.
 - 관련 문서: `onboarding/CLAUDE.md`, `infra/CLAUDE.md`, `collector/CLAUDE.md`,
   `docs/reference/data.md`(컬렉터가 플로우/DNS로 하는 일).
-- 최종 검증일: 2027-01-01(클러스터 여덟 개로 1단계부터 4단계까지, v0.21.0). 5단계는 v0.22.0에서 확인 예정
+- 최종 검증일: 2027-01-01(클러스터 여덟 개, 1단계부터 4단계는 v0.21.0, 5단계는 v0.22.0)
