@@ -10,9 +10,13 @@ import type { NetworkAnalyticsResult } from '@/lib/analytics/network-analytics';
 import type { ReliabilityLensResult, ReliabilityRow } from '@/lib/analytics/reliability';
 import { ratePerGb } from '@/lib/analytics/aggregate';
 import { isStale, type StatusPayload } from '@/lib/collection-age';
-import { MAX_QUESTION, mentionsCategories, mentionsNamespace, namesUnknownNamespace, readScope, type Scope } from '@/lib/chat/scope';
+import {
+  MAX_QUESTION, mentionsCategories, mentionsNamespace, namesUnknownCluster, namesUnknownNamespace, readScope, type Scope,
+} from '@/lib/chat/scope';
 import type { ChatView, FigureKind, Figures, FiguresEvent, FigureTable, FigureUnit } from '@/lib/chat/types';
-import type { MonitorListItem, MonitorRttPayload } from '@/lib/monitors';
+import { splitCluster } from '@/lib/cluster-name';
+import { clusterNames, parseMonitorConfig, type MonitorListItem, type MonitorRttPayload } from '@/lib/monitors';
+import { dnsCovers } from '@/lib/overview-metrics';
 import type { MapCard, MapMetrics, TopologyMap } from '@/lib/topology-map/build';
 import { isOtherVpc } from '@/lib/topology-map/card-text';
 import { workloadName } from '@/lib/topology-map/names';
@@ -20,6 +24,7 @@ import { addMetrics, cardStatus, cardTotal, DEFAULT_RATES, judge, judged, minByt
 import type { DnsAggregate, TopologySnapshot } from '@/lib/types';
 import { findCards, withoutCluster } from '@/app/topology/focus-param';
 import { withQuery } from '@/app/home/links';
+import type { AttentionPayload } from '@/lib/attention-now';
 import { GET as alerts } from '../alerts/route';
 import { GET as dns } from '../analytics/dns/route';
 import { GET as latency } from '../analytics/latency/route';
@@ -35,7 +40,7 @@ import { GET as status } from '../status/route';
 import { GET as topologyMap } from '../topology/map/route';
 import { GET as topology } from '../topology/route';
 import {
-  active, byNumber, BYTES, cardNames, CATEGORY, column, COST, NAMESPACE, page, RETRANS, STATUS, table, TARGET, TIMEOUTS,
+  active, byNumber, BYTES, cardNames, CATEGORY, clusterParam, column, COST, NAMESPACE, page, RETRANS, STATUS, table, TARGET, TIMEOUTS,
   type Context, type FiguresRequest, type Handler, type Part, type Read,
 } from './figure-parts';
 import { PAGE_READERS } from './page-figures';
@@ -54,34 +59,39 @@ const reader = (over: AbortSignal): Read => async <T>(handler: Handler, query = 
   return res.json() as Promise<T>;
 };
 
-async function attentionFigures({ view, scope, read }: Context): Promise<Part | null> {
+async function attentionFigures(ctx: Context): Promise<Part | null> {
+  const { view, filters: { namespace, cluster }, read } = ctx;
   const [flow, alertsNow, statusNow] = await Promise.all([
-    read<{ items: AttentionItem[]; observed: boolean; compared: boolean }>(
-      attention, `?retrans=${view.retrans}&timeout=${view.timeout}&sigma=${view.sigma}`),
+    read<AttentionPayload>(attention, `?retrans=${view.retrans}&timeout=${view.timeout}&sigma=${view.sigma}`),
     read<AlertsPayload>(alerts).catch(() => null),
     read<StatusPayload>(status),
   ]);
-  const { items, notice, hidden, notCompared, alertsFailed, failedQueries } = buildAttentionView({
+  const { items, notice, hidden, notCompared, lacking, silent, alertsFailed, failedQueries } = buildAttentionView({
     flow: { state: 'ok', ...flow },
     alerts: { state: alertsNow ? 'ok' : 'failed', data: alertsNow },
     status: { state: 'ok', stale: isStale(statusNow), stats: statusNow.stats },
-    namespace: scope.namespace,
+    namespace, cluster, clusters: clusterNames(process.env.MONITORS),
   });
-  if (notice && notice !== 'empty') return null;
+  if (notice && notice !== 'empty' && notice !== 'silent') return null;
+  // Nobody looked at a cluster without data, so its empty list is no result.
+  const unchecked = notice === 'silent' && items.length === 0;
   return {
     period: 'hourPair', category: null, sources: ['dynamodb', 'cloudwatch'],
-    facts: [{ labelKey: 'chat.figures.f.items', unit: 'count', value: items.length }],
-    tables: [table('attention', items, [
+    facts: unchecked ? [] : [{ labelKey: 'chat.figures.f.items', unit: 'count', value: items.length }],
+    tables: unchecked ? [] : [table('attention', items, [
       [column('chat.figures.c.severity', 'severity'), (i) => i.severity], [TARGET, (i) => i.name],
       [column('chat.figures.c.signals', 'signals'), (i) => i.signals],
     ])],
     notes: [
+      ...(notice === 'silent' ? [{ key: 'home.attention.silent' }]
+        : silent.length ? [{ key: 'home.attention.silentIn', params: { names: silent.join(', ') } }] : []),
       ...(failedQueries ? [{ key: 'home.attention.partial', params: failedQueries }] : []),
       ...(notCompared ? [{ key: 'home.attention.notCompared' }] : []),
+      ...(lacking.length ? [{ key: 'home.attention.lacking', params: { names: lacking.join(', ') } }] : []),
       ...(alertsFailed ? [{ key: 'home.attention.alertsFailed' }] : []),
       ...(hidden ? [{ key: 'home.attention.hidden', params: { n: hidden } }] : []),
     ],
-    href: withQuery('/', { namespace: active(scope.namespace) ?? undefined }),
+    href: withQuery('/', { namespace: active(namespace) ?? undefined, cluster: clusterParam(ctx) }),
   };
 }
 
@@ -217,9 +227,10 @@ function namedTargets(map: TopologyMap, { question, focus, scope }: Context): Ta
   // A fixed card such as "ip" has a code for a name, which is also a word of a question.
   const known = new Set(map.cards.flatMap((c) => [
     ...(c.box.kind === 'outside' && !isOtherVpc(c) ? [] : [c.name]), ...c.members.map((m) => m.name)]).map(lower));
-  const isKnown = (word: string) => known.has(lower(afterSlash(word))) || known.has(workloadName(lower(afterSlash(word))));
+  const ownName = (shown: string) => lower(afterSlash(splitCluster(shown).name));
+  const isKnown = (word: string) => known.has(ownName(word)) || known.has(workloadName(ownName(word)));
   const names = focus.length ? focus
-    : [...new Set(question.match(/[a-z0-9][a-z0-9./:-]*[a-z0-9]/gi) ?? [])].filter(isKnown);
+    : [...new Set(question.match(/[a-z0-9][a-z0-9./:-]*[a-z0-9](?:@[a-z0-9_-]+)?/gi) ?? [])].filter(isKnown);
   const found = new Map<string, Target>();
   for (const shown of names) {
     const [, id, address] = shown.match(SERVER) ?? [];
@@ -230,7 +241,7 @@ function namedTargets(map: TopologyMap, { question, focus, scope }: Context): Ta
     const cards = inNamespace.length || (scope.namespaceNamed && !name.includes('/')) ? inNamespace : findCards(map, name);
     if (!cards.length) continue;
     if (new Set(cards.map((c) => c.box.name)).size > 1) return null;
-    const asked = lower(afterSlash(withoutCluster(name)));
+    const asked = ownName(withoutCluster(name));
     const member = cards.some((c) => c.id === name || lower(c.name) === asked) ? null : asked;
     const key = cards.map((c) => c.id).join();
     const same = found.get(key);
@@ -248,8 +259,8 @@ const retransRate = (m: MapMetrics) => (m.bytes ? ratePerGb(m.retransmissions, m
 const timeoutRate = (m: MapMetrics) => (m.bytes ? ratePerGb(m.timeouts, m.bytes) : null);
 
 async function workloadFigures(ctx: Context): Promise<Part | null> {
-  const { range, category } = ctx.filters;
-  const map = await ctx.read<TopologyMap>(topologyMap, lensQuery({ ...DEFAULT_FILTERS, range, category }));
+  const { range, category, cluster } = ctx.filters;
+  const map = await ctx.read<TopologyMap>(topologyMap, lensQuery({ ...DEFAULT_FILTERS, range, category, cluster }));
   const named = namedTargets(map, ctx);
   if (!named || named.length === 0 || named.length > 2) return null;
   const [target, other] = named;
@@ -339,17 +350,25 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
       ...(problems && peers.length === 1 ? [] : [cardTable('peers', 'chat.figures.c.peer', peers.sort(byNumber(volume)))]),
     ],
     // The name says more in an address, but of several cards it opens the one with the most traffic.
-    href: withQuery('/topology', { range, category: active(category) ?? undefined, focus: homonyms(card) > 1 || several
+    href: withQuery('/topology', { range, category: active(category) ?? undefined, cluster: clusterParam(ctx), focus: homonyms(card) > 1 || several
       ? card.id : [card.box.name, member?.name ?? card.name].filter(Boolean).join('/') }),
   };
 }
 
-async function dnsFigures({ read }: Context): Promise<Part | null> {
-  const { enabled, failures, topDomains, latency: ms, bySource, cycleTs } = await read<DnsAggregate>(dns);
+async function dnsFigures(ctx: Context): Promise<Part | null> {
+  const { cluster } = ctx.filters;
+  const answer = await ctx.read<DnsAggregate>(dns);
+  const { enabled, failures, topDomains, latency: ms, bySource, cycleTs } = answer;
+  const href = withQuery('/insights', { tab: 'dns', cluster: clusterParam(ctx) });
+  if (!dnsCovers(answer, cluster)) {
+    return { period: 'latest', namespace: null, category: null, facts: [], tables: [], notes: [{ key: 'dns.notCollected' }], href };
+  }
   if (!enabled || (failures.length === 0 && topDomains.length === 0)) return null;
   const failed = (f: DnsAggregate['failures'][number]) => f.nxdomain + f.servfail;
+  // The queries of all clusters with a log are one sum, which an older collector does not say.
+  const isSum = cluster !== 'all' && answer.clusters?.length !== 1;
   return {
-    period: 'latest', namespace: null, category: null,
+    period: 'latest', namespace: null, category: null, ...(isSum ? { cluster: null, notes: [{ key: 'chat.figures.dnsMerged' }] } : {}),
     facts: [
       { labelKey: 'chat.figures.f.collected', unit: 'time', value: cycleTs ?? null },
       ...(ms.count ? [{ labelKey: 'chat.figures.f.dnsP50', unit: 'millis' as const, value: ms.p50 },
@@ -364,13 +383,14 @@ async function dnsFigures({ read }: Context): Promise<Part | null> {
       table('dnsDomains', [...topDomains].sort(byNumber((d) => d.count)), [
         [column('chat.figures.c.domain', 'text'), (d) => d.name], [column('chat.figures.c.queries', 'count'), (d) => d.count]], true),
     ],
-    href: '/insights?tab=dns',
+    href,
   };
 }
 
-async function collectionFigures({ read, focus }: Context): Promise<Part | null> {
+async function collectionFigures(ctx: Context): Promise<Part | null> {
+  const { read, focus, filters: { cluster } } = ctx;
   const [{ cycleTs, ageSeconds, stats }, list] = await Promise.all([
-    read<StatusPayload>(status), read<{ monitors: MonitorListItem[] }>(monitors),
+    read<StatusPayload>(status), read<{ monitors: MonitorListItem[] }>(monitors, withQuery('', { cluster: active(cluster) ?? undefined })),
   ]);
   if (!cycleTs) return null;
   return {
@@ -384,8 +404,8 @@ async function collectionFigures({ read, focus }: Context): Promise<Part | null>
     tables: [table('monitorsHour', [...list.monitors].sort(byNumber((m) => Number(focus.includes(m.name)), (m) => m.nhi ?? 0)), [
       [column('chat.figures.c.monitor', 'text'), (m) => m.name], [column('chat.figures.c.health', 'health'), (m) => m.nhi],
       [BYTES, (m) => m.dataTransferred], [RETRANS, (m) => m.retransmissions], [TIMEOUTS, (m) => m.timeouts]])],
-    notes: [{ key: 'chat.figures.overlap' }],
-    href: '/monitors',
+    notes: [{ key: 'chat.figures.overlap' }, ...(cluster === 'all' ? [] : [{ key: 'chat.figures.collectionAll' }])],
+    href: withQuery('/monitors', { cluster: clusterParam(ctx) }),
   };
 }
 
@@ -406,27 +426,45 @@ async function scopeOf(kind: FigureKind, question: string, view: ChatView, read:
   const { nodes } = await read<TopologySnapshot>(topology);
   const names = [...new Set(nodes.map((n) => n.namespace).filter((ns) => ns !== undefined))];
   if (names.length && namesUnknownNamespace(question, names)) return null;
-  // The two ends of a connection may stand in two namespaces, which no filter of a page can serve,
-  // and the names of the targets say where they are.
-  const scope = readScope(question, view, names)
-    ?? (kind === 'workload' ? readScope(question, { ...view, namespace: 'all' }, []) : null);
+  const collected = clusterNames(process.env.MONITORS);
+  const clusters = collected.length > 1 ? collected : []; // a single one is never chosen
+  if (clusters.length && namesUnknownCluster(question, clusters)) return null;
+  // The two ends of a connection may stand in two namespaces or two clusters, which no filter of a page
+  // can serve, and the names of the targets say where they are.
+  const scope = readScope(question, view, names, clusters) ?? (kind === 'workload'
+    ? readScope(question, { ...view, namespace: 'all' }, [], clusters) ?? readScope(question, { ...view, namespace: 'all', cluster: 'all' }, [])
+    : null);
   if (!scope || (kind in FIXED && scope.rangeNamed && scope.range !== FIXED[kind])) return null;
   return scope.namespaceNamed && NO_NAMESPACE.includes(kind) ? null : scope;
+}
+
+/**
+ * The cluster that the targets of a button say themselves, whatever the page has chosen: `name@cluster`, or
+ * the one of a monitor. null: they say nothing.
+ */
+function clusterOfFocus({ focus, view }: FiguresRequest): string | null {
+  const config = parseMonitorConfig(process.env.MONITORS);
+  const named = new Set(focus.map((name) => splitCluster(name).cluster).filter((c) => c !== null && config.some((m) => m.cluster === c)));
+  if (named.size) return named.size === 1 ? [...named][0] : 'all';
+  const monitor = config.find((m) => focus.includes(m.name));
+  return monitor && monitor.cluster !== view.cluster ? 'all' : null;
 }
 
 async function build(request: FiguresRequest, over: AbortSignal): Promise<Figures | null> {
   const { kind, question, view } = request;
   if (kind === 'none' || question.length > MAX_QUESTION) return null;
   const read = reader(over);
-  const scope = request.exact ? { ...view, rangeNamed: false, wider: false, namespaceNamed: false }
+  const scope = request.exact ? { ...view, rangeNamed: false, wider: false, namespaceNamed: false, clusterNamed: false }
     : await scopeOf(kind, question, view, read);
   if (!scope) return null;
   const { range, namespace, category } = scope;
-  const part = await READERS[kind]({ ...request, scope, read, filters: { ...DEFAULT_FILTERS, range, namespace, category } });
+  const cluster = clusterOfFocus(request) ?? scope.cluster;
+  const part = await READERS[kind]({ ...request, scope, read, filters: { ...DEFAULT_FILTERS, range, namespace, category, cluster } });
   return part && {
-    kind, period: range, namespace: active(namespace), category: active(category), facts: [], sources: ['dynamodb'], ...part,
+    kind, period: range, namespace: active(namespace), category: active(category), cluster: active(cluster), facts: [], sources: ['dynamodb'], ...part,
     filters: { range, namespace: part.namespace === null ? view.namespace : namespace,
-      category: part.category === null ? view.category : category },
+      category: part.category === null ? view.category : category,
+      cluster: part.cluster === null ? view.cluster : cluster },
     notes: [...(scope.wider ? [{ key: 'chat.figures.wider' }] : []), ...(part.notes ?? [])],
   };
 }

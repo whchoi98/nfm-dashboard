@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_QUESTION, mentionsNamespace, namesUnknownNamespace, readScope } from './scope';
+import { MAX_QUESTION, mentionsNamespace, namesUnknownCluster, namesUnknownNamespace, readScope } from './scope';
 import { ANALYSIS_KINDS, PAGE_KINDS, parseHint, parseView } from './types';
 
 const view = parseView({ range: '3h', namespace: 'shop', category: 'INTER_AZ' });
@@ -10,7 +10,8 @@ const range = (question: string) => read(question)?.range ?? null;
 describe('the range of a question', () => {
   it('is that of the page when the question names none', () => {
     expect(read('재전송이 가장 많은 경로는 어디인가요?'))
-      .toEqual({ range: '3h', rangeNamed: false, wider: false, namespace: 'shop', namespaceNamed: false, category: 'INTER_AZ' });
+      .toEqual({ range: '3h', rangeNamed: false, wider: false, namespace: 'shop', namespaceNamed: false, category: 'INTER_AZ',
+        cluster: 'all', clusterNamed: false });
     expect(range('지금 확인할 문제가 있나요?')).toBe('3h');
   });
 
@@ -123,11 +124,11 @@ it('a long text of digits or names takes no noticeable time', () => {
 
 describe('what the page sends', () => {
   it('a missing or wrong view gets the defaults of the pages', () => {
-    const defaults = { range: '1h', namespace: 'all', category: 'all', retrans: 10, timeout: 5, sigma: 3 };
+    const defaults = { range: '1h', namespace: 'all', category: 'all', cluster: 'all', retrans: 10, timeout: 5, sigma: 3 };
     expect(parseView(undefined)).toEqual(defaults);
     expect(parseView({ range: '2y', namespace: 7, retrans: -1, timeout: 'x', sigma: Infinity })).toEqual(defaults);
-    expect(parseView({ range: '24h', namespace: 'a', category: 'INTER_VPC', retrans: 20, timeout: 8, sigma: 2 }))
-      .toEqual({ range: '24h', namespace: 'a', category: 'INTER_VPC', retrans: 20, timeout: 8, sigma: 2 });
+    expect(parseView({ range: '24h', namespace: 'a', category: 'INTER_VPC', retrans: 20, timeout: 8, sigma: 2, cluster: 'blue' }))
+      .toEqual({ range: '24h', namespace: 'a', category: 'INTER_VPC', retrans: 20, timeout: 8, sigma: 2, cluster: 'blue' });
   });
 
   it('a hint needs a known kind', () => {
@@ -168,5 +169,42 @@ describe('the category of a question', () => {
     }
     expect(readScope('S3/DynamoDB 비용', view, names)?.category).toBe('all');
     expect(readScope('S3-DynamoDB 비용', view, names)?.category).toBe('all');
+  });
+});
+
+describe('the cluster of a question', () => {
+  const clusters = ['GPU01', 'icn-eks-01', 'shop'];
+  const page = parseView({ cluster: 'GPU01' });
+  const cluster = (question: string, on = page) => readScope(question, on, names, clusters)?.cluster;
+
+  it('is that of the page when the question names none, and all of them when it says so', () => {
+    expect(readScope('재전송이 많은 대상', page, names, clusters)).toMatchObject({ cluster: 'GPU01', clusterNamed: false });
+    for (const question of ['모든 클러스터의 재전송', '클러스터별 비용', '어느 클러스터에 문제가 있나요?', 'retransmissions across clusters', 'Which cluster has the most timeouts?']) {
+      expect(cluster(question), question).toBe('all');
+    }
+  });
+
+  it.each([
+    ['icn-eks-01 클러스터의 재전송', 'icn-eks-01'], ['icn-eks-01에서 느린 경로', 'icn-eks-01'], ['gpu01의 비용', 'GPU01'],
+    ['kube-system/karpenter@icn-eks-01의 통신 상대', 'icn-eks-01'], ['timeouts of the icn-eks-01 cluster', 'icn-eks-01'],
+    // Part of another name, such as that of a monitor.
+    ['nfm-eks-icn-eks-01 모니터', 'GPU01'], ['icn-eks-012의 재전송', 'GPU01'],
+  ])('%s: %s', (question, want) => expect(cluster(question)).toBe(want));
+
+  it('is not the namespace of the same name, unless the question calls it a cluster', () => {
+    expect(readScope('shop/web의 재전송', page, names, clusters)).toMatchObject({ cluster: 'GPU01', namespace: 'shop' });
+    expect(readScope('shop 클러스터의 재전송', page, names, clusters)).toMatchObject({ cluster: 'shop', namespace: 'all' });
+    expect(readScope('kube-system/coredns@shop의 재전송', page, names, clusters)).toMatchObject({ cluster: 'shop', namespace: 'kube-system' });
+  });
+
+  it('two of them are no filter of a page', () => expect(readScope('GPU01과 icn-eks-01의 재전송 비교', page, names, clusters)).toBeNull());
+
+  it('one that is not collected is not answered with the values of others', () => {
+    for (const question of ['payments 클러스터의 재전송', '클러스터 old-eks-03의 상태', 'timeouts in the payments cluster', 'state of cluster old-eks-03']) {
+      expect(namesUnknownCluster(question, clusters), question).toBe(true);
+    }
+    for (const question of ['GPU01 클러스터의 재전송', 'EKS 클러스터의 재전송', '이 클러스터의 상태', 'which cluster is slow?', 'data/telemetry-cluster telemetry-node 통신', '클러스터 상태']) {
+      expect(namesUnknownCluster(question, clusters), question).toBe(false);
+    }
   });
 });

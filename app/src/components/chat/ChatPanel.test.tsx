@@ -288,8 +288,8 @@ describe('ChatPanel', () => {
 
 describe('figures before the answer', () => {
   const FIGURES: Figures = {
-    kind: 'cost', period: '3h', namespace: 'shop', category: null, href: '/cost?range=3h&namespace=shop', sources: ['dynamodb'],
-    filters: { range: '3h', namespace: 'shop', category: 'INTER_VPC' },
+    kind: 'cost', period: '3h', namespace: 'shop', category: null, cluster: null, href: '/cost?range=3h&namespace=shop', sources: ['dynamodb'],
+    filters: { range: '3h', namespace: 'shop', category: 'INTER_VPC', cluster: 'all' },
     notes: [{ key: 'cost.estimateNote' }], facts: [{ labelKey: 'cost.windowTotal', unit: 'usd', value: 4.87 }],
     tables: [{ titleKey: 'chat.figures.t.costPaths', total: 7, rows: [['shop/a_b', 4.5]],
       columns: [{ labelKey: 'chat.figures.c.path', unit: 'label' }, { labelKey: 'chat.figures.c.usd', unit: 'usd' }] }],
@@ -316,7 +316,7 @@ describe('figures before the answer', () => {
     localStorage.setItem('nfm-settings', JSON.stringify({ retransThreshold: 20, timeoutThreshold: 8, anomalySigma: 2 }));
     renderPanel();
     typeAndSend('q');
-    expect(body().view).toEqual({ range: '24h', namespace: 'shop', category: 'all', retrans: 20, timeout: 8, sigma: 2 });
+    expect(body().view).toEqual({ range: '24h', namespace: 'shop', category: 'all', cluster: 'all', retrans: 20, timeout: 8, sigma: 2 });
     sessionStorage.clear();
     localStorage.setItem('nfm-settings', JSON.stringify({ defaultRange: '3h' }));
     done('full');
@@ -399,7 +399,7 @@ describe('figures before the answer', () => {
       typeAndSend('타임아웃은?');
       expect(body().view).toMatchObject({ range: '3h', namespace: 'shop', category: 'INTER_VPC' });
       act(() => handlers.onFigures?.({ state: 'shown', ms: 5,
-        figures: { ...FIGURES, period: 'latest', namespace: null, category: null, filters: { range: '7d', namespace: 'all', category: 'INTER_AZ' } } }));
+        figures: { ...FIGURES, period: 'latest', namespace: null, category: null, filters: { range: '7d', namespace: 'all', category: 'INTER_AZ', cluster: 'all' } } }));
       act(() => handlers.onFollowups?.(['비용은?']));
       done('short');
       fireEvent.click(screen.getByRole('button', { name: '비용은?' }));
@@ -573,7 +573,7 @@ describe('saving the chat', () => {
     renderPanel();
     typeAndSend('q1');
     act(() => handlers.onFigures?.({ state: 'shown', ms: 1, figures: {
-      kind: 'dns', period: 'latest', namespace: null, category: null, filters: { range: '1h', namespace: 'all', category: 'all' }, facts: [], notes: [], href: '/insights?tab=dns', sources: ['dynamodb'],
+      kind: 'dns', period: 'latest', namespace: null, category: null, cluster: null, filters: { range: '1h', namespace: 'all', category: 'all', cluster: 'all' }, facts: [], notes: [], href: '/insights?tab=dns', sources: ['dynamodb'],
       tables: [{ titleKey: 'chat.figures.t.dnsDomains', total: 1, rows: [['*.a_b|c.<b>', 1200]],
         columns: [{ labelKey: 'chat.figures.c.domain', unit: 'text' }, { labelKey: 'chat.figures.c.queries', unit: 'count' }] }] } }));
     act(() => handlers.onDone?.({ content: 'Because.', elapsedMs: 1, model: 'm', form: 'short' }));

@@ -1,5 +1,5 @@
-// Which period and namespace a question means. Rules only: the result is one of the ranges of the
-// filter bar and one of the known namespaces, so no text of the question gets into a query.
+// Which period, namespace and cluster a question means. Rules only: the result is one of the ranges of the
+// filter bar and one of the known names, so no text of the question gets into a query.
 import type { TimeRange } from '../analytics/filters';
 import type { DestCategory } from '../types';
 import type { ChatView } from './types';
@@ -16,6 +16,8 @@ export interface Scope {
   namespace: string;
   namespaceNamed: boolean;
   category: string;
+  cluster: string;
+  clusterNamed: boolean;
 }
 
 /** A point in time or a period that the pages do not have: theirs always end now. */
@@ -161,11 +163,49 @@ function namespacesOf(question: string, known: string[]): string[] | null {
   return named;
 }
 
-/** null when the pages have no such period or namespace filter, so that no figures of another one are shown. */
-export function readScope(question: string, view: ChatView, namespaces: string[]): Scope | null {
+/** About all of them, or a question which of them it is. "클러스터 전체" is the whole of one. */
+const ALL_CLUSTERS = new RegExp([
+  '(모든|전체|여러|다른|어느|어떤|많은|적은|큰|작은|높은|낮은)\\s*(EKS\\s*)?클러스터', '클러스터\\s*(별|간|끼리|비교)',
+  '\\b(all|every|across|by|per|which|each|between) (the )?(eks )?clusters?\\b',
+].join('|'), 'i');
+
+/** A word before "cluster" that says something about it and is not its name. */
+const NO_CLUSTER_NAME = /^(kubernetes|k8s|eks|aws|gpu|same|which|what|each|every|any|all|one|single|other|another|this|that|whole|entire|redis|kafka|msk|aurora|rds|elasticache|opensearch|[^a-z]*)$/i;
+const CLUSTER_NAMES = new RegExp('(?<![a-z0-9@_-])([a-z0-9][a-z0-9_-]*)\\s*클러스터|클러스터\\s+([a-z0-9]+(?:[_-][a-z0-9]+)+)'
+  + '|\\b(?:in|of|for|from|to|on) (?:the )?([a-z0-9][a-z0-9_-]*) cluster\\b|(?<![a-z0-9/_-])cluster ([a-z0-9]+(?:[_-][a-z0-9]+)+)', 'gi');
+/** "payments 클러스터" where no such cluster is collected: the values of another one are no answer. */
+export function namesUnknownCluster(question: string, known: string[]): boolean {
+  const names = [...question.matchAll(CLUSTER_NAMES)].map((m) => (m[1] ?? m[2] ?? m[3] ?? m[4]).toLowerCase());
+  return names.some((name) => !NO_CLUSTER_NAME.test(name) && !known.some((k) => k.toLowerCase() === name));
+}
+
+/** The known clusters that the question names, and the question without them. */
+function clustersOf(question: string, known: string[], namespaces: string[]): { named: string[]; rest: string } {
+  const named: string[] = [];
+  let rest = question;
+  for (const name of known) {
+    const word = name.replace(/[^a-z0-9-]/gi, '\\$&');
+    const whole = `(?<![a-z0-9._-])${word}(?![a-z0-9_-])`;
+    const marked = `@${word}(?![a-z0-9_-])|(클러스터|\\bclusters?)\\s+${whole}|${whole}\\s*(클러스터|clusters?)`;
+    // A word that is also a namespace is the cluster only where the question says so.
+    const isNamespace = namespaces.some((n) => n.toLowerCase() === name.toLowerCase());
+    const without = rest.replace(new RegExp(isNamespace ? marked : `${marked}|${whole}`, 'gi'), ' ');
+    if (without === rest) continue;
+    named.push(name);
+    rest = without;
+  }
+  return { named, rest };
+}
+
+/**
+ * null when the pages have no such period, namespace or cluster filter, so that no figures of another one
+ * are shown. `clusters`: none when there is nothing to choose from.
+ */
+export function readScope(asked: string, view: ChatView, namespaces: string[], clusters: string[] = []): Scope | null {
+  const { named: inClusters, rest: question } = clustersOf(asked, clusters, namespaces);
   const period = rangeOf(question);
   const named = namespacesOf(question, namespaces);
-  if (period === null || named === null || named.length > 1) return null;
+  if (period === null || named === null || named.length > 1 || inClusters.length > 1) return null;
   return {
     range: period?.range ?? view.range,
     rangeNamed: period !== undefined,
@@ -173,5 +213,7 @@ export function readScope(question: string, view: ChatView, namespaces: string[]
     namespace: named[0] ?? (ALL_NAMESPACES.test(question) ? 'all' : view.namespace),
     namespaceNamed: named.length > 0,
     category: categoryOf(question, view.category),
+    cluster: inClusters[0] ?? (clusters.length && ALL_CLUSTERS.test(question) ? 'all' : view.cluster),
+    clusterNamed: inClusters.length > 0,
   };
 }

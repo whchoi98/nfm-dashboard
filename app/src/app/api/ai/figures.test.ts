@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as ddb from '@/lib/ddb';
 import * as cw from '@/lib/cw-metrics';
+import { countOnce } from '@/lib/count-once';
+import { clusterNamer } from '@/lib/monitors';
 import { readAlarms } from '@/lib/cw-alarms';
 import { MAX_QUESTION } from '@/lib/chat/scope';
 import { parseView, type AnalysisKind, type FigureKind, type Figures, type ReportQuery } from '@/lib/chat/types';
@@ -247,8 +249,8 @@ describe('readFigures', () => {
   });
 
   it('says which filters were asked for, also where the values cannot follow them', async () => {
-    const view = { range: '24h', namespace: 'shop', category: 'INTER_AZ' };
-    expect((await shown('reliability', '최근 7일 obs 네임스페이스의 재전송', { view })).filters).toEqual({ range: '7d', namespace: 'obs', category: 'INTER_AZ' });
+    const view = { range: '24h', namespace: 'shop', category: 'INTER_AZ', cluster: 'all' };
+    expect((await shown('reliability', '최근 7일 obs 네임스페이스의 재전송', { view })).filters).toEqual({ ...view, range: '7d', namespace: 'obs' });
     expect((await shown('reliability', '모든 네임스페이스의 재전송', { view })).filters).toEqual({ ...view, namespace: 'all' });
     expect((await shown('latency', 'RTT', { view: { range: '24h' } }))).toMatchObject({ period: '24h', filters: { range: '24h', namespace: 'all', category: 'all' } });
     expect((await shown('dns', 'DNS 실패', { view }))).toMatchObject({ period: 'latest', namespace: null, filters: view });
@@ -665,5 +667,125 @@ describe('figures that only the button of a page asks for', () => {
         vi.useRealTimers();
       }
     });
+  });
+});
+
+describe('with several clusters', () => {
+  const inCluster = (f: FlowEdge, monitor: string) => ({ ...f, monitor });
+  const own = [flow(web, api, 'DATA_TRANSFERRED', 2 * GB), flow(web, api, 'RETRANSMISSIONS', 30)].map((f) => inCluster(f, 'nfm-eks-one'));
+  const others = [flow(cart, log, 'DATA_TRANSFERRED', GB), flow(cart, log, 'RETRANSMISSIONS', 90)].map((f) => inCluster(f, 'nfm-eks-two'));
+  /** As the windows of ddb.ts come. */
+  const named = (flows: FlowEdge[]) => countOnce(flows, clusterNamer(process.env.MONITORS));
+  const asked = (fn: unknown) => vi.mocked(fn as typeof ddb.getFlowsWindow).mock.calls.map(([, options]) => options?.cluster ?? 'all');
+  beforeEach(() => {
+    vi.stubEnv('MONITORS', 'nfm-eks-one=one,nfm-eks-two=two');
+    vi.mocked(ddb.getFlowsWindow).mockImplementation(async (_, options) =>
+      [...own, ...others].filter((f) => !options?.cluster || options.cluster === 'all' || f.monitor === `nfm-eks-${options.cluster}`));
+    vi.mocked(cw.getNfmMetrics).mockResolvedValue({ ...series('DataTransferred', 'nfm-eks-one', [GB]), ...series('HealthIndicator', 'nfm-eks-one', [0]),
+      ...series('DataTransferred', 'nfm-eks-two', [2 * GB]), ...series('HealthIndicator', 'nfm-eks-two', [1]) } as never);
+    return () => vi.unstubAllEnvs();
+  });
+
+  it('the pages are read with the cluster of the page or of the question, and the figures say which one it is', async () => {
+    const figures = await shown('reliability', '재전송이 많은 대상', { view: { cluster: 'one' } });
+    expect(figures).toMatchObject({ cluster: 'one', filters: { cluster: 'one' }, href: '/insights?tab=reliability&range=1h&cluster=one' });
+    expect(new Set(asked(ddb.getFlowsWindow))).toEqual(new Set(['one']));
+    const named = await shown('reliability', 'two 클러스터에서 재전송이 많은 대상', { view: { cluster: 'one' } });
+    expect(named).toMatchObject({ cluster: 'two', filters: { cluster: 'two' } });
+    expect(named.tables[0].rows[0][0]).toBe('obs/loki');
+    // The page has a cluster chosen, so the link has to say that the figures are about all of them.
+    expect(await shown('reliability', '모든 클러스터의 재전송', { view: { cluster: 'one' } }))
+      .toMatchObject({ cluster: null, href: '/insights?tab=reliability&range=1h&cluster=all' });
+    expect((await read('reliability', 'three 클러스터의 재전송')).state).toBe('none');
+  });
+
+  it('attention: the list of that cluster, and what was not checked', async () => {
+    vi.mocked(ddb.getFlowsWindowPair).mockResolvedValue({ current: named(hour([...own, ...others])), prior: named(hour(own)) });
+    const figures = await shown('attention', '문제', { view: { cluster: 'one' } });
+    expect(figures).toMatchObject({ cluster: 'one', href: '/?cluster=one' });
+    expect(figures.tables[0].rows.map((r) => r[1]).sort()).toEqual(['shop/api', 'shop/web']);
+    expect(figures.notes).toContainEqual({ key: 'home.attention.hidden', params: { n: expect.any(Number) } });
+    const all = await shown('attention');
+    expect(all.tables[0].rows.map((r) => r[1])).toEqual(expect.arrayContaining(['shop/api@one', 'nfm-eks-two']));
+    expect(all.notes).toContainEqual({ key: 'home.attention.lacking', params: { names: 'two' } });
+  });
+
+  it('attention: a cluster without data is not called clear', async () => {
+    vi.mocked(ddb.getFlowsWindowPair).mockResolvedValue({ current: hour(own), prior: hour(own) });
+    vi.mocked(cw.getNfmMetrics).mockResolvedValue({});
+    const silent = await shown('attention', '문제', { view: { cluster: 'two' } });
+    expect(silent).toMatchObject({ cluster: 'two', facts: [], tables: [] });
+    expect(silent.notes).toContainEqual({ key: 'home.attention.silent' });
+    expect((await shown('attention')).notes).toContainEqual({ key: 'home.attention.silentIn', params: { names: 'two' } });
+  });
+
+  it('workload: a name is found with and without its cluster', async () => {
+    const both = [...own, ...own.map((f) => inCluster({ ...f, value: f.value * 3 }, 'nfm-eks-two'))];
+    vi.mocked(ddb.getFlowsWindow).mockImplementation(async (_, options) =>
+      both.filter((f) => !options?.cluster || options.cluster === 'all' || f.monitor === `nfm-eks-${options.cluster}`));
+    const bytes = async (...args: Parameters<typeof shown>) => fact(await shown(...args), 'colBytes');
+    for (const focus of [['shop/api@one'], undefined]) {
+      const figures = await shown('workload', 'shop/api@one의 통신 상대', { focus });
+      expect([figures.cluster, fact(figures, 'colBytes'), figures.notes]).toEqual(['one', 2 * GB, []]);
+      expect(figures.href).toContain('cluster=one');
+    }
+    // The button of an anomaly or an incident: the target says where it is, whatever the page has chosen.
+    expect(await bytes('workload', '원인', { focus: ['shop/api@two'], view: { cluster: 'one' }, exact: true })).toBe(6 * GB);
+    expect(await bytes('workload', '통신 상대', { focus: ['shop/api'], view: { cluster: 'two' } })).toBe(6 * GB);
+    expect(await bytes('workload', 'shop/api의 통신 상대')).toBe(8 * GB);
+    expect(fact(await shown('workload', 'shop/api-0@one의 통신 상대'), 'f.workload')).toMatchObject({ name: 'api' });
+    // Two targets of two clusters are no filter, but both of them are known.
+    expect((await shown('workload', 'shop/api@one, shop/web@two', { focus: ['shop/api@one', 'shop/web@two'] })).cluster).toBeNull();
+  });
+
+  it('map: names every workload with its cluster', async () => {
+    const [problems] = (await shown('map')).tables;
+    expect(problems.rows.flatMap((r) => r.slice(0, 2)).map((c) => (c as { cluster?: string }).cluster).sort()).toEqual(['one', 'one', 'two', 'two']);
+    const one = await shown('map', '지도', { view: { cluster: 'one' }, exact: true });
+    expect(one).toMatchObject({ cluster: 'one', href: '/topology?range=1h&cluster=one' });
+    expect(one.tables[0].rows[0][0]).not.toHaveProperty('cluster');
+  });
+
+  it('dns: says when the cluster has no logs, and when the values are those of several', async () => {
+    vi.mocked(ddb.getDns).mockResolvedValue({ ...DNS, clusters: ['one'] });
+    expect(await shown('dns', 'DNS', { view: { cluster: 'one' } })).toMatchObject({ cluster: 'one', notes: [], href: '/insights?tab=dns&cluster=one' });
+    expect(await shown('dns', 'DNS', { view: { cluster: 'two' } })).toMatchObject({ cluster: 'two', facts: [], tables: [], notes: [{ key: 'dns.notCollected' }] });
+    vi.mocked(ddb.getDns).mockResolvedValue({ ...DNS, clusters: ['one', 'two'] });
+    expect(await shown('dns', 'DNS', { view: { cluster: 'one' } })).toMatchObject({ cluster: null, notes: [{ key: 'chat.figures.dnsMerged' }] });
+    expect((await shown('dns')).notes).toEqual([]);
+  });
+
+  it('collection: a monitor that is asked for is listed, whatever cluster the page has chosen', async () => {
+    const monitor = async (cluster: string) => shown('collection', '모니터', { focus: ['nfm-eks-two'], view: { cluster }, exact: true });
+    expect(await monitor('one')).toMatchObject({ cluster: null, tables: [{ total: 2, rows: [['nfm-eks-two'], ['nfm-eks-one']].map((r) => expect.arrayContaining(r)) }] });
+    expect(await monitor('two')).toMatchObject({ cluster: 'two', tables: [{ total: 1 }] });
+  });
+
+  it('collection: the monitors of the cluster; the collection itself is one for all', async () => {
+    const figures = await shown('collection', '상태', { view: { cluster: 'two' } });
+    expect(figures).toMatchObject({ cluster: 'two', href: '/monitors?cluster=two' });
+    expect(figures.tables[0].rows.map((r) => r[0])).toEqual(['nfm-eks-two']);
+    expect(figures.notes).toContainEqual({ key: 'chat.figures.collectionAll' });
+    expect((await shown('collection')).notes).toEqual([{ key: 'chat.figures.overlap' }]);
+  });
+
+  it('agents and contributors are not divided by cluster, so no cluster is named', async () => {
+    vi.mocked(ddb.getCoverage).mockResolvedValue({ eksNodeCount: 7, standalone: [] });
+    expect(await shown('agents', '에이전트', { view: { cluster: 'one' }, exact: true })).toMatchObject({ cluster: null, filters: { cluster: 'one' } });
+  });
+
+  it('clusters: the rows of the page, and no zero where nothing was checked', async () => {
+    vi.stubEnv('MONITORS', 'nfm-eks-one=one,nfm-eks-two=two,nfm-eks-three=three');
+    const bucket = new Date(Math.floor(Date.now() / 300_000) * 300_000).toISOString();
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...own, ...others].map((f) => ({ ...f, bucket })));
+    vi.mocked(ddb.getFlowsWindowPair).mockResolvedValue({ current: hour([...own, ...others]), prior: hour([...own, ...others]) });
+    vi.mocked(ddb.getCoverage).mockResolvedValue(null);
+    const figures = await shown('clusters', '비교', { view: { range: '3h', cluster: 'one' }, exact: true });
+    expect(figures).toMatchObject({ period: '3h', cluster: null, namespace: null, category: null, href: '/clusters?range=3h', sources: ['dynamodb', 'cloudwatch'] });
+    expect([fact(figures, 'f.clusters'), fact(figures, 'f.clustersProblem'), fact(figures, 'f.clustersSilent')]).toEqual([3, 2, 1]);
+    const rows = new Map(figures.tables[0].rows.map((r) => [r[0], r]));
+    expect(rows.get('three')!.slice(1, 5)).toEqual(['empty', null, null, null]);
+    expect(rows.get('two')!.slice(1, 3)).toEqual(['ok', 3]); // two targets and the monitor
+    expect(figures.notes).toEqual([{ key: 'chat.figures.clustersHour' }]);
   });
 });

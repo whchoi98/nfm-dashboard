@@ -29,6 +29,9 @@ export interface ClusterRow {
   lastSeen: string | null;
 }
 
+/** Without data of the last hour nothing was compared, so "nothing to check" would be a claim. */
+export const isUnchecked = ({ state }: ClusterRow): boolean => state === 'empty' || state === 'uncollected';
+
 export interface ClustersPayload {
   buckets: number;
   clusters: ClusterRow[];

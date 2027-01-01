@@ -64,6 +64,8 @@ const log = () => within(screen.getByRole('log')).getAllByRole('listitem').map((
 const status = () => screen.getByRole('status').textContent;
 
 it('질문 보내기 posts one prepared question in the current language and shows the cost note', async () => {
+  // This page is about all clusters, whatever is chosen on another one.
+  sessionStorage.setItem('nfm-analytics-filters', JSON.stringify({ cluster: 'one' }));
   show();
   expect(screen.getByText('Bedrock 사용 비용이 발생합니다')).toBeTruthy();
   const questions = screen.getAllByRole<HTMLInputElement>('radio');
@@ -78,7 +80,8 @@ it('질문 보내기 posts one prepared question in the current language and sho
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/ai']);
   expect(body(0)).toEqual({ messages: [{ role: 'user', content: chosen }], lang: 'ko',
     // Without it the server answers as for a page that cannot show figures.
-    view: { range: '1h', namespace: 'all', category: 'all', retrans: 10, timeout: 5, sigma: 3 } });
+    view: { range: '1h', namespace: 'all', category: 'all', cluster: 'all', retrans: 10, timeout: 5, sigma: 3 } });
+  sessionStorage.clear();
   // One question at a time.
   expect(isBusy()).toBe(true);
   expect(screen.getByRole<HTMLFieldSetElement>('group', { name: '질문 선택' }).disabled).toBe(true);

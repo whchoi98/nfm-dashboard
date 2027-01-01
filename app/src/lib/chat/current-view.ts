@@ -12,9 +12,9 @@ function savedSettings(): string | null {
 }
 
 export function currentView(): ChatView {
-  const { range, namespace, category } = currentFilters();
+  const { range, namespace, category, cluster } = currentFilters();
   const { retransThreshold, timeoutThreshold, anomalySigma } = parseSettings(savedSettings());
-  return { range, namespace, category, retrans: retransThreshold, timeout: timeoutThreshold, sigma: anomalySigma };
+  return { range, namespace, category, cluster, retrans: retransThreshold, timeout: timeoutThreshold, sigma: anomalySigma };
 }
 
 /** What was sent with a question, and what the page had at that time. */
@@ -30,10 +30,10 @@ const EVERYTHING = /전체|모든|전부|\b(all|overall|entire|whole)\b/i;
 export function followingView(page: ChatView, question: string, last?: { figures?: Figures; asked?: Asked }): ChatView {
   const { figures, asked } = last ?? {};
   if (!figures || !asked || JSON.stringify(asked.page) !== JSON.stringify(page)) return page;
-  const { range, namespace, category } = { ...page, ...figures.filters };
+  const { range, namespace, category, cluster } = { ...page, ...figures.filters };
   return {
     ...page,
     ...(NOW.test(question) ? {} : { range }),
-    ...(EVERYTHING.test(question) ? {} : { namespace, category }),
+    ...(EVERYTHING.test(question) ? {} : { namespace, category, cluster }),
   };
 }

@@ -129,6 +129,22 @@ describe('the connections to check', () => {
   });
 });
 
+it('asks the chat with the cluster of a workload when the map has several', () => {
+  const blue = card('ns:blue/checkout/api', 'api', { name: 'checkout', cluster: 'blue' });
+  const asks: ChatAsk[] = [];
+  const listen = (e: Event) => asks.push((e as CustomEvent<ChatAsk>).detail);
+  window.addEventListener(CHAT_ASK_EVENT, listen);
+  const cards = (list: MapCard[]) => new Map(list.map((c) => [c.id, c]));
+  for (const list of [[...map.cards, blue], map.cards]) {
+    detail({ kind: 'card', id: api.id }, { cards: cards(list) });
+    fireEvent.click(screen.getByRole('button', { name: 'AI에 질문' }));
+    cleanup();
+  }
+  window.removeEventListener(CHAT_ASK_EVENT, listen);
+  expect(asks[0].question).toContain('checkout/api@demo');
+  expect(asks[1].question).not.toContain('@');
+});
+
 describe('the detail of a card', () => {
   const open = () => detail({ kind: 'card', id: api.id });
 

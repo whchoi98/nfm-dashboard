@@ -58,7 +58,7 @@ export function AskPanel({ events, onChange }: { events: AskEvent[]; onChange: (
       onChange(heard);
     };
     add({ type: 'sent', at: 0 });
-    const sse = sendSse('/api/ai', { messages: [{ role: 'user', content: t(question) }], lang, view: currentView() }, {
+    const sse = sendSse('/api/ai', { messages: [{ role: 'user', content: t(question) }], lang, view: { ...currentView(), cluster: 'all' } }, {
       onStatus: ({ stage, call }) => add({ type: 'status', stage, call, at: at() }),
       onDecision: (decision) => add({ type: 'decision', decision, at: at() }),
       onFigures: ({ state, figures, ms }) =>

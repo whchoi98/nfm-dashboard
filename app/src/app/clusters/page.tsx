@@ -13,7 +13,7 @@ import PageHeader from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
 import { Card } from '@/components/ui/Controls';
 import { rangeToBuckets } from '@/lib/analytics/filters';
-import type { ClusterRow, ClustersPayload, ClusterState } from '@/lib/clusters';
+import { isUnchecked, type ClusterRow, type ClustersPayload, type ClusterState } from '@/lib/clusters';
 import { clockTime, formatBytes, formatCount, formatMicros } from '@/lib/format';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -24,9 +24,6 @@ import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 const NONE = '—';
 const STATE_MARK: Record<ClusterState, MarkStatus> = { ok: 'ok', late: 'warn', empty: 'warn', uncollected: 'unknown' };
 const STATES: ClusterState[] = ['empty', 'late', 'ok', 'uncollected'];
-
-/** Without data of the last hour nothing was compared, so "none" would be a claim. */
-const isUnchecked = (c: ClusterRow) => c.state === 'empty' || c.state === 'uncollected';
 
 const COLUMNS: SortColumn<ClusterRow>[] = [
   { key: 'name', type: 'string', accessor: (c) => c.name },

@@ -8,7 +8,7 @@ import { parseHint, parseView } from '@/lib/chat/types';
 import { sseEvent } from '@/lib/sse';
 import { getParam } from '@/lib/ssm'; // /nfm-dashboard/gateway-url cached lookup
 import { planAnswer } from './plan';
-import { figuresForModel, systemPrompt } from './prompt';
+import { clusterForModel, figuresForModel, systemPrompt } from './prompt';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -101,7 +101,8 @@ export async function POST(req: NextRequest) {
           content: [{ text: m.content }],
         }));
         // In the message of the question, so that the conversation only grows.
-        if (figures) convo.at(-1)!.content!.push({ text: figuresForModel(figures, lang) });
+        const context = figures ? figuresForModel(figures, lang) : clusterForModel(view);
+        if (context) convo.at(-1)!.content!.push({ text: context });
         let full = '';
         let stopReason = '';
         // Only with tools is the conversation sent again: each call reads the one before from the cache

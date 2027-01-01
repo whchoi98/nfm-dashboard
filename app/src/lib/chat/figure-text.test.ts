@@ -14,10 +14,11 @@ describe('figureText', () => {
     ['card', { id: 'ns:c/shop/api', box: { kind: 'namespace', name: 'shop', cluster: 'c' }, name: 'api' }, 'shop/api', 'shop/api'],
     ['card', { id: 'out:AMAZON_S3', box: { kind: 'outside', name: null, cluster: null }, name: 'AMAZON_S3' }, 'Amazon S3', 'Amazon S3'],
     // Only where several clusters have the name.
-    ['card', { id: 'ns:c/shop/api', box: { kind: 'namespace', name: 'shop', cluster: 'c' }, name: 'api', cluster: 'c' }, 'shop/api (c)', 'shop/api (c)'],
+    ['card', { id: 'ns:c/shop/api', box: { kind: 'namespace', name: 'shop', cluster: 'c' }, name: 'api', cluster: 'c' }, 'shop/api@c', 'shop/api@c'],
     ['card', { id: 'ns:/shop/api', box: { kind: 'namespace', name: 'shop', cluster: null }, name: 'api', cluster: null },
       'shop/api (클러스터 확인 안 됨)', 'shop/api (cluster not known)'],
     ['status', 'danger', '위험', 'Critical'], ['status', 'ok', '정상', 'OK'],
+    ['clusterState', 'empty', '자료 없음', 'No data'],
     ['category', 'INTER_AZ', 'AZ 간', 'Between AZs'],
     ['severity', 'critical', '위험', 'Critical'],
     ['signals', [
@@ -45,7 +46,7 @@ describe('figureText', () => {
 });
 
 const figures: Figures = {
-  kind: 'traffic', period: '3h', namespace: 'shop', category: 'INTER_AZ', filters: { range: '3h', namespace: 'shop', category: 'INTER_AZ' }, notes: [{ key: 'chat.figures.overlap' }, { key: 'home.attention.hidden', params: { n: 3 } }],
+  kind: 'traffic', period: '3h', cluster: null, namespace: 'shop', category: 'INTER_AZ', filters: { range: '3h', cluster: 'all', namespace: 'shop', category: 'INTER_AZ' }, notes: [{ key: 'chat.figures.overlap' }, { key: 'home.attention.hidden', params: { n: 3 } }],
   facts: [{ labelKey: 'chat.figures.f.total', unit: 'bytes', value: 2e9 },
     { labelKey: 'chat.figures.f.collected', unit: 'time', value: '2026-12-31T00:56:19.078Z' }],
   tables: [
@@ -61,6 +62,7 @@ describe('figureView', () => {
   it('says the period, the filters and what is not listed', () => {
     const view = figureView(figures, ko, 'ko');
     expect(view.caption).toBe('대시보드 수치, 최근 3시간, 네임스페이스 shop, AZ 간');
+    expect(figureView({ ...figures, cluster: 'GPU01' }, ko, 'ko').caption).toBe('대시보드 수치, 최근 3시간, 클러스터 GPU01, 네임스페이스 shop, AZ 간');
     expect(view.notes).toEqual(['모니터의 범위가 겹칠 수 있으므로 값을 더하지 않습니다.', '필터 때문에 표시하지 않은 항목 3건']);
     expect(view.facts[0]).toEqual({ label: '전체 전송량', text: '2 GB' });
     expect(view.tables[0]).toEqual({ title: '전송량이 많은 통신', more: '외 7건',

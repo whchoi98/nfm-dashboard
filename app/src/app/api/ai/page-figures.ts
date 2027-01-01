@@ -1,9 +1,10 @@
 // Figures of the kinds that only the button of a page asks for (PAGE_KINDS). They take the filters
 // of that page as they are, so what the chat shows is what stands on the page.
 import type { Anomaly } from '@/lib/analytics/anomalies';
-import { lensQuery } from '@/lib/analytics/filters';
+import { lensQuery, rangeToBuckets } from '@/lib/analytics/filters';
 import type { MonitorScore, ScorecardResult } from '@/lib/analytics/scorecard';
 import type { FigureNote, FigureValue, PageKind } from '@/lib/chat/types';
+import { isUnchecked, type ClusterRow, type ClustersPayload } from '@/lib/clusters';
 import { reportQuery } from '@/lib/report/period';
 import { changeOf, costOf, isIncomplete, ratesOf, receivedShare, scaleOf } from '@/lib/report/text';
 import type { Compared, Ends, PeriodReport } from '@/lib/report/types';
@@ -15,6 +16,7 @@ import { withQuery } from '@/app/home/links';
 import { GET as agents } from '../agents/route';
 import { GET as scorecard } from '../analytics/scorecard/route';
 import { GET as anomalies } from '../anomalies/route';
+import { GET as clusters } from '../clusters/route';
 import { GET as periodReport } from '../reports/period/route';
 import { GET as topologyMap } from '../topology/map/route';
 import { GET as workload } from '../workload/route';
@@ -76,7 +78,7 @@ async function agentFigures({ read }: Context): Promise<Part | null> {
   const { standalone, eksNodeCount } = coverage;
   const flag = (value: boolean) => (value ? 1 : 0);
   return {
-    period: 'latest', namespace: null, category: null,
+    period: 'latest', namespace: null, category: null, cluster: null,
     facts: [
       { labelKey: 'overview.eksNodes', unit: 'count', value: eksNodeCount },
       { labelKey: 'overview.standaloneAgents', unit: 'count', value: standalone.length },
@@ -105,7 +107,7 @@ async function contributorFigures({ filters, read }: Context): Promise<Part | nu
   });
   if (tables.length === 0) return null;
   return {
-    period: 'latest', namespace: null, tables, href: '/workload',
+    period: 'latest', namespace: null, cluster: null, tables, href: '/workload',
     facts: [{ labelKey: 'chat.figures.f.collected', unit: 'time', value: cycleTs ?? null }],
   };
 }
@@ -154,7 +156,7 @@ async function reportFigures({ report, read }: Context): Promise<Part | null> {
   ];
   const bytesOf = (x: Compared<{ bytes: number }>) => ({ current: x.current.bytes, prior: x.prior && x.prior.bytes });
   return {
-    period: { from: period.from, to: period.to }, namespace, category: null, sources: ['athena'], notes,
+    period: { from: period.from, to: period.to }, namespace, category: null, cluster: null, sources: ['athena'], notes,
     facts: [
       ...(coverage ? [{ labelKey: 'report.received', unit: 'share' as const, value: receivedShare(coverage.buckets.current) }] : []),
       { labelKey: 'chat.figures.f.total', unit: 'bytes', value: current.bytes },
@@ -184,7 +186,33 @@ async function reportFigures({ report, read }: Context): Promise<Part | null> {
   };
 }
 
+/** More rows than elsewhere: the question is which of all clusters comes first. */
+const CLUSTER_ROWS = 10;
+
+async function clusterFigures({ view, filters, read }: Context): Promise<Part | null> {
+  const { retrans, timeout, sigma } = view;
+  const { clusters: rows, metricsAvailable } = await read<ClustersPayload>(
+    clusters, `?buckets=${rangeToBuckets(filters.range)}&retrans=${retrans}&timeout=${timeout}&sigma=${sigma}`);
+  if (rows.length === 0) return null;
+  const checked = rows.filter((c) => !isUnchecked(c));
+  const count = (value: 'critical' | 'warn') => (c: ClusterRow) => (isUnchecked(c) ? null : c[value]);
+  return {
+    namespace: null, category: null, cluster: null, sources: ['dynamodb', 'cloudwatch'],
+    facts: [
+      { labelKey: 'chat.figures.f.clusters', unit: 'count', value: rows.length },
+      { labelKey: 'chat.figures.f.clustersProblem', unit: 'count', value: checked.filter((c) => c.critical + c.warn > 0).length },
+      { labelKey: 'chat.figures.f.clustersSilent', unit: 'count', value: rows.length - checked.length },
+    ],
+    tables: [table('clusters', rows, [
+      [column('filter.cluster', 'text'), (c) => c.name], [column('clusters.col.state', 'clusterState'), (c) => c.state],
+      [column('anomalies.severity.critical', 'count'), count('critical')], [column('anomalies.severity.warn', 'count'), count('warn')],
+      [BYTES, (c) => c.dataTransferred], [RETRANS, (c) => c.retransmissions], [TIMEOUTS, (c) => c.timeouts]], false, CLUSTER_ROWS)],
+    notes: [{ key: 'chat.figures.clustersHour' }, ...(metricsAvailable ? [] : [{ key: 'home.kpi.unavailable' }])],
+    href: withQuery('/clusters', { range: filters.range }),
+  };
+}
+
 export const PAGE_READERS: Record<PageKind, (ctx: Context) => Promise<Part | null>> = {
   map: mapFigures, anomalies: anomalyFigures, agents: agentFigures, contributors: contributorFigures,
-  scorecard: scorecardFigures, report: reportFigures,
+  scorecard: scorecardFigures, report: reportFigures, clusters: clusterFigures,
 };

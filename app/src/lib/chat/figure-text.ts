@@ -6,6 +6,7 @@ import {
 import { anomalyValuesText, type Measured } from '../analytics/anomalies';
 import { signalText } from '../analytics/signal-text';
 import type { AttentionSignal } from '../analytics/attention';
+import { withCluster } from '../cluster-name';
 import type { Lang } from '../i18n/lang';
 import type { T } from '../i18n/translate';
 import { daySpan, pairName } from '../report/text';
@@ -38,10 +39,11 @@ const TEXTS: Partial<Record<FigureUnit, (v: string, t: T, lang: Lang) => string>
   category: (v, t) => t(`category.${v}`),
   severity: (v, t) => t(`anomalies.severity.${v}`),
   status: (v, t) => t(`graph.status.${v}`),
+  clusterState: (v, t) => t(`clusters.state.${v}`),
   time: (v, _, lang) => formatDateTime(v, lang),
 };
 /** Values read from left to right; everything else is a number and stands at the right. */
-const LEFT: FigureUnit[] = ['text', 'label', 'card', 'ends', 'category', 'severity', 'status', 'signals', 'anomaly', 'health', 'flag'];
+const LEFT: FigureUnit[] = ['text', 'label', 'card', 'ends', 'category', 'severity', 'status', 'clusterState', 'signals', 'anomaly', 'health', 'flag'];
 
 export function figureText(unit: FigureUnit, value: FigureValue, t: T, lang: Lang): string {
   if (unit === 'change' && value === null) return t('insights.movers.new');
@@ -53,7 +55,8 @@ export function figureText(unit: FigureUnit, value: FigureValue, t: T, lang: Lan
   if (unit === 'anomaly' && value) return anomalyValuesText(value as Measured, t);
   if (unit === 'card' && value) {
     const card = value as FigureCard;
-    return card.cluster === undefined ? fullName(t, card) : `${fullName(t, card)} (${card.cluster ?? t('chat.figures.clusterUnknown')})`;
+    const name = fullName(t, card);
+    return card.cluster === null ? `${name} (${t('chat.figures.clusterUnknown')})` : withCluster(name, card.cluster);
   }
   return DASH;
 }
@@ -74,11 +77,12 @@ const periodText = (period: Figures['period'], t: T, lang: Lang) => (typeof peri
 
 /** `times: false` leaves out points in time: only the browser knows the time zone of the reader. */
 export function figureView(figures: Figures, t: T, lang: Lang, { times = true }: { times?: boolean } = {}): FigureView {
-  const { period, namespace, category } = figures;
+  const { period, cluster, namespace, category } = figures;
   return {
     caption: [
       t('chat.figures.title'),
       periodText(period, t, lang),
+      cluster && t('chat.figures.cluster', { name: cluster }),
       namespace && t('chat.figures.namespace', { name: namespace }),
       category && t(`category.${category}`),
     ].filter(Boolean).join(', '),

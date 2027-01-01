@@ -12,7 +12,7 @@ export const ANALYSIS_KINDS = ['attention', 'reliability', 'latency', 'cost', 'c
   'collection', 'none'] as const;
 export type AnalysisKind = (typeof ANALYSIS_KINDS)[number];
 /** Pages whose figures only their own button asks for: the Decider is not measured on these. */
-export const PAGE_KINDS = ['map', 'anomalies', 'agents', 'contributors', 'scorecard', 'report'] as const;
+export const PAGE_KINDS = ['map', 'anomalies', 'agents', 'contributors', 'scorecard', 'report', 'clusters'] as const;
 export type PageKind = (typeof PAGE_KINDS)[number];
 export type FigureKind = AnalysisKind | PageKind;
 export const isPageKind = (kind: unknown): kind is PageKind => PAGE_KINDS.includes(kind as PageKind);
@@ -21,6 +21,8 @@ export type { ReportQuery };
 /** The filters and thresholds of the page the question is asked from. */
 export interface ChatView {
   range: TimeRange; namespace: string; category: string;
+  /** An EKS cluster or 'all'. */
+  cluster: string;
   retrans: number; timeout: number; sigma: number;
 }
 
@@ -29,12 +31,12 @@ export interface ChatHint {
   kind: FigureKind; deep?: boolean;
   /** The filters sent with the question hold as they are: its words, such as the name of a monitor, change none. */
   exact?: boolean;
-  /** Names or card IDs of the map, for `workload`; a monitor, for `collection`. */
+  /** Names, with `@cluster` or without, or card IDs of the map, for `workload`; a monitor, for `collection`. */
   focus?: string[];
   /** The report that is meant, for `report`. */
   report?: ReportQuery;
   /** Filters of the page that do not apply to what the button stands at. Only the browser reads this. */
-  view?: Partial<Pick<ChatView, 'range' | 'namespace' | 'category'>>;
+  view?: Partial<Pick<ChatView, 'range' | 'namespace' | 'category' | 'cluster'>>;
 }
 
 /** short: `low`, a few sentences. deep: `medium` over the figures. full: `medium` with all tools, as without figures. */
@@ -54,9 +56,9 @@ export interface Decision {
 }
 
 export type FigureUnit =
-  | 'text' | 'label' | 'card' | 'ends' | 'category' | 'severity' | 'status' | 'signals' | 'anomaly' | 'health' | 'flag'
+  | 'text' | 'label' | 'card' | 'ends' | 'category' | 'severity' | 'status' | 'clusterState' | 'signals' | 'anomaly' | 'health' | 'flag'
   | 'bytes' | 'count' | 'perGb' | 'rate' | 'micros' | 'millis' | 'usd' | 'share' | 'change' | 'time' | 'age';
-/** A card of the map. `cluster` is there only when several clusters have this name; null: not known. */
+/** A card of the map. `cluster` is there only when the map has several clusters; null: not known. */
 export type FigureCard = Pick<MapCard, 'id' | 'box' | 'name'> & { cluster?: string | null };
 /** null: not measured. A `change` of null is new, without a value before, and one of '' cannot be compared. A `flag` is 1 or 0. */
 export type FigureValue = string | number | null | AttentionSignal[] | FigureCard | Ends | Measured;
@@ -68,15 +70,15 @@ export interface FigureTable {
   total: number | null;
 }
 /** What the values do not cover, or how to read them. */
-export interface FigureNote { key: string; params?: Record<string, number> }
+export interface FigureNote { key: string; params?: Record<string, string | number> }
 export interface Figures {
   kind: FigureKind;
   /** The range of the filters, a fixed period (the last hour, the last hour against the one before, the last collection) or the Korean days of a report. */
   period: TimeRange | 'hourPair' | 'latest' | { from: string; to: string };
   /** Filters that apply to the values; null where there is none. */
-  namespace: string | null; category: string | null;
+  namespace: string | null; category: string | null; cluster: string | null;
   /** What the question asked for, also where the values cannot follow it: the next question goes on from here. */
-  filters: Pick<ChatView, 'range' | 'namespace' | 'category'>;
+  filters: Pick<ChatView, 'range' | 'namespace' | 'category' | 'cluster'>;
   facts: FigureFact[];
   tables: FigureTable[];
   notes: FigureNote[];
@@ -95,9 +97,9 @@ const positive = (v: unknown, fallback: number) =>
 /** Every missing or wrong field gets the default of the pages. */
 export function parseView(input: unknown): ChatView {
   const rec = record(input);
-  const { range, namespace, category } = parseFilters(rec);
+  const { range, namespace, category, cluster } = parseFilters(rec);
   return {
-    range, namespace, category,
+    range, namespace, category, cluster,
     retrans: positive(rec.retrans, DEFAULT_RETRANS_RATE),
     timeout: positive(rec.timeout, DEFAULT_TIMEOUT_RATE),
     sigma: positive(rec.sigma, DEFAULT_SIGMA),

@@ -21,6 +21,13 @@ describe('the question of a page', () => {
         hint: { kind: 'workload', deep: true, exact: true, focus: ['shop/web-0'], view: { range: '1h' } } });
     expect(pageQuestion(translator('en'), 'cost').hint).toEqual({ kind: 'cost', deep: true, exact: true });
   });
+
+  it('is about every cluster on a page that has no choice of one, whatever is chosen elsewhere', () => {
+    for (const topic of ['system', 'clusters', 'paths', 'pathsEdge', 'workload', 'agents'] as const) {
+      expect(pageQuestion(translator('ko'), topic, { view: { range: '1h' } }).hint.view, topic).toEqual({ range: '1h', cluster: 'all' });
+    }
+    for (const topic of ['home', 'monitors', 'flows'] as const) expect(pageQuestion(translator('ko'), topic).hint.view, topic).toBeUndefined();
+  });
 });
 
 it('every page of the menu that shows data has the button', () => {

@@ -9,6 +9,7 @@ import { MIN_EVENTS } from '@/lib/analytics/aggregate';
 import type { AnalyticsFilters } from '@/lib/analytics/filters';
 import { LINK_COLORS } from '@/lib/chart-tokens';
 import { askInChat } from '@/lib/chat-launcher';
+import { withCluster } from '@/lib/cluster-name';
 import { formatBytes, formatCount, formatRate } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useTheme } from '@/lib/theme/ThemeContext';
@@ -209,8 +210,9 @@ export function MapDetail({
     const facts = link
       ? linkSummary(t, link)
       : METRICS.map((m) => `${metricName(t, m)} ${metricFact(t, m, card!.metrics)}`).join(', ');
+    const several = hasSeveralClusters(cards.values());
     askInChat(t(`topology.map.question.${selected.kind}`, {
-      name: shown.map((c) => fullName(t, c)).join(', '),
+      name: shown.map((c) => withCluster(fullName(t, c), several ? c.box.cluster : null)).join(', '),
       facts: isGone ? t('topology.map.gone') : facts,
       period: t(`filter.range.${filters.range}`),
     }), { kind: 'workload', deep: true, focus: shown.map((c) => c.id) });
