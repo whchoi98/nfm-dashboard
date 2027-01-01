@@ -22,8 +22,10 @@ for (const name of required) {
 const inMain = (page: Page, testId: string) => page.getByRole('main').getByTestId(testId);
 const kpi = (page: Page) => inMain(page, 'kpi-dataTransferred');
 
-// The home's filter row: range, namespace, category.
-const filterSelects = (page: Page) => inMain(page, 'filter-bar').locator('select');
+// A control of the filter row by its label: the cluster is only there from two clusters on.
+const FILTER_LABELS = { range: /^(기간|Time range)/, namespace: /^(네임스페이스|Namespace)/ };
+const filterSelect = (page: Page, name: keyof typeof FILTER_LABELS) =>
+  inMain(page, 'filter-bar').getByLabel(FILTER_LABELS[name]);
 
 // The system map: a service of the drawing, and the next answer of an API.
 const mapNode = (page: Page, id: string) => page.getByRole('main').locator(`[data-node="${id}"]`);
@@ -97,7 +99,7 @@ test.describe.serial('NFM Dashboard smoke', () => {
     test('24h and a namespace chosen on the home are kept on /network, /cost, /insights and /anomalies', async ({ page }) => {
       await page.goto('/');
       await expect(kpi(page)).toBeVisible({ timeout: 30_000 });
-      const [range, namespace] = [filterSelects(page).nth(0), filterSelects(page).nth(1)];
+      const [range, namespace] = [filterSelect(page, 'range'), filterSelect(page, 'namespace')];
       // The namespaces come from the live topology; take whichever is listed first.
       await expect.poll(() => namespace.locator('option').count(), { timeout: 30_000 }).toBeGreaterThan(1);
       const chosen = (await namespace.locator('option').nth(1).getAttribute('value'))!;
@@ -118,8 +120,8 @@ test.describe.serial('NFM Dashboard smoke', () => {
 
       for (const path of ['/cost', '/insights', '/anomalies']) {
         await open(path);
-        await expect(filterSelects(page).nth(0)).toHaveValue('24h');
-        await expect(filterSelects(page).nth(1)).toHaveValue(chosen);
+        await expect(filterSelect(page, 'range')).toHaveValue('24h');
+        await expect(filterSelect(page, 'namespace')).toHaveValue(chosen);
       }
     });
 
