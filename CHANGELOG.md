@@ -465,7 +465,9 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.22.0...v0.23.0
+[0.22.0]: https://github.com/whchoi98/nfm-dashboard/releases/tag/v0.22.0
 [0.21.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...v0.19.0
@@ -956,7 +958,9 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.22.0...v0.23.0
+[0.22.0]: https://github.com/whchoi98/nfm-dashboard/releases/tag/v0.22.0
 [0.21.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.18.0...v0.19.0
