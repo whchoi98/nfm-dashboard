@@ -33,7 +33,7 @@ For each step: tell the approver what changes and how to undo it, get approval, 
 - Every `cdk diff` here has `--method=template`, which compares templates only. By default the CLI builds a change set and also lists resources that change only through a reference, so a normal result would look like a reason to stop. Those resources are judged in the change set.
 - `originTarget` decides both the CloudFront origin and the ALB that Ops watches. It has no default in code; `infra/cdk.json` holds `eks` since step 4 (`ecs` before). `-c originTarget=...` affects that one command only: a later deployment without it follows `cdk.json` again.
 - `NfmDash-Eks` exports five values from its first deployment: ALB DNS name, VPC origin id, ALB full name, target group full name and listener ARN. While a consumer (`NfmDash-App`, `NfmDash-Ops`, `NfmDash-EksTest`) is deployed with them, CloudFormation refuses to replace the ALB, target group, listener or VPC origin.
-- The ECS image stays `a40ef7e` until the cutover is over. The pods run `2a0ee8d` (v0.23.0) since 2027-01-02, so a rollback to ECS also brings back v0.11.
+- The ECS image stays `a40ef7e` until the cutover is over. The pods run `8427790` (v0.24.0) since 2027-01-02, so a rollback to ECS also brings back v0.11.
 - The `authDisabled` context (ADR-005) has no effect on the pods: the manifest has no `AUTH_DISABLED`. `scripts/smoke.sh` still reads it from `infra/cdk.json`, so it must stay off.
 - Stop when a change set holds anything that the step does not list (`AWS::CDK::Metadata` may appear), when a command fails, or when a check does not give the expected result.
 
@@ -873,7 +873,7 @@ CloudFront 배포판과 도메인은 그대로 두고 운영을 ECS Fargate에�
 - 이 문서의 `cdk diff`는 모두 `--method=template`으로 템플릿만 비교합니다. CLI는 기본으로 변경 세트를 만들어 참조 때문에만 바뀌는 리소스도 함께 보여 주므로, 정상 결과가 멈춰야 하는 결과처럼 보입니다. 그런 리소스는 변경 세트에서 판단합니다.
 - `originTarget`은 CloudFront 원본과 Ops가 보는 ALB를 함께 정합니다. 코드에 기본값이 없고 `infra/cdk.json`의 값은 4단계부터 `eks`입니다(그 전에는 `ecs`). `-c originTarget=...`는 그 명령 하나에만 적용되므로, 이후에 이 값 없이 배포하면 다시 `cdk.json`의 값을 따릅니다.
 - `NfmDash-Eks`는 첫 배포부터 값 다섯 개(ALB DNS 이름, VPC Origin id, ALB full name, 대상 그룹 full name, 리스너 ARN)를 내보냅니다. 이 값을 쓰는 스택(`NfmDash-App`, `NfmDash-Ops`, `NfmDash-EksTest`)이 배포돼 있는 동안에는 CloudFormation이 ALB, 대상 그룹, 리스너, VPC Origin의 교체를 거부합니다.
-- 전환이 끝날 때까지 ECS의 이미지는 `a40ef7e`로 둡니다. Pod는 2027-01-02부터 `2a0ee8d`(v0.23.0)로 동작하므로, ECS로 되돌리면 화면도 v0.11로 돌아갑니다.
+- 전환이 끝날 때까지 ECS의 이미지는 `a40ef7e`로 둡니다. Pod는 2027-01-02부터 `8427790`(v0.24.0)으로 동작하므로, ECS로 되돌리면 화면도 v0.11로 돌아갑니다.
 - `authDisabled` context(ADR-005)는 Pod에 적용되지 않습니다. 매니페스트에 `AUTH_DISABLED`가 없습니다. `scripts/smoke.sh`는 `infra/cdk.json`에서 이 값을 읽으므로 꺼 둔 상태를 유지합니다.
 - 변경 세트에 그 단계에 없는 항목이 있거나(`AWS::CDK::Metadata`는 나올 수 있음), 명령이 실패하거나, 확인 결과가 기대와 다르면 멈춥니다.
 
