@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search),
 }));
 
-const SHELL = 'nav, [data-testid="topbar"], [data-testid="sidebar"], [data-testid="floating-chat-fab"]';
+const SHELL = 'nav, [data-testid="topbar"], [data-testid="sidebar"], [data-testid="chat-button"]';
 const app = <AppShell initialLang="ko"><LoginPage /></AppShell>;
 /** The page as the server sends it, or after its first render in the browser. */
 const shown = (where: 'server' | 'browser') => {

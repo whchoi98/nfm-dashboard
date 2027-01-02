@@ -142,16 +142,17 @@ describe('costExplorerLens', () => {
     expect(costExplorerLens(flows, { windowSeconds: 3600 }).savings).toHaveLength(8);
   });
 
-  it('trend is billed USD per bucket, sorted by bucket, 0 for free-only buckets', () => {
+  it('the trend is the cost of a month at the rate of each bucket, 0 for free-only buckets', () => {
     const flows = [
       flow({ category: 'INTER_AZ', value: 2e9, bucket: 'b2' }),
       flow({ category: 'INTRA_AZ', value: 5e9, bucket: 'b1' }),
       flow({ category: 'INTER_VPC', value: 1e9, bucket: 'b2' }),
     ];
     const r = costExplorerLens(flows, { windowSeconds: 3600 });
+    expect(r.monthFactor).toBe(720);
     expect(r.trend.points).toEqual([
       { t: 'b1', v: 0 },
-      { t: 'b2', v: expect.closeTo(0.03) },
+      { t: 'b2', v: expect.closeTo(0.03 * 8640) },
     ]);
   });
 

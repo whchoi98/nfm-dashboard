@@ -169,3 +169,12 @@ export function NumberInput({
     </label>
   );
 }
+
+/** A few views of one thing side by side: a group of buttons with aria-pressed. */
+export const switchCls = (active: boolean) => `h-full rounded-md px-3 text-xs font-medium tabular-nums ${
+  active
+    ? 'bg-ink text-white dark:bg-white dark:text-ink'
+    : 'text-secondary hover:bg-black/5 dark:hover:bg-white/10'
+}`;
+export const switchGroupCls =
+  'flex h-9 items-center gap-0.5 rounded-lg border border-black/10 bg-white p-0.5 dark:border-white/15 dark:bg-ink';

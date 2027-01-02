@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import ko from '@/lib/i18n/translations/ko.json';
 import AppShell from './AppShell';
 
@@ -46,10 +46,10 @@ it('opens the quick jump from the top bar button and from the shortcut', () => {
   expect(screen.getByRole('dialog')).toBeTruthy();
 });
 
-it('ends every page above the chat button', () => {
+it('has the chat in the top bar, where it covers nothing of the page', () => {
   renderShell('/');
-  // The same variable places the button (FloatingChat), so both move together.
-  expect(screen.getByRole('main').className).toContain('var(--chat-button-bottom)');
+  expect(within(screen.getByTestId('topbar')).getByRole('button', { name: ko['chat.title'] })).toBeTruthy();
+  expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull();
 });
 
 it.each(['/login', '/chat-popup'])('renders no quick jump on %s', (path) => {

@@ -2,35 +2,28 @@
 
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Clock, Repeat, TrendingUp, X, type LucideIcon } from 'lucide-react';
+import { X } from 'lucide-react';
 import { linkCluster, topologyHref, withQuery } from '@/app/home/links';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import StatusMark from '@/components/cards/StatusMark';
 import { entityLabel, formatNumber } from '@/lib/format';
-import { anomalyValuesText, formatAnomalyValue, type Anomaly, type AnomalyKind } from '@/lib/analytics/anomalies';
-
-const KIND_ICON: Record<AnomalyKind, LucideIcon> = {
-  retrans: Repeat,
-  timeout: Clock,
-  spike: TrendingUp,
-};
+import { anomalyValuesText, eventsText, formatAnomalyValue } from '@/lib/analytics/anomalies';
+import type { AnomalyTarget } from '@/lib/analytics/target-groups';
 
 export default function AnomalyDetailPanel({
-  anomaly,
+  target,
   cluster,
   onClose,
 }: {
-  anomaly: Anomaly;
+  target: AnomalyTarget;
   /** The chosen cluster or 'all'. */
   cluster: string;
   onClose: () => void;
 }) {
   const { t } = useLanguage();
-  const Icon = KIND_ICON[anomaly.kind];
   // Only a Kubernetes name has a namespace; the two pages cannot find an address or an instance ID.
-  const namespace = anomaly.label.includes('/') ? anomaly.label.split('/')[0] : null;
-  const overshoot = anomaly.value / Math.max(anomaly.baseline, 1e-9);
+  const namespace = target.label.includes('/') ? target.label.split('/')[0] : null;
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   // Escape closes the panel (dialog convention).
@@ -60,17 +53,12 @@ export default function AnomalyDetailPanel({
       <aside
         role="dialog"
         aria-modal="true"
-        aria-label={anomaly.label}
+        aria-label={target.label}
         data-testid="anomaly-detail"
         className="fixed inset-y-0 right-0 z-[55] flex w-full max-w-sm flex-col gap-4 overflow-y-auto bg-surface p-5 shadow-xl dark:bg-ink sm:w-96"
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <Icon size={16} strokeWidth={1.5} aria-hidden className="shrink-0 text-muted" />
-            <h2 className="truncate text-base font-semibold" title={anomaly.label}>
-              {entityLabel(anomaly.label, t)}
-            </h2>
-          </div>
+          <h2 className="min-w-0 break-all text-base font-semibold">{entityLabel(target.label, t)}</h2>
           <button
             ref={closeButtonRef}
             type="button"
@@ -83,42 +71,56 @@ export default function AnomalyDetailPanel({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusMark
-            status={anomaly.severity === 'critical' ? 'danger' : 'warn'}
-            label={t(`anomalies.severity.${anomaly.severity}`)}
-          />
-          <span className="text-xs text-secondary">{t(`anomalies.kind.${anomaly.kind}`)}</span>
-        </div>
-
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-          <dt className="text-muted">{t('anomalies.detail.metric')}</dt>
-          <dd className="text-right font-medium">{t(`metric.${anomaly.metric}`)}</dd>
-          <dt className="text-muted">{t('anomalies.detail.current')}</dt>
-          <dd className="text-right font-semibold tabular-nums">{formatAnomalyValue(anomaly, anomaly.value)}</dd>
-          <dt className="text-muted">{t('anomalies.detail.baseline')}</dt>
-          <dd className="text-right tabular-nums">{formatAnomalyValue(anomaly, anomaly.baseline)}</dd>
-          <dt className="text-muted">{t('anomalies.detail.overshoot')}</dt>
-          <dd className="text-right font-semibold tabular-nums">×{formatNumber(overshoot)}</dd>
-        </dl>
+        <ul className="flex flex-col divide-y divide-[var(--ui-border)] border-t border-[var(--ui-border)]">
+          {target.anomalies.map((a) => {
+            const made = eventsText(a, t);
+            return (
+              <li key={`${a.kind}:${a.metric}`} className="flex flex-col gap-3 py-3">
+                <p className="flex flex-wrap items-center gap-2">
+                  <StatusMark
+                    status={a.severity === 'critical' ? 'danger' : 'warn'}
+                    label={t(`anomalies.severity.${a.severity}`)}
+                  />
+                  <span className="text-xs text-secondary">{t(`anomalies.kind.${a.kind}`)}</span>
+                </p>
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+                  <dt className="text-muted">{t('anomalies.detail.metric')}</dt>
+                  <dd className="text-right font-medium">{t(`metric.${a.metric}`)}</dd>
+                  <dt className="text-muted">{t('anomalies.detail.current')}</dt>
+                  <dd className="text-right font-semibold tabular-nums">{formatAnomalyValue(a, a.value)}</dd>
+                  <dt className="text-muted">{t('anomalies.detail.baseline')}</dt>
+                  <dd className="text-right tabular-nums">{formatAnomalyValue(a, a.baseline)}</dd>
+                  <dt className="text-muted">{t('anomalies.detail.overshoot')}</dt>
+                  <dd className="text-right font-semibold tabular-nums">×{formatNumber(a.value / Math.max(a.baseline, 1e-9))}</dd>
+                  {made ? (
+                    <>
+                      <dt className="text-muted">{t('anomalies.detail.events')}</dt>
+                      <dd className="text-right tabular-nums">{made}</dd>
+                    </>
+                  ) : null}
+                </dl>
+              </li>
+            );
+          })}
+        </ul>
 
         <div className="mt-auto flex flex-col gap-2">
           <Link
-            href={namespace ? topologyHref(anomaly.label, cluster) : '/topology'}
+            href={namespace ? topologyHref(target.label, cluster) : '/topology'}
             data-testid="anomaly-link-topology"
             className="rounded-lg bg-ink px-3 py-2 text-center text-sm font-medium text-white hover:opacity-90 dark:bg-white dark:text-ink"
           >
             {t('anomalies.detail.openTopology')}
           </Link>
           <Link
-            href={namespace ? withQuery('/network', { ns: namespace, cluster: linkCluster(cluster, anomaly.label) }) : '/network'}
+            href={namespace ? withQuery('/network', { ns: namespace, cluster: linkCluster(cluster, target.label) }) : '/network'}
             data-testid="anomaly-link-network"
             className="rounded-lg border border-black/10 px-3 py-2 text-center text-sm font-medium hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10"
           >
             {t('anomalies.detail.openNetwork')}
           </Link>
-          <AnalyzeButton topic="anomaly" focus={[anomaly.label]}
-            params={{ name: entityLabel(anomaly.label, t), values: anomalyValuesText(anomaly, t) }} />
+          <AnalyzeButton topic="anomaly" focus={[target.label]}
+            params={{ name: entityLabel(target.label, t), values: target.anomalies.map((a) => anomalyValuesText(a, t)).join('; ') }} />
         </div>
       </aside>
     </>

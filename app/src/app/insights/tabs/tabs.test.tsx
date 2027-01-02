@@ -315,7 +315,7 @@ describe('cost and efficiency', () => {
   const byCategory = Object.fromEntries(CATEGORY_ORDER.map((c) => [c, { bytes: 1e9, usd: 0.5 }])) as EfficiencyResult['byCategory'];
   const points = [{ t: '2026-12-30T03:00:00Z', v: 1 }, { t: '2026-12-30T03:05:00Z', v: 2 }];
   const efficiency: EfficiencyResult = {
-    totalBytes: 10, billedBytes: 4, freeBytes: 6, billedRatio: 0.4, byCategory, windowUsd: 1, monthlyUsdRunRate: 720,
+    totalBytes: 10, billedBytes: 4, freeBytes: 6, billedRatio: 0.4, byCategory, windowUsd: 1, monthlyUsdRunRate: 720, monthFactor: 720,
     topCrossAz: [{ key: 'p', label: 'shop/cart ↔ shop/db', usd: 1, bytes: 280.8e6 } as EfficiencyResult['topCrossAz'][number]],
     trend: { label: 'usd', points },
   };
@@ -331,9 +331,20 @@ describe('cost and efficiency', () => {
     show(EfficiencyTab, efficiency);
     expect(screen.getByTestId('widget-efficiency-runrate').querySelector('.ztd-root')).toBeNull();
     cleanup();
-    show(CostTab, { totalUsd: 1.5, byCategory, top: [], stream: [], regionArcs: [], series: [{ label: 'INTER_AZ', points }] });
+    show(CostTab, { totalUsd: 1.5, monthFactor: 720, byCategory, top: [], stream: [], regionArcs: [], series: [{ label: 'INTER_AZ', points }] });
     expect(text('stat-cost-total')).toContain('$1.50');
     expect(screen.getByTestId('widget-cost-total').querySelector('.ztd-root')).toBeNull();
+  });
+
+  it('gives the amounts for a month, and no verdict that depends on the length of the range', () => {
+    const top = [{ key: 'p', label: 'shop/cart ↔ shop/db', bytes: 1e9, usd: 0.01, category: 'INTER_AZ' as const }];
+    show(CostTab, { totalUsd: 1.5, monthFactor: 720, byCategory, top, stream: [], regionArcs: [], series: [] });
+    expect(text('stat-cost-monthly')).toBe('월 환산 비용 (30일)$1,080.00');
+    expect(text('stat-cost-total')).toBe('선택한 기간의 비용$1.50');
+    expect(text('toplist-cost-top')).toContain('$7.20');
+    cleanup();
+    show(EfficiencyTab, efficiency);
+    expect(text('toplist-efficiency-top')).toContain('$720.00');
   });
 
   it('names the ranking of all billed paths by what it holds', () => {

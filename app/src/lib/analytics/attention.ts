@@ -6,26 +6,24 @@ import type { AlertEvent } from '../alerts';
 import { withCluster, withoutCluster } from '../cluster-name';
 import type { AlarmState } from '../cw-alarms';
 import type { CycleStats, EndpointInfo, FlowEdge, MetricName } from '../types';
-import { entityKey, MIN_JUDGED_BYTES, RETRANS_RATE_DANGER } from './aggregate';
+import { entitiesOf, entityKey, MIN_JUDGED_BYTES, RETRANS_RATE_DANGER } from './aggregate';
 import { detectAnomalies, type AnomalyOpts } from './anomalies';
 import { compositeConditions } from './composite-conditions';
 import { entityRef, type EntityRef, type EntityRefKind } from './entity-ranking';
+import { clustersByKey } from './target-groups';
 
 export type AttentionSignalKind = 'retrans' | 'timeout' | 'spike' | 'missing' | 'composite' | 'alarm' | 'nhi';
 export interface AttentionSignal {
   kind: AttentionSignalKind; metric: MetricName | null; severity: 'critical' | 'warn';
   value: number | null; baseline: number | null; changePct: number | null;
+  /** Of a rate: the events and the traffic that it is made of. */
+  events?: number; bytes?: number;
 }
 export interface AttentionItem {
   key: string; name: string; kind: EntityRefKind | 'alarm' | 'monitor'; namespace: string | null;
   severity: 'critical' | 'warn'; magnitude: number; signals: AttentionSignal[];
   /** The clusters whose monitors report it; missing when it is known only from a monitor of VPCs. */
   clusters?: string[];
-}
-
-export interface AttentionOpts extends AnomalyOpts {
-  /** The cluster of a monitor (parseMonitorsEnv), to say which clusters an item belongs to. */
-  clusterOf?: (monitor: string) => string | undefined;
 }
 
 /**
@@ -51,8 +49,8 @@ const KIND_RANK: Record<EntityRefKind, number> = { service: 0, pod: 1, instance:
 
 /**
  * The lenses label endpoints by entityKey(e, 'service'), which knows no instance
- * ID. Built over both windows: flows of one endpoint do not all carry the ID.
- * The 'unknown' label is left out, as it lumps unrelated endpoints together.
+ * ID. Built over both windows: flows of one endpoint do not all carry the ID. An
+ * instance is also found by its ID, the key that entitiesOf gives it. The 'unknown' label is left out, as it lumps unrelated endpoints together.
  */
 export function refsByLabel(flows: FlowEdge[]): Map<string, EntityRef> {
   const refs = new Map<string, EntityRef>();
@@ -63,6 +61,7 @@ export function refsByLabel(flows: FlowEdge[]): Map<string, EntityRef> {
       const ref = entityRef(e);
       const kept = refs.get(label);
       if (!kept || KIND_RANK[ref.kind] < KIND_RANK[kept.kind]) refs.set(label, ref);
+      if (ref.kind === 'instance' && !refs.has(ref.name)) refs.set(ref.name, ref);
     }
   }
   return refs;
@@ -113,7 +112,7 @@ function magnitudeOf(s: AttentionSignal): number {
 }
 
 /** Entities that broke a threshold, spiked, met composite conditions or stopped being observed. */
-export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: AttentionOpts): AttentionItem[] {
+export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: AnomalyOpts): AttentionItem[] {
   const refs = refsByLabel([...current, ...prior]);
   const items = new Map<string, AttentionItem>();
 
@@ -124,7 +123,7 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Att
       item = { ...ref, severity: 'warn', magnitude: 0, signals: [] };
       items.set(ref.key, item);
     }
-    // Several labels can be one entity (an instance with two IPs).
+    // A label can be a pod in one flow and a service in another.
     const same = item.signals.findIndex((s) => s.kind === signal.kind && s.metric === signal.metric);
     if (same < 0) item.signals.push(signal);
     else if (magnitudeOf(signal) > magnitudeOf(item.signals[same])) item.signals[same] = signal;
@@ -132,24 +131,26 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Att
     item.magnitude = Math.max(item.magnitude, magnitudeOf(signal));
   };
 
+  const entities = entitiesOf(current, prior);
   const own = (e: EndpointInfo) => refs.get(entityKey(e, 'service'))?.key;
   const moved = bytesByRef(current, (e) => [own(e)]);
   const before = bytesByRef(prior, (e) => [own(e)]);
-  /** The larger of the two hours, so that a collapse of traffic does not hide the entity; of all addresses of an instance. */
-  const volumeOf = (label: string) => {
-    const key = refs.get(label)?.key ?? label;
-    return Math.max(moved.get(key) ?? 0, before.get(key) ?? 0);
+  /** By the larger of the two hours, so that a collapse of traffic does not hide the entity. */
+  const busy = (label: string) => {
+    const ref = refs.get(label);
+    return ref && Math.max(moved.get(ref.key) ?? 0, before.get(ref.key) ?? 0) >= ATTENTION_MIN_BYTES ? ref : undefined;
   };
-  const busy = (label: string) => (volumeOf(label) >= ATTENTION_MIN_BYTES ? refs.get(label) : undefined);
 
-  for (const a of detectAnomalies(current, prior, opts, volumeOf)) {
+  // Its clusters are found below, for the items.
+  for (const a of detectAnomalies(current, prior, { ...opts, clusterOf: undefined }, entities)) {
     add(busy(a.key), {
       kind: a.kind, metric: a.metric, severity: a.severity, value: a.value, baseline: a.baseline,
       // A spike requires a prior above 0.
       changePct: a.kind === 'spike' ? ((a.value - a.baseline) / a.baseline) * 100 : null,
+      ...(a.events === undefined ? {} : { events: a.events, bytes: a.bytes }),
     });
   }
-  for (const row of compositeConditions(current, prior, volumeOf, opts.skip)) {
+  for (const row of compositeConditions(current, prior, opts.skip, entities)) {
     add(busy(row.key), {
       kind: 'composite', metric: null, severity: row.severity,
       value: row.retransRate, baseline: RETRANS_RATE_DANGER, changePct: row.volumeDeltaPct,
@@ -175,14 +176,8 @@ export function attentionItems(current: FlowEdge[], prior: FlowEdge[], opts: Att
   }
 
   if (opts.clusterOf) {
-    for (const f of [...current, ...prior]) {
-      const sawIt = opts.clusterOf(f.monitor);
-      for (const e of [f.a, f.b]) {
-        const item = items.get(own(e) ?? '');
-        const cluster = e.cluster ?? sawIt;
-        if (item && cluster && !item.clusters?.includes(cluster)) item.clusters = [...(item.clusters ?? []), cluster].sort();
-      }
-    }
+    const listed = (e: EndpointInfo) => { const key = own(e); return key && items.has(key) ? key : undefined; };
+    for (const [key, clusters] of clustersByKey([...current, ...prior], listed, opts.clusterOf)) items.get(key)!.clusters = clusters;
   }
   return [...items.values()].sort(byUrgency);
 }

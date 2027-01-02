@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttentionItem } from './analytics/attention';
-import { clusterRows, trafficByCluster, type ClusterInput } from './clusters';
+import { clusterRows, retransmissionHours, trafficByCluster, type ClusterInput } from './clusters';
 import type { NfmSeries } from './cw-metrics';
 import { parseMonitorConfig } from './monitors';
 
@@ -82,5 +82,40 @@ describe('trafficByCluster', () => {
       { label: 'one', points: [{ t: at[0], v: 100 }, { t: at[1], v: 300 }] },
       { label: 'two', points: [{ t: at[0], v: 10 }, { t: at[1], v: 30 }] },
     ]);
+  });
+});
+
+describe('retransmissionHours', () => {
+  const hour = (h: number) => new Date(Date.parse('2026-12-31T12:00:00Z') - h * 3_600_000).toISOString();
+
+  it('has the last 168 whole hours, also those that no cluster has', () => {
+    const { hours } = retransmissionHours({}, config, now);
+    expect([hours.length, hours[0], hours.at(-1)]).toEqual([168, hour(168), hour(1)]);
+  });
+
+  it('keeps an hour without a value apart from one without retransmissions', () => {
+    const { clusters } = retransmissionHours({
+      ...series('nfm-eks-two', 'DataTransferred', [5e9, 2e9, 9e9], [hour(3), hour(1), hour(0)]),
+      ...series('nfm-eks-two', 'Retransmissions', [0, 50, 7], [hour(3), hour(1), hour(0)]),
+    }, config, now);
+    expect(clusters.map((c) => c.name)).toEqual(['one', 'two']);
+    expect(clusters[0].retransmissions.every((v) => v === null)).toBe(true);
+    expect(clusters[1].retransmissions.slice(-3)).toEqual([0, null, 50]);
+    expect(clusters[1].bytes.slice(-3)).toEqual([5e9, null, 2e9]);
+  });
+
+  it('does not take traffic without the count for an hour without retransmissions', () => {
+    const { clusters } = retransmissionHours(series('nfm-eks-two', 'DataTransferred', [5e9], [hour(1)]), config, now);
+    expect(clusters[1].retransmissions.at(-1)).toBeNull();
+  });
+
+  it('adds up the monitors of one cluster', () => {
+    const two = parseMonitorConfig('a=one,b=one');
+    const { clusters } = retransmissionHours({
+      ...series('a', 'DataTransferred', [1e9], [hour(1)]), ...series('a', 'Retransmissions', [3], [hour(1)]),
+      ...series('b', 'DataTransferred', [2e9], [hour(1)]), ...series('b', 'Retransmissions', [4], [hour(1)]),
+    }, two, now);
+    expect(clusters).toHaveLength(1);
+    expect([clusters[0].retransmissions.at(-1), clusters[0].bytes.at(-1)]).toEqual([7, 3e9]);
   });
 });

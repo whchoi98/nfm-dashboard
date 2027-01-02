@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import ClusterSelect from '@/components/analytics/ClusterSelect';
 import { ResetFiltersButton } from '@/components/analytics/FilterBar';
-import { NumberInput, Select } from '@/components/ui/Controls';
+import { NumberInput, Select, switchCls, switchGroupCls } from '@/components/ui/Controls';
 import { TIME_RANGES, type AnalyticsFilters, type TimeRange } from '@/lib/analytics/filters';
 import { CATEGORY_ORDER, LINK_COLORS } from '@/lib/chart-tokens';
 import { formatRate } from '@/lib/format';
@@ -15,14 +15,6 @@ import { metricName, STATUS_MARK } from './labels';
 
 const METRICS: MapMetric[] = ['bytes', 'retransmissions', 'timeouts'];
 const VIEWS: MapFilter[] = ['problems', 'main', 'all'];
-/** The buttons of the app's switches (map or matrix, and what the map draws). */
-export const switchCls = (active: boolean) => `h-full rounded-md px-3 text-xs font-medium tabular-nums ${
-  active
-    ? 'bg-ink text-white dark:bg-white dark:text-ink'
-    : 'text-secondary hover:bg-black/5 dark:hover:bg-white/10'
-}`;
-export const switchGroupCls =
-  'flex h-9 items-center gap-0.5 rounded-lg border border-black/10 bg-white p-0.5 dark:border-white/15 dark:bg-ink';
 const buttonCls =
   'inline-flex h-9 items-center gap-1 rounded-lg border border-black/10 px-3 text-xs font-medium hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10';
 

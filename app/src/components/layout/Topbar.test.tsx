@@ -35,7 +35,7 @@ function Other() {
 const renderTopbar = (extra?: React.ReactNode) =>
   render(
     <LanguageProvider initialLang="ko">
-      <Topbar onOpenQuickJump={() => {}} />
+      <Topbar onOpenQuickJump={() => {}} chatButton={{ current: null }} />
       {extra}
     </LanguageProvider>,
   );

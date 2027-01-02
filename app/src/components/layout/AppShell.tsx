@@ -36,12 +36,14 @@ function useTopOfNewPage(pathname: string) {
   }, [pathname]);
 }
 
-export default function AppShell({ children, initialLang }: {
+export default function AppShell({ children, initialLang, initialMenuFolded = false }: {
   children: React.ReactNode;
   initialLang: Lang;
+  initialMenuFolded?: boolean;
 }) {
   const pathname = usePathname();
   const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+  const chatButton = useRef<HTMLButtonElement>(null);
   const openQuickJump = useCallback(() => setQuickJumpOpen(true), []);
   const closeQuickJump = useCallback(() => setQuickJumpOpen(false), []);
   useTopOfNewPage(pathname);
@@ -62,14 +64,14 @@ export default function AppShell({ children, initialLang }: {
       <ThemeProvider>
         <ZtdProvider>
           <div className="flex min-h-screen">
-            <Sidebar />
+            <Sidebar initialFolded={initialMenuFolded} />
             <div className="flex min-w-0 flex-1 flex-col">
-              <Topbar onOpenQuickJump={openQuickJump} />
-              {/* The last row of a page ends 16px above the chat button (56px) and the tab bar. */}
-              <main className="w-full flex-1 p-4 pb-[calc(var(--chat-button-bottom)+4.5rem)]">{children}</main>
+              <Topbar onOpenQuickJump={openQuickJump} chatButton={chatButton} />
+              {/* On a phone the last row of a page ends above the tab bar. */}
+              <main className="w-full flex-1 p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-6">{children}</main>
             </div>
             <MobileTabs />
-            <FloatingChat />
+            <FloatingChat button={chatButton} />
             <QuickJump open={quickJumpOpen} onOpen={openQuickJump} onClose={closeQuickJump} />
           </div>
         </ZtdProvider>

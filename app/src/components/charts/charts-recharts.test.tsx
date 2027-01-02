@@ -12,6 +12,8 @@ import Pareto from './Pareto';
 import Treemap from './Treemap';
 import Distribution from './Distribution';
 import Gauge from './Gauge';
+import TimeSeries from './TimeSeries';
+import { LINE_COLORS } from '@/lib/chart-tokens';
 
 const EMPTY = ko['chart.empty'];
 
@@ -22,6 +24,32 @@ afterEach(cleanup);
 function wrap(ui: React.ReactElement) {
   return render(<LanguageProvider>{ui}</LanguageProvider>);
 }
+
+describe('TimeSeries', () => {
+  const points = [{ t: '2026-12-30T12:00:00Z', v: 1 }];
+  /** Color and dash of the sample of each legend entry. */
+  const samples = (root: HTMLElement) => [...root.querySelectorAll('li')].map((li) => {
+    const line = li.querySelector('line')!;
+    return [li.textContent, line.getAttribute('stroke'), line.getAttribute('stroke-dasharray')];
+  });
+
+  it('names ten lines in the legend, each with a look of its own', () => {
+    const { container } = wrap(<TimeSeries series={Array.from({ length: 10 }, (_, i) => ({ name: `m${i}`, points }))} />);
+    const looks = samples(container);
+    expect(looks.map(([name]) => name)).toEqual(Array.from({ length: 10 }, (_, i) => `m${i}`));
+    expect(looks[0].slice(1)).toEqual([LINE_COLORS.light[0], null]);
+    expect(new Set(looks.map(([, color, dash]) => `${color} ${dash}`)).size).toBe(10);
+  });
+
+  it('draws a line to compare with in grey, and it takes no color of the others', () => {
+    const { container } = wrap(<TimeSeries series={[{ name: 'before', points, role: 'reference' }, { name: 'now', points }, { name: 'dashed', points, dashed: true }]} />);
+    const [before, now, dashed] = samples(container);
+    expect(LINE_COLORS.light).not.toContain(before[1]);
+    expect(now).toEqual(['now', LINE_COLORS.light[0], null]);
+    expect(dashed[1]).toBe(LINE_COLORS.light[1]);
+    expect(dashed[2]).not.toBeNull();
+  });
+});
 
 describe('StatDelta', () => {
   it('separates the thousands of a number and makes a long value smaller in a narrow tile', () => {

@@ -17,12 +17,11 @@ import { MIN_EVENTS, RETRANS_RATE_DANGER, RETRANS_RATE_WARN } from '@/lib/analyt
 import { CATEGORY_ORDER, STATUS } from '@/lib/chart-tokens';
 import { formatMetricValue } from '@/lib/format';
 import AdjacencyMatrix from '@/components/topology/AdjacencyMatrix';
-import { switchCls, switchGroupCls } from '@/components/topology/map/MapToolbar';
 import TopEdgesPanel from '@/components/topology/TopEdgesPanel';
 import { useClusters } from '@/components/ClusterContext';
 import HopPath from '@/components/HopPath';
 import { CategoryChip } from '@/components/FlowTable';
-import { Card, Select } from '@/components/ui/Controls';
+import { Card, Select, switchCls, switchGroupCls } from '@/components/ui/Controls';
 
 const METRICS: MetricName[] = ['DATA_TRANSFERRED', 'RETRANSMISSIONS', 'TIMEOUTS', 'ROUND_TRIP_TIME'];
 const LEVELS: { value: TierLevel; labelKey: string }[] = [

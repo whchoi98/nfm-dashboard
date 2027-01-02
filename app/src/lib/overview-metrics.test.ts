@@ -15,6 +15,8 @@ import {
   dnsFailStatus,
   dnsFleetFailRate,
   trafficByMonitor,
+  trafficTotal,
+  finishedValues,
 } from './overview-metrics';
 import { parseMonitorConfig } from './monitors';
 
@@ -376,4 +378,53 @@ it('dnsState: no log at all, none of the cluster, a log without a query, and fig
 it('dnsFromResolver: the figures are those of the Resolver log alone', () => {
   const dns = (coredns: number, resolver: number) => ({ bySource: { coredns: { count: coredns }, resolver: { count: resolver } } }) as DnsAggregate;
   expect([dnsFromResolver(dns(0, 9)), dnsFromResolver(dns(5, 9)), dnsFromResolver(dns(0, 0)), dnsFromResolver({} as DnsAggregate)]).toEqual([true, false, false, false]);
+});
+
+describe('trafficTotal', () => {
+  const config = parseMonitorConfig('nfm-vpc-all,nfm-eks-in=in=nfm-vpc-all,nfm-eks-a=a,nfm-eks-b=b');
+  const dayBefore = T.map((t) => t.replace('-10T', '-09T'));
+  const of = (times: string[], values: Record<string, number[]>) => Object.fromEntries(Object.entries(values).map(([m, v]) =>
+    [`DataTransferred:${m}`, series('DataTransferred', m, times.slice(0, v.length), v)]));
+
+  it('is one line that counts a cluster once, with the same hours a day before on its time axis', () => {
+    const now = of(T, { 'nfm-vpc-all': [10, 10, 10, 10], 'nfm-eks-in': [4, 4, 4, 4], 'nfm-eks-a': [1, 2, 3, 4] });
+    const before = of(dayBefore, { 'nfm-vpc-all': [5, 5, 5, 5], 'nfm-eks-in': [4, 4, 4, 4], 'nfm-eks-a': [1, 1, 1, 1] });
+    expect(trafficTotal(now, before, 1, config)).toEqual({
+      points: T.map((t, i) => ({ t, v: 11 + i })), daysBefore: 1, before: T.map((t) => ({ t, v: 6 })), notBefore: [] });
+  });
+
+  it('names what has no data a day before, since the line is lower for that reason', () => {
+    const now = of(T, { 'nfm-eks-a': [1, 1, 1, 1], 'nfm-eks-b': [9, 9, 9, 9] });
+    const got = trafficTotal(now, of(dayBefore, { 'nfm-eks-a': [1, 1, 1, 1], 'nfm-eks-b': [9] }), 1, config);
+    expect(got.notBefore).toEqual(['b']);
+  });
+
+  it('names a cluster inside another monitor only where that one is not counted', () => {
+    const now = of(T, { 'nfm-vpc-all': [9, 9, 9, 9], 'nfm-eks-in': [4, 4, 4, 4] });
+    const before = of(dayBefore, { 'nfm-vpc-all': [9, 9, 9, 9] });
+    expect(trafficTotal(now, before, 1, config).notBefore).toEqual([]);
+    expect(trafficTotal(now, before, 1, config.filter((m) => m.cluster === 'in')).notBefore).toEqual(['in']);
+  });
+
+  it('has no line to compare with when it could not be read, and an empty one when there is none', () => {
+    const now = of(T, { 'nfm-eks-a': [1, 1, 1, 1] });
+    expect(trafficTotal(now, null, 7, config)).toMatchObject({ daysBefore: 7, before: null, notBefore: [] });
+    expect(trafficTotal(now, {}, 7, config)).toMatchObject({ before: [], notBefore: ['a'] });
+  });
+});
+
+describe('finishedValues', () => {
+  const metrics = (timestamps: string[]) => ({ 'DataTransferred:a': { metric: 'DataTransferred', monitor: 'a', timestamps, values: timestamps.map((_, i) => i) } });
+  const left = (timestamps: string[], now: string, hourly: boolean) => finishedValues(metrics(timestamps), Date.parse(now), hourly)['DataTransferred:a'];
+
+  it('leaves out five minutes that are not over, or whose last minutes may still be on the way', () => {
+    const times = ['2026-12-31T12:02:00Z', '2026-12-31T12:07:00Z', '2026-12-31T12:12:00Z'];
+    expect(left(times, '2026-12-31T12:14:59Z', false)).toMatchObject({ timestamps: times.slice(0, 1), values: [0] });
+    expect(left(times, '2026-12-31T12:15:00Z', false)).toMatchObject({ timestamps: times.slice(0, 2), values: [0, 1] });
+  });
+
+  it('leaves out the hour in progress', () => {
+    const times = ['2026-12-31T11:00:00Z', '2026-12-31T12:00:00Z'];
+    expect(left(times, '2026-12-31T12:59:00Z', true).timestamps).toEqual(times.slice(0, 1));
+  });
 });

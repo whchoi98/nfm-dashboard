@@ -1,6 +1,6 @@
 // app/src/lib/analytics/reliability.test.ts
 import { describe, it, expect } from 'vitest';
-import { breachSeverity, ratePer, thresholdBreaches, reliabilityLens, correlation } from './reliability';
+import { breachSeverity, errorRates, ratePer, thresholdBreaches, reliabilityLens, correlation } from './reliability';
 import type { FlowEdge } from '../types';
 
 const flows = [
@@ -66,4 +66,13 @@ describe('a breach', () => {
     expect(breachSeverity(row(1e9, 10, 5))).toBeNull();
     expect(breachSeverity(row(20e6, 4, 4))).toBeNull();
   });
+});
+
+it('errorRates has the targets with an event and traffic, and how many there are in all', () => {
+  const at = (serviceName: string, metric: string, value: number) =>
+    ({ edgeHash: serviceName, metric, value, a: { podNamespace: 'shop', serviceName }, b: { podNamespace: 'shop', serviceName } }) as any as FlowEdge;
+  const { total, points } = errorRates([at('api', 'DATA_TRANSFERRED', 2e9), at('api', 'RETRANSMISSIONS', 30), at('quiet', 'DATA_TRANSFERRED', 1e9),
+    at('late', 'DATA_TRANSFERRED', 1e9), at('late', 'TIMEOUTS', 1), at('unmeasured', 'TIMEOUTS', 9)]);
+  expect(total).toBe(4);
+  expect(points.map((p) => [p.key, p.retransRate, p.timeoutRate])).toEqual([['shop/api', 15, 0], ['shop/late', 0, 1]]);
 });

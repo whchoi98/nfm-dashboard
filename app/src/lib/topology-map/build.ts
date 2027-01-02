@@ -5,13 +5,20 @@ import { workloadName } from './names';
 
 export interface MapMetrics { bytes: number; retransmissions: number; timeouts: number }
 
+export interface MapMember {
+  name: string;
+  metrics: MapMetrics;
+  /** The instance that has this address, where the card lists addresses. */
+  instance?: string;
+}
+
 export interface MapCard {
   id: string;
   box: { kind: 'outside' | 'namespace' | 'nodes'; name: string | null; cluster: string | null };
   /** For the fixed cards a code (category, 'ip', 'unclassified') that the page translates. */
   name: string;
   /** By transferred bytes, at most MAX_MEMBERS. */
-  members: { name: string; metrics: MapMetrics }[];
+  members: MapMember[];
   memberCount: number;
   /** Traffic with other cards. */
   metrics: MapMetrics;
@@ -47,6 +54,7 @@ interface Place {
   box: MapCard['box'];
   name: string;
   member: string | null;
+  instance?: string;
 }
 
 /** What one end of a flow is, learned from the whole window before anything is added up. */
@@ -117,6 +125,7 @@ function identify(flows: FlowEdge[], clusterOf: (monitor: string) => string | nu
     box: { kind: 'outside', name: null, cluster: null },
     name,
     member: e.ip || e.instanceId || null,
+    ...(e.ip && e.instanceId ? { instance: e.instanceId } : {}),
   });
 
   /** An end that nothing but its category places: it has no VPC and no instance. */
@@ -165,7 +174,7 @@ function ranked<K>(sums: Map<K, number>, tie: (a: K, b: K) => number): K[] {
 
 const addTo = <K>(sums: Map<K, number>, key: K, value: number) => sums.set(key, (sums.get(key) ?? 0) + value);
 
-interface CardSum extends Omit<MapCard, 'members' | 'memberCount'> { members: Map<string, MapMetrics> }
+interface CardSum extends Omit<MapCard, 'members' | 'memberCount'> { members: Map<string, Omit<MapMember, 'name'>> }
 interface LinkSum {
   a: string; b: string; metrics: MapMetrics;
   categories: Map<DestCategory, number>; ports: Map<number, number>; edges: Map<string, number>;
@@ -190,11 +199,13 @@ export function buildTopologyMap(
     }
     return card;
   };
-  const addMember = (card: CardSum, member: string | null, field: keyof MapMetrics, value: number) => {
+  const addMember = (card: CardSum, { member, instance }: Place, field: keyof MapMetrics, value: number) => {
     if (!member) return;
     let sum = card.members.get(member);
-    if (!sum) card.members.set(member, (sum = zero()));
-    sum[field] += value;
+    if (!sum) card.members.set(member, (sum = { metrics: zero() }));
+    sum.metrics[field] += value;
+    // The first one wins, as in entitiesOf: an address can move to another instance.
+    if (instance && !sum.instance) sum.instance = instance;
   };
 
   for (const f of counted) {
@@ -205,8 +216,8 @@ export function buildTopologyMap(
     if (namespace && !inNamespace(from) && !inNamespace(to)) continue;
     const a = cardOf(from);
     const b = cardOf(to);
-    addMember(a, from.member, field, f.value);
-    if (a !== b || to.member !== from.member) addMember(b, to.member, field, f.value);
+    addMember(a, from, field, f.value);
+    if (a !== b || to.member !== from.member) addMember(b, to, field, f.value);
     if (a === b) {
       a.inside[field] += f.value;
       continue;
@@ -234,7 +245,7 @@ export function buildTopologyMap(
       .map(({ members, ...card }) => ({
         ...card,
         members: [...members]
-          .map(([name, metrics]) => ({ name, metrics }))
+          .map(([name, member]) => ({ name, ...member }))
           .sort((x, y) => y.metrics.bytes - x.metrics.bytes || byText(x.name, y.name))
           .slice(0, MAX_MEMBERS),
         memberCount: members.size,

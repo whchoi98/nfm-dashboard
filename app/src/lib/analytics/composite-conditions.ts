@@ -4,7 +4,7 @@
 // window-over-window volume drop.
 import type { FlowEdge } from '../types';
 import { ratePer } from './reliability';
-import { judgedRate, RETRANS_RATE_DANGER, severityOver, type VolumeOf } from './aggregate';
+import { entitiesOf, judgedRate, RETRANS_RATE_DANGER, severityOver } from './aggregate';
 import { moversLens, type Mover } from './movers';
 
 /** A rate over the danger threshold, or half of the traffic gone. The page words them. */
@@ -37,11 +37,11 @@ export const VOLUME_DROP_PCT = -50;
  * ratePer/moversLens themselves. `skip`: names that must not be compared (comparison.ts). Rows sorted by label.
  */
 export function compositeConditions(
-  current: FlowEdge[], prior: FlowEdge[], volumeOf?: VolumeOf, skip?: (label: string) => boolean,
+  current: FlowEdge[], prior: FlowEdge[], skip?: (label: string) => boolean, entities = entitiesOf(current, prior),
 ): CompositeRow[] {
   // Condition 1: high retransmission rate per service entity.
   const retrans = new Map<string, number>();
-  for (const r of ratePer(current, 'service')) retrans.set(r.key, judgedRate(r.retransmissions, r.bytes));
+  for (const r of ratePer(current, 'service', entities)) retrans.set(r.key, judgedRate(r.retransmissions, r.bytes));
 
   // Condition 2: large volume drop (deltaPct <= VOLUME_DROP_PCT) from the
   // DATA_TRANSFERRED movers list — NOT `.movers`, which does not exist on
@@ -53,7 +53,7 @@ export function compositeConditions(
   // deltaPct <= VOLUME_DROP_PCT filter below plus the retransmission rate
   // control noise — not the mover ranking.
   const drop = new Map<string, Mover>();
-  for (const m of moversLens(current, prior, { topN: Number.MAX_SAFE_INTEGER, accept: (key) => !skip?.(key) }).dataTransferred) {
+  for (const m of moversLens(current, prior, { topN: Number.MAX_SAFE_INTEGER, accept: (key) => !skip?.(key), entities }).dataTransferred) {
     if (m.deltaPct != null && m.deltaPct <= VOLUME_DROP_PCT) drop.set(m.key, m);
   }
 
@@ -61,7 +61,7 @@ export function compositeConditions(
   for (const [key, { label, deltaPct, prior: before }] of drop) {
     const rr = retrans.get(key) ?? 0;
     if (rr <= RETRANS_RATE_DANGER) continue;
-    rows.push({ key, label, conditions: ['retrans', 'volumeDrop'], severity: severityOver(rr, RETRANS_RATE_DANGER, volumeOf?.(key) ?? before),
+    rows.push({ key, label, conditions: ['retrans', 'volumeDrop'], severity: severityOver(rr, RETRANS_RATE_DANGER, before),
       retransRate: rr, volumeDeltaPct: deltaPct ?? 0 });
   }
   return rows.sort((x, y) => x.label.localeCompare(y.label));

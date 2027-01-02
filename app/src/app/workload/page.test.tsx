@@ -31,6 +31,18 @@ it('shows a cut name in full on hover and lines up all rows', () => {
   for (const cell of cells) expect(cell.closest('.whitespace-nowrap')).not.toBeNull();
 });
 
+it('shows 50 contributors at first and keeps the heads in view', () => {
+  const rows = data.rows[0].rows;
+  data.rows[0].rows = Array.from({ length: 70 }, (_, i) => ({ localSubnetId: `subnet-${i}`, localAz: 'ap-northeast-2a', remoteIdentifier: `r${i}`, value: 100 - i }));
+  render(<LanguageProvider><WorkloadPage /></LanguageProvider>);
+  data.rows[0].rows = rows;
+  const card = within(screen.getByTestId('workload-contributors-DATA_TRANSFERRED'));
+  expect(card.getByRole('table').closest('.ui-long-table')).not.toBeNull();
+  expect(card.getAllByRole('row')).toHaveLength(51);
+  fireEvent.click(card.getByRole('button', { name: '20개 더 보기' }));
+  expect(card.getAllByRole('row')).toHaveLength(71);
+});
+
 it('tells rows of the same subnet apart by their other side', () => {
   render(<LanguageProvider><WorkloadPage /></LanguageProvider>);
   const [first, second] = within(screen.getByTestId('workload-metric-DATA_TRANSFERRED')).getAllByRole('listitem');

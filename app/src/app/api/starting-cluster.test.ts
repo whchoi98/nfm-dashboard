@@ -4,7 +4,6 @@ import type { EndpointInfo, FlowEdge } from '@/lib/types';
 import { getFlowsWindowPair } from '@/lib/ddb';
 
 vi.mock('@/lib/ddb', () => ({
-  getFlowsWindow: async () => [],
   getFlowsWindowPair: vi.fn(),
   getCollectionHistory: async () => [],
   cachedLens: (_key: string, compute: () => Promise<unknown>) => compute(),
@@ -58,8 +57,9 @@ it('is listed on the home for its rate alone, and said to be not compared', asyn
     .toEqual({ 'shop/cart@one': ['retrans', 'spike', 'spike'], 'shop/cart@two': ['retrans'] });
 });
 
-it('has no spike in the event feed', async () => {
+it('has no spike among the targets of the alerts', async () => {
   const { GET } = await import('./alerts/route');
-  const { events } = await (await GET(new Request('http://x/api/alerts'))).json();
-  expect(events.filter((e: { kind: string }) => e.kind === 'spike').map((e: { label: string }) => e.label)).toEqual(['shop/cart@one']);
+  const { targets } = await (await GET(new Request('http://x/api/alerts'))).json();
+  const spiking = targets.filter((i: { signals: { kind: string }[] }) => i.signals.some((s) => s.kind === 'spike'));
+  expect(spiking.map((i: { name: string }) => i.name)).toEqual(['shop/cart@one']);
 });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getNfmMetrics } from '@/lib/cw-metrics';
-import { getFlowsWindow, getFlowsWindowPair } from '@/lib/ddb';
+import { getFlowsWindowPair } from '@/lib/ddb';
 import type { FlowEdge } from '@/lib/types';
 import { GET } from './route';
 
@@ -11,13 +11,12 @@ vi.mock('@aws-sdk/client-cloudwatch', () => ({
 }));
 vi.mock('@/lib/cw-metrics', () => ({ getNfmMetrics: vi.fn() }));
 vi.mock('@/lib/ddb', () => ({
-  getFlowsWindow: vi.fn(),
   getFlowsWindowPair: vi.fn(),
+  cachedLens: (_key: string, compute: () => Promise<unknown>) => compute(),
   getCollectionHistory: async () => [],
 }));
 
 const metrics = vi.mocked(getNfmMetrics);
-const flows = vi.mocked(getFlowsWindow);
 const pair = vi.mocked(getFlowsWindowPair);
 const service = { podNamespace: 'shop', serviceName: 'cart' };
 const flow = (metric: FlowEdge['metric'], value: number, bucket: string): FlowEdge => ({
@@ -35,7 +34,6 @@ const get = async (query = '') => {
 beforeEach(() => {
   send.mockReset().mockResolvedValue({ MetricAlarms: [alarm] });
   metrics.mockReset().mockResolvedValue({});
-  flows.mockReset().mockResolvedValue([]);
   pair.mockReset().mockResolvedValue({ current: [], prior: [] });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -43,7 +41,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it('unavailable is [] when CloudWatch answers and ["alarms","metrics"] when both calls fail', async () => {
   const ok = await get();
-  expect(ok.body).toMatchObject({ events: [], composite: [], unavailable: [] });
+  expect(ok.body).toMatchObject({ events: [], targets: [], observed: false, unavailable: [] });
   expect(ok.body.alarms).toEqual([{ name: 'nfm-dashboard-x', stateValue: 'ALARM' }]);
 
   send.mockRejectedValue(new Error('denied'));
@@ -61,14 +59,18 @@ it('lists the alarms of the dashboard and of the incidents, and no other', async
   expect(send.mock.calls[0][0].input).toMatchObject({ AlarmNamePrefix: 'nfm-' });
 });
 
-it('names an instance by its ID and its address, as the operations home does', async () => {
-  const at = (e: FlowEdge['a']) => window_(1e9, 6).map((f) => ({ ...f, a: e, b: e }));
-  flows.mockResolvedValue([...at({ ip: '10.0.0.1' }), ...at({ ip: '10.0.0.1', instanceId: 'i-0aa' })]);
-  pair.mockResolvedValue({ current: at({ ip: '10.0.0.1' }), prior: window_(10e9, 6).map((f) => ({ ...f, a: { ip: '10.0.0.1', instanceId: 'i-0aa' }, b: {} })) });
+it('lists the targets of the operations home: the same hours, thresholds and severities', async () => {
+  const at = (ip: string, bytes: number, events: number) => window_(bytes, 12).map((f) => ({
+    ...f, value: f.metric === 'RETRANSMISSIONS' ? events : f.value, a: { ip, instanceId: 'i-0aa' }, b: {} }));
+  // A few MB on one address of a busy instance: 50 events per GB there, 1.5 for the instance.
+  pair.mockResolvedValue({ current: [...at('10.0.0.1', 2e6, 10), ...at('10.0.0.2', 7e9, 0), ...window_(1e9, 12)], prior: window_(1e9, 12) });
   const { body } = await get();
-  expect(body.events.filter((e: { kind: string }) => e.kind === 'breach').map((e: { id: string; label: string }) => [e.id, e.label]))
-    .toEqual([['breach:i-0aa (10.0.0.1)', 'i-0aa (10.0.0.1)']]);
-  expect(body.composite.map((r: { label: string }) => r.label)).toEqual(['i-0aa (10.0.0.1)']);
+  const { GET: attention } = await import('../attention/route');
+  const home = await (await attention(new Request('http://x/api/attention'))).json();
+  expect(body.targets).toEqual(home.items);
+  expect(body.targets.map((i: { name: string; severity: string }) => [i.name, i.severity])).toEqual([['shop/cart', 'critical']]);
+  expect(body).toMatchObject({ observed: true, compared: true });
+  expect((await get('?retrans=500')).body.targets).toEqual([]);
 });
 
 it('keeps the alarms of earlier pages when a later page fails', async () => {
@@ -79,47 +81,40 @@ it('keeps the alarms of earlier pages when a later page fails', async () => {
   expect(body.unavailable).toEqual(['alarms']);
 });
 
-it('with ?cluster= looks at the flows and the monitors of this cluster alone', async () => {
+it('with ?cluster= lists the monitors of this cluster alone', async () => {
   vi.stubEnv('MONITORS', 'nfm-eks-blue=blue,nfm-eks-green=green,nfm-vpc-all');
   const health = (monitor: string) => [`HealthIndicator:${monitor}`, { monitor, metric: 'HealthIndicator', timestamps: ['t'], values: [1] }];
   metrics.mockResolvedValue(Object.fromEntries(['nfm-eks-blue', 'nfm-eks-green', 'nfm-vpc-all'].map(health)));
   const degraded = async (query: string) => (await get(query)).body.events.map((e: { label: string; cluster?: string }) => [e.label, e.cluster]);
   expect(await degraded('')).toEqual([['nfm-eks-blue', 'blue'], ['nfm-eks-green', 'green'], ['nfm-vpc-all', undefined]]);
   expect(await degraded('?cluster=blue')).toEqual([['nfm-eks-blue', 'blue']]);
-  expect(flows.mock.lastCall?.[1]).toMatchObject({ cluster: 'blue' });
-  expect(pair.mock.lastCall?.[1]).toMatchObject({ cluster: 'blue' });
   // The alarms belong to the whole dashboard.
   expect((await get('?cluster=blue')).body.alarms).toHaveLength(1);
   vi.unstubAllEnvs();
 });
 
 it('still answers 500 when DynamoDB fails', async () => {
-  flows.mockRejectedValue(new Error('ddb down'));
+  pair.mockRejectedValue(new Error('ddb down'));
   expect(await get()).toEqual({ status: 500, body: { error: 'internal error' } });
 });
 
-it('lists composite conditions only for comparable windows and says when it could not', async () => {
-  pair.mockResolvedValue({ current: window_(1e9, 6), prior: window_(10e9, 6) });
-  const full = await get();
-  expect(full.body.compared).toBe(true);
-  expect(full.body.composite).toHaveLength(1);
+it('with ?cluster= lists the targets of this cluster and says whether it was compared', async () => {
+  vi.stubEnv('MONITORS', 'nfm-eks-blue=blue,nfm-eks-green=green');
+  const of = (cluster: string, parts: number) => window_(1e9, parts).map((f) => ({
+    ...f, monitor: `nfm-eks-${cluster}`, a: { ...service, cluster }, b: { ...service, cluster } }));
+  pair.mockResolvedValue({ current: [...of('blue', 12), ...of('green', 12)], prior: [...of('blue', 12), ...of('green', 1)] });
+  const names = (body: { targets: { name: string }[] }) => body.targets.map((i) => i.name);
+  const all = (await get()).body;
+  expect(names(all)).toEqual(['shop/cart@blue', 'shop/cart@green']);
+  expect(all).toMatchObject({ observed: true, compared: true, notCompared: ['green'], silent: [], hidden: 0 });
+  const blue = (await get('?cluster=blue')).body;
+  expect(names(blue)).toEqual(['shop/cart@blue']);
+  expect(blue).toMatchObject({ observed: true, compared: true, notCompared: [], silent: [], hidden: 1 });
+  expect((await get('?cluster=green')).body).toMatchObject({ observed: true, compared: false });
+  expect((await get('?cluster=other')).body).toMatchObject({ targets: [], observed: false });
 
-  pair.mockResolvedValue({ current: window_(1e9, 2), prior: window_(10e9, 6) });
-  expect((await get()).body).toMatchObject({ composite: [], compared: false });
-});
-
-it('derives no spike event from windows it cannot compare; other events stay', async () => {
-  const rising = (parts: number) => [flow('RETRANSMISSIONS', 100, 'b0'),
-    ...window_(1e9, parts).slice(1)];
-  const before = [flow('RETRANSMISSIONS', 10, 'b0'), ...window_(1e9, 6).slice(1)];
-  flows.mockResolvedValue(rising(6));
-  const kinds = async () => (await get()).body.events.map((e: { kind: string }) => e.kind);
-
-  pair.mockResolvedValue({ current: rising(6), prior: before });
-  expect(await kinds()).toContain('spike');
-
-  pair.mockResolvedValue({ current: rising(2), prior: before });
-  const partial = await kinds();
-  expect(partial).not.toContain('spike');
-  expect(partial).toContain('breach');
+  // A monitor without a flow in both hours is in neither window.
+  pair.mockResolvedValue({ current: of('blue', 12), prior: of('blue', 12) });
+  expect((await get()).body).toMatchObject({ observed: true, compared: true, notCompared: [], silent: ['green'] });
+  vi.unstubAllEnvs();
 });

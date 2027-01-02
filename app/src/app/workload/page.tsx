@@ -16,6 +16,7 @@ import Widget from '@/components/analytics/Widget';
 import Toplist from '@/components/analytics/Toplist';
 import { CategoryChip } from '@/components/FlowTable';
 import { SortableHeader } from '@/components/SortableHeader';
+import { ShowMore, useFirstRows } from '@/components/ShowMore';
 import { Card, Select, TextInput } from '@/components/ui/Controls';
 import AllClustersNote from '@/components/AllClustersNote';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
@@ -73,6 +74,8 @@ function MetricSection({
     key: 'value',
     dir: 'desc',
   });
+
+  const { rows: shown, more } = useFirstRows(sorted);
 
   // Stable React keys per row: identity fields only (never the post-sort index,
   // which would remount every row on each sort toggle). All WiRow fields are
@@ -133,7 +136,8 @@ function MetricSection({
               placeholder="subnet-…"
             />
           </div>
-          <div className="overflow-x-auto">
+          <div className="ui-long-table">
+            <div>
             <table className="ui-table-dense w-full border-collapse whitespace-nowrap">
               <thead>
                 <tr className="text-left">
@@ -149,7 +153,7 @@ function MetricSection({
                 </tr>
               </thead>
               <tbody>
-                {sorted.map((r) => (
+                {shown.map((r) => (
                   <tr key={rowKeys.get(r)}>
                     {all ? (
                       <td className="py-2 pr-3"><CategoryChip category={r.category} /></td>
@@ -166,7 +170,9 @@ function MetricSection({
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
+          <ShowMore {...more} />
         </LensState>
       </Card>
     </section>

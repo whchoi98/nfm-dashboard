@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { entityKey, instanceNames, judgedRate, percentile, severityOver, sumByMetric, groupBy, ratePerGb } from './aggregate';
+import { entitiesOf, entityKey, instanceNames, judgedRate, percentile, severityOver, sumByMetric, groupBy, ratePerGb } from './aggregate';
 import type { FlowEdge } from '../types';
 
 it('entityKey by kind', () => {
@@ -75,6 +75,29 @@ it('severityOver is critical beyond twice the threshold', () => {
 
 it('severityOver is a warning at most below 10 MB', () => {
   expect(severityOver(5000, 10, 9.9e6)).toBe('warn');
+});
+
+describe('entitiesOf', () => {
+  const flow = (a: FlowEdge['a'], b: FlowEdge['b'] = {}) => ({ a, b }) as FlowEdge;
+
+  it('takes all addresses of an instance as one target, also in flows without its ID', () => {
+    const { keyOf } = entitiesOf([flow({ ip: '10.0.0.1' }, { ip: '10.0.0.2', instanceId: 'i-0aa' })], [flow({ ip: '10.0.0.1', instanceId: 'i-0aa' })]);
+    expect([{ ip: '10.0.0.1' }, { ip: '10.0.0.2' }, { instanceId: 'i-0aa' }, { ip: '10.0.0.3' }, {}].map(keyOf))
+      .toEqual(['i-0aa', 'i-0aa', 'i-0aa', '10.0.0.3', 'unknown']);
+  });
+
+  it('leaves a Kubernetes name alone, although its pod runs on an instance', () => {
+    const pod = { ip: '10.0.0.1', instanceId: 'i-0aa', podNamespace: 'shop', podName: 'cart-1' };
+    const { keyOf } = entitiesOf([flow(pod)]);
+    expect([pod, { ip: '10.0.0.1' }].map(keyOf)).toEqual(['shop/cart-1', '10.0.0.1']);
+  });
+
+  it('shows the address of an instance that has one, and the ID alone when it has several', () => {
+    const { nameOf } = entitiesOf([
+      flow({ ip: '10.0.0.1', instanceId: 'i-0aa' }, { ip: '10.0.0.2', instanceId: 'i-0bb' }), flow({ ip: '10.0.0.3', instanceId: 'i-0bb' }),
+    ]);
+    expect(['i-0aa', 'i-0bb', 'shop/cart', '10.0.0.9'].map(nameOf)).toEqual(['i-0aa (10.0.0.1)', 'i-0bb', 'shop/cart', '10.0.0.9']);
+  });
 });
 
 it('instanceNames adds the instance to the address the lenses show, and leaves every other name', () => {

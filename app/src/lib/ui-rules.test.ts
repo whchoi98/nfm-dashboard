@@ -14,7 +14,7 @@ const FLOATING: Record<string, number> = {
   'components/analytics/AnomalyDetailPanel.tsx': 1,
   'components/charts/ChartTooltip.tsx': 1,
   'components/chat/ChatPanel.tsx': 1,
-  'components/chat/FloatingChat.tsx': 3,
+  'components/chat/FloatingChat.tsx': 2,
   'components/layout/QuickJump.tsx': 1,
   'components/topology/map/MapPanel.tsx': 1,
 };

@@ -4,7 +4,7 @@
 import { isClusterMonitor } from '../count-once';
 import { clusterNamer } from '../monitors';
 import type { EndpointInfo, FlowEdge } from '../types';
-import { entityKey } from './aggregate';
+import { entitiesOf, entityKey } from './aggregate';
 import { enoughParts } from './filters';
 
 export interface FlowPair { current: FlowEdge[]; prior: FlowEdge[] }
@@ -29,7 +29,7 @@ export function lackingMonitors({ current, prior }: FlowPair, buckets: number): 
 }
 
 /**
- * True for a name (entityKey of a service) whose two values must not be compared:
+ * True for a name (entityKey of a service, or the ID of an instance) whose two values must not be compared:
  * - a pod or service of a cluster whose monitor lacks data, and an address in the flows of such a monitor;
  * - a Kubernetes name without a cluster, when some cluster lacks data or the same name also has one. Only
  *   the monitor of all VPCs gives such names, for as long as the monitor of the cluster has no report.
@@ -42,6 +42,7 @@ export function notComparable(pair: FlowPair, buckets: number): (label: string) 
   const labels = new Set<string>();
   const bare = new Set<string>();
   const withCluster = new Set<string>();
+  const { keyOf } = entitiesOf(pair.current, pair.prior);
   const ends = new Set<EndpointInfo>(); // shared between the rows, so there are far fewer of them
   for (const f of [...pair.current, ...pair.prior]) {
     for (const e of [f.a, f.b]) {
@@ -49,7 +50,7 @@ export function notComparable(pair: FlowPair, buckets: number): (label: string) 
       if (isAddress ? !lacking.has(f.monitor) : ends.has(e)) continue;
       ends.add(e);
       const label = entityKey(e, 'service');
-      if (isAddress) labels.add(label);
+      if (isAddress) labels.add(label).add(keyOf(e));
       else if (!e.cluster) bare.add(label);
       else {
         withCluster.add(entityKey({ ...e, cluster: undefined }, 'service'));

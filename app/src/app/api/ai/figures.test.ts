@@ -139,7 +139,8 @@ describe('readFigures', () => {
     const figures = await shown('cost', 'AZ 간 비용이 높은 경로');
     expect(figures).toMatchObject({ category: 'INTER_AZ', href: '/cost?range=1h&category=INTER_AZ' });
     expect(figures.tables[0].rows[0][0]).toBe('shop/api ↔ shop/web');
-    expect(figures.tables[1].rows).toEqual([['INTER_AZ', 3 * GB, expect.any(Number)]]);
+    // For a month, as on the page: 3 GB in an hour at 0.01 USD a GB.
+    expect(figures.tables[1].rows).toEqual([['INTER_AZ', 3 * GB, expect.closeTo(21.6)]]);
     expect((await shown('cost', '네임스페이스별 비용')).tables[0].rows.map((r) => r[0])).toEqual(['shop', 'obs']);
   });
 
@@ -225,6 +226,17 @@ describe('readFigures', () => {
     // Only the address may be left of it, for example after the flows lost the ID.
     vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...FLOWS, flow({ ...node, instanceId: undefined }, web, 'DATA_TRANSFERRED', GB)]);
     expect((await read('workload', '문제', { focus: ['i-0abc (10.0.9.9)'], deep: true })).state).toBe('shown');
+  });
+
+  it('workload: a server of a VPC without Pods has the figures of all its addresses', async () => {
+    const at = (ip: string): EndpointInfo => ({ ip, instanceId: 'i-0abc', az: 'a', vpcId: 'vpc-9' });
+    const far: EndpointInfo = { ip: '10.9.0.7', instanceId: 'i-0def', az: 'a', vpcId: 'vpc-9' };
+    vi.mocked(ddb.getFlowsWindow).mockResolvedValue([...FLOWS,
+      ...[at('10.9.0.1'), at('10.9.0.2'), far].map((e, i) => ({ ...flow(e, web, 'DATA_TRANSFERRED', (i + 1) * GB), edgeHash: `e${i}` }))]);
+    const figures = await shown('workload', '문제', { focus: ['i-0abc'], deep: true });
+    expect([fact(figures, 'workload'), fact(figures, 'colBytes')]).toEqual(['i-0abc', 3 * GB]);
+    // With one address the page shows it too, and the answer is the same.
+    expect(fact(await shown('workload', '문제', { focus: ['i-0def (10.9.0.7)'], deep: true }), 'colBytes')).toBe(3 * GB);
   });
 
   it('workload: its pod means the pod, two of its pods have no figures', async () => {
@@ -541,7 +553,16 @@ describe('figures that only the button of a page asks for', () => {
     // 15 per GB of shop/api is above the limit of the settings, 4.3 of shop/web is not.
     const rates = figures.tables[0].rows.filter((r) => (r[2] as { kind: string }).kind === 'retrans');
     expect(rates).toEqual([[expect.any(String), 'shop/api', { kind: 'retrans', metric: 'RETRANSMISSIONS', value: expect.closeTo(15), baseline: 14 }]]);
-    expect(fact(figures, 'critical')! as number + (fact(figures, 'warnings') as number)).toBe(figures.tables[0].total);
+    // The page has one row per target, whatever the number of its signals; the table has the signals.
+    expect(fact(figures, 'critical')! as number + (fact(figures, 'warnings') as number)).toBe(new Set(figures.tables[0].rows.map((r) => r[1])).size);
+  });
+
+  it('anomalies: counts a target with several signals once, as the page does', async () => {
+    vi.mocked(ddb.getFlowsWindowPair).mockResolvedValue({ current: hour([...FLOWS, flow(web, api, 'TIMEOUTS', 90)]), prior: hour(FLOWS) });
+    const figures = await shown('anomalies');
+    const names = figures.tables[0].rows.map((r) => r[1]);
+    expect(names.length).toBeGreaterThan(new Set(names).size);
+    expect(fact(figures, 'critical')! as number + (fact(figures, 'warnings') as number)).toBe(new Set(names).size);
   });
 
   it('anomalies: nothing found is an answer, but not when nothing was compared', async () => {

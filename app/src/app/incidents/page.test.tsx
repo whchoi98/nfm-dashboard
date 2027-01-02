@@ -91,6 +91,47 @@ const openPanel = async (id = ID, lang: 'ko' | 'en' = 'ko') => {
   return panel();
 };
 
+describe('the chart of the time', () => {
+  const bars = () => screen.getAllByTestId(/^incident-bar-/).map((b) => [b.getAttribute('data-testid')!.slice('incident-bar-'.length), b.getAttribute('data-state')]);
+
+  it('has a bar per row, what goes on first', async () => {
+    open();
+    await screen.findByTestId('incidents-chart');
+    expect(bars()).toEqual([[ID, 'active'], ['b', 'stopped'], ['c', 'ended']]);
+  });
+
+  it('follows the filters of the list', async () => {
+    open();
+    await screen.findByTestId('incidents-chart');
+    fireEvent.click(screen.getByRole('tab', { name: '멈춤 1' }));
+    expect(bars()).toEqual([['b', 'stopped']]);
+  });
+
+  it('counts what was over before the period and has no bar', async () => {
+    list = { status: 200, body: { items: [...ROWS, row('d', { state: 'ended', start: '2026-12-22T01:00:00.000Z', last: '2026-12-23T09:00:00.000Z', endedAt: '2026-12-24T09:00:00.000Z' })], judge: JUDGE } };
+    open();
+    const chart = await screen.findByTestId('incidents-chart');
+    expect(bars()).toHaveLength(3);
+    expect(chart.textContent).toContain('1건은 이 기간이 시작되기 전에 멈춰서');
+  });
+
+  it('says what a bar is and opens it', async () => {
+    open();
+    const chart = await screen.findByTestId('incidents-chart');
+    fireEvent.pointerEnter(screen.getByTestId('incident-bar-b'));
+    for (const text of ['batch/export', '멈춤', '타임아웃', '2026-12-31 14:00']) expect(chart.textContent).toContain(text);
+    fireEvent.click(screen.getByTestId(`incident-bar-${ID}`));
+    expect(window.location.search).toBe(`?id=${ID}`);
+  });
+
+  it('is not there without a row', async () => {
+    list = { status: 200, body: { items: [], judge: JUDGE } };
+    open();
+    await waitFor(() => expect(screen.getByTestId('incidents-judge')).toBeTruthy());
+    expect(screen.queryByTestId('incidents-chart')).toBeNull();
+  });
+});
+
 describe('the list', () => {
   it('has what goes on first, with state, targets, problem, times, restarts and owner', async () => {
     open();

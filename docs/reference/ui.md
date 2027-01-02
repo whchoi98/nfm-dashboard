@@ -12,17 +12,20 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 ### 2. Components
 | Component | Path | Purpose |
 |---|---|---|
-| Chart primitives | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, … + `ChartTooltip.tsx` |
+| Chart primitives | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap, … + `ChartTooltip.tsx`; `RateScatter` (traffic against errors per GB, on logarithmic scales from `lib/log-scale.ts`, shape and color by state) and `HoverTip`, the tooltip of charts that are not Recharts |
 | Topology map | `app/src/components/topology/map/` | Namespace map: cards at fixed places, lines whose width is the traffic, the list of connections to check, card and connection detail (ADR-014) |
 | Topology matrix | `app/src/components/topology/{AdjacencyMatrix,TopEdgesPanel}.tsx` | Who talks to whom at the latest collection, as traffic or as state |
 | System map | `app/src/components/system-map/` | Custom SVG of the services behind the dashboard (`SystemMap`, AWS icons from `app/public/aws-icons/`), step strip with playback, step detail, segment list as the text version, page load and AI question panels, last collections, and what each part does at the end of the page (`RoleList`, ADR-013) |
 | Chat UI | `app/src/components/chat/` | `AnalyzeButton` ("AI analysis" beside the title of a page, ADR-019), `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle` (size kept per browser), `save-chat` (answer or whole chat as MD or HTML) |
-| App shell | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar` (running version as the link to `/releases`, collection time and delay warning, quick jump, refresh, language, theme), `MobileTabs`, `QuickJump` (Ctrl/Cmd+K), `nav.ts`; `DisplayButtons` (language and theme, also on the login page), `LogoutLink` (below both menus). The sidebar stays on the screen and scrolls by itself |
+| App shell | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar` (running version as the link to `/releases`, collection time and delay warning, quick jump, chat button, refresh, language, theme), `MobileTabs`, `QuickJump` (Ctrl/Cmd+K), `nav.ts`; `DisplayButtons` (language and theme, also on the login page), `LogoutLink` (below both menus). The sidebar stays on the screen, scrolls by itself and folds to its icons (cookie `nfm-menu`, `lib/menu-state.ts`, so that the server draws the right width) |
 | ztd-charts wrappers | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeBars` (one bar per row for the change itself, because a small change of a large value is invisible between the two values); the only importer of the library (ADR-011) |
 | Status mark | `app/src/components/cards/StatusMark.tsx` | The one way to show a status: a pill with icon and word for `warn` and `danger`, a plain word for `ok` and `unknown` |
-| Operations home parts | `app/src/app/home/` | Attention list and panel, KPI row, role tabs, summary cards, ranking tables, service changes, bottom cards |
+| Operations home parts | `app/src/app/home/` | Attention list and panel, KPI row, trend charts (`TrendCards`), role tabs, summary cards, ranking tables, service changes, collection cards |
 | Page widgets | `app/src/components/{cards,analytics,monitors}/` | Status and collection cards, analytics views, monitor widgets. `analytics/ClusterSelect.tsx` is the one cluster control: nothing with fewer than two clusters, and a chosen cluster that is not configured stays in the list with that remark |
 | Shared pieces | `app/src/components/{FlowTable,SortableHeader,HopPath,Markdown,CodeBlock}.tsx`, `app/src/components/ui/Controls.tsx` (sortable tables via `SortableHeader` + `lib/use-sortable.ts`) | Tables, hop paths, markdown rendering, controls |
+| Targets by cluster | `app/src/components/analytics/TargetGroups.tsx` | The list of `/anomalies` and `/alerts`: one row per target with all its signals, grouped by cluster (ADR-025) |
+| Clusters charts | `app/src/app/clusters/{TrafficCharts,RetransmissionHours}.tsx` | One small chart per cluster on a common time axis, each with its own maximum in words; retransmissions per GB for each hour of 7 days |
+| Incident chart | `app/src/app/incidents/IncidentChart.tsx` | One bar per incident from its start to its last event; only a running one has a color |
 | Anomaly detail panel | `app/src/components/analytics/AnomalyDetailPanel.tsx` | Right-hand slide-over on `/anomalies` opened by selecting a row; basic detail + topology/network deep-link buttons; `role=dialog`/`aria-modal`, closes on Escape/backdrop |
 | DNS by cluster | `app/src/app/insights/tabs/DnsTab.tsx` (`ByCluster`) | Failure rate, queries, p95 and log of each cluster; a cluster without a log stays as a row; the name opens its figures. Failure rates get their mark from `dnsFailStatus` (`overview-metrics.ts`), on the home too |
 | DNS resolver-compare panel | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver side-by-side latency (p50/p95) + fail-rate; resolver latency renders "no data" (not 0 ms) when `latencySampleCount === 0`, since Resolver query logs carry no per-query latency; awaiting-data state when `bySource` is absent |
@@ -54,7 +57,11 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 - Buttons (`ui/Controls.tsx`): `PrimaryButton` for the one main action, `SecondaryButton` (outlined) for the others.
 - Icons: lucide, 16px, stroke 1.5, and 12 to 14px beside 12px text. The AWS services of the system map are the one exception: official AWS Architecture Icons, unchanged, 24px, as files (`app/public/aws-icons/`, terms in its `NOTICE.txt`).
 - Spacing on a 4px grid, 16px between cards.
-- The chat button stands at `--chat-button-bottom` (`globals.css`), on a phone above the tab bar. `AppShell` ends every page 16px above it, so a page needs no bottom padding of its own.
+- Nothing floats over the page: the chat opens from the top bar (`ChatButton`, `data-testid="chat-button"`).
+- Lines and points take `lineStyle(i, theme)` from `chart-tokens.ts`: eight colors and a grey with at least 3:1 on a card, and dashes from the tenth line on. The pastel palette is for areas. Amounts as shades take `HEAT_COLORS`.
+- A value that is missing looks different from 0: `.ui-no-data` hatches it.
+- A table with many rows takes `.ui-long-table`: its column names stay below the top bar, and it shows 50 rows at a time (`useFirstRows` with `ShowMore`). Below the width of its columns it scrolls inside its own box. A ranking shows 10 rows and opens the rest (`ShowAll`, built into `Toplist`).
+- A filter group from 15 options on has a search and scrolls inside itself (`FacetRail`).
 - Loading, empty and failed say so in their own words at the same height (`LensState`, 128px), so that a card does not jump.
 - A document that is printed (`app/src/app/reports/ReportDocument.tsx`, `.report-print-root`) has no `dark:` class: the print rules at the end of `globals.css` hide everything else and set the page, the text roles and `--ui-border` to their light values, whatever the theme. No row, action item or chart is split between two pages, and table heads repeat. The document brings its own `@page` rule with the title, the period and the page number in the margin.
 - A chart that must read the same on paper is made of HTML boxes (`app/src/app/reports/DailyChart.tsx`), not of an SVG that is measured in the browser.
@@ -101,17 +108,20 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
 |---|---|---|
-| 차트 프리미티브 | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap 등 + `ChartTooltip.tsx` |
+| 차트 프리미티브 | `app/src/components/charts/` | TimeSeries, Sankey, Heatmap, Treemap, Icicle, Pareto, Gauge, StreamGraph, RegionArcMap 등 + `ChartTooltip.tsx`; `RateScatter`(전송량과 GB당 오류. `lib/log-scale.ts`의 로그 눈금을 쓰고 상태를 모양과 색으로 구분)와 Recharts가 아닌 차트의 툴팁 `HoverTip` |
 | 토폴로지 지도 | `app/src/components/topology/map/` | 네임스페이스 지도. 자리가 정해진 카드, 굵기가 전송량인 연결선, 확인할 연결 목록, 카드와 연결의 상세(ADR-014) |
 | 토폴로지 매트릭스 | `app/src/components/topology/{AdjacencyMatrix,TopEdgesPanel}.tsx` | 최근 수집에서 누가 누구와 통신했는지 전송량이나 상태로 표시 |
 | 시스템 구조 | `app/src/components/system-map/` | 대시보드를 이루는 서비스를 그린 커스텀 SVG(`SystemMap`, AWS 아이콘은 `app/public/aws-icons/`), 재생할 수 있는 단계 띠, 단계 설명, 그림과 같은 내용을 글자로 적은 구간 목록, 화면 조회와 AI 질문 패널, 최근 수집, 화면 하단의 구성 요소별 역할 소개(`RoleList`, ADR-013) |
 | 채팅 UI | `app/src/components/chat/` | `AnalyzeButton`(화면 제목 옆의 "AI 분석", ADR-019), `FloatingChat`, `ChatPanel`, `ChatMessages`, `ResizeHandle`(크기를 브라우저에 기억), `save-chat`(답변 하나 또는 대화 전체를 MD나 HTML로 저장) |
-| 앱 셸 | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar`(사용 중인 버전과 `/releases` 링크, 수집 시각과 지연 알림, 빠른 이동, 새로고침, 언어, 테마), `MobileTabs`, `QuickJump`(Ctrl/Cmd+K), `nav.ts`; `DisplayButtons`(언어와 테마, 로그인 화면에서도 사용), `LogoutLink`(두 메뉴의 아래). 사이드바는 화면에 고정되고 따로 스크롤된다 |
+| 앱 셸 | `app/src/components/layout/` | `AppShell`, `Sidebar`, `Topbar`(사용 중인 버전과 `/releases` 링크, 수집 시각과 지연 알림, 빠른 이동, 채팅 버튼, 새로고침, 언어, 테마), `MobileTabs`, `QuickJump`(Ctrl/Cmd+K), `nav.ts`; `DisplayButtons`(언어와 테마, 로그인 화면에서도 사용), `LogoutLink`(두 메뉴의 아래). 사이드바는 화면에 고정되고 따로 스크롤되며 아이콘만 남기고 접을 수 있다(쿠키 `nfm-menu`, `lib/menu-state.ts`. 서버가 처음부터 맞는 폭으로 그린다) |
 | ztd-charts 래퍼 | `app/src/components/charts/ztd/` | `ZtdProvider`, `ZtdSparkline`, `AzHeatmap`, `ChangeBars`(줄마다 변화량을 막대 하나로 표시. 이전 값과 현재 값을 그리면 큰 값의 작은 변화가 보이지 않음). 라이브러리를 import하는 유일한 위치(ADR-011) |
 | 상태 표시 | `app/src/components/cards/StatusMark.tsx` | 상태를 표시하는 유일한 부품. `warn`과 `danger`는 아이콘과 글자가 있는 알약 모양, `ok`와 `unknown`은 글자만 표시 |
-| 운영 홈 구성 요소 | `app/src/app/home/` | 확인할 것 목록과 패널, 핵심 지표 줄, 관점 탭, 요약 카드, 순위 표, 서비스별 증감, 하단 카드 |
+| 운영 홈 구성 요소 | `app/src/app/home/` | 확인할 것 목록과 패널, 핵심 지표 줄, 추이 차트(`TrendCards`), 관점 탭, 요약 카드, 순위 표, 서비스별 증감, 수집 카드 |
 | 페이지 위젯 | `app/src/components/{cards,analytics,monitors}/` | 상태와 수집 카드, 분석 뷰, 모니터 위젯. 클러스터 선택은 `analytics/ClusterSelect.tsx` 하나만 쓴다. 클러스터가 둘보다 적으면 표시하지 않고, 선택한 클러스터가 설정에 없으면 그 사실을 적어 목록에 남긴다 |
 | 공용 컴포넌트 | `app/src/components/{FlowTable,SortableHeader,HopPath,Markdown,CodeBlock}.tsx`, `app/src/components/ui/Controls.tsx` (sortable tables via `SortableHeader` + `lib/use-sortable.ts`) | 테이블, hop 경로, 마크다운 렌더링, 컨트롤 |
+| 클러스터별 대상 목록 | `app/src/components/analytics/TargetGroups.tsx` | `/anomalies`와 `/alerts`의 목록. 대상마다 한 줄에 모든 신호를 모으고 클러스터별로 묶음(ADR-025) |
+| 클러스터 차트 | `app/src/app/clusters/{TrafficCharts,RetransmissionHours}.tsx` | 시간축이 같은 클러스터별 작은 차트. 최댓값은 글로 적음. 최근 7일의 시간별 GB당 재전송 |
+| 이상 이력 차트 | `app/src/app/incidents/IncidentChart.tsx` | 이상마다 시작부터 마지막 발생까지 막대 하나. 진행 중인 것만 색을 씀 |
 | 이상 탐지 상세 패널 | `app/src/components/analytics/AnomalyDetailPanel.tsx` | `/anomalies`에서 행 선택 시 열리는 우측 슬라이드 오버; 기본 상세 정보 + 토폴로지/네트워크 딥링크 버튼; `role=dialog`/`aria-modal`, Escape/배경 클릭으로 닫힘 |
 | 클러스터별 DNS | `app/src/app/insights/tabs/DnsTab.tsx` (`ByCluster`) | 클러스터별 실패율, 쿼리 수, p95, 로그 종류; 로그가 없는 클러스터도 행으로 남고 이름을 선택하면 그 클러스터의 값이 열림. 실패율의 상태는 홈과 같은 `dnsFailStatus`(`overview-metrics.ts`)로 정함 |
 | DNS resolver 비교 패널 | `app/src/app/insights/tabs/DnsTab.tsx` (`ResolverCompare`) | CoreDNS vs Route53 Resolver 지연(p50/p95) + 실패율 나란히 비교; Resolver 쿼리 로그에는 쿼리별 지연이 없으므로 `latencySampleCount === 0`이면 지연을 0 ms가 아닌 "데이터 없음"으로 표기; `bySource` 부재 시 데이터 대기 상태 |
@@ -143,7 +153,11 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 - 버튼(`ui/Controls.tsx`): 가장 중요한 동작 하나에 `PrimaryButton`, 나머지에 테두리만 있는 `SecondaryButton`을 쓴다.
 - 아이콘: lucide, 16px, 선 굵기 1.5. 12px 글자 옆에서는 12~14px. 시스템 구조 화면의 AWS 서비스만 예외로 공식 AWS Architecture Icons 파일을 바꾸지 않고 24px로 쓴다(`app/public/aws-icons/`, 조건은 그 폴더의 `NOTICE.txt`).
 - 간격은 4px 격자에 맞추고 카드 사이는 16px로 한다.
-- 채팅 버튼의 위치는 `--chat-button-bottom`(`globals.css`)이고 휴대폰에서는 하단 탭 위에 있다. `AppShell`이 모든 화면의 끝을 버튼보다 16px 위에서 끝내므로 화면마다 아래 여백을 따로 두지 않는다.
+- 화면 위에 떠 있는 버튼은 없다. 채팅은 상단 바에서 연다(`ChatButton`, `data-testid="chat-button"`).
+- 선과 점의 색은 `chart-tokens.ts`의 `lineStyle(i, theme)`을 쓴다. 여덟 색과 회색 하나이고 카드 위에서 대비 3:1 이상이며 열 번째 선부터 파선이다. 파스텔 팔레트는 면에 쓴다. 양을 명암으로 나타낼 때는 `HEAT_COLORS`를 쓴다.
+- 없는 값은 0과 다르게 표시한다. `.ui-no-data`가 빗금을 그린다.
+- 행이 많은 표에는 `.ui-long-table`을 쓴다. 열 이름이 상단 바 아래에 남고 50줄씩 보여 준다(`useFirstRows`와 `ShowMore`). 열의 폭보다 좁은 화면에서는 표의 상자 안에서 옆으로 스크롤된다. 순위는 10줄을 보여 주고 나머지를 펼친다(`Toplist`에 있는 `ShowAll`).
+- 항목이 15개 이상인 필터 그룹에는 검색이 있고 목록은 그 안에서 스크롤된다(`FacetRail`).
 - 로딩, 데이터 없음, 실패는 같은 높이(`LensState`, 128px)에서 각자의 문구로 알리므로 카드의 크기가 바뀌지 않는다.
 - 인쇄하는 문서(`app/src/app/reports/ReportDocument.tsx`, `.report-print-root`)에는 `dark:` 클래스를 쓰지 않는다. `globals.css` 끝의 인쇄 규칙이 나머지를 숨기고 테마와 관계없이 바탕, 글자색 역할, `--ui-border`를 라이트 값으로 바꾼다. 표의 행, 조치 항목, 차트는 두 쪽으로 나뉘지 않고 표의 머리글은 쪽마다 반복된다. 여백의 제목, 기간, 쪽 번호는 문서가 직접 넣는 `@page` 규칙이 만든다.
 - 종이에서도 똑같이 보여야 하는 차트는 브라우저가 크기를 재는 SVG가 아니라 HTML 상자로 만든다(`app/src/app/reports/DailyChart.tsx`).

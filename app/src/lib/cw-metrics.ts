@@ -100,6 +100,8 @@ export function hourlyToFiveMinuteMean(series: Record<string, NfmSeries>): Recor
 
 /** How long one answer serves the pollers that ask for the same window. */
 const KEEP_MS = 30_000;
+/** The same for a window that ended over an hour ago, whose values no longer change. */
+const KEEP_PAST_MS = 300_000;
 type Kept = { p: Promise<Record<string, NfmSeries>>; until: number };
 /** Requests in flight (until: Infinity) and recent answers, shared by every route. */
 const kept = new Map<string, Kept>();
@@ -109,8 +111,8 @@ export function resetNfmMetricsCache(): void {
   kept.clear();
 }
 
-const keptKey = (minutes: number, periodSeconds: 300 | 3600, now: number, whole = false) =>
-  `${minutes}|${periodSeconds}|${Math.floor(now / 300_000)}|${whole}`;
+const keptKey = (minutes: number, periodSeconds: 300 | 3600, now: number, whole = false, only = '') =>
+  `${minutes}|${periodSeconds}|${Math.floor(now / 300_000)}|${whole}|${only}`;
 
 /**
  * True when getNfmMetrics(minutes), without opts, would answer from a kept answer:
@@ -128,22 +130,23 @@ export function isNfmMetricsCached(minutes = 60): boolean {
  * At 3600 s the start is moved back to the hour, so the result is whole hours
  * plus the one in progress.
  * Calls for the same minutes, period and 5-minute grid of `now` share one request
- * and its answer for 30 s; failures are not kept. Each caller gets its own copy.
+ * and its answer for 30 s, or for 5 minutes when `now` is over an hour ago; failures are
+ * not kept. Each caller gets its own copy. `only` limits the answer to one metric.
  * CloudWatch can answer with a part of the points; `whole` makes that a failure.
  */
 export async function getNfmMetrics(
   minutes = 60,
-  opts: { periodSeconds?: 300 | 3600; now?: number; whole?: boolean } = {},
+  opts: { periodSeconds?: 300 | 3600; now?: number; whole?: boolean; only?: string } = {},
 ): Promise<Record<string, NfmSeries>> {
-  const { periodSeconds = 300, now = Date.now(), whole = false } = opts;
+  const { periodSeconds = 300, now = Date.now(), whole = false, only } = opts;
   for (const [k, v] of kept) if (v.until <= Date.now()) kept.delete(k);
-  const key = keptKey(minutes, periodSeconds, now, whole);
+  const key = keptKey(minutes, periodSeconds, now, whole, only);
   let entry = kept.get(key);
   if (!entry) {
-    const fresh: Kept = { p: readNfmMetrics(minutes, periodSeconds, now, whole), until: Infinity };
+    const fresh: Kept = { p: readNfmMetrics(minutes, periodSeconds, now, whole, only), until: Infinity };
     kept.set(key, fresh);
     fresh.p.then(
-      () => { fresh.until = Date.now() + KEEP_MS; },
+      () => { fresh.until = Date.now() + (Date.now() - now > 3_600_000 ? KEEP_PAST_MS : KEEP_MS); },
       () => { if (kept.get(key) === fresh) kept.delete(key); },
     );
     entry = fresh;
@@ -156,8 +159,9 @@ async function readNfmMetrics(
   periodSeconds: 300 | 3600,
   now: number,
   whole: boolean,
+  only?: string,
 ): Promise<Record<string, NfmSeries>> {
-  const metrics = await listNfmMetrics();
+  const metrics = await listNfmMetrics(only);
   if (metrics.length === 0) return {};
   const end = new Date(now);
   let startMs = now - minutes * 60000;

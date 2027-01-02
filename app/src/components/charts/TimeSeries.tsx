@@ -12,8 +12,9 @@ import {
   YAxis,
 } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { AXIS_TEXT, SERIES_COLORS } from '@/lib/chart-tokens';
+import { AXIS_TEXT, LINE_DASH, lineStyle, ZTD_OVERRIDES } from '@/lib/chart-tokens';
 import { clockTime } from '@/lib/format';
+import { useTheme } from '@/lib/theme/ThemeContext';
 import ChartTooltip from './ChartTooltip';
 
 export interface TimePoint {
@@ -22,17 +23,33 @@ export interface TimePoint {
 }
 export interface TimeSeriesInput {
   name: string;
-  color?: string;
   points: TimePoint[];
+  /** A line to compare with, such as the same hours of yesterday: grey and thin, and it takes no color of the others. */
+  role?: 'reference';
+  /** For a line that may run exactly on another one. */
+  dashed?: boolean;
+}
+
+/**
+ * The time of this chart that another chart has under the pointer, null when it has none there. The nearest
+ * one within half a step: CloudWatch counts its five minutes from the minute of the question, flows by the clock.
+ */
+export function timeAt(times: string[], at: string | null): string | null {
+  if (!at || times.length === 0) return null;
+  const ms = times.map((time) => Date.parse(time));
+  const away = ms.map((time) => Math.abs(time - Date.parse(at)));
+  const nearest = away.indexOf(Math.min(...away));
+  const step = ms.length > 1 ? Math.min(...ms.slice(1).map((time, i) => time - ms[i])) : 0;
+  return away[nearest] <= step / 2 ? times[nearest] : null;
 }
 
 /**
  * Multi-series line chart on a shared time axis. Colors come from the fixed
- * token order; a legend is rendered for >= 2 series (dataviz rule).
+ * order of lineStyle; a legend is rendered for >= 2 series (dataviz rule).
  * The HoverSync props are additive and optional: `onActiveTimeChange` fires
  * the hovered point's timestamp key (null on leave) so sibling widgets can
- * sync, and `activeT` draws a crosshair when it matches one of this chart's
- * timestamps. Callers that pass neither (overview page) are unchanged.
+ * sync, and `activeT` draws a crosshair at the time of this chart that is
+ * meant by it (timeAt). Callers that pass neither (overview page) are unchanged.
  */
 export default function TimeSeries({
   series,
@@ -48,6 +65,7 @@ export default function TimeSeries({
   onActiveTimeChange?: (t: string | null) => void;
 }) {
   const { t } = useLanguage();
+  const { theme } = useTheme();
 
   const { rows, keys } = useMemo(() => {
     const byTime = new Map<string, Record<string, number | string>>();
@@ -75,23 +93,27 @@ export default function TimeSeries({
     );
   }
 
-  const colorOf = (i: number) => series[i].color ?? SERIES_COLORS[i % SERIES_COLORS.length];
+  const active = timeAt(rows.map((r) => String(r.t)), activeT);
+  let colored = 0;
+  const looks = series.map((s) => {
+    if (s.role === 'reference') return { color: ZTD_OVERRIDES[theme].neutral, dash: undefined, width: 1.5 };
+    const { color, dash } = lineStyle(colored++, theme);
+    return { color, dash: s.dashed ? LINE_DASH : dash, width: 2 };
+  });
 
   return (
     <div className="text-ink dark:text-white">
       {keys.length >= 2 ? (
-        <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
+        <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
           {keys.map((k, i) => (
-            <span key={k} className="flex items-center gap-1.5 text-xs text-muted">
-              <span
-                className="inline-block h-2 w-2 rounded-full"
-                style={{ backgroundColor: colorOf(i) }}
-                aria-hidden
-              />
+            <li key={k} className="flex items-center gap-1.5 text-xs text-muted">
+              <svg width={16} height={8} aria-hidden className="shrink-0">
+                <line x1={0} x2={16} y1={4} y2={4} stroke={looks[i].color} strokeWidth={looks[i].width} strokeDasharray={looks[i].dash} />
+              </svg>
               {k}
-            </span>
+            </li>
           ))}
-        </div>
+        </ul>
       ) : null}
       <ResponsiveContainer width="100%" height={height}>
         <LineChart
@@ -138,9 +160,9 @@ export default function TimeSeries({
             }
           />
           {/* Synced crosshair — only when the shared activeT exists on THIS chart's axis. */}
-          {activeT && rows.some((r) => r.t === activeT) ? (
+          {active ? (
             <ReferenceLine
-              x={activeT}
+              x={active}
               stroke="currentColor"
               strokeOpacity={0.35}
               strokeDasharray="4 4"
@@ -151,8 +173,9 @@ export default function TimeSeries({
               key={k}
               type="monotone"
               dataKey={k}
-              stroke={colorOf(i)}
-              strokeWidth={2}
+              stroke={looks[i].color}
+              strokeWidth={looks[i].width}
+              strokeDasharray={looks[i].dash}
               dot={false}
               activeDot={{ r: 4, strokeWidth: 0 }}
               connectNulls

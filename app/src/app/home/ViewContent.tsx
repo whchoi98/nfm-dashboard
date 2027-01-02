@@ -1,5 +1,6 @@
 'use client';
-// The lower half of the home page: the selected role view, then the cards common to all views.
+// Below the key figures: the trends, the selected role view, and the collection. The trends and the last
+// one are the same for every role; the error rates come with the answer of the view.
 import type { HomePayload, HomeView } from '@/lib/analytics/entity-ranking';
 import { lensQuery, type AnalyticsFilters } from '@/lib/analytics/filters';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -9,6 +10,7 @@ import BottomCards from './BottomCards';
 import InfraView from './InfraView';
 import KubernetesView from './KubernetesView';
 import NetworkView from './NetworkView';
+import TrendCards from './TrendCards';
 import { HOME_PANEL_ID, homeTabId } from './ViewTabs';
 
 export interface ViewProps<V extends HomeView> {
@@ -37,6 +39,13 @@ export default function ViewContent({
 
   return (
     <>
+      <TrendCards
+        current={current}
+        cluster={filters.cluster}
+        kpisFailed={kpisFailed}
+        errorRates={data?.errorRates ?? null}
+        errorRatesFailed={error !== null}
+      />
       <div
         role="tabpanel"
         id={HOME_PANEL_ID}
@@ -52,13 +61,7 @@ export default function ViewContent({
           <KubernetesView data={data?.view === 'kubernetes' ? data : null} error={error} filters={filters} />
         ) : null}
       </div>
-      <BottomCards
-        current={current}
-        cluster={filters.cluster}
-        kpisFailed={kpisFailed}
-        errorRates={data?.errorRates ?? null}
-        errorRatesFailed={error !== null}
-      />
+      <BottomCards current={current} cluster={filters.cluster} failed={kpisFailed} />
     </>
   );
 }

@@ -138,6 +138,17 @@ describe('getNfmMetrics sharing', () => {
     expect(reads()).toBe(4);
   });
 
+  it('reads one metric when asked for one, and keeps what is long past for five minutes', async () => {
+    const day = 86_400_000;
+    await getNfmMetrics(60, { now: now - day, only: 'DataTransferred' });
+    expect(cwMock.commandCalls(ListMetricsCommand).at(-1)!.args[0].input.MetricName).toBe('DataTransferred');
+    vi.setSystemTime(now + 240_000);
+    await getNfmMetrics(60, { now: now - day, only: 'DataTransferred' });
+    expect(reads()).toBe(1);
+    await getNfmMetrics(60, { now: now - day });
+    expect(reads()).toBe(2);
+  });
+
   it('does not keep a failure', async () => {
     cwMock.on(GetMetricDataCommand).rejectsOnce(new Error('throttled')).resolves({ MetricDataResults: [] });
     await expect(getNfmMetrics()).rejects.toThrow('throttled');

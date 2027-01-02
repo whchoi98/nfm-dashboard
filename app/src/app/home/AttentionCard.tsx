@@ -10,6 +10,7 @@ import {
   type AlertsPayload,
   type SourceState,
 } from '@/lib/analytics/attention';
+import { thresholdQuery } from '@/lib/analytics/filters';
 import type { AttentionPayload } from '@/lib/attention-now';
 import { isStale, neverCollected, type StatusPayload } from '@/lib/collection-status';
 import { clockTime, formatBytes } from '@/lib/format';
@@ -55,7 +56,7 @@ export default function AttentionCard({
   const clusters = useClusters();
   const flow = usePolling<AttentionPayload>(
     ready
-      ? `/api/attention?retrans=${settings.retransThreshold}&timeout=${settings.timeoutThreshold}&sigma=${settings.anomalySigma}`
+      ? `/api/attention?${thresholdQuery(settings)}`
       : null,
   );
   const alerts = usePolling<AlertsPayload>('/api/alerts');

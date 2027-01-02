@@ -5,6 +5,7 @@ import AppShell from '@/components/layout/AppShell';
 import RumProvider from '@/components/RumProvider';
 import ServiceWorker from '@/components/ServiceWorker';
 import { LANG_COOKIE, resolveLang } from '@/lib/i18n/lang';
+import { isFolded, MENU_COOKIE } from '@/lib/menu-state';
 import { clusterNames } from '@/lib/monitors';
 import { nanumSquare } from './fonts';
 import './globals.css';
@@ -30,8 +31,9 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const saved = await cookies();
   const lang = resolveLang(
-    (await cookies()).get(LANG_COOKIE)?.value,
+    saved.get(LANG_COOKIE)?.value,
     (await headers()).get('accept-language'),
   );
 
@@ -40,7 +42,7 @@ export default async function RootLayout({
       <body className="min-h-screen bg-white text-ink dark:bg-ink dark:text-white">
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <ClusterProvider clusters={clusterNames(process.env.MONITORS)}>
-          <AppShell initialLang={lang}>{children}</AppShell>
+          <AppShell initialLang={lang} initialMenuFolded={isFolded(saved.get(MENU_COOKIE)?.value)}>{children}</AppShell>
         </ClusterProvider>
         <RumProvider />
         <ServiceWorker />

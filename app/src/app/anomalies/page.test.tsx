@@ -5,11 +5,12 @@
 // array each render, so the panel follows polls and auto-closes when the
 // anomaly resolves out of the list.
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import AnomaliesPage from './page';
 import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Anomaly } from '@/lib/analytics/anomalies';
+import type { ErrorRates } from '@/lib/analytics/reliability';
 import ko from '@/lib/i18n/translations/ko.json';
 
 // No vitest globals in this repo, so testing-library's auto-cleanup does not
@@ -34,7 +35,7 @@ const anomalies: Anomaly[] = [
 // usePolling is the page's only data source — stub it to read a mutable
 // module-scope value so a test can vary what the "poll" returns between the
 // initial render and a rerender (simulating the 30s refresh).
-let pollData: { anomalies: Anomaly[]; insufficientPrior?: true } | null = { anomalies };
+let pollData: { anomalies: Anomaly[]; rates?: ErrorRates; insufficientPrior?: true } | null = { anomalies };
 let pollError: string | null = null;
 /** Every url the page asked to poll; null (not ready yet) is left out. */
 const polled: string[] = [];
@@ -160,10 +161,77 @@ describe('AnomaliesPage rows', () => {
     expect(innerHTML).not.toContain('uppercase');
   });
 
+  it('is one row per target, with every signal in the row and in the panel', () => {
+    pollData = { anomalies: [
+      { ...anomalies[0], events: 5, bytes: 4e8 },
+      { key: 'ecommerce/cart-svc', label: 'ecommerce/cart-svc', kind: 'timeout', metric: 'TIMEOUTS', value: 6, baseline: 5, severity: 'warn' },
+    ] };
+    renderPage();
+    expect(screen.getAllByTestId(/^anomaly-row-/)).toHaveLength(1);
+    expect(row('ecommerce/cart-svc').textContent).toBe('위험ecommerce/cart-svc재전송 12.3/GB, 기준 10, 400 MB에 5건타임아웃 6.0/GB, 기준 5');
+    expect(screen.getByTestId('anomalies-list').textContent).toContain('대상 1개');
+    fireEvent.click(row('ecommerce/cart-svc'));
+    const panel = screen.getByTestId('anomaly-detail').textContent!;
+    expect(panel).toContain('12.3/GB');
+    expect(panel).toContain('6.0/GB');
+  });
+
+  it('puts the targets under their cluster', () => {
+    pollData = { anomalies: [
+      { ...anomalies[0], key: 'shop/a@blue', label: 'shop/a@blue', clusters: ['blue'] },
+      { ...anomalies[0], key: 'shop/a@green', label: 'shop/a@green', clusters: ['green'] },
+    ] };
+    renderPage();
+    expect(screen.getAllByRole('region').map((g) => g.textContent)).toEqual([
+      'blue위험 1위험shop/a재전송 12.3/GB, 기준 10', 'green위험 1위험shop/a재전송 12.3/GB, 기준 10']);
+  });
+
   it('shows what a spike is now and what it was before', () => {
     pollData = { anomalies: [{ key: 'shop/db', label: 'shop/db', kind: 'spike', metric: 'DATA_TRANSFERRED',
       value: 120e6, baseline: 24e6, severity: 'warn' }] };
     renderPage();
     expect(row('shop/db').textContent).toBe('주의shop/db데이터 전송량 급증: 120 MB, 직전 기간(24 MB)의 5.0배');
+  });
+});
+
+describe('the chart of traffic and error rate', () => {
+  const point = (key: string, retransmissions: number, timeouts: number, bytes = 1e9) =>
+    ({ key, label: key, bytes, retransmissions, timeouts, retransRate: retransmissions / (bytes / 1e9), timeoutRate: timeouts / (bytes / 1e9) });
+  const rates: ErrorRates = { total: 9, points: [point('ecommerce/cart-svc', 12.3, 0), point('shop/calm', 2, 3), point('shop/late', 0, 1)] };
+  const points = () => screen.getAllByTestId(/^rate-point-/).map((p) => [p.getAttribute('data-testid')!.slice('rate-point-'.length), p.getAttribute('data-status')]);
+  beforeEach(() => { pollData = { anomalies, rates }; });
+
+  it('draws the targets with such an event, the anomalies last and with the severity of the list', () => {
+    renderPage();
+    expect(points()).toEqual([['shop/calm', null], ['ecommerce/cart-svc', 'critical']]);
+    expect(screen.getByTestId('anomalies-rates').textContent).toContain('나머지 7개');
+  });
+
+  it('changes to the timeouts, whose severity is their own', () => {
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: ko['anomalies.kind.timeout'] }));
+    expect(points()).toEqual([['shop/late', null], ['shop/calm', null]]);
+  });
+
+  it('opens the detail of an anomaly, and says the values of any point', async () => {
+    renderPage();
+    fireEvent.pointerEnter(screen.getByTestId('rate-point-shop/calm'));
+    const chart = within(screen.getByTestId('anomalies-rates'));
+    expect(chart.getByText('shop/calm')).toBeTruthy();
+    expect(chart.getByText('2.0/GB')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('rate-point-shop/calm'));
+    expect(screen.queryByTestId('anomaly-detail')).toBeNull();
+    fireEvent.click(screen.getByTestId('rate-point-ecommerce/cart-svc'));
+    expect(await screen.findByTestId('anomaly-detail')).toBeTruthy();
+  });
+
+  it('is not there without rates, and says so when no target had such an event', () => {
+    pollData = { anomalies: [], rates: { total: 4, points: [] } };
+    const { unmount } = renderPage();
+    expect(screen.getByTestId('anomalies-rates').textContent).toContain('재전송이 있는 대상이 없습니다');
+    unmount();
+    pollData = { anomalies: [], insufficientPrior: true };
+    renderPage();
+    expect(screen.queryByTestId('anomalies-rates')).toBeNull();
   });
 });

@@ -12,7 +12,8 @@ import {
   YAxis,
 } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
-import { AXIS_TEXT, SERIES_COLORS } from '@/lib/chart-tokens';
+import { AXIS_TEXT, LINE_COLORS } from '@/lib/chart-tokens';
+import { useTheme } from '@/lib/theme/ThemeContext';
 import ChartTooltip from './ChartTooltip';
 
 export interface ScatterPoint {
@@ -47,6 +48,7 @@ export default function Scatter({
   height?: number;
 }) {
   const { t } = useLanguage();
+  const color = LINE_COLORS[useTheme().theme][0];
   const medians = useMemo(
     () =>
       points.length === 0
@@ -115,14 +117,14 @@ export default function Scatter({
                 <ChartTooltip
                   title={p.label}
                   rows={[
-                    { name: xLabel, value: xFormatter(p.x), color: SERIES_COLORS[0] },
-                    { name: yLabel, value: yFormatter(p.y), color: SERIES_COLORS[0] },
+                    { name: xLabel, value: xFormatter(p.x), color },
+                    { name: yLabel, value: yFormatter(p.y), color },
                   ]}
                 />
               );
             }}
           />
-          <RechartsScatter data={points} fill={SERIES_COLORS[0]} isAnimationActive={false} />
+          <RechartsScatter data={points} fill={color} isAnimationActive={false} />
         </ScatterChart>
       </ResponsiveContainer>
     </div>

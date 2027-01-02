@@ -1,15 +1,17 @@
-// Render-smoke tests for the FloatingChat drawer (Phase 5 Task 5): FAB opens
-// the slide-over drawer (role=dialog), ESC closes it and restores focus to the
-// FAB, and "open in new window" branches per lib/ua.ts — Firefox popup falls
+// Render-smoke tests for the FloatingChat drawer (Phase 5 Task 5): the button of
+// the top bar opens the slide-over drawer (role=dialog), ESC closes it and
+// restores focus to the button, and "open in new window" branches per lib/ua.ts — Firefox popup falls
 // back to the iframe modal IMMEDIATELY when window.open is blocked (no timer).
 // Full focus-trap behavior is not exercised (jsdom has no real tab order);
 // we assert the dialog holds focus and contains focusable controls.
+import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import ko from '@/lib/i18n/translations/ko.json';
 import { analyzeInChat, askInChat, CHAT_ASK_EVENT } from '@/lib/chat-launcher';
 import { sendSse, type SseHandlers } from '@/lib/use-sse';
+import ChatButton from './ChatButton';
 import FloatingChat from './FloatingChat';
 
 // ChatPanel is rendered inside the drawer — keep its SSE client inert.
@@ -35,30 +37,28 @@ afterEach(() => {
   delete (window.navigator as unknown as Record<string, unknown>).userAgent;
 });
 
-function renderChat() {
-  return render(
-    <LanguageProvider>
-      <FloatingChat />
-    </LanguageProvider>,
-  );
+function Chat() {
+  const button = useRef<HTMLButtonElement>(null);
+  return <><ChatButton ref={button} /><FloatingChat button={button} /></>;
 }
+const renderChat = () => render(<LanguageProvider><Chat /></LanguageProvider>);
 
 function openDrawer() {
-  fireEvent.click(screen.getByTestId('floating-chat-fab'));
+  const button = screen.getByTestId('chat-button');
+  button.focus(); // as a real click does
+  fireEvent.click(button);
   return screen.getByRole('dialog');
 }
 
 describe('FloatingChat', () => {
-  it('FAB opens the drawer dialog with header controls and focus inside', () => {
+  it('the button opens the drawer dialog with header controls and focus inside', () => {
     renderChat();
-    const fab = screen.getByTestId('floating-chat-fab');
-    expect(fab.getAttribute('aria-label')).toBe(ko['chat.title']);
+    const button = screen.getByRole('button', { name: ko['chat.title'] });
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
 
     const dialog = openDrawer();
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(dialog.getAttribute('aria-label')).toBe(ko['chat.title']);
-    // FAB unmounts while the drawer is open; focus moved into the dialog.
-    expect(screen.queryByTestId('floating-chat-fab')).toBeNull();
     expect(dialog.contains(document.activeElement)).toBe(true);
     // Focusable controls exist for the tab trap to cycle through.
     expect(within(dialog).getByTestId('chat-open-popup').getAttribute('aria-label')).toBe(
@@ -76,13 +76,12 @@ describe('FloatingChat', () => {
     expect(dialog.className).toContain('z-[60]');
   });
 
-  it('ESC closes the drawer and restores focus to the FAB', () => {
+  it('ESC closes the drawer and restores focus to the button', () => {
     renderChat();
     openDrawer();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    const fab = screen.getByTestId('floating-chat-fab');
-    expect(document.activeElement).toBe(fab);
+    expect(document.activeElement).toBe(screen.getByTestId('chat-button'));
   });
 
   it('open-in-window on non-Firefox desktop swaps the drawer for the iframe modal (ESC closes it)', () => {
@@ -250,7 +249,7 @@ describe('FloatingChat askInChat', () => {
     expect(sendSse).not.toHaveBeenCalled();
   });
 
-  it('a draft belongs to one opening: the FAB then opens an empty input', () => {
+  it('a draft belongs to one opening: the button then opens an empty input', () => {
     renderChat();
     ask();
     pressEscape();
@@ -274,10 +273,10 @@ describe('FloatingChat askInChat', () => {
     pressEscape();
     expect(document.activeElement).toBe(caller);
 
-    // The next opening by the FAB returns to the FAB again.
+    // The next opening by the button returns to the button again.
     openDrawer();
     pressEscape();
-    expect(document.activeElement).toBe(screen.getByTestId('floating-chat-fab'));
+    expect(document.activeElement).toBe(screen.getByTestId('chat-button'));
   });
 
   it('a second question while open keeps the first caller', () => {
@@ -289,27 +288,27 @@ describe('FloatingChat askInChat', () => {
     expect(document.activeElement).toBe(caller);
   });
 
-  it('falls back to the FAB when the caller left the document or nothing had focus', () => {
+  it('falls back to the button when the caller left the document or nothing had focus', () => {
     renderChat();
     const caller = focusedCaller();
     ask();
     caller.remove();
     pressEscape();
-    expect(document.activeElement).toBe(screen.getByTestId('floating-chat-fab'));
+    expect(document.activeElement).toBe(screen.getByTestId('chat-button'));
 
     (document.activeElement as HTMLElement).blur();
     ask();
     pressEscape();
-    expect(document.activeElement).toBe(screen.getByTestId('floating-chat-fab'));
+    expect(document.activeElement).toBe(screen.getByTestId('chat-button'));
   });
 
-  it('falls back to the FAB when the caller cannot take the focus', () => {
+  it('falls back to the button when the caller cannot take the focus', () => {
     renderChat();
     const caller = focusedCaller();
     ask();
     caller.disabled = true;
     pressEscape();
-    expect(document.activeElement).toBe(screen.getByTestId('floating-chat-fab'));
+    expect(document.activeElement).toBe(screen.getByTestId('chat-button'));
   });
 
   it('does nothing after FloatingChat unmounted', () => {

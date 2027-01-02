@@ -23,10 +23,11 @@
 // MIN_JUDGED_BYTES in one of the two windows, 'warn' otherwise (severityOver).
 // Ranked by severity, then magnitude (value/baseline) desc, then key/kind.
 // Consumed by /api/anomalies — the route exposes {anomalies} as JSON verbatim.
-import type { FlowEdge, MetricName } from '../types';
-import { entityKey, instanceNames, judgedRate, severityOver, type VolumeOf } from './aggregate';
-import { formatMetricValue, formatNumber, formatRate } from '../format';
+import type { EndpointInfo, FlowEdge, MetricName } from '../types';
+import { entitiesOf, judgedRate, severityOver, type Entities } from './aggregate';
+import { formatBytes, formatMetricValue, formatNumber, formatRate } from '../format';
 import { ratePer } from './reliability';
+import { clustersByKey } from './target-groups';
 
 /** Default spike sensitivity (σ) — mirrors DEFAULT_SETTINGS.anomalySigma. */
 export const DEFAULT_SIGMA = 3;
@@ -57,6 +58,11 @@ export interface Anomaly {
   /** Threshold kinds: the configured threshold; spike: prior-window total. */
   baseline: number;
   severity: AnomalySeverity;
+  /** Threshold kinds only: what the rate is made of. */
+  events?: number;
+  bytes?: number;
+  /** The clusters that report the target, where AnomalyOpts says the cluster of a monitor. */
+  clusters?: string[];
 }
 
 /** Threshold kinds carry events/GB rates; spikes carry raw metric totals. */
@@ -64,7 +70,7 @@ export function formatAnomalyValue(a: Pick<Anomaly, 'kind' | 'metric'>, v: numbe
   return a.kind === 'spike' ? formatMetricValue(a.metric, v) : formatRate(v);
 }
 
-export type Measured = Pick<Anomaly, 'kind' | 'metric' | 'value' | 'baseline'>;
+export type Measured = Pick<Anomaly, 'kind' | 'metric' | 'value' | 'baseline' | 'events' | 'bytes'>;
 type T = (key: string, params?: Record<string, string | number>) => string;
 
 /** What was measured, in the reader's language. The threshold is written as it was set, without the unit of the value. */
@@ -75,9 +81,14 @@ export function anomalyText(a: Measured, t: T): string {
     : t('anomalies.text.rate', { metric, value: formatAnomalyValue(a, a.value), threshold: a.baseline });
 }
 
-/** The same with both amounts of a spike, for a list that shows them nowhere else. */
+/** How many events in how much traffic: a rate of millions per GB can be a few events in some KB. */
+export function eventsText(a: { events?: number; bytes?: number }, t: T): string | null {
+  return a.events === undefined || a.bytes === undefined ? null : t('anomalies.text.events', { n: a.events, bytes: formatBytes(a.bytes) });
+}
+
+/** The same with the amounts behind it, for a list that shows them nowhere else. */
 export function anomalyValuesText(a: Measured, t: T): string {
-  if (a.kind !== 'spike') return anomalyText(a, t);
+  if (a.kind !== 'spike') return [anomalyText(a, t), eventsText(a, t)].filter(Boolean).join(', ');
   return t('anomalies.text.spikeValues', {
     metric: t(`metric.${a.metric}`), factor: formatNumber(a.value / a.baseline),
     value: formatAnomalyValue(a, a.value), baseline: formatAnomalyValue(a, a.baseline),
@@ -93,6 +104,8 @@ export interface AnomalyOpts {
   sigma: number;
   /** Names whose two windows must not be compared (comparison.ts); their rates are still judged. */
   skip?: (label: string) => boolean;
+  /** The cluster of a monitor (parseMonitorsEnv), to say which clusters a target belongs to. */
+  clusterOf?: (monitor: string) => string | undefined;
 }
 
 const SPIKE_METRICS: MetricName[] = ['DATA_TRANSFERRED', 'RETRANSMISSIONS', 'TIMEOUTS'];
@@ -108,11 +121,11 @@ function magnitude(a: Anomaly): number {
  * Per-entity metric sums at service granularity, attributed to BOTH endpoint
  * entities (same-entity flows counted once) — mirrors movers/reliability.
  */
-function sumsByEntity(flows: FlowEdge[], metric: MetricName): Map<string, number> {
+function sumsByEntity(flows: FlowEdge[], metric: MetricName, { keyOf }: Entities): Map<string, number> {
   const acc = new Map<string, number>();
   for (const f of flows) {
     if (f.metric !== metric) continue;
-    for (const key of new Set([entityKey(f.a, 'service'), entityKey(f.b, 'service')])) {
+    for (const key of new Set([keyOf(f.a), keyOf(f.b)])) {
       acc.set(key, (acc.get(key) ?? 0) + f.value);
     }
   }
@@ -124,27 +137,26 @@ export function detectAnomalies(
   current: FlowEdge[],
   prior: FlowEdge[],
   opts: AnomalyOpts,
-  volumeOf?: VolumeOf,
+  entities = entitiesOf(current, prior),
 ): Anomaly[] {
   const anomalies: Anomaly[] = [];
-  const nameOf = instanceNames(current, prior);
-  const [moved, before] = [current, prior].map((flows) => sumsByEntity(flows, 'DATA_TRANSFERRED'));
+  const [moved, before] = [current, prior].map((flows) => sumsByEntity(flows, 'DATA_TRANSFERRED', entities));
   const severity = (key: string, value: number, bar: number) =>
-    severityOver(value, bar, volumeOf?.(key) ?? Math.max(moved.get(key) ?? 0, before.get(key) ?? 0));
+    severityOver(value, bar, Math.max(moved.get(key) ?? 0, before.get(key) ?? 0));
 
   // (a) THRESHOLD — events/GB on the current window (reliability normalization).
-  for (const row of ratePer(current, 'service', nameOf)) {
+  for (const row of ratePer(current, 'service', entities)) {
     if (judgedRate(row.retransmissions, row.bytes) > opts.retransThreshold) {
       anomalies.push({
         key: row.key, label: row.label, kind: 'retrans', metric: 'RETRANSMISSIONS',
-        value: row.retransRate, baseline: opts.retransThreshold,
+        value: row.retransRate, baseline: opts.retransThreshold, events: row.retransmissions, bytes: row.bytes,
         severity: severity(row.key, row.retransRate, opts.retransThreshold),
       });
     }
     if (judgedRate(row.timeouts, row.bytes) > opts.timeoutThreshold) {
       anomalies.push({
         key: row.key, label: row.label, kind: 'timeout', metric: 'TIMEOUTS',
-        value: row.timeoutRate, baseline: opts.timeoutThreshold,
+        value: row.timeoutRate, baseline: opts.timeoutThreshold, events: row.timeouts, bytes: row.bytes,
         severity: severity(row.key, row.timeoutRate, opts.timeoutThreshold),
       });
     }
@@ -152,17 +164,27 @@ export function detectAnomalies(
 
   // (b) SPIKE — relative jump AND min-absolute floor (rule in the module header).
   for (const metric of SPIKE_METRICS) {
-    const pri = sumsByEntity(prior, metric);
+    const pri = sumsByEntity(prior, metric, entities);
     const minDelta = SPIKE_MIN_DELTA[metric] ?? 0;
-    for (const [key, value] of sumsByEntity(current, metric)) {
+    for (const [key, value] of sumsByEntity(current, metric, entities)) {
       const baseline = pri.get(key) ?? 0;
       if (baseline <= 0 || value <= opts.sigma * baseline || opts.skip?.(key)) continue;
       if (value - baseline < minDelta) continue; // absolute floor — see SPIKE_MIN_DELTA
       anomalies.push({
-        key, label: nameOf(key), kind: 'spike', metric,
+        key, label: entities.nameOf(key), kind: 'spike', metric,
         value, baseline,
         severity: severity(key, value, opts.sigma * baseline),
       });
+    }
+  }
+
+  if (opts.clusterOf) {
+    const keys = new Set(anomalies.map((a) => a.key));
+    const listed = (e: EndpointInfo) => { const key = entities.keyOf(e); return keys.has(key) ? key : undefined; };
+    const clusters = clustersByKey([...current, ...prior], listed, opts.clusterOf);
+    for (const a of anomalies) {
+      const own = clusters.get(a.key);
+      if (own) a.clusters = own;
     }
   }
 

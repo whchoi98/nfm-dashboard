@@ -17,12 +17,12 @@ import type { ChatView, FigureKind, Figures, FiguresEvent, FigureTable, FigureUn
 import { splitCluster } from '@/lib/cluster-name';
 import { clusterNames, parseMonitorConfig, type MonitorListItem, type MonitorRttPayload } from '@/lib/monitors';
 import { dnsFromResolver, dnsState, dnsTimedIn } from '@/lib/overview-metrics';
-import type { MapCard, MapMetrics, TopologyMap } from '@/lib/topology-map/build';
+import type { MapCard, MapMember, MapMetrics, TopologyMap } from '@/lib/topology-map/build';
 import { isOtherVpc } from '@/lib/topology-map/card-text';
 import { workloadName } from '@/lib/topology-map/names';
 import { addMetrics, cardStatus, cardTotal, DEFAULT_RATES, judge, judged, minBytesFor, worse, type MapStatus } from '@/lib/topology-map/view';
 import type { DnsAggregate, TopologySnapshot } from '@/lib/types';
-import { findCards, withoutCluster } from '@/app/topology/focus-param';
+import { findCards, isMember, withoutCluster } from '@/app/topology/focus-param';
 import { withQuery } from '@/app/home/links';
 import type { AttentionPayload } from '@/lib/attention-now';
 import { GET as alerts } from '../alerts/route';
@@ -40,7 +40,7 @@ import { GET as status } from '../status/route';
 import { GET as topologyMap } from '../topology/map/route';
 import { GET as topology } from '../topology/route';
 import {
-  active, byNumber, BYTES, cardNames, CATEGORY, clusterParam, column, COST, NAMESPACE, page, RETRANS, STATUS, table, TARGET, TIMEOUTS,
+  active, byNumber, BYTES, cardNames, CATEGORY, clusterParam, column, NAMESPACE, page, RETRANS, STATUS, table, TARGET, TIMEOUTS,
   type Context, type FiguresRequest, type Handler, type Part, type Read,
 } from './figure-parts';
 import { PAGE_READERS } from './page-figures';
@@ -151,6 +151,9 @@ async function latencyFigures(ctx: Context): Promise<Part | null> {
 async function costFigures(ctx: Context): Promise<Part | null> {
   const lens = await ctx.read<CostExplorerResult>(costExplorer, lensQuery(ctx.filters));
   if (lens.byNamespace.length === 0) return null; // no transfer at all
+  // For a month, as on the page.
+  const month = (r: { usd: number }) => r.usd * lens.monthFactor;
+  const MONTHLY_COST = column('chat.figures.c.usdMonth', 'usd');
   const categories = Object.entries(lens.byCategory).filter(([, c]) => c.bytes > 0)
     .sort(byNumber<[string, { bytes: number; usd: number }]>(([, c]) => c.usd, ([, c]) => c.bytes));
   return {
@@ -158,9 +161,9 @@ async function costFigures(ctx: Context): Promise<Part | null> {
       { labelKey: 'cost.monthly', unit: 'usd', value: lens.monthlyRunRate }],
     tables: [
       mentionsNamespace(ctx.question)
-        ? table('costNamespaces', lens.byNamespace, [[NAMESPACE, (r) => r.label], [BYTES, (r) => r.bytes], [COST, (r) => r.usd]])
-        : table('costPaths', lens.savings, [[column('chat.figures.c.path', 'label'), (r) => r.label], [COST, (r) => r.usd]], true),
-      table('costCategories', categories, [[CATEGORY, ([name]) => name], [BYTES, ([, c]) => c.bytes], [COST, ([, c]) => c.usd]]),
+        ? table('costNamespaces', lens.byNamespace, [[NAMESPACE, (r) => r.label], [BYTES, (r) => r.bytes], [MONTHLY_COST, month]])
+        : table('costPaths', lens.savings, [[column('chat.figures.c.path', 'label'), (r) => r.label], [MONTHLY_COST, month]], true),
+      table('costCategories', categories, [[CATEGORY, ([name]) => name], [BYTES, ([, c]) => c.bytes], [MONTHLY_COST, ([, c]) => month(c)]]),
     ],
     notes: [{ key: 'cost.estimateNote' }],
     href: page('/cost', ctx),
@@ -218,7 +221,7 @@ interface Target {
 }
 
 const lower = (text: string) => text.toLowerCase();
-/** How the pages name a server without a Kubernetes name (`instanceNames`). */
+/** How the pages name a server with one address and no Kubernetes name (`entitiesOf`, `instanceNames`). */
 const SERVER = /^(i-[0-9a-f]+) \((.+)\)$/;
 const afterSlash = (name: string) => name.slice(name.indexOf('/') + 1);
 
@@ -294,7 +297,11 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
 
   // One pod, address or instance of a larger card: its own figures come first, since the sum of
   // the card can say something else. Links exist between cards only, so the peers are those of the card.
-  const memberOf = ({ members }: MapCard) => members.find((m) => lower(m.name) === target.member);
+  // An instance can have several addresses in it, which are one target.
+  const memberOf = ({ members }: MapCard): MapMember | null => {
+    const own = members.filter((m) => target.member !== null && isMember(m, target.member));
+    return own.length > 1 ? { name: own[0].instance ?? own[0].name, metrics: addMetrics(...own.map((m) => m.metrics)) } : own[0] ?? null;
+  };
   const members = target.cards.flatMap((card) => memberOf(card) ?? []);
   const isGroup = target.cards.some((c) => c.memberCount > 1);
   const member = isGroup && !other && members.length === target.cards.length ? members[0] : undefined;
@@ -314,7 +321,7 @@ async function workloadFigures(ctx: Context): Promise<Part | null> {
   const group = cardTotal(card);
   /** A pod was asked for, but the values are those of the card it belongs to. */
   const onlyGroup = named.some((t) => t.member && !(t === target && member)
-    && t.cards.some((c) => c.memberCount > 1 || lower(c.members[0]?.name ?? '') !== t.member));
+    && t.cards.some((c) => c.memberCount > 1 || !(c.members[0] && isMember(c.members[0], t.member!))));
 
   return {
     namespace: null,

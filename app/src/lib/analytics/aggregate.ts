@@ -42,8 +42,8 @@ export function entityKey(e: EndpointInfo, kind: EntityKind): string {
 }
 
 /**
- * The name shown for a label of entityKey(e, 'service'): an instance by its ID and its address,
- * because the operations home and the incidents know it by its ID. Every other label stays.
+ * The name shown for a label of entityKey(e, 'service') in lists with one row per address: an instance
+ * by its ID and that address. Every other label stays. Lists that judge use entitiesOf.
  */
 export function instanceNames(...windows: FlowEdge[][]): (label: string) => string {
   const ids = new Map<string, string>();
@@ -53,6 +53,45 @@ export function instanceNames(...windows: FlowEdge[][]): (label: string) => stri
     }
   }
   return (label) => (ids.has(label) ? `${ids.get(label)} (${label})` : label);
+}
+
+/** What counts as one target when services, servers and addresses are judged. */
+export interface Entities {
+  /** entityKey(e, 'service'), except that all addresses of an instance are one target: its ID. */
+  keyOf: (e: EndpointInfo) => string;
+  /** The name shown for a key: of an instance with one address in these flows also the address. */
+  nameOf: (key: string) => string;
+}
+
+/**
+ * The targets of these windows (ADR-025). Rates, changes and traffic of a target must all be sums over
+ * the same flows: a few MB on one address of a busy instance otherwise read as a critical instance.
+ */
+export function entitiesOf(...windows: FlowEdge[][]): Entities {
+  const instanceOf = new Map<string, string>();
+  const addresses = new Map<string, string[]>();
+  for (const flows of windows) {
+    for (const f of flows) {
+      for (const e of [f.a, f.b]) {
+        if (!e.instanceId || !e.ip || e.serviceName || e.podName) continue;
+        const label = entityKey(e, 'service');
+        // The first one wins, as in refsByLabel: an address can move to another instance.
+        if (instanceOf.has(label)) continue;
+        instanceOf.set(label, e.instanceId);
+        addresses.set(e.instanceId, [...(addresses.get(e.instanceId) ?? []), label]);
+      }
+    }
+  }
+  return {
+    keyOf: (e) => {
+      const label = entityKey(e, 'service');
+      return instanceOf.get(label) ?? label;
+    },
+    nameOf: (key) => {
+      const own = addresses.get(key) ?? [];
+      return own.length === 1 ? `${key} (${own[0]})` : key;
+    },
+  };
 }
 
 /** Nearest-rank percentile over an ascending-sorted array; index clamped to [0, len-1]; empty -> 0. */
@@ -82,9 +121,6 @@ export const MIN_JUDGED_BYTES = 10e6;
 
 /** Events per GB for a comparison with a threshold: 0 for fewer than MIN_EVENTS. Tables show ratePerGb. */
 export const judgedRate = (events: number, bytes: number) => (events < MIN_EVENTS ? 0 : ratePerGb(events, bytes));
-
-/** Bytes by which an entity is judged, where the traffic of its key alone is not all of it. */
-export type VolumeOf = (key: string) => number;
 
 /**
  * Severity of a value that broke its bar: critical beyond twice the bar, and only for an entity

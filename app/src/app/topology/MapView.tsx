@@ -162,9 +162,8 @@ export default function MapView() {
         </Card>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
-          {/* Stays beside the map while the page scrolls, and above the chat button; the list
-              gives way to an open detail. */}
-          <div className="flex flex-col gap-4 lg:sticky lg:top-[4.5rem] lg:col-start-2 lg:max-h-[calc(100vh-10rem)]">
+          {/* Stays beside the map while the page scrolls; the list gives way to an open detail. */}
+          <div className="flex flex-col gap-4 lg:sticky lg:top-[4.5rem] lg:col-start-2 lg:max-h-[calc(100vh-6rem)]">
             <ProblemList
               problems={problems}
               cards={cards}

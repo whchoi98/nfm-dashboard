@@ -1,10 +1,13 @@
 import { splitCluster } from '@/lib/cluster-name';
-import type { MapCard, TopologyMap } from '@/lib/topology-map/build';
+import type { MapCard, MapMember, TopologyMap } from '@/lib/topology-map/build';
 import { workloadName } from '@/lib/topology-map/names';
 
 /** The ID of a workload's card starts with its cluster, which is empty when it is not known. */
 const CLUSTER = /^ns:([^/]*)\//i;
 export const withoutCluster = (name: string) => name.replace(CLUSTER, '');
+
+/** By its own name or, for an address, by its instance. `name` is in lower case. */
+export const isMember = (m: MapMember, name: string) => m.name.toLowerCase() === name || m.instance?.toLowerCase() === name;
 
 interface Search {
   partial?: boolean;
@@ -35,7 +38,7 @@ export function findCards(map: TopologyMap, query: string, { partial = false, la
 
   const tests: ((c: MapCard) => boolean)[] = [
     (c) => isIn(c) && (c.name.toLowerCase() === name || label(c).toLowerCase() === name),
-    (c) => isIn(c) && c.members.some((m) => m.name.toLowerCase() === name),
+    (c) => isIn(c) && c.members.some((m) => isMember(m, name)),
     // The members of a card end at 50, so a pod may be missing there.
     (c) => isIn(c) && c.box.kind === 'namespace' && c.name.toLowerCase() === workload,
   ];

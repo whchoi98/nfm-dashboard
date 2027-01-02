@@ -59,7 +59,7 @@ describe('a cluster whose monitor lacks parts of a window', () => {
       ...rows('nfm-eks-two', 'now', first(3), pod('cart', 'two'), 20, 'RETRANSMISSIONS')];
     const { current, prior } = pairOf(flows);
     expect(compositeConditions(current, prior).map((r) => r.key)).toEqual(['shop/cart@two']);
-    expect(compositeConditions(current, prior, undefined, notComparable({ current, prior }, 12))).toEqual([]);
+    expect(compositeConditions(current, prior, notComparable({ current, prior }, 12))).toEqual([]);
   });
 
   it('takes the names without a cluster along: the monitor of all VPCs gave them until it started', () => {
@@ -72,7 +72,7 @@ describe('a cluster whose monitor lacks parts of a window', () => {
     const node = { instanceId: 'i-two', ip: '10.2.0.1' };
     const other = { instanceId: 'i-one', ip: '10.1.0.1' };
     const skip = notComparable(pairOf([...starts, ...rows('nfm-eks-two', 'now', all, node, 1), ...rows('nfm-eks-one', 'now', all, other, 1)]), 12);
-    expect([skip('10.2.0.1'), skip('10.1.0.1')]).toEqual([true, false]);
+    expect([skip('10.2.0.1'), skip('i-two'), skip('10.1.0.1'), skip('i-one')]).toEqual([true, true, false, false]);
   });
 });
 

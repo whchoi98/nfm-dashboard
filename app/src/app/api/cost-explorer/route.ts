@@ -20,7 +20,7 @@ export async function GET(req: Request) {
       const clusters = parseMonitorsEnv(process.env.MONITORS);
       const clusterOf = (monitor: string) => clusters[monitor] ?? deriveCluster(monitor);
       // Each bucket covers 5 minutes — the run-rate scales this window to 30 days.
-      return costExplorerLens(flows, { windowSeconds: windowPlan(buckets).windowSeconds, clusterOf, reports });
+      return costExplorerLens(flows, { windowSeconds: windowPlan(buckets).windowSeconds, buckets, clusterOf, reports });
     });
     return Response.json(data);
   } catch (e) {

@@ -17,6 +17,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2027-01-02
+
+### Added
+- The anomalies page has a chart of all targets with errors. It shows the traffic from left to right, the errors per GB from bottom to top, and the threshold as a line, so you see whether a high rate stands on much traffic or on a few megabytes. Choose a warning or a critical mark to open its details.
+- The clusters page shows the traffic of every cluster in a small chart of its own, and the retransmissions per GB for every hour of the last 7 days. An hour without data is hatched, so that it is not taken for a quiet one.
+- The incidents page draws every incident on a time scale, from its start to the last time it was seen. Choose a bar to open the incident.
+- The traffic chart of the operations home shows all monitors together as one line, next to the same time of the day before. For 7 days it compares with the week before. A button changes to one line for each monitor.
+- A filter with many entries, such as the namespaces, has a search.
+- The menu on the left can be folded to its icons. The browser remembers the choice.
+
+### Changed
+- All pages and messages judge a target the same way. A server without a Kubernetes name is now one target with all its addresses. Before, one address with little traffic could be critical on the operations home and only a warning on the anomalies page.
+- The anomalies and the alerts pages show one row for each target with all its signals, grouped by cluster. The alerts page lists the same targets as the operations home, and names the clusters that could not be checked.
+- The amounts on the cost page and on the cost and efficiency tabs of the insights are for a month at the traffic of the chosen range. Only the cost of the range itself stays as it is. Most amounts used to read "less than $0.01".
+- The trend charts of the operations home are directly below the key metrics.
+- Lines in charts are easier to tell apart and to see on a white background. From the tenth line on they are dashed.
+- The flows and workload tables show 50 rows at a time, and their column names stay in view. Long rankings show the first 10 rows, and a button opens the rest.
+- The AI assistant opens from the top bar. Its button no longer covers values and links at the edge of the page.
+- The menu is more compact, so that all entries fit on a screen 900 pixels high.
+
+### Removed
+- The cost of the range no longer has a state such as "Warning". It came from a fixed amount that did not depend on the length of the range.
+
+### Fixed
+- The cost trend for ranges over 3 hours put hours and 5 minutes on one scale, so the newest points looked like a drop. All points are now amounts for a month.
+- The traffic lines of the operations home and the clusters page no longer drop at their end. CloudWatch completes the newest 5 minutes a little later, and the chart now waits for them.
+- A time that you point at in one trend chart of the operations home is now also marked in the other one.
+- Long namespace names no longer run out of the filter of the network analytics.
+
 ## [0.22.0] - 2027-01-01
 
 ### Added
@@ -478,6 +507,35 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다. 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.23.0] - 2027-01-02
+
+### Added
+- 이상 징후 화면에 오류가 있는 모든 대상을 표시하는 차트가 생겼습니다. 가로는 전송량, 세로는 GB당 오류이고 기준이 선으로 나옵니다. 오류율이 높은 대상의 전송량이 많은지, 몇 MB뿐인지 바로 알 수 있습니다. 위험이나 주의 표시를 선택하면 상세가 열립니다.
+- 클러스터 화면에서 클러스터마다 전송량을 작은 차트로 보여 주고, 최근 7일의 시간별 GB당 재전송을 색으로 표시합니다. 자료가 없는 시간은 빗금으로 표시해서 문제가 없던 시간과 구분합니다.
+- 이상 이력 화면에서 이상마다 시작부터 마지막 발생까지를 시간 축 위의 막대로 표시합니다. 막대를 선택하면 그 이상이 열립니다.
+- 운영 홈의 전송량 차트가 모든 모니터의 합을 한 선으로 표시하고 어제 같은 시간의 선을 함께 표시합니다. 7일 범위에서는 지난주와 비교합니다. 버튼으로 모니터별 선을 볼 수 있습니다.
+- 네임스페이스처럼 항목이 많은 필터에서 검색할 수 있습니다.
+- 왼쪽 메뉴를 아이콘만 남기고 접을 수 있습니다. 선택은 브라우저에 저장됩니다.
+
+### Changed
+- 모든 화면과 메시지가 대상을 같은 방법으로 판정합니다. Kubernetes 이름이 없는 서버는 모든 주소를 합쳐 한 대상으로 봅니다. 전에는 전송량이 적은 주소 하나가 운영 홈에서는 위험, 이상 징후에서는 주의로 나올 수 있었습니다.
+- 이상 징후와 알림 화면은 대상마다 한 줄에 모든 신호를 모으고 클러스터별로 묶습니다. 알림 화면의 대상은 운영 홈의 목록과 같고, 확인하지 못한 클러스터가 있으면 이름을 알려 줍니다.
+- 비용 화면과 인사이트의 비용, 효율 탭에 나오는 금액은 선택한 기간의 전송량을 한 달로 환산한 값입니다. 선택한 기간의 비용만 그대로 표시합니다. 전에는 대부분의 금액이 "0.01달러 미만"이었습니다.
+- 운영 홈의 추이 차트를 핵심 지표 바로 아래로 옮겼습니다.
+- 차트의 선을 서로 구분하기 쉽고 흰 배경에서 잘 보이는 색으로 바꿨습니다. 열 번째 선부터는 파선입니다.
+- 흐름과 워크로드의 표는 50줄씩 보여 주고 열 이름이 화면에 남습니다. 긴 순위는 10줄을 먼저 보여 주고 버튼으로 나머지를 펼칩니다.
+- AI 어시스턴트를 상단 바에서 엽니다. 버튼이 화면 끝의 값과 링크를 더 이상 가리지 않습니다.
+- 메뉴의 간격을 줄여서 높이가 900픽셀인 화면에 모든 항목이 들어갑니다.
+
+### Removed
+- 선택한 기간의 비용에서 "주의" 같은 상태 표시를 뺐습니다. 기간의 길이와 관계없는 고정 금액으로 정한 상태였습니다.
+
+### Fixed
+- 3시간을 넘는 기간의 비용 추이가 1시간 값과 5분 값을 같은 눈금에 표시해서 최근 값이 떨어진 것처럼 보였습니다. 이제 모든 점이 한 달로 환산한 금액입니다.
+- 운영 홈과 클러스터 화면의 전송량 선이 끝에서 떨어지지 않습니다. CloudWatch가 최근 5분의 값을 조금 늦게 완성하므로 차트는 값이 완성된 뒤에 표시합니다.
+- 운영 홈의 추이 차트 하나에서 시각을 가리키면 다른 차트에도 같은 시각이 표시됩니다.
+- 네트워크 분석의 필터에서 긴 네임스페이스 이름이 밖으로 나가지 않습니다.
 
 ## [0.22.0] - 2027-01-01
 

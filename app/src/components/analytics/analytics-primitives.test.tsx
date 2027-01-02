@@ -128,6 +128,27 @@ describe('Toplist', () => {
     expect(root.textContent).toBe(ko['toplist.empty']);
   });
 
+  it('shows ten rows and opens the rest on request, with bars against the largest of all', () => {
+    const many = Array.from({ length: 14 }, (_, i) => ({ label: `row-${i}`, value: 14 - i }));
+    wrap(<Toplist rows={many} sortable />);
+    const shown = () => screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(shown()).toHaveLength(10);
+    fireEvent.click(screen.getByRole('button', { name: '4개 더 보기' }));
+    expect(shown()).toHaveLength(14);
+    // The smallest first: the ten rows are those of the order on the screen.
+    fireEvent.click(screen.getByRole('button', { name: '접기' }));
+    fireEvent.click(screen.getByTestId('toplist-sort-value'));
+    fireEvent.click(screen.getByTestId('toplist-sort-value'));
+    expect(shown()[0]).toContain('row-13');
+    expect(parseFloat(screen.getAllByTestId('toplist-bar')[0].style.width)).toBeCloseTo(100 / 14);
+  });
+
+  it('has no button to open for ten rows or fewer', () => {
+    wrap(<Toplist rows={Array.from({ length: 10 }, (_, i) => ({ label: `row-${i}`, value: i }))} />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(10);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
   describe('sortable mode (Phase 16)', () => {
     it('renders no sort header when sortable is off (default)', () => {
       wrap(<Toplist rows={rows} />);

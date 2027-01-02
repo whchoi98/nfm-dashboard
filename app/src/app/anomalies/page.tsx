@@ -11,59 +11,60 @@ import Link from 'next/link';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
 import { useSettings } from '@/lib/settings';
-import { lensQuery } from '@/lib/analytics/filters';
+import { lensQuery, thresholdQuery } from '@/lib/analytics/filters';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useNamespaceOptions } from '@/lib/hooks/useNamespaceOptions';
 import FilterBar from '@/components/analytics/FilterBar';
 import { anomalyValuesText, type Anomaly, type AnomalyKind } from '@/lib/analytics/anomalies';
-import { entityLabel, formatCount, formatRate } from '@/lib/format';
-import StatusMark from '@/components/cards/StatusMark';
+import { MIN_EVENTS, MIN_JUDGED_BYTES } from '@/lib/analytics/aggregate';
+import type { ErrorRates } from '@/lib/analytics/reliability';
+import { anomalyTargets } from '@/lib/analytics/target-groups';
+import { entityLabel, formatBytes, formatCount, formatRate } from '@/lib/format';
+import RateScatter from '@/components/charts/RateScatter';
 import StatDelta from '@/components/charts/StatDelta';
 import Widget from '@/components/analytics/Widget';
 import AnomalyDetailPanel from '@/components/analytics/AnomalyDetailPanel';
+import TargetGroups, { TargetCells, targetRowCls } from '@/components/analytics/TargetGroups';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
+import { switchCls, switchGroupCls } from '@/components/ui/Controls';
 import { LensState } from '@/app/insights/tabs/shared';
 
 interface AnomaliesResponse {
   anomalies: Anomaly[];
+  /** Absent when nothing was checked. */
+  rates?: ErrorRates;
   /** The windows were too incomplete to compare; listed rows come from thresholds alone. */
   insufficientPrior?: true;
 }
 
-function AnomalyRow({
-  anomaly,
-  onSelect,
-  selected,
-}: {
-  anomaly: Anomaly;
-  onSelect: () => void;
-  selected: boolean;
+/** Every target with such an event by its traffic: why one is listed, and how far the others are from it. */
+function RatesChart({ rates, anomalies, thresholds, onSelect }: {
+  rates: ErrorRates;
+  anomalies: Anomaly[];
+  thresholds: Record<'retrans' | 'timeout', number>;
+  onSelect: (key: string) => void;
 }) {
   const { t } = useLanguage();
+  const [kind, setKind] = useState<'retrans' | 'timeout'>('retrans');
+  const severity = new Map(anomalies.flatMap((a) => (a.kind === kind ? [[a.key, a.severity] as const] : [])));
+  const marks = rates.points.map((p) => ({ key: p.key, label: entityLabel(p.label, t), bytes: p.bytes, status: severity.get(p.key) ?? null,
+    ...(kind === 'retrans' ? { events: p.retransmissions, rate: p.retransRate } : { events: p.timeouts, rate: p.timeoutRate }) })).filter((m) => m.events > 0);
   return (
-    <li className="col-span-full grid grid-cols-subgrid">
-      <button
-        type="button"
-        data-testid={`anomaly-row-${anomaly.key}`}
-        onClick={onSelect}
-        aria-pressed={selected}
-        className={`col-span-full grid grid-cols-subgrid items-center px-2 py-2 text-left transition-colors ${
-          selected ? 'bg-black/10 dark:bg-white/10' : 'hover:bg-black/5 dark:hover:bg-white/5'
-        }`}
-      >
-        <span>
-          <StatusMark
-            status={anomaly.severity === 'critical' ? 'danger' : 'warn'}
-            label={t(`anomalies.severity.${anomaly.severity}`)}
-          />
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-medium" title={anomaly.label}>{entityLabel(anomaly.label, t)}</span>
-          <span className="block text-xs tabular-nums text-secondary">{anomalyValuesText(anomaly, t)}</span>
-        </span>
-      </button>
-    </li>
+    <Widget title={t('anomalies.chart.title')} testId="anomalies-rates" actions={(
+      <div role="group" aria-label={t('anomalies.chart.metric')} className={switchGroupCls}>
+        {(['retrans', 'timeout'] as const).map((k) => (
+          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={switchCls(kind === k)}>{t(`anomalies.kind.${k}`)}</button>
+        ))}
+      </div>
+    )}>
+      <LensState loading={false} error={null} empty={marks.length === 0} emptyLabel={t(`anomalies.chart.none.${kind}`)}>
+        <p className="mb-3 text-xs text-muted">{t('anomalies.chart.note', { n: MIN_EVENTS, bytes: formatBytes(MIN_JUDGED_BYTES) })}</p>
+        <RateScatter marks={marks} threshold={thresholds[kind]} minBytes={MIN_JUDGED_BYTES} eventsLabel={t(`anomalies.kind.${kind}`)}
+          label={t(`anomalies.chart.label.${kind}`, { n: marks.length })} onSelect={onSelect} />
+        <p className="mt-2 text-xs text-muted">{t(`anomalies.chart.rest.${kind}`, { n: marks.length, rest: rates.total - marks.length })}</p>
+      </LensState>
+    </Widget>
   );
 }
 
@@ -72,23 +73,20 @@ function AnomaliesPageInner() {
   const { settings } = useSettings();
   const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters();
   const namespaces = useNamespaceOptions();
-  const query =
-    lensQuery(filters) +
-    `&retrans=${settings.retransThreshold}&timeout=${settings.timeoutThreshold}` +
-    `&sigma=${settings.anomalySigma}`;
+  const query = `${lensQuery(filters)}&${thresholdQuery(settings)}`;
   const { data, error, loading } = usePolling<AnomaliesResponse>(
     ready ? `/api/anomalies${query}` : null,
   );
   const firstLoad = loading && !data;
   const anomalies = data?.anomalies ?? [];
   const notCompared = data?.insufficientPrior === true;
-  // Track the selection by its composite id, not the object, so the panel
-  // follows the 30s poll: `selected` is re-derived from the LIVE array each
-  // render — it picks up updated value/baseline and drops to null (panel
-  // auto-closes) once the anomaly resolves and leaves the list.
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected =
-    anomalies.find((a) => `${a.kind}:${a.metric}:${a.key}` === selectedId) ?? null;
+  const targets = anomalyTargets(anomalies);
+  // Track the selection by its key, not the object, so the panel follows the
+  // 30s poll: `selected` is re-derived from the LIVE array each render — it
+  // picks up updated values and drops to null (panel auto-closes) once the
+  // target resolves and leaves the list.
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const selected = targets.find((a) => a.key === selectedKey) ?? null;
 
   const counts: Record<AnomalyKind, number> = { retrans: 0, timeout: 0, spike: 0 };
   for (const a of anomalies) counts[a.kind] += 1;
@@ -141,7 +139,13 @@ function AnomaliesPageInner() {
         ))}
       </div>
 
-      <Widget title={t('anomalies.list')} testId="anomalies-list">
+      {data?.rates ? (
+        <RatesChart rates={data.rates} anomalies={anomalies} onSelect={setSelectedKey}
+          thresholds={{ retrans: settings.retransThreshold, timeout: settings.timeoutThreshold }} />
+      ) : null}
+
+      <Widget title={t('anomalies.list')} testId="anomalies-list"
+        actions={targets.length > 0 ? <span className="text-xs tabular-nums text-muted">{t('anomalies.targets', { n: targets.length })}</span> : undefined}>
         {/* With no rows the empty label below says it instead. */}
         {notCompared && anomalies.length > 0 ? (
           <p className="mb-2 text-xs text-muted">{t('common.insufficientPrior')}</p>
@@ -152,24 +156,29 @@ function AnomaliesPageInner() {
           empty={anomalies.length === 0}
           emptyLabel={t(notCompared ? 'common.insufficientPrior' : 'anomalies.empty')}
         >
-          <ul className="-mx-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 divide-y divide-black/5 dark:divide-white/10">
-            {anomalies.map((a) => {
-              const id = `${a.kind}:${a.metric}:${a.key}`;
-              return (
-                <AnomalyRow
-                  key={id}
-                  anomaly={a}
-                  selected={selectedId === id}
-                  onSelect={() => setSelectedId(id)}
-                />
-              );
-            })}
-          </ul>
+          <TargetGroups items={targets} cluster={filters.cluster}>
+            {(target, nameOf) => (
+              <li key={target.key} className={targetRowCls}>
+                <button
+                  type="button"
+                  data-testid={`anomaly-row-${target.key}`}
+                  onClick={() => setSelectedKey(target.key)}
+                  aria-pressed={selectedKey === target.key}
+                  className={`${targetRowCls} py-2 text-left transition-colors ${
+                    selectedKey === target.key ? 'bg-black/10 dark:bg-white/10' : 'hover:bg-black/5 dark:hover:bg-white/5'
+                  }`}
+                >
+                  <TargetCells severity={target.severity} name={nameOf(entityLabel(target.label, t))}
+                    lines={target.anomalies.map((a) => anomalyValuesText(a, t))} />
+                </button>
+              </li>
+            )}
+          </TargetGroups>
         </LensState>
       </Widget>
 
       {selected && (
-        <AnomalyDetailPanel anomaly={selected} cluster={filters.cluster} onClose={() => setSelectedId(null)} />
+        <AnomalyDetailPanel target={selected} cluster={filters.cluster} onClose={() => setSelectedKey(null)} />
       )}
     </div>
   );

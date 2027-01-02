@@ -268,7 +268,7 @@ test.describe.serial('NFM Dashboard smoke', () => {
     test('chat SSE streams tokens', async ({ page }) => {
       await page.goto('/');
       await expect(kpi(page)).toBeVisible({ timeout: 30_000 });
-      await page.getByTestId('floating-chat-fab').click();
+      await page.getByTestId('chat-button').click();
       await page.getByTestId('chat-input').fill('top talker pod?');
       await page.getByTestId('chat-send').click();
       // Bedrock streaming can be slow on a cold path — allow up to 90s.

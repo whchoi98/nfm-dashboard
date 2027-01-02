@@ -53,10 +53,10 @@ it('named=1 with a namespace keeps only that namespace', async () => {
   expect(got.every((k) => k.startsWith('shop/'))).toBe(true);
 });
 
-it('names an instance by its ID and its address', async () => {
+it('knows an instance by its ID and shows its address', async () => {
   read.mockResolvedValue({ current: [...covering(12), flow({ ip: '10.0.0.1' }, 9e9)], prior: [...covering(12), flow({ ip: '10.0.0.1', instanceId: 'i-0aa' }, 1e9)] });
   const body = await (await GET(new Request('http://x/api/analytics/movers'))).json();
-  expect(body.dataTransferred[0]).toMatchObject({ key: '10.0.0.1', label: 'i-0aa (10.0.0.1)' });
+  expect(body.dataTransferred[0]).toMatchObject({ key: 'i-0aa', label: 'i-0aa (10.0.0.1)' });
 });
 
 it('without named=1 the ranking is unchanged', async () => {

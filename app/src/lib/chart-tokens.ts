@@ -2,7 +2,8 @@
 // CVD separation (ΔE≥32) was validated for the original 8 tokens; the expanded
 // hues are not all ≥32 apart, so dual-encoding (legends, direct value labels or
 // tooltips, tables/side panels) is the mandated relief. The pastel palette also
-// sits below the 3:1 light-mode contrast bar, and some charts cycle SERIES_COLORS.
+// sits below the 3:1 light-mode contrast bar: it fills areas, and lines and points
+// use LINE_COLORS.
 import type { DestCategory } from './types';
 
 export type { DestCategory } from './types';
@@ -111,6 +112,29 @@ export const CARD_BG = { light: TOKENS.surface, dark: '#272727' } as const;
 export const ZTD_OVERRIDES: Record<'light' | 'dark', { panel: string; neutral: string; dim: string }> = {
   light: { panel: CARD_BG.light, neutral: '#86909E', dim: '#87919E' },
   dark: { panel: CARD_BG.dark, neutral: '#6A727D', dim: '#6B7480' },
+};
+
+/**
+ * Lines and points of a chart on CARD_BG: at least 3:1, neighbours apart for color blind readers too,
+ * and the ninth a grey. Checked with the dataviz palette validator for both themes.
+ */
+export const LINE_COLORS: Record<'light' | 'dark', readonly string[]> = {
+  light: ['#257DE0', '#C2570C', '#00856B', '#A16A00', '#C43D7E', '#3F7D20', '#6A4CE2', '#D03A3B', '#6B7280'],
+  dark: ['#338CED', '#E76624', '#00A888', '#D28E05', '#E24D8B', '#0AAC23', '#9887EF', '#EB6263', '#9AA3B0'],
+};
+
+export const LINE_DASH = '6 4';
+
+/** The look of the n-th line. The colors do not repeat: from the tenth line on they come again as dashes. */
+export function lineStyle(i: number, theme: 'light' | 'dark'): { color: string; dash?: string } {
+  const colors = LINE_COLORS[theme];
+  return { color: colors[i % colors.length], ...(i >= colors.length ? { dash: LINE_DASH } : {}) };
+}
+
+/** Amounts as shades of one hue, from little to much: paler to darker on light, darker to paler on dark. Zero has no hue. */
+export const HEAT_COLORS: Record<'light' | 'dark', readonly string[]> = {
+  light: ['#E4E6E9', '#B6D5F8', '#6AABF1', '#257DE0', '#1B64BE', '#0E3D7E'],
+  dark: ['#3A3A3A', '#0E3D7E', '#1757AC', '#257DE0', '#6AABF1', '#B6D5F8'],
 };
 
 /** Axis and scale labels of every chart: the muted text role (`.text-axis` in HTML) at 11px, the smallest text there is. */

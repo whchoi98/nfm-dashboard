@@ -66,6 +66,10 @@ function bucketsFrom(url: URL): number {
     : DEFAULT_BUCKETS;
 }
 
+/** The thresholds of the settings, as the routes that judge targets read them. */
+export const thresholdQuery = (s: { retransThreshold: number; timeoutThreshold: number; anomalySigma: number }) =>
+  `retrans=${s.retransThreshold}&timeout=${s.timeoutThreshold}&sigma=${s.anomalySigma}`;
+
 /** Positive-finite query number; anything else falls back to the lens default. */
 export function positiveParam(url: URL, name: string, fallback: number): number {
   const raw = Number(url.searchParams.get(name));

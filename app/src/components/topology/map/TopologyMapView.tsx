@@ -301,8 +301,7 @@ function MapCanvas({ map, layout, links, statusOf, metric, selected, gone, onSel
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 border-t border-black/10 px-3 py-1.5 dark:border-white/10">
         {legend}
-        {/* On a phone the chat button lies over the right end. */}
-        <div className="flex items-center max-sm:-ml-2 sm:ml-auto">
+        <div className="ml-auto flex items-center">
           <button type="button" aria-label={t('topology.map.zoomOut')} title={t('topology.map.zoomOut')} onClick={zoom(zoomOut)} className={buttonCls}>
             <Minus size={16} strokeWidth={1.5} aria-hidden />
           </button>

@@ -1,9 +1,12 @@
 'use client';
 // Datadog-style toplist: ranked horizontal bars (width ∝ value / max value)
-// with label, optional sub text and a right-aligned formatted value. A warning
+// with label, optional sub text and a right-aligned formatted value. Ten rows
+// at first, the others on request (ShowMore). A warning
 // or critical row gets its STATUS color, an icon and an sr-only word, never
 // color alone; a normal row looks like a row without a status.
+import { useState } from 'react';
 import { ArrowDown, ArrowUp, OctagonAlert, TriangleAlert } from 'lucide-react';
+import { ShowAll } from '@/components/ShowMore';
 import { SERIES_COLORS, STATUS } from '@/lib/chart-tokens';
 import { entityLabel } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
@@ -18,6 +21,8 @@ export type ToplistRow = {
    *  lists that mix units, e.g. bytes and counts). Bars still use `value`. */
   display?: string;
 };
+
+const FIRST_ROWS = 10;
 
 // Sort on the RAW `label`/`value` fields — never the formatted `display` text.
 const TOPLIST_SORT_COLUMNS: SortColumn<ToplistRow>[] = [
@@ -94,6 +99,7 @@ export default function Toplist({
   subFit?: 'cut' | 'whole' | 'below';
 }) {
   const { t } = useLanguage();
+  const [all, setAll] = useState(false);
 
   // Always called (rules of hooks) but only rendered/used when `sortable` —
   // `key: null` preserves the caller's incoming (value-desc) order until the
@@ -112,12 +118,14 @@ export default function Toplist({
   }
 
   // Bar-width max computed over ALL rows regardless of sort order — sorting
-  // reorders rows but must never rescale bars.
+  // reorders rows but must never rescale bars, nor does opening the rest.
   const max = Math.max(...rows.map((r) => r.value));
-  const displayRows = sortable ? sorted : rows;
+  const ordered = sortable ? sorted : rows;
+  const displayRows = all ? ordered : ordered.slice(0, FIRST_ROWS);
+  const more = <ShowAll rest={rows.length - FIRST_ROWS} open={all} onToggle={() => setAll((v) => !v)} />;
 
   const list = (
-    <ul data-testid={sortable ? undefined : testId} className="flex flex-col gap-1.5">
+    <ul className="flex flex-col gap-1.5">
       {displayRows.map((r, i) => {
         const pct = max > 0 ? Math.max(0, (r.value / max) * 100) : 0;
         const problem = r.status === 'warn' || r.status === 'danger' ? r.status : null;
@@ -170,7 +178,7 @@ export default function Toplist({
     </ul>
   );
 
-  if (!sortable) return list;
+  if (!sortable) return <div data-testid={testId}>{list}{more}</div>;
 
   return (
     <div data-testid={testId}>
@@ -192,6 +200,7 @@ export default function Toplist({
         />
       </div>
       {list}
+      {more}
     </div>
   );
 }

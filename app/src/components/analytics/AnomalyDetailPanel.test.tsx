@@ -4,6 +4,7 @@ import AnomalyDetailPanel from './AnomalyDetailPanel';
 import { clickAnalyze } from '@/components/chat/test-click';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Anomaly } from '@/lib/analytics/anomalies';
+import { anomalyTargets } from '@/lib/analytics/target-groups';
 
 // No vitest globals in this repo, so testing-library's auto-cleanup does not
 // run between tests — clean up explicitly (matches FacetRail/FilterBar tests).
@@ -14,10 +15,10 @@ const retrans: Anomaly = {
   metric: 'RETRANSMISSIONS', value: 12.3, baseline: 10, severity: 'critical',
 };
 
-const renderPanel = (anomaly: Anomaly, onClose = vi.fn(), cluster = 'all') => {
+const renderPanel = (anomaly: Anomaly | Anomaly[], onClose = vi.fn(), cluster = 'all') => {
   render(
     <LanguageProvider>
-      <AnomalyDetailPanel anomaly={anomaly} cluster={cluster} onClose={onClose} />
+      <AnomalyDetailPanel target={anomalyTargets([anomaly].flat())[0]} cluster={cluster} onClose={onClose} />
     </LanguageProvider>,
   );
   return onClose;
@@ -84,4 +85,13 @@ it('asks the chat about its target with what was measured, and stays open while 
   escape.preventDefault(); // what the chat does with it
   window.dispatchEvent(escape);
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it('shows every signal of the target, what a rate is made of, and asks the chat about all of them', () => {
+  renderPanel([{ ...retrans, events: 5, bytes: 1.9e6 }, { ...retrans, kind: 'spike', metric: 'DATA_TRANSFERRED', value: 120e6, baseline: 24e6, severity: 'warn' }]);
+  const panel = screen.getByTestId('anomaly-detail');
+  expect(screen.getAllByText('지표').map((e) => e.nextElementSibling?.textContent)).toEqual(['재전송', '데이터 전송량']);
+  expect(screen.getByText('발생').nextElementSibling?.textContent).toBe('1.9 MB에 5건');
+  expect(panel.textContent).toContain('120 MB');
+  expect(clickAnalyze()).toMatchObject({ question: expect.stringMatching(/12\.3\/GB.*120 MB/) });
 });

@@ -39,7 +39,7 @@ beforeEach(() => {
   vi.mocked(getCoverage).mockReset().mockResolvedValue({ standalone: [], eksNodeCount: 15, eksClusters: { one: 8, two: 3, other: 4 } });
   vi.mocked(getNfmMetrics).mockReset().mockResolvedValue(Object.fromEntries(['one', 'two'].flatMap((c, i) =>
     ['DataTransferred', 'Retransmissions'].map((metric) => [`${metric}:nfm-eks-${c}`,
-      { metric, monitor: `nfm-eks-${c}`, timestamps: [bucket(1), bucket(0)], values: [100 * (i + 1), 300] }]))));
+      { metric, monitor: `nfm-eks-${c}`, timestamps: [bucket(2), bucket(0)], values: [100 * (i + 1), 300] }]))));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -58,7 +58,8 @@ it('has a row per cluster, also for one that is not collected', async () => {
   expect(body.clusters.map((c: { name: string; state: string; critical: number; nodes: number }) => [c.name, c.state, c.critical, c.nodes]))
     .toEqual([['one', 'ok', 1, 8], ['two', 'ok', 0, 3], ['other', 'uncollected', 0, 4]]);
   expect(body).toMatchObject({ buckets: 12, metricsAvailable: true });
-  expect(body.traffic.map((s: { label: string }) => s.label)).toEqual(['one', 'two']);
+  // Without the five minutes in progress, which would look like a drop of every cluster.
+  expect(body.traffic.map((s: { label: string; points: { t: string }[] }) => [s.label, s.points.map((p) => p.t)])).toEqual([['one', [bucket(2)]], ['two', [bucket(2)]]]);
   expect(vi.mocked(getFlowsWindow)).toHaveBeenCalledWith(12, { everyMonitor: true });
 });
 

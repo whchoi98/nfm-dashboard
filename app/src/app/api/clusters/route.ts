@@ -7,7 +7,7 @@ import { clusterRows, trafficByCluster, type ClustersPayload } from '@/lib/clust
 import { getNfmMetrics, hourlyToFiveMinuteMean } from '@/lib/cw-metrics';
 import { getCoverage, getFlowsWindow } from '@/lib/ddb';
 import { parseMonitorConfig } from '@/lib/monitors';
-import { closedHours } from '@/lib/overview-metrics';
+import { finishedValues } from '@/lib/overview-metrics';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +38,7 @@ export async function GET(req: Request) {
     const payload: ClustersPayload = {
       buckets,
       clusters: clusterRows({ config, now, hourly, metrics, latest: latest ?? {}, seen, items, nodes: coverage?.eksClusters ?? null }),
-      traffic: trafficByCluster(hourly ? closedHours(metrics, now) : metrics, config),
+      traffic: trafficByCluster(finishedValues(metrics, now, hourly), config),
       metricsAvailable: range !== null && latest !== null,
     };
     return Response.json(payload);

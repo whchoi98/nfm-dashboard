@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { CHAT_FORGET_EVENT } from '@/lib/chat-launcher';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
+import { MENU_COOKIE } from '@/lib/menu-state';
 import en from '@/lib/i18n/translations/en.json';
 import Sidebar from './Sidebar';
 
@@ -45,4 +46,27 @@ it('the logout ends a running answer before it clears what the browser keeps', (
   window.removeEventListener(CHAT_FORGET_EVENT, onForget);
   expect(seen).toEqual(['[]']);
   expect(sessionStorage.length).toBe(0);
+});
+
+it('folds to icons that still say where they lead, and remembers it for the next page', () => {
+  document.cookie = `${MENU_COOKIE}=; max-age=0; path=/`;
+  const { unmount } = render(sidebar());
+  // By their targets; the first one is the logo.
+  const links = () => screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+  const open = links();
+  const fold = screen.getByRole('button', { name: en['nav.fold'] });
+  expect(fold.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(fold);
+  expect(screen.queryByText(en['nav.cost'])).toBeNull();
+  expect(links()).toEqual(open);
+  // Without a text the name comes with the pointer.
+  expect(screen.getByRole('link', { name: en['nav.cost'] }).title).toBe(en['nav.cost']);
+  expect(document.cookie).toContain(`${MENU_COOKIE}=icons`);
+  unmount();
+
+  // The server knows the choice from the cookie, so nothing moves after the page has loaded.
+  render(<LanguageProvider initialLang="en"><Sidebar initialFolded /></LanguageProvider>);
+  fireEvent.click(screen.getByRole('button', { name: en['nav.unfold'] }));
+  expect(screen.getByText(en['nav.cost'])).toBeTruthy();
+  expect(document.cookie).toContain(`${MENU_COOKIE}=open`);
 });

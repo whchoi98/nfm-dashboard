@@ -13,7 +13,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const cost: CostExplorerResult = {
-  totalUsd: 0.004, monthlyRunRate: 4.92, byCluster: [], byNamespace: [], byMonitor: [],
+  totalUsd: 0.004, monthlyRunRate: 4.92, monthFactor: 1230, byCluster: [], byNamespace: [], byMonitor: [],
   byCategory: Object.fromEntries(CATEGORY_ORDER.map((c) => [c, { bytes: 0, usd: 0 }])) as CostExplorerResult['byCategory'],
   savings: [{ label: 'shop/a-very-long-service-name ↔ pay/another-very-long-service-name', usd: 0.004, hint: 'costHint.colocate' }],
   trend: { label: 'usd', points: [{ t: '2026-12-30T03:00:00Z', v: 1 }, { t: '2026-12-30T03:05:00Z', v: 2 }] },
@@ -40,6 +40,17 @@ it.each(['ko', 'en'] as const)('has one title and one sentence, and says in %s u
   expect(within(header).getAllByRole('heading')).toHaveLength(1);
   expect(header.textContent).not.toContain(NOTE[lang]);
   expect(within(screen.getByTestId('widget-cost-summary')).getByText(NOTE[lang])).toBeTruthy();
+});
+
+it('gives every amount for a month, except the total of the range', async () => {
+  await show('ko', () => Response.json({ ...cost, byCluster: [{ label: 'blue', bytes: 4e8, usd: 0.004 }], byNamespace: [{ label: 'shop', bytes: 4e8, usd: 0.004 }] }));
+  const text = (id: string) => screen.getByTestId(id).textContent;
+  expect(text('stat-cost-total')).toContain('0.01달러 미만');
+  for (const id of ['toplist-cost-cluster', 'toplist-cost-namespace', 'toplist-cost-savings']) {
+    expect(text(id), id).toContain('$4.92');
+    expect(text(id), id).toContain('월 환산 (USD)');
+  }
+  expect(text('widget-cost-summary')).toContain('선택한 기간의 전송량을 30일로 환산한 값입니다');
 });
 
 it('states no amount for a range without traffic', async () => {

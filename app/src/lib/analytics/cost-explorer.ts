@@ -4,12 +4,8 @@
 import type { DestCategory, FlowEdge } from '../types';
 import { CATEGORY_ORDER } from '../chart-tokens';
 import type { Series } from './aggregate';
-import { bytesToUsd, topCostContributors } from './cost';
+import { bytesToUsd, monthFactorOf, monthlyCostTrend, topCostContributors, type CostWindow } from './cost';
 
-// Default lens window: 12 five-minute buckets (the hub's 1h default range).
-const DEFAULT_WINDOW_SECONDS = 12 * 300;
-// 30 days in seconds — monthlyRunRate = totalUsd × (MONTH_SECONDS / windowSeconds).
-export const MONTH_SECONDS = 2_592_000;
 const SAVINGS_LIMIT = 8;
 
 export interface CostGroupRow { label: string; bytes: number; usd: number; }
@@ -17,12 +13,13 @@ export interface SavingsRow { label: string; usd: number; hint: string; }
 export interface CostExplorerResult {
   totalUsd: number;
   monthlyRunRate: number; // totalUsd scaled to 30 days
+  monthFactor: number; // does the same for every other `usd` here, which is of the window
   byCluster: CostGroupRow[]; // desc by usd
   byNamespace: CostGroupRow[]; // desc by usd
   byCategory: Record<DestCategory, { bytes: number; usd: number }>;
   byMonitor: CostGroupRow[]; // desc by usd
   savings: SavingsRow[]; // billed contributors only, desc by usd
-  trend: Series; // billed USD per bucket over the window
+  trend: Series; // the cost of a month at the rate of each point (monthlyCostTrend)
 }
 
 // t()-able recommendation key per billed category (translated in ko.json/en.json).
@@ -77,20 +74,17 @@ function makeAccumulator() {
 /**
  * Deep cost-explorer lens over a flows window: billed USD (cost.ts pricing)
  * grouped by cluster / namespace / category / monitor, a 30-day run-rate,
- * savings recommendations for the top billed contributors and a per-bucket
- * billed-USD trend. Only DATA_TRANSFERRED flows carry bytes, so everything
+ * savings recommendations for the top billed contributors and the trend of the
+ * monthly cost. Only DATA_TRANSFERRED flows carry bytes, so everything
  * derives from those; a flow spanning two namespaces counts toward both.
  * `flows` has each flow once. `reports` has it once per monitor and feeds only
  * byMonitor, whose rows can add up to more than the total: monitors overlap.
  */
 export function costExplorerLens(
   flows: FlowEdge[],
-  opts?: { windowSeconds?: number; clusterOf?: (monitor: string) => string; reports?: FlowEdge[] },
+  opts?: CostWindow & { clusterOf?: (monitor: string) => string; reports?: FlowEdge[] },
 ): CostExplorerResult {
-  const windowSeconds =
-    opts?.windowSeconds && Number.isFinite(opts.windowSeconds) && opts.windowSeconds > 0
-      ? opts.windowSeconds
-      : DEFAULT_WINDOW_SECONDS;
+  const monthFactor = monthFactorOf(opts?.windowSeconds);
   const clusterOf = opts?.clusterOf ?? deriveCluster;
 
   const byCategory = Object.fromEntries(
@@ -101,7 +95,6 @@ export function costExplorerLens(
   const namespaces = makeAccumulator();
   const monitors = makeAccumulator();
   let totalUsd = 0;
-  const usdByBucket = new Map<string, number>();
   const billedFlows: FlowEdge[] = [];
 
   for (const f of flows) {
@@ -116,9 +109,6 @@ export function costExplorerLens(
     const slot = byCategory[f.category] ?? (byCategory[f.category] = { bytes: 0, usd: 0 });
     slot.bytes += f.value;
     slot.usd += usd;
-
-    // 0-fill free-only buckets so the trend keeps a point per bucket.
-    usdByBucket.set(f.bucket, (usdByBucket.get(f.bucket) ?? 0) + usd);
   }
 
   for (const f of opts?.reports ?? flows) {
@@ -133,17 +123,13 @@ export function costExplorerLens(
 
   return {
     totalUsd,
-    monthlyRunRate: totalUsd * (MONTH_SECONDS / windowSeconds),
+    monthlyRunRate: totalUsd * monthFactor,
+    monthFactor,
     byCluster: clusters.finish(),
     byNamespace: namespaces.finish(),
     byCategory,
     byMonitor: monitors.finish(),
     savings,
-    trend: {
-      label: 'billed-usd',
-      points: [...usdByBucket.entries()]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([t, v]) => ({ t, v })),
-    },
+    trend: monthlyCostTrend(flows, opts),
   };
 }

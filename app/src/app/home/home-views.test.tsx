@@ -699,3 +699,44 @@ describe('one of several clusters', () => {
     expect(screen.getAllByText('모든 클러스터 기준')).toHaveLength(2);
   });
 });
+
+describe('trends', () => {
+  const t = (i: number) => `2026-12-30T1${i}:00:00Z`;
+  const line = (v: number) => [0, 1].map((i) => ({ t: t(i), v }));
+  const kpisWith = (total: unknown, traffic = [{ label: 'nfm-eks-a', points: line(1) }, { label: 'nfm-eks-b', points: line(2) }]) => (url: string) => ({
+    kpis: {}, buckets: Number(param(url, 'buckets')), traffic, total, nhi: null, metricsAvailable: true, status: null, coverage: null });
+  const legend = () => within(card('widget-overview-traffic')).getAllByRole('listitem').map((li) => li.textContent);
+
+  it('come right below the key figures, before the view of the role and the collection', async () => {
+    await renderHome('/?view=network');
+    const order = [screen.getByTestId('kpi-row'), card('widget-overview-traffic'), card('widget-overview-golden'), screen.getByRole('tabpanel'), screen.getByText('수집 상태')];
+    for (const [i, next] of order.slice(1).entries()) {
+      expect(order[i].compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING, `${i}`).toBeTruthy();
+    }
+  });
+
+  it('draw all traffic as one line next to yesterday, and the monitors on request', async () => {
+    replies['/api/kpis'] = kpisWith({ points: line(3), daysBefore: 1, before: line(2), notBefore: [] });
+    await renderHome('/?view=network');
+    expect(legend()).toEqual(['어제 같은 시간', '전체']);
+    await act(async () => fireEvent.click(within(card('widget-overview-traffic')).getByRole('button', { name: '모니터별' })));
+    expect(legend()).toEqual(['nfm-eks-a', 'nfm-eks-b']);
+  });
+
+  it('say which clusters yesterday lacks, and that it could not be read', async () => {
+    replies['/api/kpis'] = kpisWith({ points: line(3), daysBefore: 7, before: line(2), notBefore: ['blue'] });
+    await renderHome('/?view=network&range=7d');
+    expect(legend()).toEqual(['지난주 같은 시간', '전체']);
+    expect(text('widget-overview-traffic')).toContain('지난주 같은 시간의 자료가 없는 곳: blue');
+    cleanup();
+    replies['/api/kpis'] = kpisWith({ points: line(3), daysBefore: 1, before: null, notBefore: [] });
+    await renderHome('/?view=network');
+    expect(text('widget-overview-traffic')).toContain('어제 같은 시간의 값을 확인하지 못했습니다');
+  });
+
+  it('offer no choice for a single monitor', async () => {
+    replies['/api/kpis'] = kpisWith({ points: line(3), daysBefore: 1, before: line(2), notBefore: [] }, [{ label: 'nfm-eks-a', points: line(1) }]);
+    await renderHome('/?view=network');
+    expect(within(card('widget-overview-traffic')).queryByRole('button')).toBeNull();
+  });
+});

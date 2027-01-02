@@ -11,6 +11,7 @@ import { formatDateTime, formatMetricValue } from '@/lib/format';
 import { downloadText, toCsv } from '@/lib/csv';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import { SortableHeader } from '@/components/SortableHeader';
+import { ShowMore, useFirstRows } from '@/components/ShowMore';
 
 export function endpointLabel(e: EndpointInfo): string {
   if (e.podName) return withCluster(e.podNamespace ? `${e.podNamespace}/${e.podName}` : e.podName, e.cluster);
@@ -149,7 +150,7 @@ export function FlowDrawer({ flow, onClose }: { flow: FlowEdge; onClose: () => v
   );
 }
 
-/** Sortable flow table (desktop) with a card-list fallback on mobile.
+/** Sortable flow table (desktop) with a card-list fallback on mobile, 50 flows at a time.
  *  Row click opens the built-in FlowDrawer unless `onSelect` is given, in
  *  which case the caller owns the selection UI (e.g. a HopPath panel). */
 export default function FlowTable({
@@ -165,6 +166,7 @@ export default function FlowTable({
 
   // Default sort = value desc (unchanged first render vs. the pre-Phase-15 table).
   const { sorted, sort, onSort } = useSortableRows(flows, FLOW_COLUMNS, { key: 'value', dir: 'desc' });
+  const { rows, more } = useFirstRows(sorted);
 
   if (flows.length === 0) {
     return (
@@ -176,7 +178,7 @@ export default function FlowTable({
 
   const rowKey = (f: FlowEdge, i: number) => `${f.edgeHash}-${f.metric}-${f.bucket}-${i}`;
 
-  // Additive export of the CURRENT rows (sorted view) — see lib/csv.ts.
+  // Additive export of ALL rows in the current order, not only of those on the screen — see lib/csv.ts.
   const exportCsv = () =>
     downloadText(
       `nfm-flows-${new Date().toISOString().slice(0, 10)}.csv`,
@@ -206,7 +208,8 @@ export default function FlowTable({
         </button>
       </div>
       {/* Desktop table; text size, hairlines, zebra and hover come from .ui-table-dense. */}
-      <div className="hidden overflow-x-auto md:block">
+      <div className="ui-long-table hidden md:block">
+        <div>
         <table className="ui-table-dense w-full border-collapse">
           <thead>
             <tr className="text-left">
@@ -219,7 +222,7 @@ export default function FlowTable({
             </tr>
           </thead>
           <tbody>
-            {sorted.map((f, i) => (
+            {rows.map((f, i) => (
               <tr key={rowKey(f, i)} onClick={() => select(f)} className="cursor-pointer">
                 <td className="max-w-56 truncate py-2 pr-3 font-medium" title={endpointLabel(f.a)}>{endpointLabel(f.a)}</td>
                 <td className="max-w-56 truncate py-2 pr-3 font-medium" title={endpointLabel(f.b)}>{endpointLabel(f.b)}</td>
@@ -233,10 +236,11 @@ export default function FlowTable({
             ))}
           </tbody>
         </table>
+        </div>
       </div>
       {/* Mobile list */}
       <ul className="flex flex-col divide-y divide-black/5 md:hidden dark:divide-white/10">
-        {sorted.map((f, i) => (
+        {rows.map((f, i) => (
           <li key={rowKey(f, i)}>
             <button
               type="button"
@@ -259,6 +263,7 @@ export default function FlowTable({
           </li>
         ))}
       </ul>
+      <ShowMore {...more} />
       {selected ? <FlowDrawer flow={selected} onClose={() => setSelected(null)} /> : null}
     </div>
   );

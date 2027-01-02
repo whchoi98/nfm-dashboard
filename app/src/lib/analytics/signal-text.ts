@@ -1,7 +1,7 @@
 // The signals of an attention item in words, for the home, its panel and the figures of the chat.
 import { formatBytes, formatNumber, MANY_PERCENT, timesOf } from '../format';
 import type { T } from '../i18n/translate';
-import { formatAnomalyValue, type Anomaly } from './anomalies';
+import { eventsText, formatAnomalyValue, type Anomaly } from './anomalies';
 import type { AttentionSignal } from './attention';
 
 export function signalName(t: T, s: AttentionSignal): string {
@@ -42,5 +42,6 @@ export function signalText(t: T, s: AttentionSignal): string {
     value === null ? signalName(t, s) : `${signalName(t, s)} ${value}`,
     baseline === null ? null : t('anomalies.vsBaseline', { baseline }),
     change,
+    eventsText(s, t),
   ].filter(Boolean).join(', ');
 }

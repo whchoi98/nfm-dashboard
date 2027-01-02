@@ -2,6 +2,7 @@
 // of that page as they are, so what the chat shows is what stands on the page.
 import type { Anomaly } from '@/lib/analytics/anomalies';
 import { lensQuery, rangeToBuckets } from '@/lib/analytics/filters';
+import { anomalyTargets } from '@/lib/analytics/target-groups';
 import type { MonitorScore, ScorecardResult } from '@/lib/analytics/scorecard';
 import type { FigureNote, FigureValue, PageKind } from '@/lib/chat/types';
 import { isUnchecked, type ClusterRow, type ClustersPayload } from '@/lib/clusters';
@@ -61,7 +62,9 @@ async function anomalyFigures(ctx: Context): Promise<Part | null> {
   const href = page('/anomalies', ctx);
   // Without a comparison an empty list says nothing about the network.
   if (insufficientPrior && rows.length === 0) return { tables: [], notes, href };
-  const count = (severity: Anomaly['severity']) => rows.filter((a) => a.severity === severity).length;
+  // Targets, as the page counts them; the table has a row for each of their signals.
+  const targets = anomalyTargets(rows);
+  const count = (severity: Anomaly['severity']) => targets.filter((a) => a.severity === severity).length;
   return {
     facts: [{ labelKey: 'chat.figures.f.critical', unit: 'count', value: count('critical') },
       { labelKey: 'chat.figures.f.warnings', unit: 'count', value: count('warn') }],

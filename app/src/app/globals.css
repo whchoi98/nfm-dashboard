@@ -27,6 +27,7 @@ body {
   --ui-scrollbar: rgb(28 28 28 / 0.25);
   --ui-focus: #95a4fc; /* chartViolet */
   --ui-card: #f7f9fb; /* surface */
+  --ui-card-solid: #f7f9fb; /* the same where rows pass below it */
   --ui-text-secondary: rgb(28 28 28 / 0.8);
   --ui-text-muted: rgb(28 28 28 / 0.65); /* the palest text */
 }
@@ -39,19 +40,9 @@ body {
   --ui-skeleton-b: rgb(255 255 255 / 0.13);
   --ui-scrollbar: rgb(255 255 255 / 0.25);
   --ui-card: rgb(255 255 255 / 0.05);
+  --ui-card-solid: #272727; /* 5% white on ink */
   --ui-text-secondary: rgb(255 255 255 / 0.8);
   --ui-text-muted: rgb(255 255 255 / 0.6);
-}
-
-/* Where the chat button stands (FloatingChat): above the tab bar on a phone, in the corner from lg.
- * The end of every page keeps clear of it (AppShell). */
-:root {
-  --chat-button-bottom: calc(4rem + env(safe-area-inset-bottom));
-}
-@media (width >= 64rem) {
-  :root {
-    --chat-button-bottom: 1.5rem;
-  }
 }
 
 /* Text roles (docs/reference/ui.md). Primary is the ink or white of the page;
@@ -155,6 +146,33 @@ body {
 }
 .ui-table-dense tbody tr:hover {
   background-color: var(--ui-hover);
+}
+
+/* A table of many rows: its heads stay below the top bar (56px) while the page scrolls. Where the
+ * table does not fit, it has to scroll sideways in its own box, which also holds the heads, so they
+ * go with the rows there. */
+.ui-long-table {
+  container-type: inline-size;
+}
+.ui-long-table > * {
+  overflow-x: auto;
+}
+@container (width >= 56rem) {
+  .ui-long-table > * {
+    overflow-x: visible;
+  }
+  .ui-long-table th {
+    position: sticky;
+    top: 3.5rem;
+    z-index: 1;
+    background-color: var(--ui-card-solid);
+    box-shadow: inset 0 -1px var(--ui-border);
+  }
+}
+
+/* Times without data in a chart: hatched, so that they never look like a zero. */
+.ui-no-data {
+  background-image: repeating-linear-gradient(135deg, var(--ui-skeleton-b) 0 1px, transparent 1px 5px);
 }
 
 /* Empty-state container: dashed hairline, quiet center. */
@@ -467,7 +485,6 @@ body {
   [data-testid="sidebar"],
   [data-testid="topbar"],
   [data-testid="page-header"],
-  [data-testid="floating-chat-fab"],
   [data-testid="report-controls"],
   nav {
     display: none !important;

@@ -56,6 +56,13 @@ export interface ClusterInput {
   nodes: Record<string, number> | null;
 }
 
+/** /api/clusters/hours: what every cluster had in each hour; null for an hour without a value. */
+export interface ClusterHours {
+  /** The start of each hour, the oldest first. */
+  hours: string[];
+  clusters: { name: string; retransmissions: (number | null)[]; bytes: (number | null)[] }[];
+}
+
 const clustersOf = (config: MonitorConfig[]) => [...new Set(config.flatMap((m) => m.cluster ?? []))];
 
 /** Clusters with problems first, then the ones with more traffic; those that nobody collects last. */
@@ -106,4 +113,27 @@ export function trafficByCluster(metrics: Record<string, NfmSeries>, config: Mon
     const points = [...sums].map(([t, v]) => ({ t, v })).sort((a, b) => a.t.localeCompare(b.t));
     return points.length ? [{ label: name, points }] : [];
   });
+}
+
+export const WEEK_HOURS = 7 * 24;
+const HOUR_MS = 3_600_000;
+
+/** The last seven days in whole hours, from hourly values. The hours come from the clock: one that no cluster has is a gap too. */
+export function retransmissionHours(metrics: Record<string, NfmSeries>, config: MonitorConfig[], now: number): ClusterHours {
+  const open = Math.floor(now / HOUR_MS) * HOUR_MS;
+  const times = Array.from({ length: WEEK_HOURS }, (_, i) => open - (WEEK_HOURS - i) * HOUR_MS);
+  const sums = (own: Record<string, NfmSeries>, metric: string) => {
+    const byTime = new Map<number, number>();
+    for (const s of Object.values(own)) {
+      if (s.metric === metric) s.timestamps.forEach((t, i) => byTime.set(Date.parse(t), (byTime.get(Date.parse(t)) ?? 0) + s.values[i]));
+    }
+    return times.map((t) => byTime.get(t) ?? null);
+  };
+  return {
+    hours: times.map((t) => new Date(t).toISOString()),
+    clusters: clustersOf(config).sort().map((name) => {
+      const own = metricsOf(metrics, config, name);
+      return { name, retransmissions: sums(own, 'Retransmissions'), bytes: sums(own, 'DataTransferred') };
+    }),
+  };
 }

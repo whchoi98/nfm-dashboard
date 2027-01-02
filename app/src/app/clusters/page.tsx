@@ -7,19 +7,22 @@ import { withQuery } from '@/app/home/links';
 import { LensState } from '@/app/insights/tabs/shared';
 import FilterBar from '@/components/analytics/FilterBar';
 import StatusMark, { type MarkStatus } from '@/components/cards/StatusMark';
-import TimeSeries from '@/components/charts/TimeSeries';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 import { SortableHeader } from '@/components/SortableHeader';
 import { Card } from '@/components/ui/Controls';
-import { rangeToBuckets } from '@/lib/analytics/filters';
-import { isUnchecked, type ClusterRow, type ClustersPayload, type ClusterState } from '@/lib/clusters';
+import { GRAIN_SWITCH_BUCKETS, rangeToBuckets } from '@/lib/analytics/filters';
+import { isUnchecked, type ClusterHours, type ClusterRow, type ClustersPayload, type ClusterState } from '@/lib/clusters';
 import { clockTime, formatBytes, formatCount, formatMicros } from '@/lib/format';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useSettings } from '@/lib/settings';
 import { usePolling } from '@/lib/use-polling';
 import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
+import RetransmissionHours from './RetransmissionHours';
+import TrafficCharts from './TrafficCharts';
+
+const HOUR = 3_600_000;
 
 const NONE = '—';
 const STATE_MARK: Record<ClusterState, MarkStatus> = { ok: 'ok', late: 'warn', empty: 'warn', uncollected: 'unknown' };
@@ -90,6 +93,7 @@ function Clusters() {
     buckets: String(rangeToBuckets(filters.range)),
     retrans: String(settings.retransThreshold), timeout: String(settings.timeoutThreshold), sigma: String(settings.anomalySigma),
   }) : null);
+  const week = usePolling<ClusterHours>('/api/clusters/hours', 300_000);
   const { sorted, sort, onSort } = useSortableRows(data?.clusters ?? [], COLUMNS);
   const waiting = !data && (loading || !ready);
   const header = (key: string, label: string, align?: 'right') =>
@@ -124,8 +128,13 @@ function Clusters() {
         </LensState>
       </Card>
       <Card title={t('clusters.traffic')}>
-        <LensState loading={waiting} error={error}>
-          <TimeSeries series={(data?.traffic ?? []).map((s) => ({ name: s.label, points: s.points }))} valueFormatter={formatBytes} />
+        <LensState loading={waiting} error={error} empty={data?.metricsAvailable === false && data.traffic.length === 0} emptyLabel={t('home.kpi.unavailable')}>
+          <TrafficCharts step={(data?.buckets ?? 0) > GRAIN_SWITCH_BUCKETS ? HOUR : HOUR / 12} names={(data?.clusters ?? []).flatMap((c) => (c.state === 'uncollected' ? [] : c.name))} traffic={data?.traffic ?? []} />
+        </LensState>
+      </Card>
+      <Card title={t('clusters.hours')} testId="clusters-hours">
+        <LensState loading={!week.data && week.loading} error={week.error} empty={week.data?.clusters.length === 0} emptyLabel={t('clusters.none')}>
+          {week.data ? <RetransmissionHours data={week.data} /> : null}
         </LensState>
       </Card>
     </div>

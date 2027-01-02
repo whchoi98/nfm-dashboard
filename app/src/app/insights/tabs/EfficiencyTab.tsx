@@ -1,7 +1,8 @@
 'use client';
 // Efficiency tab (Phase 7 Task 1): bento grid over the efficiency lens —
 // billed-ratio gauge, cost run-rate stat tiles, top cross-AZ talkers,
-// billed-vs-free category donut and the billed-USD trend.
+// billed-vs-free category donut and the trend of the monthly cost. Amounts are
+// for a month, as on /cost; only one tile has the amount of the range.
 import { useMemo } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { usePolling } from '@/lib/use-polling';
@@ -39,7 +40,7 @@ export default function EfficiencyTab({ filters }: TabProps) {
     () =>
       [...(data?.topCrossAz ?? [])]
         .sort((a, b) => b.usd - a.usd)
-        .map((r) => ({ label: r.label, value: r.usd, sub: formatBytes(r.bytes) })),
+        .map((r) => ({ label: r.label, value: r.usd * data!.monthFactor, sub: formatBytes(r.bytes) })),
     [data],
   );
 
@@ -52,7 +53,7 @@ export default function EfficiencyTab({ filters }: TabProps) {
   }, [data]);
 
   const trendSeries = useMemo(
-    () => [{ name: t('insights.efficiency.trendSeries'), points: data?.trend.points ?? [] }],
+    () => [{ name: t('cost.trendSeries'), points: data?.trend.points ?? [] }],
     [data, t],
   );
 
@@ -61,36 +62,39 @@ export default function EfficiencyTab({ filters }: TabProps) {
       data-testid="insights-efficiency-panel"
       className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
     >
-      <Widget title={t('insights.efficiency.billedRatio')} testId="widget-efficiency-ratio">
-        <LensState loading={firstLoad} error={error}>
-          <Gauge
-            value={billedRatio * 100}
-            max={100}
-            label={t('insights.efficiency.billedRatioLabel')}
-            status={ratioStatus}
-            valueFormatter={(n) => `${n.toFixed(1)}%`}
-          />
-        </LensState>
-      </Widget>
-
-      <Widget title={t('insights.efficiency.runRate')} testId="widget-efficiency-runrate">
-        <LensState loading={firstLoad} error={error}>
-          <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <StatDelta
-              label={t('insights.efficiency.monthly')}
-              value={usd(data?.monthlyUsdRunRate ?? 0)}
-              testId="stat-efficiency-monthly"
+      {/* Two short cards beside the long list. */}
+      <div className="flex min-w-0 flex-col gap-4">
+        <Widget title={t('insights.efficiency.billedRatio')} testId="widget-efficiency-ratio">
+          <LensState loading={firstLoad} error={error}>
+            <Gauge
+              value={billedRatio * 100}
+              max={100}
+              label={t('insights.efficiency.billedRatioLabel')}
+              status={ratioStatus}
+              valueFormatter={(n) => `${n.toFixed(1)}%`}
             />
-            <StatDelta
-              label={t('insights.efficiency.window')}
-              value={usd(data?.windowUsd ?? 0)}
-              testId="stat-efficiency-window"
-            />
-          </div>
-        </LensState>
-      </Widget>
+          </LensState>
+        </Widget>
 
-      <Widget title={t('insights.efficiency.topCrossAz')} testId="widget-efficiency-top">
+        <Widget title={t('insights.efficiency.runRate')} testId="widget-efficiency-runrate">
+          <LensState loading={firstLoad} error={error}>
+            <div className="ui-stat-row grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <StatDelta
+                label={t('insights.efficiency.monthly')}
+                value={usd(data?.monthlyUsdRunRate ?? 0)}
+                testId="stat-efficiency-monthly"
+              />
+              <StatDelta
+                label={t('insights.efficiency.window')}
+                value={usd(data?.windowUsd ?? 0)}
+                testId="stat-efficiency-window"
+              />
+            </div>
+          </LensState>
+        </Widget>
+      </div>
+
+      <Widget title={t('insights.efficiency.topCrossAz')} testId="widget-efficiency-top" className="xl:col-span-2">
         <LensState loading={firstLoad} error={error}>
           <Toplist
             rows={topRows}
@@ -98,7 +102,7 @@ export default function EfficiencyTab({ filters }: TabProps) {
             testId="toplist-efficiency-top"
             subFit="below"
             sortable
-            valueHeader={t('common.usd')}
+            valueHeader={t('cost.perMonth')}
           />
         </LensState>
       </Widget>
@@ -110,9 +114,9 @@ export default function EfficiencyTab({ filters }: TabProps) {
       </Widget>
 
       <Widget
-        title={t('insights.efficiency.trend')}
+        title={t('cost.trend')}
         testId="widget-efficiency-trend"
-        className="md:col-span-2"
+        className="xl:col-span-2"
       >
         <LensState loading={firstLoad} error={error}>
           <TimeSeries series={trendSeries} valueFormatter={formatUsdExact} height={240} />

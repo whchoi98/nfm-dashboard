@@ -27,10 +27,21 @@ export interface OverviewKpis {
   notCompared?: string[];
 }
 
+/** DataTransferred of everything as one line, and the same hours a day or a week before on its time axis. */
+export interface TrafficTotal {
+  points: Series['points'];
+  daysBefore: 1 | 7;
+  /** null when CloudWatch could not be read. */
+  before: Series['points'] | null;
+  /** The clusters, or monitors without one, that `before` lacks: it is lower for that reason. */
+  notBefore: string[];
+}
+
 /** /api/kpis: the KPIs of the selected range, in numbers and codes only. */
 export type KpisPayload = OverviewKpis & {
   buckets: number;
   traffic: Series[]; // DataTransferred per monitor, bytes per 5 minutes
+  total: TrafficTotal;
   status: CollectionStatus | null; // null = nothing collected yet
   coverage: Coverage | null;
   metricsAvailable: boolean; // false when a CloudWatch read failed
@@ -62,16 +73,19 @@ export function kpiStatus(
 }
 
 const HOUR_MS = 3_600_000;
+
+/** The part of the points that a monitor must have in each of two windows to count in a comparison. */
+const ENOUGH = 0.8;
+
 const openHourStart = (now: number) => Math.floor(now / HOUR_MS) * HOUR_MS;
 
-/** The series without the hour in progress, whose partial sum would look like a sudden drop. */
-export function closedHours(
-  metrics: Record<string, NfmSeries>,
-  now: number,
-): Record<string, NfmSeries> {
-  const openHour = openHourStart(now);
+const FIVE_MINUTES_MS = 300_000;
+/** CloudWatch gets the values of a minute up to two minutes after it (measured on 2027-01-02), and one is to spare. */
+const LATE_MS = 180_000;
+
+function until(metrics: Record<string, NfmSeries>, end: number): Record<string, NfmSeries> {
   return Object.fromEntries(Object.entries(metrics).map(([key, s]) => {
-    const keep = s.timestamps.map((t) => Date.parse(t) < openHour);
+    const keep = s.timestamps.map((t) => Date.parse(t) < end);
     return [key, {
       ...s,
       timestamps: s.timestamps.filter((_, i) => keep[i]),
@@ -79,6 +93,13 @@ export function closedHours(
     }];
   }));
 }
+
+/** The series without the hour in progress, whose partial sum would look like a sudden drop. */
+export const closedHours = (metrics: Record<string, NfmSeries>, now: number) => until(metrics, openHourStart(now));
+
+/** The same for a line over time at either grain: without the five minutes in progress, too. */
+export const finishedValues = (metrics: Record<string, NfmSeries>, now: number, hourly: boolean) =>
+  (hourly ? closedHours(metrics, now) : until(metrics, now - LATE_MS - FIVE_MINUTES_MS + 1));
 
 /** DataTransferred as one chart series per monitor, by name, points ascending. */
 export function trafficByMonitor(metrics: Record<string, NfmSeries>): Series[] {
@@ -97,7 +118,7 @@ const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const mean = (xs: number[]) => (xs.length === 0 ? 0 : sum(xs) / xs.length);
 
 /**
- * One value per time bucket for `metric`, combined across ALL monitors and
+ * One point per time bucket for `metric`, combined across ALL monitors and
  * sorted by timestamp asc. Counters (bytes/retrans/timeouts) combine with
  * 'sum' (fleet total per bucket); RTT combines with 'min' (§15.4 best-case).
  * A sum counts the traffic of a cluster once: its monitor is left out where the
@@ -106,12 +127,12 @@ const mean = (xs: number[]) => (xs.length === 0 ? 0 : sum(xs) / xs.length);
  * is to decide by: a cluster monitor is left out where the VPC monitor has at
  * least its value, so a small cluster outside of the VPC monitor is missing.
  */
-export function combineAcrossMonitors(
+function combinedPoints(
   metrics: Record<string, NfmSeries>,
   metric: string,
   combine: 'sum' | 'min',
   config: MonitorConfig[] = [],
-): number[] {
+): Series['points'] {
   const byBucket = new Map<string, number>();
   const all = Object.values(metrics).filter((s) => s.metric === metric);
   const within = new Map(config.flatMap((m) => (m.within ? [[m.name, m.within] as const] : [])));
@@ -129,7 +150,31 @@ export function combineAcrossMonitors(
       byBucket.set(t, prev == null ? v : combine === 'sum' ? prev + v : Math.min(prev, v));
     });
   }
-  return [...byBucket.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v);
+  return [...byBucket.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([t, v]) => ({ t, v }));
+}
+
+/** The values of combinedPoints. */
+export const combineAcrossMonitors = (...args: Parameters<typeof combinedPoints>): number[] => combinedPoints(...args).map((p) => p.v);
+
+/** `earlier` holds the values of the same hours `daysBefore`, or null when they could not be read. */
+export function trafficTotal(
+  metrics: Record<string, NfmSeries>,
+  earlier: Record<string, NfmSeries> | null,
+  daysBefore: 1 | 7,
+  config: MonitorConfig[],
+): TrafficTotal {
+  const points = combinedPoints(metrics, 'DataTransferred', 'sum', config);
+  if (!earlier) return { points, daysBefore, before: null, notBefore: [] };
+  const later = (t: string) => new Date(Date.parse(t) + daysBefore * 24 * HOUR_MS).toISOString();
+  const count = (source: Record<string, NfmSeries>, monitor: string) => source[`DataTransferred:${monitor}`]?.timestamps.length ?? 0;
+  // The traffic of a cluster inside another monitor is in that one, where it is counted.
+  const isInside = ({ within }: MonitorConfig) => within !== null && config.some((m) => m.name === within);
+  const notBefore = config.filter((m) => !isInside(m) && count(earlier, m.name) < count(metrics, m.name) * ENOUGH).map((m) => m.cluster ?? m.name);
+  return {
+    points, daysBefore,
+    before: combinedPoints(earlier, 'DataTransferred', 'sum', config).map(({ t, v }) => ({ t: later(t), v })),
+    notBefore: [...new Set(notBefore)].sort(),
+  };
 }
 
 /**
@@ -158,9 +203,6 @@ function kpiOf(
     spark,
   };
 }
-
-/** The part of the points that a monitor must have in each half of the range to count in a change. */
-const ENOUGH = 0.8;
 
 /**
  * The monitors of clusters that have just started or stopped: the change between the halves of the range

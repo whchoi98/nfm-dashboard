@@ -3,7 +3,7 @@
 import { Suspense, useState } from 'react';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
-import { switchCls, switchGroupCls } from '@/components/topology/map/MapToolbar';
+import { switchCls, switchGroupCls } from '@/components/ui/Controls';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import MapView from './MapView';
 import MatrixView from './MatrixView';

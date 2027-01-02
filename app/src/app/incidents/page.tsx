@@ -21,6 +21,7 @@ import { INCIDENT_STATES, type IncidentRow, type IncidentState, type JudgeStatus
 import { inCluster, inPeriod, judgeIsLate, orderRows, PERIOD_DAYS } from '@/lib/incidents/view';
 import { usePolling } from '@/lib/use-polling';
 import { useSortableRows } from '@/lib/use-sortable';
+import IncidentChart from './IncidentChart';
 import IncidentPanel, { StateMark } from './IncidentPanel';
 
 const PATH = '/incidents';
@@ -135,6 +136,8 @@ export default function IncidentsPage() {
           {t('incidents.filter.sent')}
         </label>
       </div>
+
+      {shown.length > 0 ? <IncidentChart rows={shown} days={days} onOpen={open} /> : null}
 
       <Card>
         <div id={TABLE_ID} role="tabpanel" aria-labelledby={tabId(state)}>

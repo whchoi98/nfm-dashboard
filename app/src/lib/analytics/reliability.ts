@@ -1,7 +1,7 @@
 // Reliability analytics lens (spec §6.2). Pure functions, no I/O.
 // Consumed by /api/analytics/reliability — the route exposes these shapes as JSON verbatim.
-import type { FlowEdge } from '../types';
-import { edgeKey, entityKey, instanceNames, judgedRate, ratePerGb, severityOver, type EntityKind, type Series } from './aggregate';
+import type { EndpointInfo, FlowEdge } from '../types';
+import { edgeKey, entitiesOf, entityKey, judgedRate, ratePerGb, severityOver, type Entities, type EntityKind, type Series } from './aggregate';
 
 // Default breach thresholds in events per GB (spec §6.2) — revisit after observing real data.
 export const DEFAULT_RETRANS_RATE = 10;
@@ -35,13 +35,14 @@ export interface ReliabilityLensResult {
  * Per-entity retransmission/timeout rates normalized by transferred GB, desc by retransRate.
  * Each flow's counts are attributed to BOTH endpoint entities (a and b) — an unreliable
  * link shows up on either side; same-entity flows are counted once, not twice.
- * `nameOf` turns the key into the label; a comparison of two windows passes the names of both.
+ * At service level an instance is one row (`entitiesOf`); a comparison of two windows passes the targets of both.
  */
-export function ratePer(flows: FlowEdge[], kind: EntityKind = 'service', nameOf = instanceNames(flows)): ReliabilityRow[] {
+export function ratePer(flows: FlowEdge[], kind: EntityKind = 'service', entities = entitiesOf(flows)): ReliabilityRow[] {
+  const keyOf = kind === 'service' ? entities.keyOf : (e: EndpointInfo) => entityKey(e, kind);
   const acc = new Map<string, { bytes: number; retransmissions: number; timeouts: number }>();
   for (const f of flows) {
     if (f.metric !== 'DATA_TRANSFERRED' && f.metric !== 'RETRANSMISSIONS' && f.metric !== 'TIMEOUTS') continue;
-    for (const key of new Set([entityKey(f.a, kind), entityKey(f.b, kind)])) {
+    for (const key of new Set([keyOf(f.a), keyOf(f.b)])) {
       let slot = acc.get(key);
       if (!slot) { slot = { bytes: 0, retransmissions: 0, timeouts: 0 }; acc.set(key, slot); }
       if (f.metric === 'DATA_TRANSFERRED') slot.bytes += f.value;
@@ -51,7 +52,7 @@ export function ratePer(flows: FlowEdge[], kind: EntityKind = 'service', nameOf 
   }
   const rows: ReliabilityRow[] = [...acc.entries()].map(([key, s]) => ({
     key,
-    label: nameOf(key),
+    label: entities.nameOf(key),
     bytes: s.bytes,
     retransmissions: s.retransmissions,
     timeouts: s.timeouts,
@@ -60,6 +61,19 @@ export function ratePer(flows: FlowEdge[], kind: EntityKind = 'service', nameOf 
   }));
   rows.sort((x, y) => y.retransRate - x.retransRate || y.timeoutRate - x.timeoutRate || x.key.localeCompare(y.key));
   return rows;
+}
+
+/** For the chart of traffic and error rate. */
+export interface ErrorRates {
+  /** All targets of the window. */
+  total: number;
+  /** Those with an event and with traffic, which a rate per GB needs. */
+  points: ReliabilityRow[];
+}
+
+export function errorRates(flows: FlowEdge[], entities?: Entities): ErrorRates {
+  const rows = ratePer(flows, 'service', entities);
+  return { total: rows.length, points: rows.filter((r) => r.bytes > 0 && r.retransmissions + r.timeouts > 0) };
 }
 
 export type Counts = Pick<ReliabilityRow, 'bytes' | 'retransmissions' | 'timeouts'>;

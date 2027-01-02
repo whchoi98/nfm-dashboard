@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { ExternalLink, Maximize2, MessageCircle, Minimize2, X } from 'lucide-react';
+import { ExternalLink, Maximize2, Minimize2, X } from 'lucide-react';
 import ChatPanel, { type ChatDraft } from './ChatPanel';
 import ResizeHandle from './ResizeHandle';
 import { shownSize, useChatSize } from './use-chat-size';
@@ -10,13 +10,13 @@ import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { chatOpenMode } from '@/lib/ua';
 
 /**
- * Bottom-right chat FAB → right-side slide-over drawer on desktop, full-screen
- * sheet on mobile. "Open in new window" branches on the browser (see lib/ua.ts):
+ * The chat that the button of the top bar (ChatButton) opens: a right-side
+ * slide-over drawer on desktop, a full-screen sheet on mobile. "Open in new window" branches on the browser (see lib/ua.ts):
  * Firefox gets a real window.open popup (immediate iframe fallback if blocked),
  * Chrome and other desktop browsers get an overlay modal with an /chat-popup
  * iframe, mobile keeps the inline full-screen sheet. The drawer and the iframe
  * modal can be resized and enlarged (use-chat-size.ts). ESC closes; Tab focus is
- * trapped inside the open dialog and restored on close to the FAB, or to the
+ * trapped inside the open dialog and restored on close to `button`, or to the
  * element that called askInChat (see lib/chat-launcher.ts).
  */
 
@@ -86,14 +86,12 @@ function useDialogFocus(
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      // By cleanup time React has already committed the next tree, so the FAB
-      // is back in the DOM when the dialog closes.
       restoreFocus();
     };
   }, [active, containerRef, onClose, restoreFocus]);
 }
 
-export default function FloatingChat() {
+export default function FloatingChat({ button }: { button: RefObject<HTMLButtonElement | null> }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [iframeOpen, setIframeOpen] = useState(false);
@@ -105,23 +103,22 @@ export default function FloatingChat() {
 
   const draftIdRef = useRef(0);
   const callerRef = useRef<HTMLElement | null>(null);
-  const fabRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLDivElement | null>(null);
   const iframeModalRef = useRef<HTMLDivElement | null>(null);
 
   const closeDrawer = useCallback(() => setOpen(false), []);
   const closeIframe = useCallback(() => setIframeOpen(false), []);
 
-  const focusFab = useCallback(() => fabRef.current?.focus(), []);
-  const focusCallerOrFab = useCallback(() => {
+  const focusButton = useCallback(() => button.current?.focus(), [button]);
+  const focusCaller = useCallback(() => {
     const caller = callerRef.current;
     if (caller?.isConnected) caller.focus();
     // A disabled or hidden caller ignores focus() without an error.
-    if (!caller || document.activeElement !== caller) focusFab();
-  }, [focusFab]);
+    if (!caller || document.activeElement !== caller) focusButton();
+  }, [focusButton]);
 
-  useDialogFocus(open, drawerRef, closeDrawer, focusCallerOrFab);
-  useDialogFocus(iframeOpen, iframeModalRef, closeIframe, focusFab);
+  useDialogFocus(open, drawerRef, closeDrawer, focusCaller);
+  useDialogFocus(iframeOpen, iframeModalRef, closeIframe, focusButton);
 
   useEffect(() => {
     const onAsk = (e: Event) => {
@@ -214,22 +211,6 @@ export default function FloatingChat() {
 
   return (
     <>
-      {!open && (
-        <button
-          type="button"
-          ref={fabRef}
-          data-testid="floating-chat-fab"
-          onClick={() => {
-            callerRef.current = null;
-            setOpen(true);
-          }}
-          aria-label={t('chat.title')}
-          className="fixed bottom-(--chat-button-bottom) right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-white shadow-lg transition-transform hover:scale-105 dark:bg-white dark:text-ink lg:right-6"
-        >
-          <MessageCircle size={24} strokeWidth={1.5} aria-hidden />
-        </button>
-      )}
-
       {open && (
         <>
           {/* Light scrim behind the desktop drawer (mobile sheet is full-screen). */}

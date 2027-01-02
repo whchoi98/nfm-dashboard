@@ -1,8 +1,10 @@
 import { cachedLens, getFlowsWindowPair, GRAIN_SWITCH_BUCKETS, lensCacheKey } from '@/lib/ddb';
 import { applyFlowFilters, comparable, parseLensParams, positiveParam } from '@/lib/analytics/filters';
+import { entitiesOf } from '@/lib/analytics/aggregate';
 import { DEFAULT_SIGMA, detectAnomalies } from '@/lib/analytics/anomalies';
 import { notComparable } from '@/lib/analytics/comparison';
-import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE } from '@/lib/analytics/reliability';
+import { DEFAULT_RETRANS_RATE, DEFAULT_TIMEOUT_RATE, errorRates } from '@/lib/analytics/reliability';
+import { parseMonitorsEnv } from '@/lib/monitors';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,13 +27,14 @@ export async function GET(req: Request) {
       if (!compared && buckets > GRAIN_SWITCH_BUCKETS) {
         return { anomalies: [], insufficientPrior: true as const };
       }
+      const clusters = parseMonitorsEnv(process.env.MONITORS);
       // Up to 3h the thresholds still hold for the current window alone.
-      const anomalies = detectAnomalies(
-        applyFlowFilters(current, { namespace, category }),
-        compared ? applyFlowFilters(prior, { namespace, category }) : [],
-        { ...opts, skip: notComparable({ current, prior }, buckets) },
-      );
-      return compared ? { anomalies } : { anomalies, insufficientPrior: true as const };
+      const judged = applyFlowFilters(current, { namespace, category });
+      const before = compared ? applyFlowFilters(prior, { namespace, category }) : [];
+      const entities = entitiesOf(judged, before);
+      const anomalies = detectAnomalies(judged, before,
+        { ...opts, skip: notComparable({ current, prior }, buckets), clusterOf: (monitor) => clusters[monitor] }, entities);
+      return { anomalies, rates: errorRates(judged, entities), ...(compared ? {} : { insufficientPrior: true as const }) };
     });
     return Response.json(body);
   } catch (e) {

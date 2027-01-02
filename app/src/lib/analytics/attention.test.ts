@@ -5,6 +5,7 @@ import {
   ATTENTION_MIN_BYTES, attentionItems, buildAttentionView, MISSING_MIN_BYTES,
   type AlertsPayload, type AttentionItem,
 } from './attention';
+import { detectAnomalies } from './anomalies';
 
 const OPTS = { retransThreshold: 10, timeoutThreshold: 5, sigma: 3 };
 
@@ -34,7 +35,7 @@ describe('attentionItems', () => {
       key: 'service:shop/cart', name: 'shop/cart', kind: 'service', namespace: 'shop',
       severity: 'warn', magnitude: 1.5,
       signals: [
-        { kind: 'retrans', metric: 'RETRANSMISSIONS', severity: 'warn', value: 15, baseline: 10, changePct: null },
+        { kind: 'retrans', metric: 'RETRANSMISSIONS', severity: 'warn', value: 15, baseline: 10, changePct: null, events: 15, bytes: 1e9 },
         { kind: 'composite', metric: null, severity: 'warn', value: 15, baseline: 10, changePct: -75 },
       ],
     }]);
@@ -214,7 +215,7 @@ describe('attentionItems', () => {
     expect(severities('10.0.0.2')).toEqual(['critical']);
   });
 
-  it('an instance with two IPs is one item and keeps the larger of two retrans signals', () => {
+  it('an instance with two IPs is one item with the rate of both', () => {
     const at = (ip: string) => ({ instanceId: 'i-1', ip });
     const items = attentionItems([
       bytes(at('10.0.0.1'), 1e9), retrans(at('10.0.0.1'), 15),
@@ -222,10 +223,27 @@ describe('attentionItems', () => {
     ], [], OPTS);
     expect(items).toEqual([{
       key: 'instance:i-1', name: 'i-1', kind: 'instance', namespace: null,
-      severity: 'critical', magnitude: 4,
+      severity: 'critical', magnitude: 2.75,
       signals: [{ kind: 'retrans', metric: 'RETRANSMISSIONS', severity: 'critical',
-        value: 40, baseline: 10, changePct: null }],
+        value: 27.5, baseline: 10, changePct: null, events: 55, bytes: 2e9 }],
     }]);
+  });
+
+  it('a few MB on one address do not lead the list while the instance as a whole is well', () => {
+    const at = (ip: string) => ({ instanceId: 'i-1', ip });
+    expect(attentionItems([bytes(at('10.0.0.1'), 2e6), retrans(at('10.0.0.1'), 900), bytes(at('10.0.0.2'), 200e9)], [], OPTS)).toEqual([]);
+  });
+
+  it('says the same as the anomalies for every target that both of them list', () => {
+    const at = (ip: string) => ({ instanceId: 'i-1', ip });
+    const current = [
+      bytes(at('10.0.0.1'), 2e6), retrans(at('10.0.0.1'), 90), bytes(at('10.0.0.2'), 30e6), retrans(at('10.0.0.2'), 1),
+      bytes(svc('cart'), 1e9), retrans(svc('cart'), 15), bytes({ ip: '10.0.0.9' }, 11e6), retrans({ ip: '10.0.0.9' }, 40),
+    ];
+    const listed = Object.fromEntries(detectAnomalies(current, [], OPTS).map((a) => [a.key, [a.severity, a.value]]));
+    const items = attentionItems(current, [], OPTS);
+    expect(items).toHaveLength(3);
+    for (const i of items) expect([i.name, listed[i.name]]).toEqual([i.name, [i.severity, i.signals[0].value]]);
   });
 
   it('names never start with "unknown/"', () => {
@@ -256,7 +274,7 @@ const flowItem = (name: string, namespace: string | null, over: Partial<Attentio
   ...over,
 });
 const event = (kind: AlertEvent['kind'], label: string): AlertEvent =>
-  ({ id: `${kind}:${label}`, severity: 'critical', kind, title: 't', label, ts: 'now' });
+  ({ id: `${kind}:${label}`, severity: 'critical', kind, title: 't', label, ts: 'now', href: '/' });
 const payload = (over: Partial<AlertsPayload> = {}): AlertsPayload =>
   ({ alarms: [], events: [], unavailable: [], ...over });
 const alarming = payload({ alarms: [{ name: 'nfm-dashboard-x', stateValue: 'ALARM' }] });
@@ -279,7 +297,7 @@ describe('buildAttentionView', () => {
         { name: 'nfm-dashboard-ok', stateValue: 'OK' },
         { name: 'nfm-dashboard-nodata', stateValue: 'INSUFFICIENT_DATA' },
       ],
-      events: [event('nhi', 'mon-a'), event('breach', 'shop/cart')],
+      events: [event('nhi', 'mon-a'), event('collection', 'cycle')],
     });
     const signal = { metric: null, severity: 'critical', value: null, baseline: null, changePct: null };
     const base = { namespace: null, severity: 'critical', magnitude: Number.MAX_SAFE_INTEGER };

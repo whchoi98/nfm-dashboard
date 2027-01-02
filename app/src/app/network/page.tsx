@@ -216,7 +216,7 @@ function NetworkPageInner() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
         <FacetRail
           facets={facets}
           value={{ namespace: filters.namespace, category: filters.category }}

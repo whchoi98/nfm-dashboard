@@ -4,7 +4,7 @@
 // window. Consumed by /api/analytics/movers — the route exposes this shape
 // as JSON verbatim.
 import type { FlowEdge, MetricName } from '../types';
-import { entityKey, instanceNames } from './aggregate';
+import { entitiesOf, type Entities } from './aggregate';
 
 const DEFAULT_TOP_N = 8;
 
@@ -41,11 +41,11 @@ export interface MoversResult {
  * either side; same-entity flows are counted once, not twice (mirrors
  * reliability's ratePer attribution).
  */
-function sumsByEntity(flows: FlowEdge[], metric: MetricName): Map<string, number> {
+function sumsByEntity(flows: FlowEdge[], metric: MetricName, { keyOf }: Entities): Map<string, number> {
   const acc = new Map<string, number>();
   for (const f of flows) {
     if (f.metric !== metric) continue;
-    for (const key of new Set([entityKey(f.a, 'service'), entityKey(f.b, 'service')])) {
+    for (const key of new Set([keyOf(f.a), keyOf(f.b)])) {
       acc.set(key, (acc.get(key) ?? 0) + f.value);
     }
   }
@@ -64,10 +64,10 @@ function moversFor(
   metric: MetricName,
   topN: number,
   accept: (key: string) => boolean,
-  nameOf: (key: string) => string,
+  entities: Entities,
 ): Mover[] {
-  const cur = sumsByEntity(current, metric);
-  const pri = sumsByEntity(prior, metric);
+  const cur = sumsByEntity(current, metric, entities);
+  const pri = sumsByEntity(prior, metric, entities);
   const movers: Mover[] = [];
   for (const key of new Set([...cur.keys(), ...pri.keys()])) {
     const c = cur.get(key) ?? 0;
@@ -76,7 +76,7 @@ function moversFor(
     if (!accept(key)) continue; // before the cut, so rejected keys take no top-N slot
     movers.push({
       key,
-      label: nameOf(key),
+      label: entities.nameOf(key),
       metric,
       current: c,
       prior: p,
@@ -117,17 +117,17 @@ function silentMovers(lists: Mover[][]): Mover[] {
 export function moversLens(
   current: FlowEdge[],
   prior: FlowEdge[],
-  opts?: { topN?: number; accept?: (key: string) => boolean },
+  opts?: { topN?: number; accept?: (key: string) => boolean; entities?: Entities },
 ): MoversResult {
   const topN =
     opts?.topN && Number.isFinite(opts.topN) && opts.topN > 0
       ? Math.floor(opts.topN)
       : DEFAULT_TOP_N;
   const accept = opts?.accept ?? (() => true);
-  const nameOf = instanceNames(current, prior);
-  const dataTransferred = moversFor(current, prior, 'DATA_TRANSFERRED', topN, accept, nameOf);
-  const retransmissions = moversFor(current, prior, 'RETRANSMISSIONS', topN, accept, nameOf);
-  const timeouts = moversFor(current, prior, 'TIMEOUTS', topN, accept, nameOf);
+  const entities = opts?.entities ?? entitiesOf(current, prior);
+  const dataTransferred = moversFor(current, prior, 'DATA_TRANSFERRED', topN, accept, entities);
+  const retransmissions = moversFor(current, prior, 'RETRANSMISSIONS', topN, accept, entities);
+  const timeouts = moversFor(current, prior, 'TIMEOUTS', topN, accept, entities);
   return {
     dataTransferred,
     retransmissions,

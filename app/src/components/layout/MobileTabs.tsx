@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { MoreHorizontal } from 'lucide-react';
+import { Languages, MoreHorizontal } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import LogoutLink from './LogoutLink';
 import { NAV_ITEMS, isActive } from './nav';
@@ -12,7 +12,7 @@ const PRIMARY_HREFS = ['/', '/topology', '/flows', '/diagnose'];
 
 export default function MobileTabs() {
   const pathname = usePathname();
-  const { t } = useLanguage();
+  const { t, lang, setLang } = useLanguage();
   const [moreOpen, setMoreOpen] = useState(false);
 
   const primary = NAV_ITEMS.filter(({ href }) => PRIMARY_HREFS.includes(href));
@@ -38,6 +38,14 @@ export default function MobileTabs() {
               {t(key)}
             </Link>
           ))}
+          <button
+            type="button"
+            onClick={() => setLang(lang === 'ko' ? 'en' : 'ko')}
+            className="flex min-h-11 w-full items-center gap-3 rounded-card px-3 text-sm text-muted sm:hidden"
+          >
+            <Languages size={16} strokeWidth={1.5} aria-hidden />
+            {t('common.switchLang')}: {t('common.otherLang')}
+          </button>
           <LogoutLink className="min-h-11 gap-3" />
         </div>
       )}

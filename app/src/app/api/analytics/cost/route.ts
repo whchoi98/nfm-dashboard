@@ -1,4 +1,4 @@
-import { cachedLens, getFlowsWindow, lensCacheKey } from '@/lib/ddb';
+import { cachedLens, getFlowsWindow, lensCacheKey, windowPlan } from '@/lib/ddb';
 import { applyFlowFilters, parseLensParams } from '@/lib/analytics/filters';
 import { costLens } from '@/lib/analytics/cost';
 
@@ -9,7 +9,7 @@ export async function GET(req: Request) {
     const { buckets, cluster, namespace, category } = parseLensParams(req);
     const data = await cachedLens(lensCacheKey('analytics/cost', req.url), async () => {
       const flows = applyFlowFilters(await getFlowsWindow(buckets, { paths: false, cluster }), { namespace, category });
-      return costLens(flows);
+      return costLens(flows, { windowSeconds: windowPlan(buckets).windowSeconds, buckets });
     });
     return Response.json(data);
   } catch (e) {

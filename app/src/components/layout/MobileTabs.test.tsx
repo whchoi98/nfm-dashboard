@@ -34,3 +34,13 @@ it('scrolls the rest of the menu on a screen that is too low for it', () => {
   fireEvent.click(screen.getByRole('button', { name: en['nav.more'] }));
   expect(screen.getByRole('link', { name: en['nav.settings'] }).parentElement!.className).toContain('overflow-y-auto');
 });
+
+// A phone has no room for it in the top bar.
+it('switches the language from the rest of the menu', () => {
+  document.cookie = 'nfm-lang=en; path=/';
+  render(<LanguageProvider initialLang="en"><MobileTabs /></LanguageProvider>);
+  fireEvent.click(screen.getByRole('button', { name: en['nav.more'] }));
+  fireEvent.click(screen.getByRole('button', { name: /한국어/ }));
+  expect(screen.getByRole('button', { name: '더보기' })).toBeTruthy();
+  document.cookie = 'nfm-lang=; max-age=0; path=/';
+});

@@ -9,6 +9,7 @@ import { clockTime } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { requestRefresh, usePendingRequests } from '@/lib/refresh-bus';
 import { APP_VERSION } from '@/lib/version';
+import ChatButton from '@/components/chat/ChatButton';
 import DisplayButtons from './DisplayButtons';
 
 function CollectionStatusLabel() {
@@ -83,20 +84,24 @@ function QuickJumpButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump: () => void }) {
+export default function Topbar({ onOpenQuickJump, chatButton }: {
+  onOpenQuickJump: () => void;
+  /** Where the focus goes when the chat closes (FloatingChat). */
+  chatButton: React.Ref<HTMLButtonElement>;
+}) {
   const pending = usePendingRequests() > 0;
   const { t } = useLanguage();
 
   return (
     <header
       data-testid="topbar"
-      className="sticky top-0 z-40 flex h-14 shrink-0 items-center border-b border-black/5 bg-white px-4 dark:border-white/10 dark:bg-ink"
+      className="sticky top-0 z-40 flex h-14 shrink-0 items-center border-b border-black/5 bg-white px-3 sm:px-4 dark:border-white/10 dark:bg-ink"
     >
       <ReleaseLink />
       <div className="ml-auto flex min-w-0 items-center pl-2">
         <CollectionStatusLabel />
       </div>
-      <div className="ml-2 flex shrink-0 items-center gap-1">
+      <div className="ml-2 flex shrink-0 items-center sm:gap-1">
         <QuickJumpButton onClick={onOpenQuickJump} />
         <button
           type="button"
@@ -113,7 +118,8 @@ export default function Topbar({ onOpenQuickJump }: { onOpenQuickJump: () => voi
             className={pending ? 'animate-spin motion-reduce:animate-none' : undefined}
           />
         </button>
-        <DisplayButtons />
+        <DisplayButtons languageInMenu />
+        <ChatButton ref={chatButton} />
       </div>
     </header>
   );

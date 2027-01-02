@@ -17,7 +17,7 @@ Cognito Hosted UI (authorization code + PKCE, public client). The Next.js middle
 
 | Method | Path | Purpose | Key response shape |
 |--------|------|---------|--------------------|
-| GET | `/api/kpis` | Fleet KPIs, NHI, traffic trend per monitor, collection status and agent coverage for the selected range. Query: `buckets`. Reads CloudWatch and the meta table, no flows | `{ buckets, kpis, rttP50, rttP95, nhi, traffic[], status, coverage, metricsAvailable }` (`KpisPayload`) |
+| GET | `/api/kpis` | Fleet KPIs, NHI, traffic trend per monitor and of all together next to the day or week before, collection status and agent coverage for the selected range. Query: `buckets`. Reads CloudWatch and the meta table, no flows | `{ buckets, kpis, rttP50, rttP95, nhi, traffic[], total, status, coverage, metricsAvailable }` (`KpisPayload`) |
 | GET | `/api/home` | Summary, rankings and error-rate series of one role view from the flows window. Query: `view` (`infra` \| `network` \| `kubernetes`, unknown falls back to `network`), `buckets`, `namespace`, `category` | `{ view, buckets, errorRates[], ... }` (`HomePayload`) |
 | GET | `/api/attention` | Items for "needs attention now": the last 12 buckets against the 12 before. Query: `retrans`, `timeout`, `sigma`. It always answers for all clusters and the page filters. `observed` says whether the last hour holds data, `compared` whether the two hours can be compared | `{ items[], observed, compared, notCompared[], observedIn[] }` |
 | GET | `/api/status` | Last collection cycle and its age in seconds; all null before the first cycle | `{ cycleTs, stats, ageSeconds }` |
@@ -28,6 +28,7 @@ Cognito Hosted UI (authorization code + PKCE, public client). The Next.js middle
 | GET | `/api/topology` | Latest topology snapshot | `{ generatedAt, nodes[], edges[] }` |
 | GET | `/api/topology/map` | Cards and links of the namespace map for a range. Query: `buckets`, `cluster`, `namespace`, `category` | `{ windowSeconds, cards[], links[] }` (`TopologyMap`) |
 | GET | `/api/clusters` | Every EKS cluster with its state (`ok`, `late`, `empty`, `uncollected`), its problems and its KPIs. Query: `buckets` | `{ buckets, clusters[], traffic[], metricsAvailable }` (`ClustersPayload`) |
+| GET | `/api/clusters/hours` | Retransmissions and bytes of every EKS cluster for each hour of the last 7 days, from CloudWatch. No query | `ClusterHours` (`app/src/lib/clusters.ts`) |
 | GET | `/api/search` | Search for pods, services, addresses and domains. Query: `q` (at least 2 characters, else an empty list) | `{ results: { type, label, sublabel?, href }[] }` |
 | GET | `/api/incidents` | Incidents that overlap a period, newest first (default the last 7 days, at most 400). Query: `state` (`open`: active or stopped, whatever the period), `from`, `to`, `namespace` | `{ items[], judge }` |
 | GET | `/api/incidents/[id]` | One incident with its owner, its timeline and what is known about it (404 when there is none) | `{ incident, owner, events[], known }` |
@@ -47,19 +48,19 @@ Lens routes accept `buckets` (5-minute buckets, 1 to 2016, default 12), `cluster
 
 | Method | Path | Purpose | Key response shape |
 |--------|------|---------|--------------------|
-| GET | `/api/analytics/cost` | Cross-AZ/inter-region transfer cost estimate ($0.01/GB heuristic) | `{ totalUsd, byCategory, top[], series[], regionArcs[], stream[] }` (`CostLensResult`) |
+| GET | `/api/analytics/cost` | Cross-AZ/inter-region transfer cost estimate ($0.01/GB heuristic) | `{ totalUsd, monthFactor, byCategory, top[], series[], regionArcs[], stream[] }` (`CostLensResult`) |
 | GET | `/api/analytics/reliability` | Retransmission/timeout hotspots + CloudWatch HealthIndicator lanes (CW failure degrades to flows-only, never 500) | `{ hotspots[], breaches[], nhi, nhiSwimlanes[], scatter[] }` (`ReliabilityLensResult`) |
 | GET | `/api/analytics/latency` | RTT percentiles, intra vs inter AZ, slowest paths, trend, distribution, hour heatmap | `{ overall, intra, inter, slowest[], trend, distribution[], hourHeatmap[] }` (`LatencyLensResult`) |
 | GET | `/api/analytics/dependencies` | Service dependency sankey, ports, namespaces, categories, hop counts, path tree | `{ sankey, sankeyTruncated, ports[], namespaces[], categories[], hops[], pathTree, pathTreeTruncated }` |
 | GET | `/api/analytics/latency/monitors` | RTT per monitor from CloudWatch, the slowest first. Query: `buckets`, `cluster`; namespace and category do not apply | `{ hourly, monitors: { name, min, p50, p95, points[] }[] }` |
 | GET | `/api/analytics/dns` | Latest DNS aggregate (`DNS#latest/all`, or `DNS#latest/<cluster>` with `cluster`), counted per cluster from its CoreDNS log or else from the Route53 Resolver log (ADR-024); empty-but-valid shape when absent. Without `cluster` it also has `byCluster[]` | `{ enabled, topDomains[], failures[], latency{p50,p90,p95,max,count}, queryTypes[], resolution{nodes,links}, nameFlow[], clusters[], bySource{coredns,resolver}, minutes, cut, cycleTs }` (`DnsAggregate`) |
-| GET | `/api/analytics/efficiency` | Billed against free traffic and its cost | `{ totalBytes, billedBytes, freeBytes, billedRatio, byCategory, windowUsd, monthlyUsdRunRate, topCrossAz[], trend }` (`EfficiencyResult`) |
+| GET | `/api/analytics/efficiency` | Billed against free traffic and its cost | `{ totalBytes, billedBytes, freeBytes, billedRatio, byCategory, windowUsd, monthlyUsdRunRate, monthFactor, topCrossAz[], trend }` (`EfficiencyResult`) |
 | GET | `/api/analytics/movers` | Largest changes against the window before. Query: also `named=1`, which leaves out names without a namespace. `insufficientPrior: true` when the two windows cannot be compared | `{ dataTransferred[], retransmissions[], timeouts[], silent[], insufficientPrior? }` (`MoversResult`) |
 | GET | `/api/analytics/scorecard` | Score per monitor from the health indicator and the error rates, the worst first | `{ monitors[], overall, breachTimeline[], worst[] }` (`ScorecardResult`) |
 | GET | `/api/network` | Traffic matrix between two scopes. Query: also `src` and `dst` (`service`, `namespace`, `subnet`, `az`, `vpc`, `category`, `monitor`, `port`; default `service`) and `metric` (`volume`, `throughput`, `retransmits`, `rtt`; default `volume`) | `{ pairs[], totalBytes, totalRetrans, retransRateOverall, sourceScope, destScope, metric }` (`NetworkAnalyticsResult`) |
-| GET | `/api/cost-explorer` | Transfer cost by cluster, namespace, category and monitor, with savings | `{ totalUsd, monthlyRunRate, byCluster[], byNamespace[], byCategory, byMonitor[], savings[], trend }` (`CostExplorerResult`) |
-| GET | `/api/anomalies` | Thresholds and spikes against the window before. Query: also `retrans`, `timeout`, `sigma` | `{ anomalies[], insufficientPrior? }` |
-| GET | `/api/alerts` | CloudWatch alarms, events derived from flows, and entities that breach several signals at once. Query: `cluster`. `unavailable` names the CloudWatch sources that could not be read | `{ alarms[], events[], composite[], compared, unavailable[] }` |
+| GET | `/api/cost-explorer` | Transfer cost by cluster, namespace, category and monitor, with savings | `{ totalUsd, monthlyRunRate, monthFactor, byCluster[], byNamespace[], byCategory, byMonitor[], savings[], trend }` (`CostExplorerResult`) |
+| GET | `/api/anomalies` | Thresholds and spikes against the window before. Query: also `retrans`, `timeout`, `sigma` | `{ anomalies[], rates?, insufficientPrior? }`. `rates` has the targets with an error and with traffic (`ErrorRates`) |
+| GET | `/api/alerts` | CloudWatch alarms, degraded monitors and failed collections (`events`), and the targets of the last hour to check, the same as in `/api/attention`. Query: `cluster`, `retrans`, `timeout`, `sigma`. `unavailable` names the CloudWatch sources that could not be read | `{ alarms[], events[], targets[], hidden, observed, compared, notCompared[], silent[], unavailable[] }` |
 
 ### Flow archive (Athena)
 
