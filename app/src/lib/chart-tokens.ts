@@ -88,10 +88,10 @@ export const STATUS = {
  */
 export const CHROME = {
   light: {
-    border: 'rgba(28, 28, 28, 0.08)',
-    borderSoft: 'rgba(28, 28, 28, 0.05)',
-    zebra: 'rgba(28, 28, 28, 0.02)',
-    hover: 'rgba(28, 28, 28, 0.045)',
+    border: 'rgba(44, 64, 104, 0.13)',
+    borderSoft: 'rgba(44, 64, 104, 0.08)',
+    zebra: 'rgba(44, 64, 104, 0.02)',
+    hover: 'rgba(40, 90, 231, 0.055)',
   },
   dark: {
     border: 'rgba(255, 255, 255, 0.1)',
@@ -99,11 +99,11 @@ export const CHROME = {
     zebra: 'rgba(255, 255, 255, 0.02)',
     hover: 'rgba(255, 255, 255, 0.06)',
   },
-  focus: TOKENS.chartViolet,
+  focus: '#2456D7',
 } as const;
 
-/** The card background charts sit on: `bg-surface`, and `dark:bg-white/5` composited over `ink`. */
-export const CARD_BG = { light: TOKENS.surface, dark: '#272727' } as const;
+/** The card background charts sit on (--ui-card). */
+export const CARD_BG = { light: '#FFFFFF', dark: '#182235' } as const;
 
 /**
  * ztd-charts minimal theme tokens replaced for CARD_BG. The stock `neutral` grays are below 3:1
@@ -119,8 +119,8 @@ export const ZTD_OVERRIDES: Record<'light' | 'dark', { panel: string; neutral: s
  * and the ninth a grey. Checked with the dataviz palette validator for both themes.
  */
 export const LINE_COLORS: Record<'light' | 'dark', readonly string[]> = {
-  light: ['#257DE0', '#C2570C', '#00856B', '#A16A00', '#C43D7E', '#3F7D20', '#6A4CE2', '#D03A3B', '#6B7280'],
-  dark: ['#338CED', '#E76624', '#00A888', '#D28E05', '#E24D8B', '#0AAC23', '#9887EF', '#EB6263', '#9AA3B0'],
+  light: ['#285AE7', '#CB5B10', '#00856B', '#A16A00', '#C43D7E', '#3F7D20', '#6A4CE2', '#D03A3B', '#6B7280'],
+  dark: ['#76A3FF', '#FF995B', '#00A888', '#D28E05', '#E24D8B', '#0AAC23', '#9887EF', '#EB6263', '#9AA3B0'],
 };
 
 export const LINE_DASH = '6 4';
@@ -154,6 +154,6 @@ export const LINK_COLORS: Record<'light' | 'dark', Record<'ok' | 'warn' | 'dange
  * because lines run behind the cards.
  */
 export const MAP_COLORS: Record<'light' | 'dark', { map: string; box: string; card: string; border: string }> = {
-  light: { map: '#FFFFFF', box: CARD_BG.light, card: '#FFFFFF', border: '#E1E4E8' },
-  dark: { map: TOKENS.ink, box: CARD_BG.dark, card: '#333333', border: '#454545' },
+  light: { map: '#FFFFFF', box: TOKENS.surface, card: '#FFFFFF', border: '#E1E4E8' },
+  dark: { map: '#0E1523', box: CARD_BG.dark, card: '#253047', border: '#43516C' },
 };

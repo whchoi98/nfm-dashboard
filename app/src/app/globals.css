@@ -2,36 +2,50 @@
 @config "../../tailwind.config.ts";
 
 @theme inline {
-  --font-sans: var(--font-nanum-square), 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+  --font-sans: system-ui, var(--font-nanum-square), 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
 }
 
 body {
   font-family: var(--font-sans);
 }
 
-/* ---------------------------------------------------------------------------
- * UI chrome polish (Phase 9) — Datadog-dense refinement shared app-wide.
- * Hairline borders, table density, section titles, skeletons and the focus
- * ring all read the --ui-* variables below: light values on :root, dark
- * overrides on .dark (class strategy, toggled in Topbar). Values derive from
- * the SnowUI token set (ink #1C1C1C, chartViolet #95A4FC) and are mirrored
- * for TSX/SVG consumers by CHROME in lib/chart-tokens.ts — keep in sync.
- * ------------------------------------------------------------------------- */
+/* The canvas separates working surfaces from persistent navigation. The same
+ * panel and line colors are used for charts in lib/chart-tokens.ts. */
 :root {
-  --ui-border: rgb(28 28 28 / 0.08); /* 1px card/panel hairline */
-  --ui-border-soft: rgb(28 28 28 / 0.05); /* table row separators */
-  --ui-zebra: rgb(28 28 28 / 0.02); /* even-row tint */
-  --ui-hover: rgb(28 28 28 / 0.045); /* row hover wash */
-  --ui-skeleton-a: rgb(28 28 28 / 0.05); /* shimmer base */
-  --ui-skeleton-b: rgb(28 28 28 / 0.1); /* shimmer highlight */
-  --ui-scrollbar: rgb(28 28 28 / 0.25);
-  --ui-focus: #95a4fc; /* chartViolet */
-  --ui-card: #f7f9fb; /* surface */
-  --ui-card-solid: #f7f9fb; /* the same where rows pass below it */
-  --ui-text-secondary: rgb(28 28 28 / 0.8);
-  --ui-text-muted: rgb(28 28 28 / 0.65); /* the palest text */
+  --ui-canvas: #f4f7fb;
+  --ui-card: #fff;
+  --ui-card-solid: var(--ui-card);
+  --ui-title: #152238;
+  --ui-accent: #2456d7;
+  --ui-action: #285ae7;
+  --ui-selected: #eaf0ff;
+  --ui-good: #08775f;
+  --ui-alert: #b63837;
+  --ui-caution: #965309;
+  --ui-border: rgb(44 64 104 / 0.13);
+  --ui-border-soft: rgb(44 64 104 / 0.08);
+  --ui-control-border: rgb(44 64 104 / 0.2);
+  --ui-zebra: rgb(44 64 104 / 0.02);
+  --ui-hover: rgb(40 90 231 / 0.055);
+  --ui-skeleton-a: rgb(44 64 104 / 0.05);
+  --ui-skeleton-b: rgb(44 64 104 / 0.1);
+  --ui-scrollbar: rgb(44 64 104 / 0.25);
+  --ui-focus: var(--ui-accent);
+  --ui-text-secondary: rgb(21 34 56 / 0.85);
+  --ui-text-muted: rgb(30 48 79 / 0.74);
 }
 .dark {
+  color-scheme: dark;
+  --ui-canvas: #0e1523;
+  --ui-card: #182235;
+  --ui-title: #f4f7ff;
+  --ui-accent: #9cbaff;
+  --ui-action: #305bd6;
+  --ui-selected: #233862;
+  --ui-good: #54dfbc;
+  --ui-alert: #ff9d97;
+  --ui-caution: #ffc578;
+  --ui-control-border: rgb(255 255 255 / 0.2);
   --ui-border: rgb(255 255 255 / 0.1);
   --ui-border-soft: rgb(255 255 255 / 0.06);
   --ui-zebra: rgb(255 255 255 / 0.02);
@@ -39,10 +53,143 @@ body {
   --ui-skeleton-a: rgb(255 255 255 / 0.07);
   --ui-skeleton-b: rgb(255 255 255 / 0.13);
   --ui-scrollbar: rgb(255 255 255 / 0.25);
-  --ui-card: rgb(255 255 255 / 0.05);
-  --ui-card-solid: #272727; /* 5% white on ink */
-  --ui-text-secondary: rgb(255 255 255 / 0.8);
-  --ui-text-muted: rgb(255 255 255 / 0.6);
+  --ui-text-secondary: rgb(241 246 255 / 0.88);
+  --ui-text-muted: rgb(215 227 250 / 0.74);
+}
+
+@layer base {
+  :is(button, select, [role="button"]):not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  h1, h2, h3 {
+    color: var(--ui-title);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  :lang(ko) {
+    line-break: strict;
+  }
+  html:has(dialog:modal) { overflow: hidden; }
+  html {
+    scroll-padding-top: 4.5rem;
+  }
+  @media (width < 64rem) {
+    html { scroll-padding-bottom: 5rem; }
+  }
+}
+@layer components {
+  .ui-action {
+    background: var(--ui-action);
+    color: white;
+    transition: background-color 150ms;
+  }
+  .ui-action:hover:not(:disabled, [aria-disabled="true"]) {
+    background: color-mix(in srgb, var(--ui-action), black 12%);
+  }
+  .ui-outline {
+    border: 1px solid var(--ui-control-border);
+    background: var(--ui-card);
+    color: var(--ui-text-secondary);
+    transition: color 150ms, border-color 150ms, background-color 150ms;
+  }
+  .ui-outline:hover:not(:disabled), .ui-outline:focus-visible {
+    color: var(--ui-accent);
+    border-color: var(--ui-accent);
+  }
+  .ui-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ui-good);
+    outline: 3px solid color-mix(in srgb, var(--ui-good) 12%, transparent);
+  }
+  .ui-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-block: -6px;
+    padding-block: 6px;
+    background: var(--ui-canvas);
+  }
+  .ui-filter {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 16rem;
+    color: var(--ui-text-secondary);
+  }
+  .ui-filter svg {
+    position: absolute;
+    pointer-events: none;
+  }
+  .ui-filter svg:first-child { left: 12px; }
+  .ui-filter svg:last-child { right: 10px; }
+  .ui-filter select {
+    field-sizing: content;
+    appearance: none;
+    max-width: 100%;
+    height: 38px;
+    border-radius: 9px;
+    border: 1px solid var(--ui-control-border);
+    background: var(--ui-card);
+    padding-inline: 36px 32px;
+    text-overflow: ellipsis;
+    color: inherit;
+    font-weight: 500;
+    font-size: 0.8125rem;
+  }
+  .ui-filter:hover, .ui-filter[data-active] {
+    color: var(--ui-accent);
+  }
+  .ui-filter:hover select, .ui-filter[data-active] select {
+    border-color: color-mix(in srgb, var(--ui-accent) 55%, var(--ui-border));
+  }
+  .ui-filter option { background: var(--ui-card); color: var(--ui-title); }
+  @media (width < 48rem) {
+    .ui-filter-bar {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ui-filter { max-width: none; }
+    .ui-filter select { width: 100%; height: 42px; padding-inline: 30px 24px; }
+    .ui-filter svg:first-child { left: 8px; }
+    .ui-filter svg:last-child { right: 6px; }
+    .ui-filter-bar > button:last-child { justify-self: start; }
+  }
+  @media (width < 24rem) {
+    .ui-filter svg:first-child { display: none; }
+    .ui-filter select { padding-left: 8px; }
+  }
+  .ui-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    border-bottom: 1px solid var(--ui-border);
+  }
+  .ui-tabs > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 42px;
+    padding: 6px 14px;
+    font-weight: 600;
+    color: var(--ui-text-muted);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .ui-tabs > button:hover {
+    color: var(--ui-accent);
+    background: var(--ui-hover);
+  }
+  .ui-tabs > button:is([aria-selected="true"], [aria-pressed="true"]) {
+    border-color: var(--ui-accent);
+    color: var(--ui-accent);
+  }
+  @media (max-width: 40rem) {
+    .ui-tabs > button { padding-inline: 8px; }
+  }
 }
 
 /* Text roles (docs/reference/ui.md). Primary is the ink or white of the page;
@@ -60,14 +207,38 @@ body {
   color: var(--ui-text-muted);
 }
 
-/* The one card: hairline, no shadow, 20px inside. A card inside a card is no
+/* The shared card has a thin border and responsive padding. A card inside a card is no
  * second box, only a divider above its content. */
 @layer components {
   .ui-card {
     border: 1px solid var(--ui-border);
-    border-radius: 16px;
-    padding: 1.25rem;
+    border-radius: 14px;
+    padding: clamp(1rem, 1.5vw, 1.25rem);
+    min-width: 0;
     background-color: var(--ui-card);
+  }
+  .ui-trends .ui-card > :first-child { min-height: 36px; }
+  .ui-stat-icon {
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  .ui-home-figures .ui-stat { padding-block: 16px; }
+  .ui-home-figures .ui-stat-value {
+    font-size: clamp(1.5rem, 2vw, 1.875rem);
+  }
+  @media (width < 40rem) {
+    .ui-home-figures .ui-stat { padding: 12px; }
+    .ui-stat-icon { height: 22px; width: 22px; border-radius: 6px; }
+    .ui-stat-icon svg { width: 14px; height: 14px; }
+  }
+  @media (width < 24rem) {
+    .ui-home-figures .ui-stat-icon { display: none; }
+    .ui-home-figures .ui-stat { padding: 10px; }
   }
   .ui-card .ui-card {
     border-width: 1px 0 0;
@@ -89,7 +260,7 @@ body {
   }
 }
 
-/* Refined keyboard focus ring (token violet) replacing the UA default.
+/* Refined keyboard focus ring replacing the UA default.
  * :where() keeps selector specificity at the pseudo-class alone so any
  * component-level focus treatment still wins. */
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
@@ -120,8 +291,8 @@ body {
 
 /* Consistent section-header typography (Card/Widget title bars, panels). */
 .ui-section-title {
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: 0.9375rem;
+  font-weight: 700;
   line-height: 1.25rem;
 }
 
@@ -133,6 +304,9 @@ body {
 }
 .ui-table-dense th {
   word-break: keep-all; /* no break inside a Korean word */
+}
+.ui-table-dense th[aria-sort]:not([aria-sort="none"]) button {
+  color: var(--ui-accent);
 }
 .ui-table-dense thead tr {
   border-bottom: 1px solid var(--ui-border);
@@ -491,6 +665,9 @@ body {
   }
   html, body { background: #fff !important; color: #1c1c1c !important; }
   .dark {
+    color-scheme: light;
+    --ui-title: #152238;
+    --ui-card: #fff;
     --ui-border: rgb(28 28 28 / 0.08);
     --ui-border-soft: rgb(28 28 28 / 0.05);
     --ui-zebra: rgb(28 28 28 / 0.02);

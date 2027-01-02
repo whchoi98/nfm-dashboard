@@ -39,13 +39,13 @@ export default function SummaryCard({
   const { t } = useLanguage();
   // Two parts, the label line and the body: the grid around the cards (.ui-stat-row) aligns both.
   return (
-    <Link href={href} data-testid={testId} className="ui-card group min-w-0 text-ink dark:text-white">
+    <Link href={href} data-testid={testId} className="ui-card group min-w-0 transition-colors hover:border-[var(--ui-accent)]">
       <div className="flex min-h-5 items-center justify-between gap-2 text-xs font-medium text-muted">
         <span className="flex min-w-0 grow flex-wrap items-center justify-between gap-x-2 gap-y-1">
           {label}
           {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
         </span>
-        <ArrowRight size={14} strokeWidth={1.5} aria-hidden className="shrink-0 group-hover:text-ink dark:group-hover:text-white" />
+        <ArrowRight size={14} strokeWidth={1.5} aria-hidden className="shrink-0 text-[var(--ui-accent)]" />
       </div>
       <div className="mt-2 flex flex-col gap-1 text-xs text-muted">
         <p className="text-2xl font-semibold tracking-tight tabular-nums text-ink dark:text-white">{value}</p>

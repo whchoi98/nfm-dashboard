@@ -193,6 +193,32 @@ describe('role tabs', () => {
 });
 
 describe('attention list', () => {
+  it('links the heading to all matching items without starting a second attention request', async () => {
+    replies['/api/attention'] = attention([cart, item('shop/pay'), item('pay/api')]);
+    at('/?namespace=shop');
+    await renderHome();
+    const header = within(screen.getByTestId('page-header'));
+    const jump = header.getByRole('link', { name: '확인할 항목 2건' });
+    expect(jump.getAttribute('href')).toBe('#attention');
+    expect(document.getElementById('attention')).toBe(within(card()).getByRole('heading'));
+    expect(requested('/api/attention')).toHaveLength(1);
+    replies['/api/attention'] = attention([]);
+    await refresh();
+    expect(header.queryByRole('link')).toBeNull();
+  });
+
+  it('keeps focus in the open details when tabbing at either end', async () => {
+    await renderHome();
+    fireEvent.click(button(row('shop/cart'), '원인 보기'));
+    const panel = screen.getByRole('dialog');
+    const close = button(panel, '상세 패널 닫기');
+    const last = within(panel).getAllByRole('link').at(-1)!;
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(close);
+  });
+
   it('shows 5 rows, expands in place with 모두 보기 and collapses again', async () => {
     replies['/api/attention'] = attention(Array.from({ length: 7 }, (_, i) => item(`shop/s${i}`)));
     await renderHome();
@@ -590,6 +616,17 @@ describe('KPI row', () => {
 });
 
 describe('independent failures and first collection', () => {
+  it('retries failed data in place and removes the warning on success', async () => {
+    delete replies['/api/kpis'];
+    await renderHome();
+    const kpiRow = tile('kpi-row');
+    expect(kpiRow.textContent).toContain('CloudWatch 지표를 불러오지 못했습니다.');
+    replies['/api/kpis'] = kpis(12);
+    await act(async () => fireEvent.click(button(kpiRow, '다시 시도')));
+    expect(tile('kpi-dataTransferred').textContent).toContain('5 GB');
+    expect(within(kpiRow).queryByRole('button', { name: '다시 시도' })).toBeNull();
+  });
+
   it('says collecting, not failed, when the attention call fails before the first cycle', async () => {
     replies['/api/status'] = { cycleTs: null, stats: null, ageSeconds: null };
     delete replies['/api/attention'];

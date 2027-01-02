@@ -63,12 +63,12 @@ export default function AppShell({ children, initialLang, initialMenuFolded = fa
     <LanguageProvider initialLang={initialLang}>
       <ThemeProvider>
         <ZtdProvider>
-          <div className="flex min-h-screen">
+          <div className="flex min-h-screen bg-[var(--ui-canvas)] text-[var(--ui-title)]">
             <Sidebar initialFolded={initialMenuFolded} />
             <div className="flex min-w-0 flex-1 flex-col">
               <Topbar onOpenQuickJump={openQuickJump} chatButton={chatButton} />
               {/* On a phone the last row of a page ends above the tab bar. */}
-              <main className="w-full flex-1 p-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-6">{children}</main>
+              <main id="main-content" tabIndex={-1} className="w-full flex-1 p-4 sm:px-6 sm:pt-6 xl:px-8 focus:outline-none pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-6">{children}</main>
             </div>
             <MobileTabs />
             <FloatingChat button={chatButton} />

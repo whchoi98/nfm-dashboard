@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import {
   CartesianGrid,
   Line,
-  LineChart,
+  Area,
+  ComposedChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -13,7 +14,7 @@ import {
 } from 'recharts';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { AXIS_TEXT, LINE_DASH, lineStyle, ZTD_OVERRIDES } from '@/lib/chart-tokens';
-import { clockTime } from '@/lib/format';
+import { clockTime, shortDate } from '@/lib/format';
 import { useTheme } from '@/lib/theme/ThemeContext';
 import ChartTooltip from './ChartTooltip';
 
@@ -28,6 +29,9 @@ export interface TimeSeriesInput {
   role?: 'reference';
   /** For a line that may run exactly on another one. */
   dashed?: boolean;
+  /** Use a stable palette index across the two overview charts and KPI icons. */
+  colorIndex?: number;
+  area?: boolean;
 }
 
 /**
@@ -49,7 +53,7 @@ export function timeAt(times: string[], at: string | null): string | null {
  * The HoverSync props are additive and optional: `onActiveTimeChange` fires
  * the hovered point's timestamp key (null on leave) so sibling widgets can
  * sync, and `activeT` draws a crosshair at the time of this chart that is
- * meant by it (timeAt). Callers that pass neither (overview page) are unchanged.
+ * meant by it (timeAt).
  */
 export default function TimeSeries({
   series,
@@ -64,7 +68,8 @@ export default function TimeSeries({
   activeT?: string | null;
   onActiveTimeChange?: (t: string | null) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const gradientId = useId();
   const { theme } = useTheme();
 
   const { rows, keys } = useMemo(() => {
@@ -93,30 +98,36 @@ export default function TimeSeries({
     );
   }
 
+  const longRange = Date.parse(String(rows.at(-1)!.t)) - Date.parse(String(rows[0].t)) >= 86_400_000;
+  const stamp = (time: string) => longRange ? `${shortDate(time, lang)} ${clockTime(time)}` : clockTime(time);
   const active = timeAt(rows.map((r) => String(r.t)), activeT);
+  const activeRow = active ? rows.find((r) => r.t === active) : null;
   let colored = 0;
   const looks = series.map((s) => {
-    if (s.role === 'reference') return { color: ZTD_OVERRIDES[theme].neutral, dash: undefined, width: 1.5 };
-    const { color, dash } = lineStyle(colored++, theme);
-    return { color, dash: s.dashed ? LINE_DASH : dash, width: 2 };
+    if (s.role === 'reference') return { color: ZTD_OVERRIDES[theme].neutral, dash: LINE_DASH, width: 1.6 };
+    const { color, dash } = lineStyle(s.colorIndex ?? colored++, theme);
+    return { color, dash: s.dashed ? LINE_DASH : dash, width: 2.3 };
   });
 
   return (
-    <div className="text-ink dark:text-white">
-      {keys.length >= 2 ? (
-        <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
+    <div className="@container text-ink dark:text-white">
+      {keys.length >= 2 || series[0]?.area ? (
+        <ul className="mb-3 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
           {keys.map((k, i) => (
-            <li key={k} className="flex items-center gap-1.5 text-xs text-muted">
+            <li key={k} className="flex min-w-0 items-center gap-1.5 text-xs text-muted [overflow-wrap:anywhere]">
               <svg width={16} height={8} aria-hidden className="shrink-0">
                 <line x1={0} x2={16} y1={4} y2={4} stroke={looks[i].color} strokeWidth={looks[i].width} strokeDasharray={looks[i].dash} />
               </svg>
               {k}
+              {activeRow && typeof activeRow[k] === 'number' ? (
+                <span className="hidden whitespace-nowrap font-semibold tabular-nums text-[var(--ui-title)] @min-[25rem]:inline">{valueFormatter(activeRow[k])}</span>
+              ) : null}
             </li>
           ))}
         </ul>
       ) : null}
       <ResponsiveContainer width="100%" height={height}>
-        <LineChart
+        <ComposedChart
           data={rows}
           // Room for half of the last time label.
           margin={{ top: 8, right: 20, bottom: 0, left: 0 }}
@@ -128,10 +139,18 @@ export default function TimeSeries({
           }
           onMouseLeave={onActiveTimeChange ? () => onActiveTimeChange(null) : undefined}
         >
-          <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.08} />
+          <defs>
+            {series.map((s, i) => s.area ? (
+              <linearGradient key={i} id={`${gradientId}-${i}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={looks[i].color} stopOpacity={0.25} />
+                <stop offset="100%" stopColor={looks[i].color} stopOpacity={0.015} />
+              </linearGradient>
+            ) : null)}
+          </defs>
+          <CartesianGrid vertical={false} stroke="var(--ui-border)" strokeDasharray="4 4" />
           <XAxis
             dataKey="t"
-            tickFormatter={clockTime}
+            tickFormatter={longRange ? (time) => shortDate(time, lang) : clockTime}
             tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
@@ -142,14 +161,15 @@ export default function TimeSeries({
             tick={AXIS_TEXT}
             axisLine={false}
             tickLine={false}
-            width={64}
+            width="auto"
           />
           <Tooltip
+            isAnimationActive={false}
             cursor={{ stroke: 'currentColor', strokeOpacity: 0.2 }}
             content={({ active, payload, label }) =>
               active && payload?.length ? (
                 <ChartTooltip
-                  title={clockTime(String(label))}
+                  title={stamp(String(label))}
                   rows={payload.map((p) => ({
                     name: String(p.name),
                     value: valueFormatter(Number(p.value)),
@@ -168,20 +188,23 @@ export default function TimeSeries({
               strokeDasharray="4 4"
             />
           ) : null}
-          {keys.map((k, i) => (
-            <Line
-              key={k}
-              type="monotone"
-              dataKey={k}
-              stroke={looks[i].color}
-              strokeWidth={looks[i].width}
-              strokeDasharray={looks[i].dash}
-              dot={false}
-              activeDot={{ r: 4, strokeWidth: 0 }}
-              connectNulls
-            />
-          ))}
-        </LineChart>
+          {keys.map((k, i) => {
+            const style = {
+              type: 'monotone' as const,
+              dataKey: k,
+              stroke: looks[i].color,
+              strokeWidth: looks[i].width,
+              strokeDasharray: looks[i].dash,
+              isAnimationActive: false,
+              dot: series[i].points.length === 1,
+              activeDot: { r: 4, strokeWidth: 2, stroke: 'var(--ui-card)' },
+              connectNulls: true,
+            };
+            return series[i].area
+              ? <Area key={k} {...style} fill={`url(#${gradientId}-${i})`} />
+              : <Line key={k} {...style} />;
+          })}
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   );

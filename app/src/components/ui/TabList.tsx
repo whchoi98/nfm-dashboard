@@ -29,7 +29,7 @@ export default function TabList<T extends string>({ items, selected, onSelect, l
   };
 
   return (
-    <div role="tablist" aria-label={label} className="flex flex-wrap gap-2">
+    <div role="tablist" aria-label={label} className="ui-tabs text-sm">
       {items.map((item, i) => {
         const isSelected = item.id === selected;
         return (
@@ -44,11 +44,6 @@ export default function TabList<T extends string>({ items, selected, onSelect, l
             tabIndex={isSelected || (selected === null && i === 0) ? 0 : -1}
             onClick={() => onSelect(item.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
-            className={`min-h-9 rounded-lg border px-4 py-1.5 text-sm font-medium ${
-              isSelected
-                ? 'border-transparent bg-ink text-white dark:bg-white dark:text-ink'
-                : 'border-black/10 text-secondary hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10'
-            }`}
           >
             {item.label}
           </button>

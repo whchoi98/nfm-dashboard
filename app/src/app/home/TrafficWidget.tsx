@@ -39,7 +39,7 @@ export default function TrafficWidget({
     : [
         // First, so that it runs below the line of today.
         ...(total.before?.length ? [{ name: before, points: total.before, role: 'reference' as const }] : []),
-        { name: cluster === 'all' ? t('overview.traffic.all') : cluster, points: total.points },
+        { name: cluster === 'all' ? t('overview.traffic.all') : cluster, area: true, points: total.points },
       ];
   const note = !total || (several && split) ? null
     : total.before === null ? t('overview.traffic.beforeFailed', { before })
@@ -49,39 +49,42 @@ export default function TrafficWidget({
       title={t('overview.traffic')}
       className={className}
       testId="widget-overview-traffic"
+      wrap
       actions={
-        <a
-          href={cloudWatchMetricsUrl()}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1 text-xs font-medium text-muted hover:text-ink dark:hover:text-white"
-        >
-          {t('monitors.viewInCloudWatch')}
-          <ExternalLink size={12} strokeWidth={1.5} aria-hidden />
-        </a>
+        <div className="flex items-center gap-2">
+          {several ? (
+            <div role="group" aria-label={t('overview.traffic.lines')} className={switchGroupCls}>
+              {([[false, 'overview.traffic.all'], [true, 'overview.traffic.perMonitor']] as const).map(([v, label]) => (
+                <button key={label} type="button" aria-pressed={split === v} onClick={() => setSplit(v)} className={switchCls(split === v)}>
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <a
+            href={cloudWatchMetricsUrl()}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t('monitors.viewInCloudWatch')}
+            title={t('monitors.viewInCloudWatch')}
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-[var(--ui-hover)] hover:text-[var(--ui-accent)]"
+          >
+            <ExternalLink size={16} strokeWidth={1.7} aria-hidden />
+          </a>
+        </div>
       }
     >
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-muted">{cloudWatchBasis(t, cluster)}</p>
-        {several ? (
-          <div role="group" aria-label={t('overview.traffic.lines')} className={switchGroupCls}>
-            {([[false, 'overview.traffic.all'], [true, 'overview.traffic.perMonitor']] as const).map(([v, label]) => (
-              <button key={label} type="button" aria-pressed={split === v} onClick={() => setSplit(v)} className={switchCls(split === v)}>
-                {t(label)}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </div>
       <LensState loading={!data} error={!data && error ? 'failed' : null}>
         <TimeSeries
           series={series}
           valueFormatter={formatBytes}
+          height={200}
           activeT={activeT}
           onActiveTimeChange={setActiveT}
         />
         {note ? <p className="mt-2 text-xs text-muted">{note}</p> : null}
       </LensState>
+      <p className="mt-1 text-xs text-muted [overflow-wrap:anywhere]">{cloudWatchBasis(t, cluster)}</p>
     </Widget>
   );
 }

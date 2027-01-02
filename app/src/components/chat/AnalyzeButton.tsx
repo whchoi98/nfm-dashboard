@@ -1,6 +1,6 @@
 'use client';
 
-import { MessageCircle } from 'lucide-react';
+import { ChartNoAxesCombined } from 'lucide-react';
 import { SecondaryButton } from '@/components/ui/Controls';
 import { analyzeInChat } from '@/lib/chat-launcher';
 import { pageQuestion, type PageContext, type PageTopic } from '@/lib/chat/page-analysis';
@@ -17,7 +17,7 @@ export default function AnalyzeButton({ topic, unavailable, ...context }: PageCo
   return (
     <SecondaryButton data-testid="page-analyze" disabled={unavailable !== undefined} title={unavailable ?? question}
       onClick={() => analyzeInChat(question, hint)}>
-      <MessageCircle size={16} strokeWidth={1.5} aria-hidden />
+      <ChartNoAxesCombined size={16} strokeWidth={1.5} aria-hidden />
       {t('analyze.button')}
     </SecondaryButton>
   );

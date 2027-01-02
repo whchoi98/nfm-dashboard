@@ -1,6 +1,7 @@
 'use client';
 // Shared plumbing for insights-hub tab components (4b's latency/dependencies/dns
 // tabs reuse this): the common tab props and a per-widget lens state wrapper.
+import { ChartNoAxesColumn, CloudOff } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { AnalyticsFilters } from '@/lib/analytics/filters';
 import { breachSeverity, type Counts } from '@/lib/analytics/reliability';
@@ -34,7 +35,8 @@ export function LensState({
   const { t } = useLanguage();
   if (error) {
     return (
-      <p className="flex h-32 items-center justify-center px-4 text-center text-sm text-muted">
+      <p className="flex h-32 flex-col items-center justify-center gap-2 px-4 text-center text-sm text-muted">
+        <CloudOff size={22} strokeWidth={1.5} aria-hidden />
         {t('common.error')}
       </p>
     );
@@ -51,7 +53,8 @@ export function LensState({
   }
   if (empty) {
     return (
-      <p className="ui-empty flex h-32 items-center justify-center px-4 text-center text-sm text-muted">
+      <p className="ui-empty flex h-32 flex-col items-center justify-center gap-2 px-4 text-center text-sm text-muted">
+        <ChartNoAxesColumn size={22} strokeWidth={1.5} aria-hidden />
         {emptyLabel ?? t('chart.empty')}
       </p>
     );

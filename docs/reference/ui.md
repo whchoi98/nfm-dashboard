@@ -7,7 +7,7 @@
 ## English
 
 ### 1. Overview
-Presentational component layer built on Tailwind CSS v4 with SnowUI design tokens: recharts, `ztd-charts` wrappers and custom SVG chart primitives, a topology map on reactflow, chat UI, and the app shell. All colors flow from `app/src/lib/chart-tokens.ts`.
+Presentational component layer built on Tailwind CSS v4 with SnowUI design tokens: recharts, `ztd-charts` wrappers and custom SVG chart primitives, a topology map on reactflow, chat UI, and the app shell. Theme variables live in `app/src/app/globals.css`. Chart colors live in `app/src/lib/chart-tokens.ts`.
 
 ### 2. Components
 | Component | Path | Purpose |
@@ -40,14 +40,15 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 | Role | Class | Light | Dark |
 |---|---|---|---|
 | Primary text | `text-ink dark:text-white` | ink | white |
-| Secondary text | `text-secondary` | ink 80% | white 80% |
-| Muted text, the palest there is | `text-muted` | ink 65% | white 60% |
+| Secondary text | `text-secondary` | #152238 85% | #F1F6FF 88% |
+| Muted text, the palest there is | `text-muted` | #1E304F 74% | #D7E3FA 74% |
 
 - The two classes read `--ui-text-secondary` and `--ui-text-muted` (`globals.css`), so they need no `dark:` partner. Both keep at least 4.5:1 on every card. Only placeholders and disabled controls may be paler.
-- Sizes: page title 18px (`text-lg`), big number 24px (`text-2xl`; over 8 characters 20px in a tile narrower than 176px inside), body and card titles 14px (`text-sm`), tables and ranked lists 13px (`.ui-table-dense`), small text 12px (`text-xs`). Only chart axes and scales have 11px: `text-axis` in HTML, `AXIS_TEXT` from `chart-tokens.ts` in SVG.
+- Sizes: page title 18px on phones and 24px from 640px, big number 24px (`text-2xl`; over 8 characters 20px in a tile narrower than 176px inside), body 14px and card titles 15px, tables and ranked lists 13px (`.ui-table-dense`), small text 12px (`text-xs`). Only chart axes and scales have 11px: `text-axis` in HTML, `AXIS_TEXT` from `chart-tokens.ts` in SVG.
 - No uppercase labels, no wide letter spacing, no negative letter spacing under 18px.
 - `PageHeader` starts every page: the menu name as title, one sentence, the actions on the right.
-- Card: `Card`, `Widget` and `StatDelta` share `.ui-card` (hairline, no shadow, 20px inside). A `.ui-card` inside another becomes a divider with its content below, not a second box. Only things that float over the page (drawers, dialogs, the chat, tooltips) cast a shadow.
+- Card: `Card`, `Widget` and `StatDelta` share `.ui-card` (hairline, no shadow, 16 to 20px inside). A `.ui-card` inside another becomes a divider with its content below, not a second box. Only things that float over the page (drawers, dialogs, the chat, tooltips) cast a shadow.
+- On the operations home, the issue count links to the list below the two charts. Hover over a time to compare traffic and errors. The role tabs above the summaries change those summaries and rankings. The filters stay in view from 768px.
 - Metric tiles hold a name, a number and a change, without a small trend line. A grid of tiles takes `.ui-stat-row`: the tiles of a row share the height of the label line, so that their numbers stand on one line.
 - An action that does not fit beside the title of a card goes below it with `wrap` (`Card`, `Widget`), instead of cutting the title.
 - A ranked list (`Toplist`) keeps its second text readable with `subFit`: `whole` cuts only the name, `below` puts the text under the name, for paths and sentences. The full name is always in `title`.
@@ -103,7 +104,7 @@ Presentational component layer built on Tailwind CSS v4 with SnowUI design token
 ## 한국어
 
 ### 1. 개요
-Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트 계층: recharts, `ztd-charts` 래퍼, 커스텀 SVG 차트 프리미티브, reactflow 위에 그리는 토폴로지 지도, 채팅 UI, 앱 셸로 구성. 모든 색상은 `app/src/lib/chart-tokens.ts`에서 나온다.
+Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트 계층: recharts, `ztd-charts` 래퍼, 커스텀 SVG 차트 프리미티브, reactflow 위에 그리는 토폴로지 지도, 채팅 UI, 앱 셸로 구성. 테마 변수는 `app/src/app/globals.css`에, 차트 색상은 `app/src/lib/chart-tokens.ts`에 정의한다.
 
 ### 2. 구성요소
 | 구성요소 | 경로 | 목적 |
@@ -136,14 +137,15 @@ Tailwind CSS v4 + SnowUI 디자인 토큰 기반 프레젠테이션 컴포넌트
 | 역할 | 클래스 | 라이트 | 다크 |
 |---|---|---|---|
 | 기본 글자 | `text-ink dark:text-white` | ink | white |
-| 보조 글자 | `text-secondary` | ink 80% | white 80% |
-| 흐린 글자. 이보다 흐린 글자는 없음 | `text-muted` | ink 65% | white 60% |
+| 보조 글자 | `text-secondary` | #152238 85% | #F1F6FF 88% |
+| 흐린 글자. 이보다 흐린 글자는 없음 | `text-muted` | #1E304F 74% | #D7E3FA 74% |
 
 - 두 클래스는 `globals.css`의 `--ui-text-secondary`와 `--ui-text-muted`를 읽으므로 `dark:` 클래스를 함께 쓰지 않는다. 모든 카드 위에서 대비 4.5:1 이상이다. 입력 예시와 비활성 컨트롤만 더 흐려도 된다.
-- 크기: 화면 제목 18px(`text-lg`), 큰 숫자 24px(`text-2xl`, 8자를 넘고 카드 안쪽 폭이 176px보다 좁으면 20px), 본문과 카드 제목 14px(`text-sm`), 표와 순위 목록 13px(`.ui-table-dense`), 보조 글자 12px(`text-xs`). 차트의 축과 눈금만 11px이고 HTML에서는 `text-axis`, SVG에서는 `chart-tokens.ts`의 `AXIS_TEXT`를 쓴다.
+- 크기: 화면 제목은 모바일에서 18px, 너비 640px부터 24px, 큰 숫자 24px(`text-2xl`, 8자를 넘고 카드 안쪽 폭이 176px보다 좁으면 20px), 본문 14px, 카드 제목 15px, 표와 순위 목록 13px(`.ui-table-dense`), 보조 글자 12px(`text-xs`). 차트의 축과 눈금만 11px이고 HTML에서는 `text-axis`, SVG에서는 `chart-tokens.ts`의 `AXIS_TEXT`를 쓴다.
 - 대문자 변환과 넓은 자간을 쓰지 않는다. 18px보다 작은 글자에는 좁은 자간도 쓰지 않는다.
 - 모든 화면은 `PageHeader`로 시작한다. 메뉴 이름과 같은 제목, 설명 한 문장, 오른쪽의 버튼으로 이루어진다.
-- 카드: `Card`, `Widget`, `StatDelta`는 `.ui-card` 하나를 함께 쓴다(1px 테두리, 그림자 없음, 안쪽 여백 20px). `.ui-card` 안의 `.ui-card`는 상자가 되지 않고 구분선과 내용만 남는다. 화면 위에 겹쳐 나오는 것(드로어, 대화 상자, 채팅, 툴팁)에만 그림자를 쓴다.
+- 카드: `Card`, `Widget`, `StatDelta`는 `.ui-card` 하나를 함께 쓴다(1px 테두리, 그림자 없음, 안쪽 여백 16~20px). `.ui-card` 안의 `.ui-card`는 상자가 되지 않고 구분선과 내용만 남는다. 화면 위에 겹쳐 나오는 것(드로어, 대화 상자, 채팅, 툴팁)에만 그림자를 쓴다.
+- 운영 홈 상단에서 확인할 항목 수를 누르면 차트 아래의 목록으로 이동한다. 차트 위에 마우스를 올리면 같은 시점의 전송량과 오류율을 비교할 수 있다. 요약 위의 역할 탭을 고르면 요약과 순위가 바뀐다. 필터는 너비 768px부터 상단에 고정된다.
 - 지표 카드에는 이름, 숫자, 증감만 두고 작은 추세선은 넣지 않는다. 지표 카드를 모은 grid에는 `.ui-stat-row`를 쓴다. 한 줄에 있는 카드의 이름 부분 높이가 같아져 숫자가 한 줄에 놓인다.
 - 카드 제목 옆에 다 들어가지 않는 버튼이나 값은 `wrap`(`Card`, `Widget`)을 써서 제목을 자르지 않고 아래 줄로 내린다.
 - 순위 목록(`Toplist`)의 보조 글자는 `subFit`으로 잘리지 않게 한다. `whole`은 이름만 자르고, `below`는 보조 글자를 이름 아래 줄로 내린다. 경로와 문장에는 `below`를 쓴다. 전체 이름은 항상 `title`에 있다.

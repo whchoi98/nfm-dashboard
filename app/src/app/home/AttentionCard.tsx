@@ -1,6 +1,7 @@
 'use client';
 // "Needs attention now": the last hour against the hour before, plus CloudWatch
 // alarms and degraded monitors. It does not follow the range filter.
+import { Bell, CircleCheck, RotateCcw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useClusters } from '@/components/ClusterContext';
 import { MIN_EVENTS } from '@/lib/analytics/aggregate';
@@ -8,6 +9,7 @@ import {
   ATTENTION_MIN_BYTES,
   buildAttentionView,
   type AlertsPayload,
+  type AttentionView,
   type SourceState,
 } from '@/lib/analytics/attention';
 import { thresholdQuery } from '@/lib/analytics/filters';
@@ -17,6 +19,7 @@ import { clockTime, formatBytes } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { IncidentRow } from '@/lib/incidents/types';
 import { incidentByTarget } from '@/lib/incidents/view';
+import { requestRefresh } from '@/lib/refresh-bus';
 import { useSettings } from '@/lib/settings';
 import { usePolling, type Polling } from '@/lib/use-polling';
 import AttentionPanel from './AttentionPanel';
@@ -32,26 +35,8 @@ const stateOf = (p: Polling<unknown>): SourceState =>
 const textButtonCls =
   'min-h-9 rounded-lg px-2 text-xs font-medium text-secondary underline hover:bg-black/5 dark:hover:bg-white/10';
 
-export default function AttentionCard({
-  status,
-  cluster,
-  namespace,
-  category,
-  ready,
-  onClear,
-}: {
-  status: Polling<StatusPayload>;
-  /** The chosen one or 'all'. The list is made for all clusters and filtered here. */
-  cluster: string;
-  namespace: string;
-  /** This list does not follow it, which the card says while one is set. */
-  category: string;
-  /** False until the saved filters and settings are read. */
-  ready: boolean;
-  /** Clears the filters that hide items: namespace and cluster. */
-  onClear: () => void;
-}) {
-  const { t } = useLanguage();
+/** One set of requests feeds both the jump link and the list below the charts. */
+export function useAttentionView(status: Polling<StatusPayload>, cluster: string, namespace: string, ready: boolean) {
   const { settings } = useSettings();
   const clusters = useClusters();
   const flow = usePolling<AttentionPayload>(
@@ -60,10 +45,7 @@ export default function AttentionCard({
       : null,
   );
   const alerts = usePolling<AlertsPayload>('/api/alerts');
-  // Only an addition to the rows: without an answer they are complete and say nothing about it.
-  const incidents = usePolling<{ items: IncidentRow[] }>('/api/incidents?state=open');
-  const incidentOf = incidentByTarget(incidents.error ? [] : incidents.data?.items ?? []);
-  const view = buildAttentionView({
+  return buildAttentionView({
     flow: {
       state: stateOf(flow),
       items: flow.data?.items ?? [],
@@ -82,6 +64,30 @@ export default function AttentionCard({
     cluster,
     clusters,
   });
+}
+
+export default function AttentionCard({
+  status,
+  cluster,
+  namespace,
+  category,
+  view,
+  onClear,
+}: {
+  status: Polling<StatusPayload>;
+  /** The chosen one or 'all'. The list is made for all clusters and filtered here. */
+  cluster: string;
+  namespace: string;
+  /** This list does not follow it, which the card says while one is set. */
+  category: string;
+  view: AttentionView;
+  /** Clears the filters that hide items: namespace and cluster. */
+  onClear: () => void;
+}) {
+  const { t } = useLanguage();
+  // Only an addition to the rows: without an answer they are complete and say nothing about it.
+  const incidents = usePolling<{ items: IncidentRow[] }>('/api/incidents?state=open');
+  const incidentOf = incidentByTarget(incidents.error ? [] : incidents.data?.items ?? []);
 
   const [expanded, setExpanded] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -113,10 +119,16 @@ export default function AttentionCard({
   const collectedAt = cycleTs ? clockTime(cycleTs) : null;
 
   return (
-    <section data-testid="attention-card" className="ui-card">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 ref={headingRef} tabIndex={-1} className="ui-section-title">
+    <section data-testid="attention-card" className="ui-card [overflow-wrap:anywhere]">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="attention" ref={headingRef} tabIndex={-1} className="ui-section-title flex scroll-mt-8 items-center gap-2 md:scroll-mt-20">
+          <Bell size={17} aria-hidden />
           {t('home.attention.title')}
+          {view.items.length > 0 ? (
+            <span aria-hidden className="rounded-md bg-[var(--ui-canvas)] px-2 text-xs tabular-nums text-secondary">
+              {view.items.length}
+            </span>
+          ) : null}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs text-muted">
@@ -139,7 +151,8 @@ export default function AttentionCard({
 
       <div className="flex flex-col gap-2">
         {view.notice ? (
-          <p className="text-sm text-secondary">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-secondary">
+            {view.notice === 'empty' ? <CircleCheck size={17} className="text-[var(--ui-good)]" aria-hidden /> : null}
             {t(noticeKey)}
             {view.notice === 'empty' && collectedAt ? (
               <span className="ml-2 text-xs text-muted">
@@ -158,6 +171,12 @@ export default function AttentionCard({
         ].map((line) => (line ? (
           <p key={line} className="text-sm text-secondary">{line}</p>
         ) : null))}
+        {(view.notice === 'failed' && !neverCollected(status)) || view.alertsFailed ? (
+          <button type="button" className="ui-outline flex min-h-9 items-center gap-2 self-start rounded-lg px-3 text-sm" onClick={requestRefresh}>
+            <RotateCcw size={14} aria-hidden />
+            {t('common.retry')}
+          </button>
+        ) : null}
         {category !== 'all' ? (
           <p className="text-xs text-muted">{t('home.attention.categoryIgnored')}</p>
         ) : null}

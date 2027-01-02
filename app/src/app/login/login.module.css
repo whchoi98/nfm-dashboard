@@ -1,0 +1,37 @@
+.login {
+  background:
+    radial-gradient(ellipse at 14% 28%, color-mix(in srgb, var(--ui-action) 10%, transparent), transparent 56%),
+    radial-gradient(ellipse at 88% 74%, color-mix(in srgb, var(--ui-good) 9%, transparent), transparent 54%),
+    var(--ui-canvas);
+  color: var(--ui-title);
+  isolation: isolate;
+}
+
+.login::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, var(--ui-control-border) 1px, transparent 1.5px) center / 24px 24px;
+  mask-image: linear-gradient(transparent, black 35% 65%, transparent);
+}
+
+.login > svg {
+  mask-image: radial-gradient(ellipse, black 42%, transparent 73%);
+}
+
+.panel {
+  position: relative;
+  width: min(100%, 26rem);
+  padding: clamp(1.5rem, 5vw, 2.75rem);
+  text-align: center;
+  border: 1px solid var(--ui-border);
+  border-radius: 24px;
+  background: var(--ui-card);
+  box-shadow: 0 20px 70px -32px color-mix(in srgb, var(--ui-action) 30%, transparent);
+}
+
+.panel > svg { margin-inline: auto; }
+
+@media (max-width: 48rem) {
+  .login > svg { rotate: 90deg; }
+}

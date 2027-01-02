@@ -105,7 +105,7 @@ function InsightsHub() {
         isDefault={isDefault}
       />
 
-      <div className="flex flex-wrap gap-1" role="group" aria-label={t('nav.insights')}>
+      <div className="ui-tabs text-sm" role="group" aria-label={t('nav.insights')}>
         {TABS.map(({ key, labelKey }) => {
           const isActive = key === active.key;
           return (
@@ -115,11 +115,7 @@ function InsightsHub() {
               data-testid={`insights-tab-${key}`}
               aria-pressed={isActive}
               onClick={() => selectTab(key)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                isActive
-                  ? 'bg-ink text-white dark:bg-white dark:text-ink'
-                  : 'text-secondary hover:bg-black/5 dark:hover:bg-white/10'
-              }`}
+              className="transition-colors"
             >
               {t(labelKey)}
             </button>

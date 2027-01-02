@@ -138,20 +138,21 @@ describe('the text roles', () => {
     return (light + 0.05) / (dark + 0.05);
   };
 
-  /** The opacity of a role in one theme: the block of `:root` or `.dark` that sets it. */
-  const alpha = (theme: ':root' | '.dark', role: string) => {
+  // Use the actual foreground channels as well as opacity for both themes.
+  const onBackground = (theme: ':root' | '.dark', role: string, back: Rgb) => {
     const block = css.split(/\n(?=\S)/).find((b) => b.startsWith(`${theme} {`) && b.includes(`${role}:`));
-    return Number(new RegExp(`${role}: rgb\\([\\d ]+/ ([\\d.]+)\\)`).exec(block ?? '')?.[1]);
+    const match = new RegExp(`${role}: rgb\\(([\\d ]+)/ ([\\d.]+)\\)`).exec(block ?? '');
+    if (!match) throw new Error(`Missing ${role} in ${theme}`);
+    const channels = match[1].trim().split(' ').map(Number) as Rgb;
+    return over(channels, Number(match[2]), back);
   };
 
   it.each(['--ui-text-secondary', '--ui-text-muted'])('%s is readable on every card and page background', (role) => {
-    // Page, card, and the two tinted backgrounds of the light theme.
-    for (const back of [WHITE, hex('#F7F9FB'), hex('#E3F5FF'), hex('#E5ECF6')]) {
-      expect(contrast(over(INK, alpha(':root', role), back), back)).toBeGreaterThanOrEqual(4.5);
+    for (const back of [WHITE, hex('#F4F7FB'), hex('#EAF0FF'), hex('#F7F9FB'), hex('#E3F5FF'), hex('#E5ECF6')]) {
+      expect(contrast(onBackground(':root', role, back), back)).toBeGreaterThanOrEqual(4.5);
     }
-    // Page, card and the selected row of the dark theme.
-    for (const back of [INK, over(WHITE, 0.05, INK), over(WHITE, 0.1, INK)]) {
-      expect(contrast(over(WHITE, alpha('.dark', role), back), back)).toBeGreaterThanOrEqual(4.5);
+    for (const back of [hex('#0E1523'), hex('#182235'), hex('#233862'), INK, over(WHITE, 0.05, INK), over(WHITE, 0.1, INK)]) {
+      expect(contrast(onBackground('.dark', role, back), back)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

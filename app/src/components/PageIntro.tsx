@@ -13,7 +13,7 @@ export type PageKey = (typeof PAGE_KEYS)[number];
 export default function PageIntro({ page }: { page: PageKey }) {
   const { t } = useLanguage();
   return (
-    <p data-testid="page-intro" data-page={page} className="text-sm text-muted">
+    <p data-testid="page-intro" data-page={page} className="text-sm text-muted break-keep [overflow-wrap:anywhere]">
       {t(`pageintro.${page}`)}
     </p>
   );

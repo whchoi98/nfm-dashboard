@@ -9,9 +9,9 @@ import { linkCluster, networkHref, searchHref, topologyHref } from './links';
 import { Severity, signalName, signalValues } from './signals';
 
 const primaryCls =
-  'rounded-lg bg-ink px-3 py-2 text-center text-sm font-medium text-white hover:opacity-90 dark:bg-white dark:text-ink';
+  'ui-action rounded-lg px-3 py-2 text-center text-sm font-medium';
 const secondaryCls =
-  'rounded-lg border border-black/10 px-3 py-2 text-center text-sm font-medium hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10';
+  'ui-outline rounded-lg px-3 py-2 text-center text-sm font-medium';
 
 export default function AttentionPanel({
   item,
@@ -45,11 +45,21 @@ export default function AttentionPanel({
     <>
       <div className="fixed inset-0 z-[55] bg-black/20 dark:bg-black/40" onClick={onClose} aria-hidden />
       <aside
+        onKeyDown={(event) => {
+          if (event.key !== 'Tab') return;
+          const controls = event.currentTarget.querySelectorAll<HTMLElement>('button, a[href]');
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (event.target === (event.shiftKey ? first : last)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+          }
+        }}
         role="dialog"
         aria-modal="true"
         aria-label={item.name}
         data-testid="attention-detail"
-        className="fixed inset-y-0 right-0 z-[55] flex w-full max-w-sm flex-col gap-4 overflow-y-auto bg-surface p-5 shadow-xl dark:bg-ink sm:w-96"
+        className="fixed inset-y-0 right-0 z-[55] flex w-full max-w-sm flex-col gap-4 overflow-y-auto bg-[var(--ui-card)] p-5 shadow-xl sm:w-96"
       >
         <div className="flex items-start justify-between gap-3">
           <h2 className="min-w-0 break-all text-base font-semibold">{item.name}</h2>
@@ -58,7 +68,7 @@ export default function AttentionPanel({
             type="button"
             aria-label={t('anomalies.detail.close')}
             onClick={onClose}
-            className="shrink-0 rounded-lg p-1 text-muted hover:bg-black/5 hover:text-ink dark:hover:bg-white/10 dark:hover:text-white"
+            className="shrink-0 rounded-lg p-2 text-muted hover:bg-black/5 hover:text-ink dark:hover:bg-white/10 dark:hover:text-white"
           >
             <X size={16} strokeWidth={1.5} aria-hidden />
           </button>

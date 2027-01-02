@@ -1,5 +1,6 @@
 'use client';
 import { useId } from 'react';
+import { ArrowUpRight, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
 import type { AttentionItem } from '@/lib/analytics/attention';
 import { askInChat } from '@/lib/chat-launcher';
@@ -10,7 +11,7 @@ import { attentionHref, withQuery } from './links';
 import { Severity, signalText } from './signals';
 
 const actionCls =
-  'inline-flex min-h-9 items-center rounded-lg border border-black/10 px-3 text-xs font-medium hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10';
+  'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-[var(--ui-accent)] hover:bg-[var(--ui-selected)]';
 
 export default function AttentionRow({
   item,
@@ -42,13 +43,12 @@ export default function AttentionRow({
   return (
     <li
       data-testid="attention-row"
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 last:pb-0 max-sm:items-start"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 last:pb-0 max-sm:items-start"
     >
       <Severity severity={item.severity} />
-      {/* Side by side on wide screens, so that the metrics below the card stay in view. */}
       <div className="min-w-0 flex-1 basis-48 xl:flex xl:items-center xl:gap-4">
-        <p id={nameId} className="truncate text-sm font-medium xl:w-80 xl:shrink-0" title={item.name}>{item.name}</p>
-        <ul className="text-xs text-secondary xl:min-w-0 xl:flex-1">
+        <p id={nameId} className="break-words text-sm font-semibold xl:w-80 xl:shrink-0" title={item.name}>{item.name}</p>
+        <ul className="text-[13px] text-secondary xl:min-w-0 xl:flex-1">
           {item.signals.map((s, i) => (
             <li key={`${s.kind}:${s.metric}`} className="break-words">{signals[i]}</li>
           ))}
@@ -68,10 +68,11 @@ export default function AttentionRow({
           ) : null}
         </ul>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="ml-auto flex flex-wrap gap-2">
         {href ? (
           <Link href={href} aria-describedby={nameId} className={actionCls}>
             {t('home.attention.cause')}
+            <ArrowUpRight size={14} aria-hidden />
           </Link>
         ) : (
           <button
@@ -81,9 +82,11 @@ export default function AttentionRow({
             className={actionCls}
           >
             {t('home.attention.cause')}
+            <ArrowUpRight size={14} aria-hidden />
           </button>
         )}
-        <button type="button" aria-describedby={nameId} onClick={ask} className={actionCls}>
+        <button type="button" aria-describedby={nameId} onClick={ask} className="ui-outline inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium">
+          <MessageCircle size={14} aria-hidden />
           {t('home.attention.ask')}
         </button>
       </div>

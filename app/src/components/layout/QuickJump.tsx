@@ -3,7 +3,7 @@
 // Quick jump (Ctrl/Cmd+K): finds menus and network entities from any page.
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Box, Boxes, Globe, Hash, Network, Server, X, type LucideIcon } from 'lucide-react';
+import { Box, Boxes, Globe, Hash, Network, Search, Server, X, type LucideIcon } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { MIN_QUERY_LENGTH, type SearchResult, type SearchResultType } from '@/lib/search';
 import { NAV_ITEMS } from './nav';
@@ -40,7 +40,7 @@ export default function QuickJump({ open, onOpen, onClose }: {
 }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!isShortcut(e)) return;
+      if (!isShortcut(e) || document.querySelector('dialog[open]')) return;
       e.preventDefault(); // the browser would open its own search
       onOpen();
     };
@@ -189,7 +189,7 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
   return (
     <div
       data-testid="quick-jump-backdrop"
-      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/40 px-3 pt-16"
+      className="fixed inset-0 z-[70] flex items-start justify-center bg-black/35 px-3 pt-16 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -205,9 +205,10 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
         onFocus={(e) => {
           if (e.target === e.currentTarget) inputRef.current?.focus();
         }}
-        className="flex max-h-[70dvh] w-full max-w-xl flex-col overflow-hidden rounded-card border border-black/10 bg-white shadow-xl outline-none dark:border-white/15 dark:bg-ink"
+        className="flex max-h-[70dvh] w-full max-w-xl flex-col overflow-hidden rounded-card border border-[var(--ui-border)] bg-[var(--ui-card)] shadow-xl outline-none"
       >
-        <div className="flex items-center gap-1 border-b border-black/5 p-2 dark:border-white/10">
+        <div className="flex items-center gap-1 border-b border-[var(--ui-border)] p-2 pl-5">
+          <Search size={18} className="text-[var(--ui-accent)]" aria-hidden />
           <input
             ref={inputRef}
             role="combobox"
@@ -225,7 +226,7 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
               setIndex(0);
             }}
             // 16px on small screens: iOS zooms the page into smaller inputs.
-            className="h-11 min-w-0 flex-1 rounded-card bg-surface px-3 text-base text-ink outline-none focus:ring-1 focus:ring-chartViolet sm:text-sm dark:bg-white/10 dark:text-white"
+            className="h-11 min-w-0 flex-1 rounded-lg bg-transparent px-2 text-base outline-none sm:text-sm"
           />
           <button
             ref={closeRef}
@@ -238,7 +239,7 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
             <X size={16} strokeWidth={1.5} aria-hidden />
           </button>
         </div>
-        <ul id="quick-jump-list" role="listbox" aria-label={t('quickjump.title')} className="min-h-0 overflow-y-auto p-2">
+        <ul id="quick-jump-list" role="listbox" aria-label={t('quickjump.title')} className="min-h-0 overflow-y-auto overscroll-contain p-2">
           {options.map((option, i) => (
             <li
               key={option.id}
@@ -249,14 +250,14 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
               onMouseDown={(e) => e.preventDefault()}
               onMouseMove={() => setIndex(i)}
               onClick={() => choose(option)}
-              className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-card px-3 py-1.5 ${
-                i === active ? 'bg-surface dark:bg-white/10' : ''
+              className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 ${
+                i === active ? 'bg-[var(--ui-selected)] text-[var(--ui-accent)]' : ''
               }`}
             >
-              <option.icon size={16} strokeWidth={1.5} className="shrink-0 text-muted" aria-hidden />
-              {/* Stacked: pod names need the full width on narrow screens. */}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-ink dark:text-white" title={option.label}>
+              <option.icon size={16} strokeWidth={1.5} className="shrink-0" aria-hidden />
+              {/* Keep room for a long entity name when its detail wraps. */}
+              <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
+                <span className="block truncate text-sm font-medium" title={option.label}>
                   {option.label}
                 </span>
                 <span className="block truncate text-xs text-muted">{option.detail}</span>
@@ -264,6 +265,14 @@ function QuickJumpDialog({ onClose }: { onClose: () => void }) {
             </li>
           ))}
         </ul>
+        <div className="hidden gap-4 border-t border-[var(--ui-border)] px-5 py-3 text-xs text-muted sm:flex">
+          {([['↑ ↓', 'quickjump.move'], ['Enter', 'quickjump.open'], ['Esc', 'quickjump.close']] as const).map(([key, label]) => (
+            <span key={key} className="flex items-center gap-1.5">
+              <kbd className="rounded border border-[var(--ui-border)] bg-[var(--ui-canvas)] px-1 font-sans">{key}</kbd>
+              {t(label)}
+            </span>
+          ))}
+        </div>
         <div role="status">
           {note && <p className="px-5 pb-3 text-xs text-muted">{note}</p>}
         </div>

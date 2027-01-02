@@ -25,12 +25,15 @@ export default function ViewContent({
   ready,
   current,
   kpisFailed,
+  children,
 }: {
   view: HomeView | null;
   filters: AnalyticsFilters;
   ready: boolean;
   current: KpisPayload | null;
   kpisFailed: boolean;
+  /** The attention list and role selector between trends and the selected role. */
+  children?: React.ReactNode;
 }) {
   const { t } = useLanguage();
   const url = ready && view ? `/api/home?view=${view}&${lensQuery(filters).slice(1)}` : null;
@@ -46,6 +49,7 @@ export default function ViewContent({
         errorRates={data?.errorRates ?? null}
         errorRatesFailed={error !== null}
       />
+      {children}
       <div
         role="tabpanel"
         id={HOME_PANEL_ID}

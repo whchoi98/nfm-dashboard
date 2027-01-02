@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2027-01-02
+
+### Added
+- Select the count at the top of the operations home to jump to the items that need attention. If the check fails, you can retry from the list.
+- On a wide screen, point to either chart on the operations home to compare traffic, retransmissions and timeouts at the same time.
+
+### Changed
+- The operations home puts the key metrics and trend charts first. The role tabs sit directly above the summary and rankings they change.
+- The search box is in the top bar. Active filters stand out in both light and dark mode. On phones, filters and the More menu use two columns.
+
 ## [0.23.0] - 2027-01-02
 
 ### Added
@@ -465,7 +475,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/whchoi98/nfm-dashboard/releases/tag/v0.22.0
 [0.21.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.20.0...v0.21.0
@@ -509,6 +520,16 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다. 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.24.0] - 2027-01-02
+
+### Added
+- 운영 홈 상단의 건수를 선택하면 지금 확인할 항목으로 이동합니다. 조회에 실패하면 목록에서 다시 시도할 수 있습니다.
+- 넓은 화면에서 운영 홈의 차트에 마우스를 올리면 같은 시점의 전송량과 재전송, 타임아웃 수치를 함께 볼 수 있습니다.
+
+### Changed
+- 운영 홈에서 핵심 지표와 추이 차트가 먼저 보입니다. 역할 탭은 선택에 따라 달라지는 요약과 순위 바로 위로 옮겼습니다.
+- 상단에 검색창을 배치하고 밝은 화면과 어두운 화면에서 선택한 필터가 눈에 띄도록 바꿨습니다. 휴대폰에서는 필터와 더보기 메뉴를 두 열로 표시합니다.
 
 ## [0.23.0] - 2027-01-02
 
@@ -958,7 +979,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/whchoi98/nfm-dashboard/releases/tag/v0.22.0
 [0.21.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.20.0...v0.21.0

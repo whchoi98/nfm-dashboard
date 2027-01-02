@@ -1,6 +1,6 @@
 'use client';
 
-// Small shared SnowUI-styled primitives: flat card, labeled select, text input.
+import { ChevronDown, type LucideIcon } from 'lucide-react';
 
 export function Card({
   title,
@@ -32,7 +32,7 @@ export function Card({
   );
 }
 
-const buttonCls = 'inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-medium';
+const buttonCls = 'inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-medium sm:px-4';
 
 /** The one action of a card or a page. While `busy` it does nothing, but it stays readable and keeps the focus. */
 export function PrimaryButton({ onClick, busy, children, ref, type = 'button', testId }: {
@@ -50,7 +50,7 @@ export function PrimaryButton({ onClick, busy, children, ref, type = 'button', t
       data-testid={testId}
       onClick={busy ? undefined : onClick}
       aria-disabled={busy || undefined}
-      className={`${buttonCls} bg-ink text-white dark:bg-white dark:text-ink ${
+      className={`${buttonCls} ui-action ${
         busy ? 'cursor-default opacity-60' : 'hover:opacity-90'
       }`}
     >
@@ -65,13 +65,13 @@ export function SecondaryButton(props: Omit<React.ComponentProps<'button'>, 'cla
     <button
       type="button"
       {...props}
-      className={`${buttonCls} border border-black/10 text-secondary hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:hover:bg-white/10`}
+      className={`${buttonCls} ui-outline disabled:cursor-not-allowed disabled:opacity-50`}
     />
   );
 }
 
 const fieldCls =
-  'h-9 max-w-full rounded-lg border border-black/10 bg-white px-2.5 text-xs text-ink outline-none focus:border-chartViolet dark:border-white/15 dark:bg-ink dark:text-white';
+  'ui-outline h-10 sm:h-9 max-w-full rounded-lg px-2.5 text-[13px]';
 
 export function Select({
   label,
@@ -79,6 +79,8 @@ export function Select({
   onChange,
   options,
   allLabel,
+  icon: Icon,
+  active,
   testId,
   title,
 }: {
@@ -87,13 +89,27 @@ export function Select({
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
   allLabel?: string;
+  /** A filter in a toolbar has an icon and a self-describing default option. */
+  icon?: LucideIcon;
+  active?: boolean;
   testId?: string;
   title?: string;
 }) {
   return (
-    <label className="flex max-w-full flex-col gap-1 text-xs font-medium text-muted" title={title}>
-      {label}
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={fieldCls} data-testid={testId}>
+    <label
+      className={Icon ? 'ui-filter' : 'flex max-w-full flex-col gap-1 text-xs font-medium text-muted'}
+      title={title ?? (Icon ? [label, options.find((o) => o.value === value)?.label].join(' / ') : undefined)}
+      data-active={active || undefined}
+    >
+      {Icon ? <Icon size={16} strokeWidth={1.8} aria-hidden /> : null}
+      <span className={Icon ? 'sr-only' : undefined}>{label}</span>
+      <select
+        aria-label={Icon ? label : undefined}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={Icon ? undefined : fieldCls}
+        data-testid={testId}
+      >
         {allLabel != null ? <option value="">{allLabel}</option> : null}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -101,6 +117,7 @@ export function Select({
           </option>
         ))}
       </select>
+      {Icon ? <ChevronDown size={14} aria-hidden /> : null}
     </label>
   );
 }
@@ -173,8 +190,8 @@ export function NumberInput({
 /** A few views of one thing side by side: a group of buttons with aria-pressed. */
 export const switchCls = (active: boolean) => `h-full rounded-md px-3 text-xs font-medium tabular-nums ${
   active
-    ? 'bg-ink text-white dark:bg-white dark:text-ink'
+    ? 'bg-[var(--ui-selected)] text-[var(--ui-accent)]'
     : 'text-secondary hover:bg-black/5 dark:hover:bg-white/10'
 }`;
 export const switchGroupCls =
-  'flex h-9 items-center gap-0.5 rounded-lg border border-black/10 bg-white p-0.5 dark:border-white/15 dark:bg-ink';
+  'flex h-9 items-center gap-0.5 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-card)] p-0.5';

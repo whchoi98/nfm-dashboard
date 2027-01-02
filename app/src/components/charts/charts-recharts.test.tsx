@@ -33,6 +33,17 @@ describe('TimeSeries', () => {
     return [li.textContent, line.getAttribute('stroke'), line.getAttribute('stroke-dasharray')];
   });
 
+  it('shows values at the matched time only and uses the requested metric color', () => {
+    const series = [
+      { name: 'Retries', points, colorIndex: 6, area: true },
+      { name: 'Timeouts', points: [{ t: '2026-12-30T12:05:00Z', v: 7 }] },
+    ];
+    const { container } = wrap(<TimeSeries series={series} activeT="2026-12-30T12:01:00Z" />);
+    const [first, second] = samples(container);
+    expect(first).toEqual(['Retries1', LINE_COLORS.light[6], null]);
+    expect(second[0]).toBe('Timeouts');
+  });
+
   it('names ten lines in the legend, each with a look of its own', () => {
     const { container } = wrap(<TimeSeries series={Array.from({ length: 10 }, (_, i) => ({ name: `m${i}`, points }))} />);
     const looks = samples(container);
