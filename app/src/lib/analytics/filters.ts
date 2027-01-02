@@ -14,6 +14,10 @@ export interface AnalyticsFilters {
   metric: MetricName;
 }
 
+/** Shared by the five analytics pages. Page-specific controls stay on their own page. */
+export const SHARED_KEYS = ['range', 'cluster', 'namespace', 'category'] as const;
+export type SharedFilters = Pick<AnalyticsFilters, (typeof SHARED_KEYS)[number]>;
+
 export const TIME_RANGES: TimeRange[] = ['15m', '1h', '3h', '24h', '7d'];
 
 export const METRIC_NAMES: MetricName[] = [

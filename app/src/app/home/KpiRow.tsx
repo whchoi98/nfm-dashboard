@@ -64,6 +64,7 @@ export default function KpiRow({
         // halfWindowDeltaPct: the mean of the later half of the range against the earlier half.
         compare={t('home.kpi.compare')}
         status={data && thresholds ? kpiStatus(value, ...thresholds, data.buckets) : undefined}
+        analysisHint={{ kind: 'reliability', view: { cluster, namespace: 'all', category: 'all' } }}
         note={note}
       />
     );

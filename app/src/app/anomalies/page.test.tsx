@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import AnomaliesPage from './page';
+import { CHAT_ASK_EVENT, type ChatAsk } from '@/lib/chat-launcher';
 import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import type { Anomaly } from '@/lib/analytics/anomalies';
@@ -153,6 +154,26 @@ describe('AnomaliesPage count tiles', () => {
 
 describe('AnomaliesPage rows', () => {
   const row = (key: string) => screen.getByTestId(`anomaly-row-${key}`);
+
+  it('keeps the AI severity action separate from the target details', () => {
+    renderPage();
+    const target = within(row('ecommerce/cart-svc'));
+    const calls: ChatAsk[] = [];
+    const listen = (e: Event) => calls.push((e as CustomEvent<ChatAsk>).detail);
+    window.addEventListener(CHAT_ASK_EVENT, listen);
+    try {
+      fireEvent.click(target.getByText('위험'));
+      fireEvent.click(target.getByText(/12\.3/));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.click(target.getByRole('button', { name: 'ecommerce/cart-svc' }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByText('위험'));
+    } finally { window.removeEventListener(CHAT_ASK_EVENT, listen); }
+    expect(calls).toHaveLength(3);
+    for (const call of calls) {
+      expect(call).toMatchObject({ send: true, hint: { kind: 'workload', focus: ['ecommerce/cart-svc'] } });
+      expect(call.question).toMatch(/12.3.*10/);
+    }
+  });
 
   it('gives severity, value and threshold once', () => {
     renderPage();

@@ -86,20 +86,22 @@ export default function MonitorsPage() {
             );
             const retransRate = ratePerGb(m.retransmissions, m.dataTransferred);
             const timeoutRate = ratePerGb(m.timeouts, m.dataTransferred);
+            const analysis = { subject: m.name, evidence: t('monitors.trafficWindow'),
+              hint: { kind: 'collection' as const, focus: [m.name],
+                view: { cluster: m.cluster ?? cluster, namespace: 'all', category: 'all' } } };
             return (
-              <Link
+              <div
                 key={m.name}
-                href={`/monitors/${encodeURIComponent(m.name)}`}
                 data-testid="monitor-card"
-                className="ui-card transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+                className="ui-card relative transition-colors hover:bg-black/5 dark:hover:bg-white/10 [&_button]:relative"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="min-w-0 truncate text-sm font-semibold" title={m.name}>
-                    {m.name}
+                    <Link href={`/monitors/${encodeURIComponent(m.name)}`} className="after:absolute after:inset-0">{m.name}</Link>
                   </p>
                   <span title={t('monitors.nhi')} className="flex shrink-0 items-center gap-1.5 text-xs">
                     <span className="text-muted">{t('monitors.nhiShort')}</span>
-                    <StatusBadge value={m.nhi} />
+                    <StatusBadge value={m.nhi} monitor={m.name} cluster={m.cluster ?? cluster} />
                   </span>
                 </div>
                 {/* Beside other cards the line stays without a cluster, so that their figures line up. */}
@@ -107,11 +109,13 @@ export default function MonitorsPage() {
                 <div className="mt-2 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
                   <StatusMark
                     testId="monitor-chip-retrans"
+                    analysis={analysis}
                     label={t('monitors.retransChip', { rate: formatRate(retransRate) })}
                     status={statusFor(judgedRate(m.retransmissions, m.dataTransferred), RETRANS_RATE_WARN, RETRANS_RATE_DANGER)}
                   />
                   <StatusMark
                     testId="monitor-chip-timeouts"
+                    analysis={analysis}
                     label={t('monitors.timeoutChip', { rate: formatRate(timeoutRate) })}
                     status={statusFor(judgedRate(m.timeouts, m.dataTransferred), TIMEOUT_RATE_WARN, TIMEOUT_RATE_DANGER)}
                   />
@@ -127,7 +131,7 @@ export default function MonitorsPage() {
                   </div>
                   <Spark values={m.spark} />
                 </div>
-              </Link>
+              </div>
             );
           })}
         </div>

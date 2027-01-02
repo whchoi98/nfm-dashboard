@@ -4,6 +4,7 @@
 // collection) and the services and servers to check, which are those of the
 // operations home with the same severity (ADR-025). Polls /api/alerts.
 import Link from 'next/link';
+import { useId, type ReactNode } from 'react';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { useClusterChoice } from '@/lib/hooks/useClusterChoice';
 import { usePolling } from '@/lib/use-polling';
@@ -14,13 +15,14 @@ import type { CompositeRow } from '@/lib/analytics/composite-conditions';
 import { thresholdQuery } from '@/lib/analytics/filters';
 import { useSettings } from '@/lib/settings';
 import { searchHref, topologyHref } from '@/app/home/links';
-import { signalText } from '@/app/home/signals';
+import { attentionAnalysis, signalText } from '@/app/home/signals';
+import { LAST_HOUR } from '@/lib/chat/page-analysis';
 import { entityLabel, formatBytes, formatNumber, formatRate, timeAgo } from '@/lib/format';
 import ClusterSelect from '@/components/analytics/ClusterSelect';
 import TargetGroups, { TargetCells, targetRowCls } from '@/components/analytics/TargetGroups';
 import Widget from '@/components/analytics/Widget';
 import { LensState } from '@/app/insights/tabs/shared';
-import StatusMark, { type MarkStatus } from '@/components/cards/StatusMark';
+import StatusMark, { StatusMessage, type MarkStatus, type StatusAnalysis } from '@/components/cards/StatusMark';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import PageHeader from '@/components/PageHeader';
 
@@ -54,21 +56,38 @@ const ALARM_UNKNOWN: { status: MarkStatus; label: string } = { status: 'unknown'
 const listCls = 'grid gap-x-3 divide-y divide-black/5 dark:divide-white/10';
 const rowCls = 'col-span-full grid grid-cols-subgrid items-center py-2 first:pt-0 last:pb-0';
 
+function AlertMessage({ status, label, analysis, children }: {
+  status: MarkStatus; label: string; analysis: StatusAnalysis; children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <>
+      <span><StatusMark id={id} status={status} label={label} analysis={analysis} /></span>
+      {status === 'warn' || status === 'danger'
+        ? <StatusMessage htmlFor={id} className="min-w-0">{children}</StatusMessage>
+        : <span className="min-w-0">{children}</span>}
+    </>
+  );
+}
+
 function EventRow({ event }: { event: AlertEvent }) {
   const { t } = useLanguage();
   const measured = event.measured && t(event.measured.key, event.measured.params);
   return (
     <li className={rowCls}>
-      <span><StatusMark status={SEVERITY_STATUS[event.severity]} label={t(`alerts.severity.${event.severity}`)} /></span>
-      <div className="min-w-0">
-        <p className="text-sm font-medium">{t(event.title)}</p>
+      <AlertMessage status={SEVERITY_STATUS[event.severity]} label={t(`alerts.severity.${event.severity}`)}
+        analysis={{ subject: [t(event.title), event.label].filter(Boolean).join(' '),
+          evidence: [measured, event.ts].filter(Boolean).join(', '),
+          hint: { kind: 'collection', focus: event.label ? [event.label] : undefined,
+            view: { ...LAST_HOUR, cluster: event.cluster ?? 'all' } } }}>
+        <span className="block text-sm font-medium">{t(event.title)}</span>
         {event.label ? (
-          <p className="truncate text-xs text-secondary" title={event.label}>
+          <span className="block truncate text-xs text-secondary" title={event.label}>
             {entityLabel(event.label, t)}
-          </p>
+          </span>
         ) : null}
-        {measured ? <p className="text-xs tabular-nums text-secondary">{measured}</p> : null}
-      </div>
+        {measured ? <span className="block text-xs tabular-nums text-secondary">{measured}</span> : null}
+      </AlertMessage>
       <div className="flex flex-col items-end gap-1 text-xs">
         <span className="tabular-nums text-muted">{timeAgo(event.ts, t)}</span>
         <Link href={event.href} className="font-medium underline underline-offset-2">
@@ -112,12 +131,16 @@ export function CompositeConditions({
       <ul data-testid="alerts-composite-list" className={`${listCls} grid-cols-[auto_minmax(0,1fr)]`}>
         {rows.map((r) => (
           <li key={r.key} className={rowCls}>
-            <span><StatusMark status={SEVERITY_STATUS[r.severity]} label={t(`alerts.severity.${r.severity}`)} /></span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium" title={r.label}>
+            <AlertMessage status={SEVERITY_STATUS[r.severity]} label={t(`alerts.severity.${r.severity}`)}
+              analysis={{ subject: r.label, evidence: [
+                t('alerts.condition.retrans', { rate: formatRate(r.retransRate) }),
+                t('alerts.condition.volumeDrop', { pct: formatNumber(Math.abs(r.volumeDeltaPct), 0) }),
+                t('home.basis.hourPair'),
+              ].join(', '), hint: { kind: 'workload', focus: [r.label], view: LAST_HOUR } }}>
+              <span className="block truncate text-sm font-medium" title={r.label}>
                 {entityLabel(r.label, t)}
-              </p>
-              <p className="flex flex-wrap gap-x-4 text-xs tabular-nums text-secondary">
+              </span>
+              <span className="flex flex-wrap gap-x-4 text-xs tabular-nums text-secondary">
                 {r.conditions.map((c) => (
                   <span key={c}>
                     {c === 'retrans'
@@ -125,8 +148,8 @@ export function CompositeConditions({
                       : t('alerts.condition.volumeDrop', { pct: formatNumber(Math.abs(r.volumeDeltaPct), 0) })}
                   </span>
                 ))}
-              </p>
-            </div>
+              </span>
+            </AlertMessage>
           </li>
         ))}
       </ul>
@@ -188,17 +211,18 @@ export default function AlertsPage() {
                 const mark = ALARM_MARK[a.stateValue] ?? ALARM_UNKNOWN;
                 return (
                   <li key={a.name} className={rowCls}>
-                    <span><StatusMark status={mark.status} label={t(mark.label)} /></span>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium" title={a.name}>
+                    <AlertMessage status={mark.status} label={t(mark.label)}
+                      analysis={{ subject: a.name, evidence: [a.metricName, a.updatedAt].filter(Boolean).join(', '),
+                        hint: { kind: 'attention', view: { ...LAST_HOUR, cluster: 'all' } } }}>
+                      <span className="block truncate text-sm font-medium" title={a.name}>
                         {a.name}
-                      </p>
-                      <p className="truncate text-xs text-muted">
+                      </span>
+                      <span className="block truncate text-xs text-muted">
                         {[a.metricName, a.updatedAt ? timeAgo(a.updatedAt, t) : null]
                           .filter(Boolean)
                           .join(', ')}
-                      </p>
-                    </div>
+                      </span>
+                    </AlertMessage>
                   </li>
                 );
               })}
@@ -236,7 +260,8 @@ export default function AlertsPage() {
           <TargetGroups items={targets} cluster={cluster}>
             {(target, nameOf) => (
               <li key={target.key} className={`${targetRowCls} py-2`}>
-                <TargetCells severity={target.severity} name={nameOf(target.name)} lines={target.signals.map((s) => signalText(t, s))} />
+                <TargetCells severity={target.severity} name={nameOf(target.name)} lines={target.signals.map((s) => signalText(t, s))}
+                  analysis={attentionAnalysis(t, target, cluster)} />
                 <Link
                   // Only what has a Kubernetes name is on the topology.
                   href={target.kind === 'service' || target.kind === 'pod' ? topologyHref(target.name, cluster) : searchHref(target.name)}

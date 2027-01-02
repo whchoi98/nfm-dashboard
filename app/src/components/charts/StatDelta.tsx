@@ -38,6 +38,7 @@ export default function StatDelta({
   compare,
   trend,
   status,
+  analysisHint,
   testId,
   note,
   detail,
@@ -51,6 +52,7 @@ export default function StatDelta({
   compare?: string;
   trend?: StatTrend;
   status?: StatStatus;
+  analysisHint?: import('@/lib/chat/types').ChatHint;
   testId?: string;
   /** A short line under the value, e.g. what it covers. */
   note?: string;
@@ -79,7 +81,8 @@ export default function StatDelta({
             {detail ? <span className="text-xs font-normal text-muted tabular-nums [text-wrap:balance]">{detail}</span> : null}
           </p>
         </div>
-        {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
+        {status ? <StatusMark status={status} label={t(STATUS_WORD[status])}
+          analysis={analysisHint && { subject: label, evidence: [text, unit, detail].filter(Boolean).join(' '), hint: analysisHint }} /> : null}
       </div>
       <div className="@container mt-2">
         {/* A long value ("15,552.6/GB", "less than $0.01") is smaller in a narrow tile, so it stays on one line; the line height is the same. */}

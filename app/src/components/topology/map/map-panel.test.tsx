@@ -82,7 +82,7 @@ describe('the connections to check', () => {
   it('lists critical ones first, with status, rate and traffic', () => {
     list();
     expect(screen.getByRole('heading').textContent).toBe('확인할 연결 2');
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+    expect(screen.getAllByRole('listitem').map((b) => b.textContent)).toEqual([
       '!! 위험 api, postgres재전송 13.0/GB, 전송량 1 GB',
       '! 주의 api, web타임아웃 8.0/GB, 전송량 750 MB',
     ]);
@@ -91,7 +91,7 @@ describe('the connections to check', () => {
 
   it('selects the link of a clicked item and marks it', () => {
     list({}, { kind: 'link', id: warning.id });
-    const [first, second] = screen.getAllByRole('button');
+    const [first, second] = screen.getAllByRole('button').filter((b) => b.hasAttribute('aria-pressed'));
     expect([first, second].map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
     fireEvent.click(first);
     expect(onSelect).toHaveBeenCalledWith({ kind: 'link', id: critical.id });
@@ -105,7 +105,7 @@ describe('the connections to check', () => {
 
   it('never shows a rate for a link without recorded traffic', () => {
     list({ links: [link(api, postgres, m(0, 2, 6))] });
-    expect(screen.getByRole('button').textContent)
+    expect(screen.getByRole('listitem').textContent)
       .toBe('! 주의 api, postgres전송량 확인 안 됨, 재전송 2회, 타임아웃 6회');
     expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
   });
@@ -114,7 +114,7 @@ describe('the connections to check', () => {
     const other = card('ns:blue/checkout/web', 'web', { name: 'checkout', cluster: 'blue' });
     const known = { ...postgres, box: { ...postgres.box, cluster: 'demo' } };
     list({ cards: [api, known, other, s3], links: [critical, link(api, other, m(1e9, 0, 6)), link(s3, other, m(2e9, 30))] });
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
+    expect(screen.getAllByRole('listitem').map((b) => b.textContent)).toEqual([
       '!! 위험 Amazon S3, webblue, 재전송 15.0/GB, 전송량 2 GB',
       '!! 위험 api, postgresdemo, 재전송 13.0/GB, 전송량 1 GB',
       '! 주의 api, webdemo, blue, 타임아웃 6.0/GB, 전송량 1 GB',
@@ -122,13 +122,13 @@ describe('the connections to check', () => {
     cleanup();
     const lost = card('ns:/checkout/web', 'web', { name: 'checkout', cluster: null });
     list({ cards: [api, known, other, lost, s3], links: [link(s3, lost, m(2e9, 30))] });
-    expect(screen.getByRole('button').textContent).toBe('!! 위험 Amazon S3, web클러스터 확인 안 됨, 재전송 15.0/GB, 전송량 2 GB');
+    expect(screen.getByRole('listitem').textContent).toBe('!! 위험 Amazon S3, web클러스터 확인 안 됨, 재전송 15.0/GB, 전송량 2 GB');
   });
 
   it('reads as plain English', () => {
     list({}, null, 'en');
     expect(screen.getByRole('heading').textContent).toBe('Connections to check 2');
-    expect(screen.getAllByRole('button')[0].textContent)
+    expect(screen.getAllByRole('listitem')[0].textContent)
       .toBe('!! Critical api, postgresRetransmissions 13.0/GB, Traffic 1 GB');
   });
 });
@@ -228,7 +228,7 @@ describe('the detail of a link', () => {
     expect(fact(root, '타임아웃')).toBe('0회');
     expect(fact(root, '범주')).toBe('AZ 내부');
     expect(fact(root, '포트')).toBe('5432, 5433');
-    fireEvent.click(within(root).getByRole('button', { name: /postgres/ }));
+    fireEvent.click(within(root).getByRole('button', { name: /^postgres/ }));
     expect(onSelect).toHaveBeenCalledWith({ kind: 'card', id: postgres.id });
   });
 

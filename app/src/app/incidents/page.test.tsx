@@ -133,6 +133,37 @@ describe('the chart of the time', () => {
 });
 
 describe('the list', () => {
+  it('previews only matching incidents, including judge time, repeated activity and direct links', async () => {
+    open();
+    await screen.findAllByTestId('incident-row');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'HONG' } });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toContain('batch/export');
+    fireEvent.click(screen.getByRole('button', { name: '검색 조건 지우기' }));
+    fireEvent.click(screen.getByRole('button', { name: '담당자 없음' }));
+    fireEvent.click(screen.getByRole('button', { name: '반복 발생' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'REDIS' } });
+    expect(rows()).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '인수인계 요약' }));
+    const text = (await panel()).getByRole<HTMLTextAreaElement>('textbox').value;
+    expect(text).toContain('2026-12-31 15:05');
+    expect(text).toContain('다시 시작 2회');
+    expect(text).toContain('/incidents?id=' + ID);
+    expect(text).not.toMatch(/shop\/old|batch\/export|hong/);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('warns about old judgments and offers no handoff without a successful read', async () => {
+    list = { status: 200, body: { items: ROWS, judge: { ...JUDGE, cycleTs: base.start } } };
+    open('en');
+    fireEvent.click(await screen.findByRole('button', { name: 'Shift handoff' }));
+    expect((await panel()).getByRole<HTMLTextAreaElement>('textbox').value).toContain('overdue');
+    cleanup();
+    list = { status: 500, body: {} };
+    open();
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('button', { name: '인수인계 요약' })).toBeNull();
+  });
   it('has what goes on first, with state, targets, problem, times, restarts and owner', async () => {
     open();
     await screen.findAllByTestId('incident-row');
@@ -140,7 +171,7 @@ describe('the list', () => {
     expect(cells(1)).toEqual(['멈춤트래픽 없음', 'batch/export', '타임아웃', '2026-12-31 13:05', '2026-12-31 14:00', '2', 'hong']);
     expect(cells(2)[0]).toBe('종료돌아오지 않음');
     // Only what goes on is a pill with an icon.
-    expect(screen.getAllByTestId('incident-row').map((r) => r.querySelectorAll('svg').length)).toEqual([1, 0, 0]);
+    expect(screen.getAllByTestId('incident-row').map((r) => r.querySelectorAll('svg.lucide-triangle-alert').length)).toEqual([1, 0, 0]);
   });
 
   it('counts each state and shows the chosen one', async () => {
@@ -267,7 +298,7 @@ describe('the panel', () => {
     const back = vi.spyOn(window.history, 'back');
     open();
     await screen.findAllByTestId('incident-row');
-    const button = within(screen.getAllByTestId('incident-row')[0]).getByRole('button');
+    const button = within(screen.getAllByTestId('incident-row')[0]).getByRole('button', { name: 'shop/cart, shop/redis' });
     button.focus();
     fireEvent.click(button);
     expect(window.location.search).toBe(`?id=${ID}`);

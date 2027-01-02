@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2027-01-02
+
+### Added
+- Select a Critical or Warning badge with a sparkle to start an AI analysis. On the operations home, alerts and anomalies pages you can also select the warning text. The question includes the target, readings and scope of the alert.
+- Save and reuse filters in the current tab or copy a link to a filtered view from the operations home, network, anomalies, cost and insights pages.
+- Search incidents by target, owner or ID, filter for unassigned or recurring incidents and copy or download a shift handoff with links to the matching incidents.
+
 ## [0.24.0] - 2027-01-02
 
 ### Added
@@ -475,7 +482,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - SnowUI footer attribution link from the app shell (the CC BY 4.0 design attribution remains in README.md).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/whchoi98/nfm-dashboard/releases/tag/v0.22.0
@@ -520,6 +528,13 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 > 앱 UI에 표시되는 버전은 `app/src/lib/version.ts`의 `APP_VERSION`을 읽습니다. 이 값과 `app/package.json`을 이 파일의 최상단 항목과 동기화하여 유지합니다.
 
 ## [Unreleased]
+
+## [0.25.0] - 2027-01-02
+
+### Added
+- 별 모양이 있는 위험 또는 주의 배지를 선택하면 AI 채팅에서 곧바로 분석을 시작합니다. 운영 홈, 알림, 이상 징후에서는 경고 문구를 눌러도 됩니다. 경고가 발생한 대상과 조회 범위, 확인된 측정값을 질문에 담습니다.
+- 운영 홈, 네트워크, 이상 징후, 비용, 인사이트에서 조회 조건을 현재 탭에 저장해 다시 쓰거나 조회 링크를 복사할 수 있습니다.
+- 이상 이력에서 대상, 담당자, ID로 검색하고 담당자가 없거나 반복 발생한 건을 골라 볼 수 있습니다. 조회 결과와 각 항목의 링크를 인수인계용으로 복사하거나 파일로 저장할 수 있습니다.
 
 ## [0.24.0] - 2027-01-02
 
@@ -979,7 +994,8 @@ First full release: AWS Network Flow Monitor (NFM) Pod-to-Pod observability dash
 ### Removed
 - 앱 셸에서 SnowUI 푸터 저작자 표시 링크 제거(CC BY 4.0 디자인 저작자 표시는 README.md에 유지).
 
-[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/whchoi98/nfm-dashboard/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/whchoi98/nfm-dashboard/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/whchoi98/nfm-dashboard/releases/tag/v0.22.0

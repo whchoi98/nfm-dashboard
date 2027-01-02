@@ -2,6 +2,7 @@
 // The targets of /anomalies and /alerts under the name of their cluster: ten per cluster, the rest on request.
 import { useId, useState } from 'react';
 import { Severity } from '@/app/home/signals';
+import { StatusMessage, type StatusAnalysis } from '@/components/cards/StatusMark';
 import { ShowAll } from '@/components/ShowMore';
 import { groupByCluster } from '@/lib/analytics/target-groups';
 import { withoutCluster } from '@/lib/cluster-name';
@@ -17,15 +18,22 @@ const listCls =
 export const targetRowCls = 'col-span-full grid grid-cols-subgrid items-center';
 
 /** Severity, name and what was measured: side by side on wide screens, so that a long list stays short. */
-export function TargetCells({ severity, name, lines }: { severity: Target['severity']; name: string; lines: string[] }) {
+export function TargetCells({ severity, name, lines, analysis, detail }: {
+  severity: Target['severity']; name: string; lines: string[]; analysis: StatusAnalysis;
+  detail?: { selected: boolean; open: () => void };
+}) {
+  const actionId = useId();
   return (
     <>
-      <span><Severity severity={severity} /></span>
+      <span><Severity id={actionId} severity={severity} analysis={analysis} /></span>
       <span className="min-w-0 lg:contents">
-        <span className="block truncate text-sm font-medium" title={name}>{name}</span>
-        <span className="block min-w-0 text-xs tabular-nums text-secondary">
+        {detail ? (
+          <button type="button" aria-pressed={detail.selected} onClick={(event) => { event.stopPropagation(); detail.open(); }}
+            className="block w-full truncate text-left text-sm font-medium hover:underline" title={name}>{name}</button>
+        ) : <span className="block truncate text-sm font-medium" title={name}>{name}</span>}
+        <StatusMessage htmlFor={actionId} className="block min-w-0 text-xs tabular-nums text-secondary">
           {lines.map((line) => <span key={line} className="block break-words">{line}</span>)}
-        </span>
+        </StatusMessage>
       </span>
     </>
   );

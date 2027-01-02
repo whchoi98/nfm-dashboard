@@ -62,7 +62,7 @@ function HubFallback() {
 function InsightsHub() {
   const { t } = useLanguage();
   const searchParams = useSearchParams();
-  const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters();
+  const { filters, setFilter, applyFilters, resetFilters, isDefault, ready } = useAnalyticsFilters();
 
   // Active tab lives in ?tab= (default 'cost'); component state is the source
   // of truth after hydration, the URL is kept in sync for deep links.
@@ -101,6 +101,7 @@ function InsightsHub() {
         setFilter={setFilter}
         namespaces={namespaces}
         hide={['metric']}
+        tools={ready ? { context: { page: '/insights', tab: active.key }, onApply: applyFilters } : undefined}
         onReset={resetFilters}
         isDefault={isDefault}
       />

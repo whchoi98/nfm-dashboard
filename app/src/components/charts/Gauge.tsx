@@ -17,6 +17,7 @@ export default function Gauge({
   max,
   label,
   status,
+  analysisHint,
   valueFormatter = (n: number) => String(n),
   height = 160,
 }: {
@@ -24,6 +25,7 @@ export default function Gauge({
   max: number;
   label: string;
   status?: GaugeStatus;
+  analysisHint?: import('@/lib/chat/types').ChatHint;
   valueFormatter?: (n: number) => string;
   height?: number;
 }) {
@@ -69,7 +71,8 @@ export default function Gauge({
         <p className="text-2xl font-semibold tracking-tight tabular-nums">{valueFormatter(value)}</p>
         <div className="flex min-h-5 items-center justify-center gap-1.5 text-xs font-medium text-muted">
           {label}
-          {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
+          {status ? <span className="pointer-events-auto"><StatusMark status={status} label={t(STATUS_WORD[status])}
+            analysis={analysisHint && { subject: label, evidence: valueFormatter(value), hint: analysisHint }} /></span> : null}
         </div>
       </div>
     </div>

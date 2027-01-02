@@ -80,6 +80,8 @@ export default function AnomalyDetailPanel({
                   <StatusMark
                     status={a.severity === 'critical' ? 'danger' : 'warn'}
                     label={t(`anomalies.severity.${a.severity}`)}
+                    analysis={{ subject: target.label, evidence: anomalyValuesText(a, t),
+                      hint: { kind: 'workload', focus: [target.label], view: { cluster } } }}
                   />
                   <span className="text-xs text-secondary">{t(`anomalies.kind.${a.kind}`)}</span>
                 </p>

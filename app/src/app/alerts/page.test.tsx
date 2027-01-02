@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { ClusterProvider } from '@/components/ClusterContext';
 import { LanguageProvider } from '@/lib/i18n/LanguageContext';
 import AlertsPage from './page';
+import { CHAT_ASK_EVENT, type ChatAsk } from '@/lib/chat-launcher';
 
 let data: Record<string, unknown>;
 const asked: (string | null)[] = [];
@@ -134,7 +135,7 @@ const event = (id: string, severity: string) => ({
 const rowOf = (text: string) => screen.getByText(text).closest('li')!;
 /** A mark with an icon is a pill (StatusMark), a plain word has none. */
 const pills = (row: HTMLElement) =>
-  [...row.querySelectorAll<HTMLElement>('.rounded-full')].map((e) => [e.textContent, e.querySelectorAll('svg').length]);
+  [...row.querySelectorAll<HTMLElement>('.rounded-full')].map((e) => [e.textContent, e.querySelectorAll('svg.lucide-triangle-alert, svg.lucide-octagon-alert').length]);
 
 it('names the severity of an event once, as a pill only for a problem', () => {
   renderPage({ events: [event('a', 'critical'), event('b', 'warn'), event('c', 'info')] });
@@ -151,6 +152,26 @@ it('marks only an alarm that went off', () => {
   expect(pills(rowOf('calm'))).toEqual([]);
   expect(rowOf('calm').textContent).toContain('정상');
   expect(rowOf('new').textContent).toContain('데이터 부족');
+});
+
+it('sends the alarm, monitor or target to its own analysis and leaves normal states alone', () => {
+  renderPage({ alarms: [alarm('high', 'ALARM'), alarm('ok', 'OK')], events: [event('monitorA', 'critical')], targets: [target('shop/api')] });
+  const calls: ChatAsk[] = [];
+  const listen = (e: Event) => calls.push((e as CustomEvent<ChatAsk>).detail);
+  window.addEventListener(CHAT_ASK_EVENT, listen);
+  try {
+    for (const [subject, label] of [['high', '경보 발생'], ['monitorA', '위험'], ['shop/api', '위험']]) {
+      fireEvent.click(within(rowOf(subject)).getByText(label));
+    }
+    fireEvent.click(within(rowOf('ok')).getByText('정상'));
+    fireEvent.click(screen.getByText('ok'));
+    fireEvent.click(screen.getByText('monitorA'));
+  } finally { window.removeEventListener(CHAT_ASK_EVENT, listen); }
+  expect(calls).toHaveLength(4);
+  expect(calls[3]).toEqual(calls[1]);
+  expect(calls.slice(0, 3).map((c) => [c.send, c.hint?.kind])).toEqual([[true, 'attention'], [true, 'collection'], [true, 'workload']]);
+  expect(calls[1].hint?.focus).toEqual(['monitorA']);
+  expect(calls[2].question).toContain('shop/api');
 });
 
 it('asks for the events of one cluster, and says that the alarms are those of all', () => {

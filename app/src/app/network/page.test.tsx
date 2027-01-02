@@ -43,6 +43,12 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+it('restores scopes and the metric from a shared link, ignoring an invalid scope', async () => {
+  window.history.replaceState(null, '', '/network?src=namespace&dst=bad&netMetric=throughput&range=1h&namespace=all');
+  render(<LanguageProvider><NetworkPage /></LanguageProvider>);
+  await waitFor(() => expect(networkUrls()).toEqual(['/api/network?buckets=12&src=namespace&dst=service&metric=throughput']));
+});
+
 it('?ns= overwrites the shared namespace, loads once, and stays changeable', async () => {
   window.history.replaceState(null, '', '/network?ns=gone');
   render(<LanguageProvider><NetworkPage /></LanguageProvider>);

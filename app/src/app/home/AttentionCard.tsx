@@ -187,6 +187,7 @@ export default function AttentionCard({
               <AttentionRow
                 key={item.key}
                 item={item}
+                  cluster={cluster}
                 incident={incidentOf.get(item.key)}
                 onOpen={(opener) => {
                   openerRef.current = opener;

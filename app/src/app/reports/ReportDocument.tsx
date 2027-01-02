@@ -53,7 +53,8 @@ export default function ReportDocument({ words: w, now }: { words: Words; now: n
         </dl>
         {cautions.map((note) => (
           <p key={note} className="flex flex-wrap items-center gap-2 text-sm">
-            <StatusMark status="warn" label={t('report.careful')} />{note}
+            <StatusMark status="warn" label={t('report.careful')}
+              analysis={{ subject: t('report.title'), evidence: note, hint: { kind: 'report', report: reportQuery(report) } }} />{note}
           </p>
         ))}
       </header>
@@ -247,7 +248,9 @@ function ActionList({ table, actions, w, now }: { table: Table; actions: Action[
               <li key={target} className="flex flex-col gap-1 py-3 first:pt-1" style={{ borderBottom: '1px solid var(--ui-border-soft)' }}>
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   {a.severity !== 'info' && (
-                    <StatusMark status={a.severity === 'critical' ? 'danger' : 'warn'} label={t(`anomalies.severity.${a.severity}`)} />
+                    <StatusMark status={a.severity === 'critical' ? 'danger' : 'warn'} label={t(`anomalies.severity.${a.severity}`)}
+                      analysis={{ subject: target, evidence: actionFacts(a, w).join(' '),
+                        hint: { kind: 'report', report: reportQuery(report) } }} />
                   )}
                   <span className="wrap-anywhere text-sm font-semibold">{target}</span>
                   <span className="text-xs text-muted">{actionState(a, w)}</span>

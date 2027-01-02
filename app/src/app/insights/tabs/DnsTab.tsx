@@ -34,12 +34,14 @@ const headCls = 'py-1.5 text-xs font-semibold text-muted';
 const numCls = 'whitespace-nowrap py-1.5 pl-3 text-right tabular-nums';
 
 /** A failure rate, with a mark where the operations home has one too. */
-function FailRate({ rate }: { rate: number }) {
+function FailRate({ rate, source, cluster }: { rate: number; source: string; cluster?: string }) {
   const { t } = useLanguage();
   const status = dnsFailStatus(rate)!;
   return (
     <span className="inline-flex items-center gap-2">
-      {status === 'ok' ? null : <StatusMark status={status} label={t(STATUS_WORD[status])} />}
+      {status === 'ok' ? null : <StatusMark status={status} label={t(STATUS_WORD[status])}
+        analysis={{ subject: source, evidence: t('dns.resolverCompare.failRate') + ' ' + formatPct(rate),
+          hint: { kind: 'dns', view: cluster ? { cluster } : undefined } }} />}
       {formatPct(rate)}
     </span>
   );
@@ -101,7 +103,7 @@ export function ResolverCompare({ bySource }: { bySource: DnsAggregate['bySource
                       <td className={numCls}>{formatMillis(stat.latencyP95)}</td>
                     </>
                   )}
-                  <td className={numCls}><FailRate rate={stat.failRate} /></td>
+                  <td className={numCls}><FailRate source={t(`dns.source.${key}`)} rate={stat.failRate} /></td>
                 </>
               )}
             </tr>
@@ -152,7 +154,7 @@ function ByCluster({ stats, clusters, onCluster }: { stats: DnsClusterStat[]; cl
                   <button type="button" className="underline-offset-2 hover:underline" onClick={() => onCluster(stat.cluster!)}>{name}</button>
                 ) : name}
               </td>
-              <td className={`${numCls} pr-4`}>{stat?.failRate == null ? '—' : <FailRate rate={stat.failRate} />}</td>
+              <td className={`${numCls} pr-4`}>{stat?.failRate == null ? '—' : <FailRate source={name} cluster={stat.cluster ?? undefined} rate={stat.failRate} />}</td>
               <td className={`${numCls} pr-4`}>{stat ? formatCount(stat.count) : '—'}</td>
               <td className={`${numCls} pr-4`}>{stat?.p95 == null ? '—' : formatMillis(stat.p95)}</td>
               <td className="py-1.5 text-muted">{stat ? t(`dns.source.${stat.source}`) : t('dns.byCluster.none')}</td>

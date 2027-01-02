@@ -77,6 +77,7 @@ export default function KubernetesView({ data, error, filters }: ViewProps<'kube
           label={t('overview.summary.dns')}
           value={dnsValue(() => (failRate != null ? `${(failRate * 100).toFixed(1)}%` : '—'))}
           status={dnsFailStatus(failRate)}
+          analysisHint={{ kind: 'dns' }}
           basis={dnsBasis}
           error={dns.error !== null}
         />

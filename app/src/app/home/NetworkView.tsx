@@ -49,6 +49,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
               : t('overview.summary.availability', { p: availability?.toFixed(1) ?? '—' })
           }
           status={overall && availability != null ? scoreStatus(overall.score) : undefined}
+          analysisHint={{ kind: 'scorecard', view: { range: '1h', namespace: 'all', category: 'all' } }}
           basis={lastHourBasis(t, filters.cluster)}
           error={scorecard.error !== null}
         />
@@ -66,6 +67,7 @@ export default function NetworkView({ data, error, filters }: ViewProps<'network
           basis={t('home.basis.breach', { retrans: DEFAULT_RETRANS_RATE, timeout: DEFAULT_TIMEOUT_RATE, n: MIN_EVENTS })}
           value={breaches !== null ? formatCount(breaches) : none}
           status={statusFor(breaches, BREACH_WARN, BREACH_DANGER)}
+          analysisHint={{ kind: 'reliability' }}
           error={!data && error !== null}
         />
       </div>

@@ -110,6 +110,7 @@ export default function ReliabilityTab({ filters }: TabProps) {
             label={t('insights.reliability.breaches')}
             value={breaches.length}
             status={breaches.length === 0 ? 'ok' : breaches.some((b) => breachStatus(b) === 'danger') ? 'danger' : 'warn'}
+            analysisHint={{ kind: 'reliability' }}
             note={t('home.basis.breach', { retrans: DEFAULT_RETRANS_RATE, timeout: DEFAULT_TIMEOUT_RATE, n: MIN_EVENTS })}
             testId="stat-reliability-breaches"
           />

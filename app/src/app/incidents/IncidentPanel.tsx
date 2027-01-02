@@ -26,12 +26,16 @@ const linkCls =
   'inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-lg border border-black/10 px-4 text-sm font-medium text-secondary hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10';
 
 /** Only a problem that goes on stands out. */
-export function StateMark({ incident: { state, noTraffic, outcome } }: { incident: Pick<IncidentRow, 'state' | 'noTraffic' | 'outcome'> }) {
+export function StateMark({ incident }: { incident: IncidentRow | Incident }) {
+  const { state, noTraffic, outcome } = incident;
   const { t } = useLanguage();
   const more = outcome === 'notReturned' || outcome === 'unread' ? `incidents.${outcome}` : noTraffic ? 'incidents.noTraffic' : null;
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2">
-      <StatusMark status={state === 'active' ? 'warn' : 'unknown'} label={t(`incidents.state.${state}`)} />
+      <StatusMark status={state === 'active' ? 'warn' : 'unknown'} label={t(`incidents.state.${state}`)}
+        analysis={{ subject: incidentName(incident), evidence: [kindsText(t, incident.kinds), koreanMinute(incident.start), incident.id].join(', '),
+          hint: { kind: incident.scope === 'health' ? 'collection' : 'workload', focus: incident.targets.map((target) => target.name),
+            view: { range: '1h', namespace: 'all', category: 'all', cluster: incident.clusters.length === 1 ? incident.clusters[0] : 'all' } } }} />
       {more ? <span className="text-xs text-muted">{t(more)}</span> : null}
     </span>
   );

@@ -86,6 +86,7 @@ export default function InfraView({ data, error, filters }: ViewProps<'infra'> &
           label={t('overview.summary.monitors')}
           value={health.value}
           status={health.status}
+          analysisHint={{ kind: 'collection' }}
           sub={health.unknown > 0 ? t('home.monitors.unknown', { n: health.unknown }) : undefined}
           basis={lastHourBasis(t, filters.cluster)}
           error={scorecard.error !== null}

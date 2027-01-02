@@ -25,6 +25,20 @@ beforeEach(() => {
   window.sessionStorage.clear();
   window.localStorage.clear();
 });
+
+it('applies a saved set atomically, clearing deep link overrides without losing the active tab', () => {
+  visit('/insights?ns=old&tab=dns&metric=TIMEOUTS');
+  const result = mount({ namespace: 'old' });
+  const preset = { range: '24h', namespace: 'shop', cluster: 'blue', category: 'all' } as const;
+  const replace = vi.spyOn(history, 'replaceState');
+  act(() => result.current.applyFilters(preset));
+  expect(replace).toHaveBeenCalledTimes(1);
+  replace.mockRestore();
+  expect(query().has('ns')).toBe(false);
+  expect(query().get('tab')).toBe('dns');
+  expect(stored()).toEqual({ ...preset, metric: 'TIMEOUTS' });
+  expect(result.current.filters).toEqual(stored());
+});
 afterEach(cleanup);
 
 it('priority is override > URL > sessionStorage > settings.defaultRange > DEFAULT_FILTERS', () => {

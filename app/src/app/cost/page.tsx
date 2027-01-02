@@ -29,7 +29,7 @@ import PageHeader from '@/components/PageHeader';
 function CostExplorerPageInner() {
   const { t } = useLanguage();
   const usd = (n: number) => formatUsd(n, t);
-  const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters();
+  const { filters, setFilter, applyFilters, resetFilters, isDefault, ready } = useAnalyticsFilters();
   const namespaces = useNamespaceOptions();
   const { data, error, loading } = usePolling<CostExplorerResult>(
     ready ? `/api/cost-explorer${lensQuery(filters)}` : null,
@@ -64,6 +64,7 @@ function CostExplorerPageInner() {
         setFilter={setFilter}
         namespaces={namespaces}
         hide={['metric']}
+        tools={ready ? { context: { page: '/cost' }, onApply: applyFilters } : undefined}
         onReset={resetFilters}
         isDefault={isDefault}
       />

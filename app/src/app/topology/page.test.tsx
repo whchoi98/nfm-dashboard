@@ -77,7 +77,7 @@ describe('the map', () => {
     await ready();
     expect(mapUrls()).toEqual(['/api/topology/map?buckets=12']);
     expect(cardOf(api)).toBeTruthy();
-    expect(within(screen.getByTestId('map-problems')).getAllByRole('button')).toHaveLength(1);
+    expect(within(screen.getByTestId('map-problems')).getAllByRole('button', { pressed: false })).toHaveLength(1);
     expect(detail()).toBeNull();
   });
 
@@ -112,7 +112,7 @@ describe('the map', () => {
     // An emptied field must not turn everything red.
     fireEvent.change(screen.getByLabelText('주의'), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('위험'), { target: { value: '' } });
-    expect(within(screen.getByTestId('map-problems')).getAllByRole('button')).toHaveLength(1);
+    expect(within(screen.getByTestId('map-problems')).getAllByRole('button', { pressed: false })).toHaveLength(1);
     expect(mapUrls()).toHaveLength(1);
   });
 });
@@ -132,7 +132,7 @@ describe('selecting', () => {
   it('an item of the list selects the link and its two cards', async () => {
     await open();
     await ready();
-    fireEvent.click(within(screen.getByTestId('map-problems')).getByRole('button'));
+    fireEvent.click(within(screen.getByTestId('map-problems')).getByRole('button', { pressed: false }));
     expect(within(detail()!).getByRole('heading', { level: 2 }).textContent).toBe('api, postgres');
     expect([api, postgres, web].map((c) => cardOf(c)!.dataset.active)).toEqual(['true', 'true', 'false']);
   });
@@ -150,7 +150,7 @@ describe('a poll', () => {
     expect(place()).toBe(before);
     expect(cardOf(cron)).toBeNull();
     // Its problem is listed before it has a place.
-    const items = within(screen.getByTestId('map-problems')).getAllByRole('button');
+    const items = within(screen.getByTestId('map-problems')).getAllByRole('button', { pressed: false });
     expect(items.map((i) => i.textContent)).toEqual([
       expect.stringContaining('api, postgres'), expect.stringContaining('cron, postgres')]);
     fireEvent.click(items[1]);

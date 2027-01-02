@@ -6,6 +6,7 @@
 import { Clock3, Gauge, Layers, RotateCcw, Shapes } from 'lucide-react';
 import { Select } from '@/components/ui/Controls';
 import ClusterSelect from './ClusterSelect';
+import FilterTools, { type FilterToolsProps } from './FilterTools';
 import { CATEGORY_ORDER } from '@/lib/chart-tokens';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import {
@@ -26,6 +27,7 @@ export default function FilterBar({
   hide = [],
   onReset,
   isDefault = true,
+  tools,
 }: {
   filters: AnalyticsFilters;
   setFilter: <K extends keyof AnalyticsFilters>(k: K, v: AnalyticsFilters[K]) => void;
@@ -35,6 +37,7 @@ export default function FilterBar({
   onReset?: () => void;
   /** The reset button shows only when this is false. */
   isDefault?: boolean;
+  tools?: Omit<FilterToolsProps, 'filters'>;
 }) {
   const { t } = useLanguage();
   const show = (f: FilterBarField) => !hide.includes(f);
@@ -99,6 +102,7 @@ export default function FilterBar({
         />
       ) : null}
       {onReset && !isDefault ? <ResetFiltersButton onClick={onReset} /> : null}
+      {tools ? <FilterTools {...tools} filters={filters} /> : null}
     </div>
   );
 }

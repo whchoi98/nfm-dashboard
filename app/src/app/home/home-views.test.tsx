@@ -246,12 +246,12 @@ describe('view contents', () => {
   it('infra: monthly cost, billed ratio, healthy monitors x/y, instances, AZ heatmap, billed paths with a translated hint', async () => {
     await renderHome('/?view=infra');
     expect(text('summary-card-cost')).toContain('$123.45');
-    expect(card('summary-card-cost').getAttribute('href')).toBe('/cost');
+    expect(within(card('summary-card-cost')).getByRole('link').getAttribute('href')).toBe('/cost');
     expect(text('summary-card-billed')).toContain('42%');
-    expect(card('summary-card-billed').getAttribute('href')).toBe('/insights?tab=efficiency');
+    expect(within(card('summary-card-billed')).getByRole('link').getAttribute('href')).toBe('/insights?tab=efficiency');
     expect(text('summary-card-monitors')).toContain('2/3');
     expect(text('summary-card-monitors')).toContain('주의');
-    expect(card('summary-card-monitors').getAttribute('href')).toBe('/monitors');
+    expect(within(card('summary-card-monitors')).getByRole('link').getAttribute('href')).toBe('/monitors');
     expect(text('rank-instances')).toContain('i-0abc');
     expect(text('rank-instances')).toContain('apne2-az1');
     expect(text('rank-instances')).toContain('3 GB');
@@ -268,12 +268,12 @@ describe('view contents', () => {
     expect(text('summary-card-reliability')).toContain('82/100');
     expect(text('summary-card-reliability')).toContain('가용성 99.5%');
     expect(text('summary-card-reliability')).toContain('주의');
-    expect(card('summary-card-reliability').getAttribute('href')).toBe('/insights?tab=scorecard');
+    expect(within(card('summary-card-reliability')).getByRole('link').getAttribute('href')).toBe('/insights?tab=scorecard');
     expect(text('summary-card-concentration')).toContain('37%');
-    expect(card('summary-card-concentration').getAttribute('href')).toBe('/insights?tab=dependencies');
+    expect(within(card('summary-card-concentration')).getByRole('link').getAttribute('href')).toBe('/insights?tab=dependencies');
     expect(text('summary-card-breaches')).toContain('2');
     expect(text('summary-card-breaches')).toContain('주의');
-    expect(card('summary-card-breaches').getAttribute('href')).toBe('/insights?tab=reliability');
+    expect(within(card('summary-card-breaches')).getByRole('link').getAttribute('href')).toBe('/insights?tab=reliability');
     expect(text('rank-retrans-paths')).toContain('40');
     expect(text('rank-retrans-paths')).toContain('12.3');
     expect(text('rank-components')).toContain('nat-1');
@@ -296,7 +296,7 @@ describe('view contents', () => {
     await renderHome('/?view=kubernetes');
     expect(text('summary-card-dns')).toContain('6.0%');
     expect(text('summary-card-dns')).toContain('위험');
-    expect(card('summary-card-dns').getAttribute('href')).toBe('/insights?tab=dns');
+    expect(within(card('summary-card-dns')).getByRole('link').getAttribute('href')).toBe('/insights?tab=dns');
     expect(text('summary-card-dns-p95')).toContain('42 ms');
     expect(text('rank-namespaces')).toContain('shop');
     const changes = card('service-changes');

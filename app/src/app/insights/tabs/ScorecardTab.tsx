@@ -84,7 +84,8 @@ export default function ScorecardTab({ filters }: TabProps) {
             <p data-testid="scorecard-overall-score" className="mt-2 flex items-center justify-center gap-2 text-sm">
               <span className="text-muted">{t('insights.scorecard.score')}</span>
               <span className="font-semibold tabular-nums">{overall.score.toFixed(0)}</span>
-              <StatusMark status={scoreStatus(overall.score)} label={t(STATUS_WORD[scoreStatus(overall.score)])} />
+              <StatusMark status={scoreStatus(overall.score)} label={t(STATUS_WORD[scoreStatus(overall.score)])}
+                analysis={{ subject: t('insights.scorecard.score'), evidence: overall.score.toFixed(0) + '/100', hint: { kind: 'scorecard' } }} />
             </p>
           ) : null}
         </LensState>
@@ -108,7 +109,8 @@ export default function ScorecardTab({ filters }: TabProps) {
                   <span className="truncate text-sm font-medium" title={m.monitor}>
                     {m.monitor}
                   </span>
-                  <StatusMark status={m.status} label={t(STATUS_WORD[m.status])} />
+                  <StatusMark status={m.status} label={t(STATUS_WORD[m.status])}
+                    analysis={{ subject: m.monitor, evidence: m.score.toFixed(0) + '/100', hint: { kind: 'scorecard' } }} />
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
                   <Figure label={t('insights.scorecard.score')} value={m.score.toFixed(0)} />

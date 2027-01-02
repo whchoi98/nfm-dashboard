@@ -6,7 +6,7 @@ import { X } from 'lucide-react';
 import type { AttentionItem } from '@/lib/analytics/attention';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import { linkCluster, networkHref, searchHref, topologyHref } from './links';
-import { Severity, signalName, signalValues } from './signals';
+import { attentionAnalysis, Severity, signalName, signalValues } from './signals';
 
 const primaryCls =
   'ui-action rounded-lg px-3 py-2 text-center text-sm font-medium';
@@ -74,7 +74,7 @@ export default function AttentionPanel({
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Severity severity={item.severity} />
+          <Severity severity={item.severity} analysis={attentionAnalysis(t, item, cluster)} />
           <span className="text-xs text-muted">{t('home.basis.hourPair')}</span>
         </div>
 

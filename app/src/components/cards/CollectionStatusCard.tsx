@@ -31,7 +31,9 @@ export default function CollectionStatusCard({ status, basis }: {
                 <dt className="text-xs text-muted">{t(c.key)}</dt>
                 <dd className="mt-0.5 flex flex-wrap items-center gap-2 text-lg font-semibold tabular-nums">
                   {c.value != null ? formatCount(c.value) : '—'}
-                  {c.alert ? <StatusMark status="warn" label={t(STATUS_WORD.warn)} /> : null}
+                  {c.alert ? <StatusMark status="warn" label={t(STATUS_WORD.warn)}
+                    analysis={{ subject: t(c.key), evidence: `${c.value} (${formatDateTime(status.cycleTs, lang)})`,
+                      hint: { kind: 'collection', view: { cluster: 'all' } } }} /> : null}
                 </dd>
               </div>
             ))}

@@ -369,6 +369,26 @@ describe('attention list', () => {
     expect(button(row('a b'), 'AI에 질문')).toBeTruthy();
   });
 
+  it('starts one analysis per severity press, with the target, its signals and its own hour and cluster', async () => {
+    replies['/api/attention'] = attention([cart, item('shop/billing', { clusters: ['blue'] })]);
+    at('/?range=7d&category=INTER_AZ');
+    await renderHome();
+    const sent: ChatAsk[] = [];
+    const listen = (e: Event) => sent.push((e as CustomEvent<ChatAsk>).detail);
+    window.addEventListener(CHAT_ASK_EVENT, listen);
+    try {
+      fireEvent.click(within(row('shop/cart')).getByRole('button', { name: /위험.*AI/ }));
+      fireEvent.click(within(row('shop/billing')).getByRole('button', { name: /주의.*AI/ }));
+      fireEvent.click(within(row('shop/cart')).getByText(/재전송 12.3/));
+    } finally { window.removeEventListener(CHAT_ASK_EVENT, listen); }
+    expect(sent).toHaveLength(3);
+    expect(sent[2]).toEqual(sent[0]);
+    expect(sent[0].question).toMatch(/shop\/cart.*위험.*12.3.*10.0.*3 GB.*1 GB/);
+    expect(sent[1]).toMatchObject({ send: true, hint: { kind: 'workload', focus: ['shop/billing'], deep: true, exact: true,
+      view: { range: '1h', category: 'all', cluster: 'blue' } } });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('AI에 질문 asks with the name, every signal, value, baseline and compared period', async () => {
     replies['/api/alerts'] = {
       alarms: [{ name: 'high-retrans', stateValue: 'ALARM' }], events: [{ kind: 'nhi', label: 'a b' }], unavailable: [],
@@ -760,7 +780,7 @@ describe('one of several clusters', () => {
 
   it('leads to the chosen cluster, and narrows nothing while all are shown', async () => {
     const hrefs = async () => {
-      await act(async () => fireEvent.click(within(rows().find((r) => r.textContent!.includes('shop/cart'))!).getAllByRole('button')[0]));
+      await act(async () => fireEvent.click(within(rows().find((r) => r.textContent!.includes('shop/cart'))!).getByRole('button', { name: '원인 보기' })));
       return within(screen.getByRole('dialog')).getAllByRole('link').map((a) => a.getAttribute('href'));
     };
     await renderHome(TWO);

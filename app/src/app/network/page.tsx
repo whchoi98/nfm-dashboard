@@ -31,6 +31,7 @@ import { useSortableRows, type SortColumn } from '@/lib/use-sortable';
 import { Card, Select } from '@/components/ui/Controls';
 import FacetRail, { type FacetGroup } from '@/components/analytics/FacetRail';
 import ClusterSelect from '@/components/analytics/ClusterSelect';
+import FilterTools from '@/components/analytics/FilterTools';
 import { ResetFiltersButton } from '@/components/analytics/FilterBar';
 import { useAnalyticsFilters } from '@/lib/hooks/useAnalyticsFilters';
 import Sparkline from '@/components/charts/Sparkline';
@@ -75,12 +76,12 @@ function NetworkPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const [src, setSrc] = useState<Scope>('service');
-  const [dst, setDst] = useState<Scope>('service');
-  const [metric, setMetric] = useState<NetMetric>('volume');
+  const [src, setSrc] = useState<Scope>(() => SCOPES.find((s) => s === searchParams.get('src')) ?? 'service');
+  const [dst, setDst] = useState<Scope>(() => SCOPES.find((s) => s === searchParams.get('dst')) ?? 'service');
+  const [metric, setMetric] = useState<NetMetric>(() => NET_METRICS.find((m) => m === searchParams.get('netMetric')) ?? 'volume');
   // ?ns= deep links overwrite the shared namespace on arrival. Namespace and
   // category are applied server-side by applyFlowFilters — same as the hub.
-  const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters({
+  const { filters, setFilter, applyFilters, resetFilters, isDefault, ready } = useAnalyticsFilters({
     namespace: searchParams.get('ns') ?? undefined,
   });
   const { data, error, loading } = usePolling<NetworkAnalyticsResult>(
@@ -188,6 +189,7 @@ function NetworkPageInner() {
           />
           <ClusterSelect value={filters.cluster} onChange={(v) => setFilter('cluster', v)} />
           {isDefault ? null : <ResetFiltersButton onClick={resetFilters} />}
+          {ready ? <FilterTools filters={filters} context={{ page: '/network', src, dst, netMetric: metric }} onApply={applyFilters} /> : null}
           <div
             role="group"
             aria-label={t('filter.metric')}
@@ -268,7 +270,7 @@ function NetworkPageInner() {
                       title={t('network.drillHint')}
                       onClick={() => drill(p)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
+                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                           e.preventDefault();
                           drill(p);
                         }
@@ -287,7 +289,10 @@ function NetworkPageInner() {
                       <td className="whitespace-nowrap py-1.5 pr-2 text-right tabular-nums">
                         {/* In front of the number, so that the numbers stay in one column. */}
                         <span className="inline-flex items-center gap-2">
-                          {p.health === 'ok' ? null : <StatusMark status={p.health} label={t(STATUS_WORD[p.health])} />}
+                          {p.health === 'ok' ? null : <StatusMark status={p.health} label={t(STATUS_WORD[p.health])}
+                            analysis={{ subject: `${p.source} → ${p.dest}`,
+                              evidence: t('alerts.condition.retrans', { rate: formatRate(p.retransRate) }),
+                              hint: { kind: 'traffic' } }} />}
                           {formatNumber(p.retransRate)}
                         </span>
                       </td>

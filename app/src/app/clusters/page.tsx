@@ -44,11 +44,13 @@ const COLUMNS: SortColumn<ClusterRow>[] = [
 function Attention({ cluster }: { cluster: ClusterRow }) {
   const { t } = useLanguage();
   if (isUnchecked(cluster)) return NONE;
+  const analysis = { subject: cluster.name, evidence: t('home.basis.hourPair'),
+    hint: { kind: 'attention' as const, view: { cluster: cluster.name, range: '1h' as const, namespace: 'all', category: 'all' } } };
   if (cluster.critical + cluster.warn === 0) return <span className="text-xs font-medium text-muted">{t('clusters.attention.none')}</span>;
   return (
     <span className="flex gap-1.5">
-      {cluster.critical > 0 ? <StatusMark status="danger" label={`${t('anomalies.severity.critical')} ${cluster.critical}`} /> : null}
-      {cluster.warn > 0 ? <StatusMark status="warn" label={`${t('anomalies.severity.warn')} ${cluster.warn}`} /> : null}
+      {cluster.critical > 0 ? <StatusMark status="danger" label={`${t('anomalies.severity.critical')} ${cluster.critical}`} analysis={analysis} /> : null}
+      {cluster.warn > 0 ? <StatusMark status="warn" label={`${t('anomalies.severity.warn')} ${cluster.warn}`} analysis={analysis} /> : null}
     </span>
   );
 }
@@ -68,7 +70,8 @@ function Row({ cluster }: { cluster: ClusterRow }) {
           <span className="block max-w-44 whitespace-normal sm:max-w-80 text-xs font-normal text-muted">{t(`clusters.hint.${cluster.state}`)}</span>
         )}
       </td>
-      <td className="py-2 pr-4"><StatusMark status={STATE_MARK[cluster.state]} label={t(`clusters.state.${cluster.state}`)} /></td>
+      <td className="py-2 pr-4"><StatusMark status={STATE_MARK[cluster.state]} label={t(`clusters.state.${cluster.state}`)}
+        analysis={{ subject: cluster.name, hint: { kind: 'clusters', view: { cluster: 'all' } } }} /></td>
       <td className="py-2 pr-4"><Attention cluster={cluster} /></td>
       {number(cluster.dataTransferred, formatBytes)}
       {number(cluster.retransmissions, formatCount)}

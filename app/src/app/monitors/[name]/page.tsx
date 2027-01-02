@@ -265,7 +265,7 @@ function MonitorDetailContent() {
         <h1 className="min-w-0 truncate text-lg font-semibold" title={name}>
           {name}
         </h1>
-        <StatusBadge value={data?.nhi ?? null} testId="monitor-nhi-badge" />
+        <StatusBadge value={data?.nhi ?? null} monitor={name} cluster="all" testId="monitor-nhi-badge" />
         {notFound ? null : (
           <div className="ml-auto">
             <AnalyzeButton topic="monitor" params={{ name }} focus={[name]} />

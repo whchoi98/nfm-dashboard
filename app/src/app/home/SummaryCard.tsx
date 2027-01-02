@@ -22,6 +22,7 @@ export default function SummaryCard({
   value,
   sub,
   status,
+  analysisHint,
   basis,
   error = false,
 }: {
@@ -31,6 +32,7 @@ export default function SummaryCard({
   value: string;
   sub?: string;
   status?: StatStatus;
+  analysisHint?: import('@/lib/chat/types').ChatHint;
   /** What the value covers, when it does not follow the filters. */
   basis?: string;
   /** The value could not be read. */
@@ -39,11 +41,12 @@ export default function SummaryCard({
   const { t } = useLanguage();
   // Two parts, the label line and the body: the grid around the cards (.ui-stat-row) aligns both.
   return (
-    <Link href={href} data-testid={testId} className="ui-card group min-w-0 transition-colors hover:border-[var(--ui-accent)]">
+    <div data-testid={testId} className="ui-card relative min-w-0 transition-colors hover:border-[var(--ui-accent)] [&_button]:relative">
       <div className="flex min-h-5 items-center justify-between gap-2 text-xs font-medium text-muted">
         <span className="flex min-w-0 grow flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          {label}
-          {status ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}
+          <Link href={href} className="after:absolute after:inset-0">{label}</Link>
+          {status ? <StatusMark status={status} label={t(STATUS_WORD[status])}
+            analysis={analysisHint && { subject: label, evidence: [value, sub, basis].filter(Boolean).join(', '), hint: analysisHint }} /> : null}
         </span>
         <ArrowRight size={14} strokeWidth={1.5} aria-hidden className="shrink-0 text-[var(--ui-accent)]" />
       </div>
@@ -53,6 +56,6 @@ export default function SummaryCard({
         {error ? <p>{t('common.error')}</p> : null}
         {basis ? <p>{basis}</p> : null}
       </div>
-    </Link>
+    </div>
   );
 }

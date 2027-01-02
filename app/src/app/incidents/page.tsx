@@ -4,6 +4,7 @@
 // `?id=` opens one of them; the links in the messages lead there.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { Search, X } from 'lucide-react';
 import ClusterSelect from '@/components/analytics/ClusterSelect';
 import AnalyzeButton from '@/components/chat/AnalyzeButton';
 import StatusMark from '@/components/cards/StatusMark';
@@ -22,6 +23,7 @@ import { inCluster, inPeriod, judgeIsLate, orderRows, PERIOD_DAYS } from '@/lib/
 import { usePolling } from '@/lib/use-polling';
 import { useSortableRows } from '@/lib/use-sortable';
 import IncidentChart from './IncidentChart';
+import Handoff from './Handoff';
 import IncidentPanel, { StateMark } from './IncidentPanel';
 
 const PATH = '/incidents';
@@ -46,7 +48,8 @@ function JudgeNote({ judge }: { judge: JudgeStatus }) {
   if (judge.cycleTs === null) return null;
   return (
     <p data-testid="incidents-judge" className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-      {judgeIsLate(judge, Date.now()) ? <StatusMark status="warn" label={t('incidents.judge.late')} /> : null}
+      {judgeIsLate(judge, Date.now()) ? <StatusMark status="warn" label={t('incidents.judge.late')}
+        analysis={{ subject: t('nav.incidents'), evidence: koreanMinute(judge.cycleTs), hint: { kind: 'collection' } }} /> : null}
       <span>
         {[t('incidents.summary.basis', { time: koreanMinute(judge.cycleTs) }), t('incidents.judge.zone'), judge.sending ? null : t('incidents.judge.off')]
           .filter(Boolean).join(' ')}
@@ -81,6 +84,10 @@ export default function IncidentsPage() {
   const [days, setDays] = useState(7);
   const [namespace, setNamespace] = useState('');
   const [onlySent, setOnlySent] = useState(false);
+  const [search, setSearch] = useState('');
+  const [unassigned, setUnassigned] = useState(false);
+  const [repeated, setRepeated] = useState(false);
+  const query = search.trim().toLowerCase();
   const { cluster, setCluster } = useClusterChoice();
   const url = useMemo(() => `/api/incidents?from=${encodeURIComponent(new Date(Date.now() - days * 86_400_000).toISOString())}`, [days]);
   const { data, error, loading, refresh } = usePolling<{ items: IncidentRow[]; judge: JudgeStatus }>(url);
@@ -89,8 +96,13 @@ export default function IncidentsPage() {
   const namespaces = useMemo(() => [...new Set([
     ...all.flatMap((row) => row.targets.flatMap((x) => x.namespace ?? [])), ...(namespace ? [namespace] : []),
   ])].sort(), [all, namespace]);
-  const everywhere = useMemo(() => all.filter((row) => (!namespace || row.targets.some((x) => x.namespace === namespace)) && (!onlySent || row.sentAt !== null)),
-    [all, namespace, onlySent]);
+  const everywhere = useMemo(() => all.filter((row) =>
+    (!namespace || row.targets.some((x) => x.namespace === namespace))
+    && (!onlySent || row.sentAt !== null)
+    && (!unassigned || !row.owner)
+    && (!repeated || row.restarts > 0 || row.nth > 1)
+    && (!query || [row.id, row.owner, ...row.targets.map((x) => x.name)].some((s) => s?.toLowerCase().includes(query)))),
+  [all, namespace, onlySent, unassigned, repeated, query]);
   const matching = useMemo(() => everywhere.filter((row) => inCluster(row, cluster)), [everywhere, cluster]);
   const elsewhere = everywhere.length - matching.length;
   const shown = useMemo(() => matching.filter((row) => state === 'all' || row.state === state), [matching, state]);
@@ -121,7 +133,17 @@ export default function IncidentsPage() {
 
   return (
     <div data-testid="incidents-page" className="flex flex-col gap-4">
-      <PageHeader page="incidents" title={t('nav.incidents')} actions={<AnalyzeButton topic="incidents" view={{ namespace: 'all' }} />} />
+      <PageHeader page="incidents" title={t('nav.incidents')} actions={<>
+        {data && !error && data.judge.cycleTs && sorted.length > 0 ? (
+          <Handoff rows={sorted} judge={data.judge} scope={[
+            t(`incidents.period.${days}`), cluster === 'all' ? t('filter.everyCluster') : cluster,
+            namespace || t('filter.everyNamespace'), t(state === 'all' ? 'filter.all' : 'incidents.state.' + state),
+            onlySent ? t('incidents.filter.sent') : '', unassigned ? t('handoff.filter.unassigned') : '',
+            repeated ? t('handoff.filter.repeated') : '', search.trim(),
+          ].filter(Boolean)} />
+        ) : null}
+        <AnalyzeButton topic="incidents" view={{ namespace: 'all' }} />
+      </>} />
 
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <TabList label={t('incidents.col.state')} panelId={TABLE_ID} tabId={tabId} selected={state} onSelect={setState}
@@ -136,6 +158,36 @@ export default function IncidentsPage() {
           {t('incidents.filter.sent')}
         </label>
       </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="ui-outline flex h-10 w-full min-w-0 items-center gap-2 rounded-lg px-3 text-muted focus-within:border-[var(--ui-accent)] sm:w-72">
+          <Search size={16} aria-hidden className="shrink-0" />
+          <input type="search" aria-label={t('handoff.search')} placeholder={t('handoff.search')}
+            className="min-w-0 flex-1 text-sm text-secondary" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </label>
+        {(['unassigned', 'repeated'] as const).map((key) => {
+          const active = key === 'unassigned' ? unassigned : repeated;
+          return (
+            <button type="button" key={key} aria-pressed={active}
+              title={key === 'repeated' ? t('handoff.repeatHint') : undefined}
+              onClick={() => key === 'unassigned' ? setUnassigned(!active) : setRepeated(!active)}
+              className={`min-h-10 rounded-lg px-3 text-[13px] font-medium ${active ? 'bg-[var(--ui-selected)] text-[var(--ui-accent)] ring-1 ring-[var(--ui-accent)]' : 'ui-outline'}`}>
+              {t(`handoff.filter.${key}`)}
+            </button>
+          );
+        })}
+        {search || repeated || unassigned ? (
+          <button type="button" aria-label={t('handoff.clear')} title={t('handoff.clear')}
+            onClick={() => { setSearch(''); setRepeated(false); setUnassigned(false); }}
+            className="flex size-10 items-center justify-center rounded-lg text-muted hover:bg-[var(--ui-hover)]">
+            <X size={16} aria-hidden />
+          </button>
+        ) : null}
+        {data && !error && data.judge.cycleTs ? <span role="status" className="ml-auto text-xs text-muted">
+          {t('handoff.selection', { n: shown.length })}
+        </span> : null}
+      </div>
+      {repeated ? <p className="text-xs text-muted">{t('handoff.repeatHint')}</p> : null}
 
       {shown.length > 0 ? <IncidentChart rows={shown} days={days} onOpen={open} /> : null}
 

@@ -60,7 +60,7 @@ function Heading({ attention }: { attention?: AttentionView }) {
 
 function Home() {
   const { view, setView } = useHomeView();
-  const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters();
+  const { filters, setFilter, applyFilters, resetFilters, isDefault, ready } = useAnalyticsFilters();
   const namespaces = useNamespaceOptions();
   const status = useCollectionStatus();
   const buckets = rangeToBuckets(filters.range);
@@ -76,6 +76,7 @@ function Home() {
         setFilter={setFilter}
         namespaces={namespaces}
         hide={['metric']}
+        tools={ready ? { context: { page: '/', view: view ?? 'network' }, onApply: applyFilters } : undefined}
         onReset={resetFilters}
         isDefault={isDefault}
       />

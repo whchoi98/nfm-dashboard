@@ -2,29 +2,33 @@
 import { useId } from 'react';
 import { ArrowUpRight, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
+import { StatusMessage } from '@/components/cards/StatusMark';
 import type { AttentionItem } from '@/lib/analytics/attention';
 import { askInChat } from '@/lib/chat-launcher';
 import { formatDateTime } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n/LanguageContext';
 import type { IncidentRow } from '@/lib/incidents/types';
 import { attentionHref, withQuery } from './links';
-import { Severity, signalText } from './signals';
+import { attentionAnalysis, Severity, signalText } from './signals';
 
 const actionCls =
   'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-[var(--ui-accent)] hover:bg-[var(--ui-selected)]';
 
 export default function AttentionRow({
   item,
+  cluster,
   incident,
   onOpen,
 }: {
   item: AttentionItem;
+  cluster: string;
   /** The recorded incident that it belongs to, where there is one. */
   incident: IncidentRow | undefined;
   onOpen: (opener: HTMLElement) => void;
 }) {
   const { t, lang } = useLanguage();
   const nameId = useId();
+  const actionId = useId();
   const href = attentionHref(item);
   const signals = item.signals.map((s) => signalText(t, s));
   const ask = () =>
@@ -45,12 +49,14 @@ export default function AttentionRow({
       data-testid="attention-row"
       className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 last:pb-0 max-sm:items-start"
     >
-      <Severity severity={item.severity} />
+      <Severity id={actionId} severity={item.severity} analysis={attentionAnalysis(t, item, cluster)} />
       <div className="min-w-0 flex-1 basis-48 xl:flex xl:items-center xl:gap-4">
         <p id={nameId} className="break-words text-sm font-semibold xl:w-80 xl:shrink-0" title={item.name}>{item.name}</p>
         <ul className="text-[13px] text-secondary xl:min-w-0 xl:flex-1">
           {item.signals.map((s, i) => (
-            <li key={`${s.kind}:${s.metric}`} className="break-words">{signals[i]}</li>
+            <li key={`${s.kind}:${s.metric}`} className="break-words">
+              <StatusMessage htmlFor={actionId} className="block">{signals[i]}</StatusMessage>
+            </li>
           ))}
           {incident ? (
             <li className="break-words">

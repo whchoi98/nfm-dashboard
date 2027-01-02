@@ -71,7 +71,7 @@ function RatesChart({ rates, anomalies, thresholds, onSelect }: {
 function AnomaliesPageInner() {
   const { t } = useLanguage();
   const { settings } = useSettings();
-  const { filters, setFilter, resetFilters, isDefault, ready } = useAnalyticsFilters();
+  const { filters, setFilter, applyFilters, resetFilters, isDefault, ready } = useAnalyticsFilters();
   const namespaces = useNamespaceOptions();
   const query = `${lensQuery(filters)}&${thresholdQuery(settings)}`;
   const { data, error, loading } = usePolling<AnomaliesResponse>(
@@ -115,6 +115,7 @@ function AnomaliesPageInner() {
         setFilter={setFilter}
         namespaces={namespaces}
         hide={['metric']}
+        tools={ready ? { context: { page: '/anomalies' }, onApply: applyFilters } : undefined}
         onReset={resetFilters}
         isDefault={isDefault}
       />
@@ -135,6 +136,7 @@ function AnomaliesPageInner() {
             // Without a comparison a zero would claim a check that may not have run.
             value={firstLoad ? '…' : unchecked(kind) ? '—' : formatCount(counts[kind])}
             status={firstLoad || unchecked(kind) ? undefined : tileStatus(kind)}
+            analysisHint={{ kind: 'anomalies' }}
           />
         ))}
       </div>
@@ -157,22 +159,22 @@ function AnomaliesPageInner() {
           emptyLabel={t(notCompared ? 'common.insufficientPrior' : 'anomalies.empty')}
         >
           <TargetGroups items={targets} cluster={filters.cluster}>
-            {(target, nameOf) => (
-              <li key={target.key} className={targetRowCls}>
-                <button
-                  type="button"
-                  data-testid={`anomaly-row-${target.key}`}
-                  onClick={() => setSelectedKey(target.key)}
-                  aria-pressed={selectedKey === target.key}
-                  className={`${targetRowCls} py-2 text-left transition-colors ${
+            {(target, nameOf) => {
+              const open = () => setSelectedKey(target.key);
+              const lines = target.anomalies.map((a) => anomalyValuesText(a, t));
+              return (
+                <li key={target.key} data-testid={`anomaly-row-${target.key}`} onClick={open}
+                  className={`${targetRowCls} cursor-pointer py-2 text-left transition-colors ${
                     selectedKey === target.key ? 'bg-black/10 dark:bg-white/10' : 'hover:bg-black/5 dark:hover:bg-white/5'
                   }`}
                 >
                   <TargetCells severity={target.severity} name={nameOf(entityLabel(target.label, t))}
-                    lines={target.anomalies.map((a) => anomalyValuesText(a, t))} />
-                </button>
-              </li>
-            )}
+                    detail={{ selected: selectedKey === target.key, open }} lines={lines}
+                    analysis={{ subject: target.label, evidence: lines.join(', '),
+                      hint: { kind: 'workload', focus: [target.label] } }} />
+                </li>
+              );
+            }}
           </TargetGroups>
         </LensState>
       </Widget>

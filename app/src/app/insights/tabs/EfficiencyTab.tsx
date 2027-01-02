@@ -71,6 +71,7 @@ export default function EfficiencyTab({ filters }: TabProps) {
               max={100}
               label={t('insights.efficiency.billedRatioLabel')}
               status={ratioStatus}
+              analysisHint={{ kind: 'cost' }}
               valueFormatter={(n) => `${n.toFixed(1)}%`}
             />
           </LensState>

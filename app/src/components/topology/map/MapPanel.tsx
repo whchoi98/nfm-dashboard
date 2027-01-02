@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { X } from 'lucide-react';
 import { linkCluster, networkHref, pathsHref } from '@/app/home/links';
 import { Card } from '@/components/ui/Controls';
+import StatusMark, { type StatusAnalysis } from '@/components/cards/StatusMark';
 import { MIN_EVENTS } from '@/lib/analytics/aggregate';
 import type { AnalyticsFilters } from '@/lib/analytics/filters';
 import { LINK_COLORS } from '@/lib/chart-tokens';
@@ -31,11 +32,12 @@ const actionCls =
   'inline-flex min-h-9 items-center rounded-lg border border-black/10 px-3 text-xs font-medium hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10';
 
 /** Sign, color and word of a status. In a row of a long list only a screen reader gets the word. */
-function Status({ status, short = false }: { status: MapStatus; short?: boolean }) {
+function Status({ status, short = false, analysis }: { status: MapStatus; short?: boolean; analysis?: StatusAnalysis }) {
   const { t } = useLanguage();
   const { theme } = useTheme();
   const mark = STATUS_MARK[status];
   if (!mark) return short ? null : <span className="font-semibold">{t(`graph.status.${status}`)}</span>;
+  if (analysis) return <StatusMark status={status} label={mark + ' ' + t(`graph.status.${status}`)} analysis={analysis} />;
   return (
     <span className="shrink-0 font-bold" style={{ color: LINK_COLORS[theme][status] }}>
       {mark}
@@ -63,19 +65,23 @@ export function ProblemList({ problems, cards, selected, onSelect, className }: 
           {problems.links.map((link) => {
             const pressed = selected?.kind === 'link' && selected.id === link.id;
             return (
-              <li key={link.id}>
+              <li key={link.id} className={`relative rounded-lg px-2 py-2 hover:bg-[var(--ui-hover)] ${pressed ? 'bg-[var(--ui-selected)]' : ''}`}>
+                <span className="relative z-10">
+                  <Status status={link.status} analysis={{
+                    subject: [link.a, link.b].map((id) => fullName(t, cards.get(id)!)).join(', '),
+                    evidence: [...clustersOf(link), linkSummary(t, link)].join(', '),
+                    hint: { kind: 'workload', focus: [link.a, link.b] },
+                  }} />
+                </span>{' '}
                 <button
                   type="button"
                   aria-pressed={pressed}
                   onClick={() => onSelect({ kind: 'link', id: link.id })}
-                  className={`${rowCls} py-2 ${pressed ? 'bg-black/5 dark:bg-white/10' : ''}`}
+                  className="text-left text-[13px] font-semibold [overflow-wrap:anywhere] after:absolute after:inset-0"
                 >
-                  <span className="block text-[13px] font-semibold leading-5 [overflow-wrap:anywhere]">
-                    <Status status={link.status} />
-                    {` ${nameOf(link.a)}, ${nameOf(link.b)}`}
-                  </span>
-                  <span className="block text-xs tabular-nums text-muted">{[...clustersOf(link), linkSummary(t, link)].join(', ')}</span>
+                  {`${nameOf(link.a)}, ${nameOf(link.b)}`}
                 </button>
+                <span className="mt-1 block text-xs tabular-nums text-muted">{[...clustersOf(link), linkSummary(t, link)].join(', ')}</span>
               </li>
             );
           })}
@@ -205,14 +211,14 @@ export function MapDetail({
     ? t('topology.map.overTotal', { value: `${metricName(t, total.worst)} ${formatRate(total.perGb)}` })
     : null;
 
-  const ask = () => {
-    const facts = link
+  const facts = isGone ? t('topology.map.gone') : link
       ? linkSummary(t, link)
       : METRICS.map((m) => `${metricName(t, m)} ${metricFact(t, m, card!.metrics)}`).join(', ');
-    const several = hasSeveralClusters(cards.values());
+  const several = hasSeveralClusters(cards.values());
+  const subject = shown.map((c) => withCluster(fullName(t, c), several ? c.box.cluster : null)).join(', ');
+  const ask = () => {
     askInChat(t(`topology.map.question.${selected.kind}`, {
-      name: shown.map((c) => withCluster(fullName(t, c), several ? c.box.cluster : null)).join(', '),
-      facts: isGone ? t('topology.map.gone') : facts,
+      name: subject, facts,
       period: t(`filter.range.${filters.range}`),
     }), { kind: 'workload', deep: true, focus: shown.map((c) => c.id) });
   };
@@ -257,7 +263,7 @@ export function MapDetail({
       ) : (
         <>
           <div className="text-[13px]">
-            <Status status={status} />
+            <Status status={status} analysis={{ subject, evidence: facts, hint: { kind: 'workload', focus: shown.map((c) => c.id) } }} />
             {totalReason ? <p className="text-xs text-muted">{totalReason}</p> : null}
           </div>
           <Facts

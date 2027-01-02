@@ -156,7 +156,8 @@ body {
     .ui-filter select { width: 100%; height: 42px; padding-inline: 30px 24px; }
     .ui-filter svg:first-child { left: 8px; }
     .ui-filter svg:last-child { right: 6px; }
-    .ui-filter-bar > button:last-child { justify-self: start; }
+    .ui-filter-bar > button[aria-haspopup="dialog"] { margin-left: 0; width: 100%; }
+    .ui-filter-bar > button[aria-haspopup="dialog"]:nth-child(odd) { grid-column: 1 / -1; }
   }
   @media (width < 24rem) {
     .ui-filter svg:first-child { display: none; }

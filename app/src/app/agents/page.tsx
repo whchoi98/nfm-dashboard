@@ -68,7 +68,8 @@ function Rate({ label, count, total, loading, testId }: { label: string; count: 
   const pct = total ? Math.round((count / total) * 100) : 0;
   const status = rateStatus(pct);
   return (
-    <Cell label={label} testId={testId} mark={total ? <StatusMark status={status} label={t(STATUS_WORD[status])} /> : null}>
+    <Cell label={label} testId={testId} mark={total ? <StatusMark status={status} label={t(STATUS_WORD[status])}
+      analysis={{ subject: label, evidence: `${count}/${total} (${pct}%)`, hint: { kind: 'agents', view: { cluster: 'all' } } }} /> : null}>
       {total || loading ? (
         <p className="mt-1 text-2xl font-semibold tabular-nums">{loading ? '…' : `${pct}%`}</p>
       ) : (
